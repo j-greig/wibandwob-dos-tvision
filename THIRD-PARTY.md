@@ -1,6 +1,6 @@
 # Third-party components
 
-LICENSE.md (PolyForm Noncommercial 1.0.0) covers the WibWob-DOS code written for this
+LICENSE (GNU Affero General Public License, version 3) covers the WibWob-DOS code written for this
 repository. The components below are not covered by it. Each stays under its own terms,
 listed here with where it lives.
 
@@ -31,7 +31,7 @@ followed by the notices of the third-party code that Turbo Vision itself include
 
 Changes this repository makes to Turbo Vision's own files are kept as patches in
 `kernel/platform/web/patches/tvision/`. Those patches are offered under Turbo Vision's terms
-(the MIT licence above), not under LICENSE.md, so they can be given back to that project.
+(the MIT licence above), not under LICENSE, so they can be given back to that project.
 
 ## tvterm and libvterm (vendor/tvterm, git submodule)
 
