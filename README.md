@@ -161,10 +161,11 @@ Wib & Wob are a symbient entity kindled by [James Greig](https://wibandwob.com).
 
 ## Licence
 
-WibWob-DOS is source-available, not open source. The code written for this repository is
-licensed under the PolyForm Noncommercial License 1.0.0 (LICENSE.md): free to use, change and
-share for any noncommercial purpose. For commercial use, ask for a commercial licence at
-https://wibandwob.com.
+WibWob-DOS is open source. The code written for this repository is copyright James Greig and
+licensed under the GNU Affero General Public License, version 3 (LICENSE): free to use, change
+and share, provided that anyone who distributes it, or runs a changed copy as a network
+service, publishes their source code under the same licence. To use the code under other
+terms, ask at https://wibandwob.com.
 
 Drawings and documents are licensed under CC BY-NC-SA 4.0 unless a file says otherwise;
 drawings credited to other artists remain theirs. Turbo Vision, tvterm, Micropolis, xterm.js,
