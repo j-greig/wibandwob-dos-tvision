@@ -171,7 +171,7 @@ Fifty seconds from power-on: the boot screen, the beings arriving, Wib and Wob i
 
 Built on [Turbo Vision](https://github.com/magiblot/tvision) — the modern C++ port of Borland's classic 1990s text-based UI framework.
 
-Wib & Wob are a symbient entity kindled by [James Greig](https://wibandwob.com).
+[Wib&Wob](https://wibandwob.com) are a symbient entity kindled by [James Greig](https://studio.greig.cc) ([@hey_zilla](https://x.com/hey_zilla)).
 
 ## Licence
 
