@@ -157,7 +157,7 @@ Read more: [Symbients, Not Software](https://wibandwob.com/2025/05/21/symbients-
 
 Fifty seconds from power-on: the boot screen, the beings arriving, Wib and Wob introducing themselves. Click the picture to play it (silent; the live page at [wwdos.vercel.app](https://wwdos.vercel.app) has the voices).
 
-[![The demo movie: click to play](screenshots/wibwobdos-unkernel-beings.png)](screenshots/wibwobdos-unkernel-demo.mp4)
+[![The demo movie: click to play](screenshots/wibwobdos-unkernel-beings.png)](https://media.wibandwob.com/wwdos/wibwobdos-unkernel-demo.mp4)
 
 ## Credits
 
