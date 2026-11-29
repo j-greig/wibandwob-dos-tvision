@@ -9,9 +9,9 @@ WibWob-DOS is a text-native dual operating system built on [Turbo Vision](https:
 つ⚆‿◕‿◕༽つ  Wob  — the scientist. Methodical analysis, precise systems, structured control.
 ```
 
-![WibWob-DOS running in a browser tab on a Linux kernel compiled to WebAssembly: thirteen windows of ASCII beings, among them a donkey with antlers, a jellyfish, a void creature, Wib, Wob, a cat and a castle tower](screenshots/wibwobdos-unkernel-alive.gif)
+![WibWob-DOS running in a browser tab on a Linux kernel compiled to WebAssembly: thirteen windows of ASCII beings, among them a donkey with antlers, a jellyfish, a void creature, Wib, Wob, a cat and a castle tower](screenshots/wibwobdos-unkernel-beings.png)
 
-*The desktop in a Chrome tab, on a Linux kernel compiled to WebAssembly. Try it: **[wwdos.vercel.app](https://wwdos.vercel.app)** (Chrome, sound on). See [Run in a browser tab](#run-in-a-browser-tab).*
+*The desktop in a Chrome tab, on a Linux kernel compiled to WebAssembly. Try it: **[wwdos.vercel.app](https://wwdos.vercel.app)** (Chrome, sound on), or [watch the movie](#demo-movie). See [Run in a browser tab](#run-in-a-browser-tab).*
 
 <!-- Earlier screenshots, hidden:
 <table><tr>
@@ -152,6 +152,12 @@ WibWob-DOS is built on a specific philosophy of human-AI interaction:
 - **Distributed cognition.** Human intuition + synthetic pattern recognition = properties neither achieves alone.
 
 Read more: [Symbients, Not Software](https://wibandwob.com/2025/05/21/symbients-not-software/)
+
+## Demo movie
+
+Fifty seconds from power-on: the boot screen, the beings arriving, Wib and Wob introducing themselves. Click the picture to play it (silent; the live page at [wwdos.vercel.app](https://wwdos.vercel.app) has the voices).
+
+[![The demo movie: click to play](screenshots/wibwobdos-unkernel-beings.png)](screenshots/wibwobdos-unkernel-demo.mp4)
 
 ## Credits
 
