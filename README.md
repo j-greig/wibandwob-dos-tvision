@@ -1,3 +1,5 @@
+<img src="screenshots/wwdos-icon.png" width="120" align="right" alt="The WibWob-DOS icon in pixel art: silver WW above a red D, a checkered O and a yellow S, with a black cat looking out of the D">
+
 # WibWob-DOS — TVision/C++
 
 **A symbient operating system where AI and human share equal control.**
