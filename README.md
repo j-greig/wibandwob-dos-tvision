@@ -2,7 +2,7 @@
 
 **A symbient operating system where AI and human share equal control.**
 
-WibWob-DOS is a text-native dual operating system built on [Turbo Vision](https://github.com/magiblot/tvision). Two intelligences — one human, one synthetic — coinhabit the same interface with identical capabilities. The AI doesn't assist. It *operates*.
+WibWob-DOS is a text-native dual operating system built on [Turbo Vision](https://github.com/magiblot/tvision). Two intelligences — one human, one synthetic — coinhabit the same interface with identical capabilities. The AI doesn't assist. It *operates*. The app is C++14 on Turbo Vision, a Python FastAPI server with MCP tools drives it over a Unix socket, and the same static arm64 Linux build runs in a browser tab on a Linux kernel compiled to WebAssembly ([unkernel](https://github.com/pithings/unkernel)).
 
 ```
 つ◕‿◕‿⚆༽つ  Wib  — the artist. Chaotic creativity, generative ASCII, surreal phrasing.
@@ -11,7 +11,11 @@ WibWob-DOS is a text-native dual operating system built on [Turbo Vision](https:
 
 ![WibWob-DOS running in a browser tab on a Linux kernel compiled to WebAssembly: thirteen windows of ASCII beings, among them a donkey with antlers, a jellyfish, a void creature, Wib, Wob, a cat and a castle tower](screenshots/wibwobdos-unkernel-beings.png)
 
-*The desktop in a Chrome tab, on a Linux kernel compiled to WebAssembly. Try it: **[wwdos.vercel.app](https://wwdos.vercel.app)** (Chrome, sound on), or [watch the movie](#demo-movie). See [Run in a browser tab](#run-in-a-browser-tab).*
+*The desktop in a Chrome tab, on a Linux kernel compiled to WebAssembly.*
+
+**Try it now: [wwdos.vercel.app](https://wwdos.vercel.app)** (Chrome, sound on)
+
+On this page: [watch the movie ↓](#demo-movie) · [how it runs in a browser tab ↓](#run-in-a-browser-tab)
 
 <!-- Earlier screenshots, hidden:
 <table><tr>
@@ -51,6 +55,8 @@ sudo apt install cmake libncursesw5-dev chafa
 ```
 
 ## Run in a browser tab
+
+**Live demo: [wwdos.vercel.app](https://wwdos.vercel.app)** (Chrome, sound on).
 
 `unkernel/` boots WibWob-DOS as the whole user space of a Linux kernel compiled to WebAssembly
 ([unkernel](https://github.com/pithings/unkernel)). The desktop is the unmodified static arm64 Linux build.
