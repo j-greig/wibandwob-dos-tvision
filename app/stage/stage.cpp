@@ -366,7 +366,11 @@ void Stage::relayout()
 void Stage::replay(int target, size_t upto)
 {
     std::vector<std::string> names;
-    for (auto& kv : wins) names.push_back(kv.first);
+    std::map<std::string, TFrameAnimationWindow*> keep;   // adopted windows (adopt) stay open across the replay
+    for (auto& kv : wins) {
+        if (adopted.count(kv.first) && win(kv.first)) keep[kv.first] = kv.second;
+        else names.push_back(kv.first);
+    }
     for (auto& kv : marks) host.stageMark(kv.first, StageMark());
     winPics.clear();
     quiet = true;
@@ -375,6 +379,7 @@ void Stage::replay(int target, size_t upto)
     soundSent.assign(cmds.size(), 0);
     for (auto& n : names) closeWin(n);
     wins.clear(); tweens.clear(); bubbles.clear(); shakeHome.clear(); shakeUntil = -1; marks.clear(); widgets.clear();
+    wins = keep;
     handlers.clear();
     host.stageWeather("off"); host.stageHint("");
     int lastK = -1;
@@ -814,6 +819,7 @@ void Stage::closeWin(const std::string& name)
         TObject::destroy(w);
     }
     wins.erase(name);
+    adopted.erase(name);
     winPics.erase(name);
     shakeHome.erase(name);   // a window opened again under this name during a shake stays still (see put)
 }

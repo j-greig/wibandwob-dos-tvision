@@ -333,6 +333,9 @@ public:
     // The stage's windows, front first, as JSON: [{"name","x","y","w","h","title","ghost","file"}] (speech bubbles
     // are named _sayN). Cells are desktop cells: the menu bar row is not counted. The page's wwdosStage.windows().
     std::string windowsJson();
+    // Give a window the app opened itself (the boot scene) a stage name, so move, rect, close, raise and title reach
+    // it and windowsJson lists it. A replay keeps adopted windows where they are; closing one ends the adoption.
+    void adopt(const std::string& name, TFrameAnimationWindow* w) { wins[name] = w; adopted.insert(name); }
     // Every object on the stage for the x-ray view, as JSON: the desktop's place on the screen, whether the clock waits
     // at a gate, the windows front first (kind, content, rect, frame) and the marks in draw order (stage.cpp).
     std::string objectsJson();
@@ -389,6 +392,7 @@ private:
     int tickOf(double t) const;           // the tick a command at t runs on (the nearest)
     bool running = true;
     std::map<std::string, TFrameAnimationWindow*> wins;
+    std::set<std::string> adopted;        // names given by adopt(): not the script's, so a replay leaves them open
     std::vector<Tween> tweens;
     std::vector<Bubble> bubbles;
     std::map<std::string, TRect> shakeHome;

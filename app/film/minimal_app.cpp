@@ -1127,6 +1127,27 @@ static const char* kDefaultScene =
     "14 24 24 9 /boot/wibblers-happy.txt|the wibblers\n"
     "52 16 66 25 /boot/walking-tower.txt|the tower walks\n";
 
+// Stage name for a scene window: its title in lower case, runs of other characters as "-" ("the tower walks" ->
+// "the-tower-walks", "Wib&Wob" -> "wib-wob"); the file's stem when there is no title; "-2", "-3" on a repeat.
+static std::string sceneName(const std::string& title, const std::string& path, std::set<std::string>& used)
+{
+    std::string src = title, n;
+    if (src.empty()) { size_t s = path.rfind('/'), d = path.rfind('.'); src = path.substr(s + 1, d == std::string::npos || d < s ? std::string::npos : d - s - 1); }
+    for (char ch : src) {
+        if (ch >= 'A' && ch <= 'Z') ch += 32;
+        bool ok = (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9');
+        if (ok) n += ch; else if (!n.empty() && n.back() != '-') n += '-';
+    }
+    while (!n.empty() && n.back() == '-') n.pop_back();
+    if (n.empty()) n = "window";
+    std::string u = n;
+    for (int i = 2; used.count(u); ++i) u = n + "-" + std::to_string(i);
+    used.insert(u);
+    return u;
+}
+
+static std::vector<std::pair<std::string, TFrameAnimationWindow*>> g_sceneWins;   // the boot scene, for Stage::adopt
+
 static bool loadScene(TMinApp* app, TDeskTop* desk, std::istream& f)
 {
     int dw = 0, dh = 0;
@@ -1147,13 +1168,16 @@ static bool loadScene(TMinApp* app, TDeskTop* desk, std::istream& f)
     if (items.empty()) return false;
     TRect ext = desk->getExtent();
     int W = ext.b.x, H = ext.b.y;
+    std::set<std::string> used;
     for (auto& it : items) {
         int x = it.x, y = it.y;
         if (dw > W) x = x * W / dw;
         if (dh > H) y = y * H / dh;
         x = std::max(0, std::min(x, W - std::min(it.w, W)));
         y = std::max(0, std::min(y, H - std::min(it.h, H)));
-        desk->insert(new TFrameAnimationWindow(TRect(x, y, x + it.w, y + it.h), it.title.c_str(), bootPath(it.path)));
+        auto* w = new TFrameAnimationWindow(TRect(x, y, x + it.w, y + it.h), it.title.c_str(), bootPath(it.path));
+        desk->insert(w);
+        g_sceneWins.push_back({sceneName(it.title, it.path, used), w});
     }
     (void)app;
     return true;
@@ -1191,6 +1215,9 @@ TMinApp::TMinApp() :
         std::istringstream def(kDefaultScene);
         loadScene(this, deskTop, def);
     }
+    // Live mode (no stage script): the scene windows take stage names, so stage commands and
+    // wwdosStage.windows() reach them without the mouse. A film keeps its scene unnamed.
+    if (!g_stage) for (auto& sw : g_sceneWins) stage.adopt(sw.first, sw.second);
 }
 
 // Menu bar and status line off: the desktop takes every row (F4 toggles; ?bars=0 starts that way).
