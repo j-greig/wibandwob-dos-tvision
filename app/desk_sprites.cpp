@@ -9,7 +9,8 @@
 //   - an unbound sprite with air>=1 shows over everything, window frames included (a jump);
 //   - air=2 shows the cell whatever is under it, for a bound sprite too.
 // The cells that show are drawn by one-row views in the application group, in front of the desk.
-// A cell takes the background colour of what is under it unless bg= is given.
+// A cell takes the background colour of what is under it unless bg= is given; over a shade glyph (░ ▒ ▓ █) it takes
+// the mix the terminal shows there.
 #define Uses_TApplication
 #define Uses_TProgram
 #define Uses_TDeskTop
@@ -22,6 +23,7 @@
 #include <tvision/tv.h>
 
 #include "desk_sprites.h"
+#include "ega_theme.h"
 
 #include <algorithm>
 #include <chrono>
@@ -136,6 +138,57 @@ const Frame& frameOf(const Sprite& s, Clock::time_point now) {
 
 struct Cell { int x, y; const std::string* ch; int fg, bg; };
 
+// The colour a cell shows when its glyph is a shade or a full block: the terminal draws ░ ▒ ▓ █ as the foreground
+// laid over the background at 25, 50, 75 and 100 percent. A sprite cell over one takes that mix as its background,
+// so the cell does not show as a box of the plain background colour. false: not a shade, or a colour with no RGB.
+// The 16 colours as this terminal shows them: WWDOS_TERM_PALETTE="rrggbb,rrggbb,..." (16 values, ANSI order 0-15).
+// A terminal draws the 16 colours from its own palette, which the app cannot read; without the variable the mix
+// over a 16-colour shade uses the EGA table and can differ from what the terminal shows.
+static const TColorRGB* termPalette() {
+    static TColorRGB pal[16];
+    static int state = 0;                       // 0 not read, 1 set, -1 absent or malformed
+    if (state == 0) {
+        state = -1;
+        if (const char* e = std::getenv("WWDOS_TERM_PALETTE")) {
+            std::stringstream ss(e);
+            std::string item;
+            int n = 0;
+            while (n < 16 && std::getline(ss, item, ',')) {
+                if (!item.empty() && item[0] == '#') item.erase(0, 1);
+                if (item.size() != 6 || item.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos) break;
+                pal[n++] = TColorRGB((uint32_t) std::strtoul(item.c_str(), nullptr, 16));
+            }
+            if (n == 16) state = 1;
+        }
+    }
+    return state == 1 ? pal : nullptr;
+}
+
+static bool rgbOf(TColor c, TColorRGB& out) {
+    if (c.isRGB()) { out = c.asRGB(); return true; }
+    if (c.isXTerm() && c.asXTerm() >= 16) { out = TColorConversion::XTerm256toRGB(c.asXTerm()); return true; }
+    int ansi = c.isBIOS() ? (int) (uint8_t) TColorConversion::BIOStoXTerm16(c.asBIOS()) : c.isXTerm() ? (int) c.asXTerm() : -1;
+    if (ansi < 0) return false;
+    if (const TColorRGB* pal = termPalette()) { out = pal[ansi & 15]; return true; }
+    if (c.isBIOS()) { out = ww::egaRGB(c.asBIOS() & 15); return true; }
+    return false;
+}
+
+static bool shadeMix(const TScreenCell& under, TColorRGB& out) {
+    TStringView t = under.character.getText();
+    // The buffer holds either the UTF-8 glyph or its CP437 byte (TBackground's pattern is the byte).
+    int w = t == "\xE2\x96\x91" || t == "\xB0" ? 1 : t == "\xE2\x96\x92" || t == "\xB1" ? 2
+          : t == "\xE2\x96\x93" || t == "\xB2" ? 3 : t == "\xE2\x96\x88" || t == "\xDB" ? 4 : 0;
+    if (!w) return false;
+    TColorRGB f, b;
+    if (!rgbOf(under.attribute.getForeground(), f) || !rgbOf(under.attribute.getBackground(), b)) return false;
+    uint32_t fv = f, bv = b;
+    auto mix = [&](int sh) { return (uint8_t) ((((bv >> sh) & 255) * (4 - w) + ((fv >> sh) & 255) * w + 2) / 4); };
+    out = TColorRGB(mix(16), mix(8), mix(0));
+    return true;
+}
+
+
 std::vector<TWindow*> windowsFrontToBack() {
     std::vector<TWindow*> wins;
     TDeskTop* desk = TProgram::deskTop;
@@ -231,7 +284,10 @@ void place(bool force) {
             TColorAttr a;
             if (c.bg >= 0) a = TColorAttr(TColorBIOS(c.fg & 15), TColorBIOS(c.bg & 15));
             else {
-                a = TScreen::screenBuffer[sy * TScreen::screenWidth + sx].attribute;
+                const TScreenCell& under = TScreen::screenBuffer[sy * TScreen::screenWidth + sx];
+                a = under.attribute;
+                TColorRGB mix;
+                if (shadeMix(under, mix)) a.setBackground(mix);
                 a.setForeground(TColorBIOS(c.fg & 15));
             }
             v->cells.push_back(*c.ch);

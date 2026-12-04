@@ -39,7 +39,12 @@ sprite_state
   (the primer file form). Frames cycle while the sprite moves, or always with `loop=1`.
 - `to_x to_y ms`: move from the current position in `ms` milliseconds; the app advances it from its idle loop.
   `arc=<rows>` lifts the path by that many rows at the midpoint.
-- `fg bg`: BIOS colours 0-15. `show=0` hides. `front=1` draws this sprite over the others.
+- `fg bg`: BIOS colours 0-15. `show=0` hides. `front=1` draws this sprite over the others. Without `bg`, a cell takes
+  the background under it; over a shade glyph (░ ▒ ▓ █, the desk pattern) it takes the mix of that cell's two colours.
+  For a 16-colour cell the mix needs the terminal's palette: start the app with
+  `WWDOS_TERM_PALETTE=rrggbb,...` (16 values, ANSI order 0-15; Ghostty: the `palette =` lines of
+  `ghostty +show-config --default`, then `ghostty +show-config`). Unset, the EGA table is used and the cell can show
+  as a box of another colour.
 - A `sprite` call with a new name creates the sprite; later calls change only the fields given.
 - `sprite_state` returns `layouts`, `ticks`, `runs` and each sprite's name, win, x, y, w, h, frames, moving, air.
 
