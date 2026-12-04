@@ -51,6 +51,7 @@ sprite_state
 | cross (two windows as joined monitors) | make a twin `<name>~` bound to the destination window, offset by the source window's inner width (or height); move both by the same amount over the same time; each copy is clipped by its own window; then drop the original and rename the twin |
 | jump | unbind to world cells with `air=1`, move with `arc`, then bind to the target window |
 | hop | `to_x` in steps of a few cells, each with a small `arc`, inside the bound window |
+| say | a one-row sprite `<name>!` above the figure, moved with it; `desk_actors.py` also speaks it with macOS `say` |
 | fly | an unbound sprite with `air=1` moves between world cells; it shows over the desk, the frames and every window |
 
 ```python

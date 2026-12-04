@@ -10,16 +10,18 @@
     cat.jump(win_c, 30, 18, arc=8)         # through the air over the desk, visible between the windows
     cat.hop(40)                            # along the row in small hops
     bird.float_at(100, 40); bird.fly(10, 20)   # unbound: world cells, over the desk and the windows
+    cat.say("no.")                         # a line above the head; spoken when the Actor has voice=
 
 Positions are cells inside a window's frame (0,0 is the first cell inside it). Each call returns when
 the move has ended. Text is in the primer-file form: optional first line FPS=n, frames split by ----.
 """
-import json, socket, time, urllib.parse
+import json, re, socket, subprocess, threading, time, urllib.parse
 
 
 class Desk:
-    def __init__(self, sock="/tmp/wibwob_pan.sock"):
-        self.sock = sock
+    def __init__(self, sock="/tmp/wibwob_pan.sock", sound=True):
+        """sound=False keeps Actor.say to text only."""
+        self.sock, self.sound = sock, sound
 
     def ipc(self, cmd, **kv):
         parts = ["cmd:" + cmd] + [f"{k}={urllib.parse.quote(str(v), safe='')}" for k, v in kv.items()]
@@ -60,10 +62,11 @@ def size(text):
 
 
 class Actor:
-    def __init__(self, desk, name, poses, fg=15, speed=14.0):
+    def __init__(self, desk, name, poses, fg=15, speed=14.0, voice=None, rate=190):
         """poses: {name: text}; the first is the resting pose, "walk" (if present) is shown while moving.
-        speed is cells per second."""
+        speed is cells per second. voice is a macOS say voice for Actor.say (None: text only)."""
         self.desk, self.name, self.poses, self.fg, self.speed = desk, name, poses, fg, speed
+        self.voice, self.rate, self.line = voice, rate, None
         self.rest = next(iter(poses))
         self.w, self.h = size(poses[self.rest])
         self.win, self.x, self.y = None, 0, 0
@@ -72,6 +75,33 @@ class Actor:
         r = self.desk.ipc("sprite", name=name or self.name, **kv)
         if r.startswith("err"):
             raise RuntimeError(r)
+
+    def _line_at(self):
+        return self.x + (self.w - len(self.line)) // 2, max(0, self.y - 2)
+
+    def say(self, text, secs=2.4):
+        """Show one line of text above the figure for secs seconds and speak it with the actor's voice.
+        Returns at once. The line follows walk and hop; cross, jump and fly remove it."""
+        self.line = text
+        bx, by = self._line_at()
+        shown = "\u00a0" + text.replace(" ", "\u00a0") + "\u00a0"   # a plain space in a sprite is see-through
+        bx -= 1
+        self._set(name=self.name + "!", text=shown, win=self.win or "", x=bx, y=by, fg=self.fg,
+                  air=0 if self.win else 1, front=1)
+        if self.voice and self.desk.sound:
+            spoken = re.sub(r"[^\w\s.,?!']", " ", text).strip()
+            subprocess.Popen(["say", "-v", self.voice, "-r", str(self.rate), spoken])
+        threading.Timer(secs, lambda: self.hush(text)).start()
+
+    def hush(self, only=None):
+        if self.line is not None and (only is None or only == self.line):
+            self.line = None
+            self.desk.ipc("sprite_clear", name=self.name + "!")
+
+    def _line_to(self, ms, arc=0):
+        if self.line is not None:
+            bx, by = self._line_at()
+            self._set(name=self.name + "!", to_x=bx, to_y=by, ms=ms, arc=arc)
 
     def pose(self, pose):
         self._set(text=self.poses[pose])
@@ -91,6 +121,7 @@ class Actor:
             self.pose("walk")
         self._set(to_x=x, to_y=y, ms=ms)
         self.x, self.y = x, y
+        self._line_to(ms)
         if wait:
             time.sleep(ms / 1000)
             self.pose(self.rest)
@@ -103,6 +134,7 @@ class Actor:
             ms = max(180, self._ms(abs(nx - self.x)))
             self._set(to_x=nx, to_y=self.y, ms=ms, arc=arc)
             self.x = nx
+            self._line_to(ms, arc)
             time.sleep(ms / 1000 + 0.06)
 
     def float_at(self, wx, wy, pose=None, air=1):
@@ -126,6 +158,7 @@ class Actor:
         """Leave the current window through one edge and enter to_win through the opposite edge, with
         no gap: the part that has left one window is already showing in the other. Ends fully inside
         to_win, touching the edge it came in by. y= sets the row in to_win (default: the same row)."""
+        self.hush()
         aw, ah = self.desk.inside(self.win)
         bw, bh = self.desk.inside(to_win)
         y2 = self.y if y is None else y
@@ -153,6 +186,7 @@ class Actor:
     def jump(self, to_win, x, y, arc=8, ms=900, pose=None, air=1):
         """Leave the window and fly to cell x,y of to_win in an arc arc cells high, visible over the desk.
         The figure shows over the desk, the window frames and every window on the way."""
+        self.hush()
         a, b = self.desk.window(self.win), self.desk.window(to_win)
         wx0, wy0 = a["x"] + 1 + self.x, a["y"] + 1 + self.y
         wx1, wy1 = b["x"] + 1 + x, b["y"] + 1 + y
