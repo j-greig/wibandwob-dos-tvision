@@ -1,5 +1,7 @@
 # Desk sprites
 
+To script windows, figures, speech, pans and pushes in one text file, use a story: `docs/desk-stories.md`.
+
 Text figures that move over the desk and between windows. Source: `app/desk_sprites.cpp`. Python helper:
 `tools/desk_actors.py`. Test: `tests/resident/test_desk_sprites.py`.
 

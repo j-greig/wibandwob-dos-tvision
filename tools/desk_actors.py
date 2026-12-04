@@ -53,6 +53,42 @@ class Desk:
         w = self.window(wid)
         return w["w"] - 2, w["h"] - 2
 
+    def camera(self, x, y, ms=1500):
+        """Pan the view so world cell x,y is its top-left cell, eased over ms."""
+        st = json.loads(self.ipc("pan_state"))
+        x0, y0 = st["x"], st["y"]
+        last, t0 = (x0, y0), time.time()
+        while True:
+            t = min(1.0, (time.time() - t0) * 1000 / max(1, ms))
+            e = t * t * (3 - 2 * t)
+            p = (round(x0 + (x - x0) * e), round(y0 + (y - y0) * e))
+            if p != last:
+                self.ipc("pan_to", x=p[0], y=p[1])
+                last = p
+            if t >= 1.0:
+                break
+            time.sleep(0.015)
+
+    def slide(self, wid, dx, dy, ms=1500, riders=()):
+        """Move a window by dx,dy cells over ms. Figures bound to it move with it; riders (unbound
+        Actors) are moved by the same amount in the same steps, as if the window pushed them."""
+        w = self.window(wid)
+        start = [(a, a.x, a.y) for a in riders]
+        last, t0 = (0, 0), time.time()
+        while True:
+            t = min(1.0, (time.time() - t0) * 1000 / max(1, ms))
+            p = (round(dx * t), round(dy * t))
+            if p != last:
+                st = json.loads(self.ipc("pan_state"))      # the view may be panning at the same time
+                self.ipc("move_window", id=wid, x=w["x"] - st["x"] + p[0], y=w["y"] - st["y"] + p[1])
+                for a, ax, ay in start:
+                    a.x, a.y = ax + p[0], ay + p[1]
+                    a._set(x=a.x, y=a.y)
+                last = p
+            if t >= 1.0:
+                break
+            time.sleep(0.015)
+
 
 def size(text):
     rows = [l for l in text.split("\n") if not l.startswith("FPS=")]
@@ -127,6 +163,13 @@ class Actor:
             self.pose(self.rest)
         return ms
 
+    def world(self):
+        """The figure's top-left cell in world cells."""
+        if self.win is None:
+            return self.x, self.y
+        a = self.desk.window(self.win)
+        return a["x"] + 1 + self.x, a["y"] + 1 + self.y
+
     def hop(self, x, step=7, arc=2):
         """Move along the row to x in hops of step cells, each arc cells high."""
         while self.x != x:
@@ -145,6 +188,11 @@ class Actor:
     def fly(self, wx, wy, arc=0, pose=None):
         """An unbound figure moves to world cell wx,wy at its speed. Poses "right" and "left", if
         present, are picked from the direction of travel."""
+        self.hush()
+        if self.win is not None:            # leave the window first
+            sx, sy = self.world()
+            self.win, self.x, self.y = None, sx, sy
+            self._set(win="", x=sx, y=sy, air=1, front=1)
         if pose is None:
             pose = "right" if wx > self.x and "right" in self.poses else "left" if wx < self.x and "left" in self.poses else None
         if pose:
@@ -187,8 +235,8 @@ class Actor:
         """Leave the window and fly to cell x,y of to_win in an arc arc cells high, visible over the desk.
         The figure shows over the desk, the window frames and every window on the way."""
         self.hush()
-        a, b = self.desk.window(self.win), self.desk.window(to_win)
-        wx0, wy0 = a["x"] + 1 + self.x, a["y"] + 1 + self.y
+        b = self.desk.window(to_win)
+        wx0, wy0 = self.world()
         wx1, wy1 = b["x"] + 1 + x, b["y"] + 1 + y
         if pose or "jump" in self.poses:
             self.pose(pose or "jump")
