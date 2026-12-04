@@ -4,7 +4,7 @@
 
 ```
 modules/              ← public modules (tracked in this repo)
-modules-private/      ← your private modules (git submodule → your own private repo)
+modules-private/      ← your private modules (a clone of your own private repo; ignored by git)
 ```
 
 ## Public modules
@@ -14,59 +14,18 @@ visible to everyone.
 
 ## Private modules
 
-`modules-private/` is a **git submodule** — it points to a separate private
-repo that only you (or your team) can access. Use it for:
-
-- **Your own art / primers** you don't want to publish
-- **Custom prompts / personalities**
-- **Client work / proprietary content**
-- **Anything you want to keep out of the public repo**
-
-The WibWob-DOS default ships with this pointing to our private content, but
-**you should replace it with your own repo**:
+`modules-private/` is ignored by this repo (`.gitignore`). Clone your own private repo there, or symlink a clone
+that lives elsewhere. It is not a submodule: `.gitmodules` is public and would name the private repo.
 
 ```bash
-# Remove the default submodule
-git submodule deinit modules-private
-git rm modules-private
-rm -rf .git/modules/modules-private
-
-# Add your own private repo
-git submodule add https://github.com/YOU/your-private-modules.git modules-private
-git commit -m "chore: use my own private modules"
+git clone https://github.com/YOU/your-private-modules.git modules-private
+# or: ln -s ~/Repos/your-private-modules modules-private
 ```
 
-Or just delete `modules-private/` entirely if you don't need it — the app
-builds fine without it.
+Use it for art, primers, prompts, client work or a whole app that must stay out of the public repo. The app
+builds and runs without it.
 
-### Editing workflow
-
-**⚠️ Do NOT edit files directly in `modules-private/` from this repo.**
-Changes won't be committed to the private repo and will get overwritten on
-the next `git submodule update`.
-
-```bash
-# 1. Work in the standalone private repo
-cd ~/Repos/your-private-modules
-# ... edit, add, commit, push ...
-
-# 2. Update the submodule ref in wibandwob-dos
-cd ~/Repos/wibandwob-dos
-git submodule update --remote modules-private
-git add modules-private
-git commit -m "chore: bump modules-private"
-```
-
-### First-time clone
-
-```bash
-git clone --recurse-submodules https://github.com/j-greig/wibandwob-dos.git
-```
-
-Or after a regular clone:
-```bash
-git submodule update --init --recursive
-```
-
-Note: if you don't have access to the private repo, the submodule will be
-empty. The public app still builds and runs fine without it.
+- Commit and push inside `modules-private/`. `git status` in this repo does not show changes made there.
+- A private app with its own `CMakeLists.txt` builds from this repo's root, so it can link `vendor/tvision`:
+  `cmake -B build-<name> -S modules-private/<name>`.
+- With several worktrees of this repo, mount `modules-private` in each worktree that needs it.

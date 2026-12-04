@@ -59,3 +59,6 @@ workspaces/*
 
 # one file per plain send_text call, written at the repo root
 /*-spawned.txt
+
+# private modules: a clone or symlink of a private repo (modules/README.md)
+/modules-private
