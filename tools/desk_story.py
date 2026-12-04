@@ -255,7 +255,17 @@ def main():
     time.sleep(2.0)
     try:
         while True:
-            pl.play()
+            try:
+                pl.play()
+            except RuntimeError as e:       # a window was closed or the desk restarted: lay the stage out again
+                if "--once" in sys.argv:
+                    raise
+                print(e, "- laying the stage out again", file=sys.stderr, flush=True)
+                time.sleep(3.0)
+                pl.orbits = {}
+                pl.build(False)
+                time.sleep(2.0)
+                continue
             pl.end()
             if "--once" in sys.argv:
                 break
