@@ -8,7 +8,8 @@ When a session touches both, SAY SO explicitly at each switch: name the repo and
 
 - Never `ls` the repo root: it holds thousands of `*-spawned.txt` files (one per plain `send_text`). List directories with `ls -d */`.
 - Build vintage demos standalone: `cmake -B build/demos -S app/demos && cmake --build build/demos -j8` (targets: `demo_golem`, `demo_winwin`, `demo_corpus`, +20 more)
-- To launch/drive any TUI binary in Ghostty via AppleScript, see `docs/development/ghostty-applescript.md`
+- The pan desk in a terminal James watches (Rex on the MacBook Air, Ghostty on the work iMac): `python3 tools/desk_term.py up|play|check|look|down`. Run `look` after every `up` and after any colour or sprite change, and read the PNGs before reporting: the same output shows different colours per terminal and theme. Rules for colour code: `docs/development/terminals.md`.
+- To launch/drive any other TUI binary in Ghostty via AppleScript, see `docs/development/ghostty-applescript.md`
 - Show layer for live performances (typed reveal, glide, cursors, shape, fall, droste, chrome, capture, `/events` SSE): `tools/api_server/show.py`, documented in `tools/api_server/README.md` § Show endpoints. It calls IPC directly (no spawn-log files) and retries a dropped socket; plain `send_text` writes a `*-spawned.txt` file at repo root per call.
 - The editor drops a `send_text` whose content is a lone newline; send it with the next character.
 - `get_canvas_size` height includes the status line: desktop rows = height - 1, and desktop `y` 0 is the row under the menu bar.

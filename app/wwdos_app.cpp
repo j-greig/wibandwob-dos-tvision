@@ -3517,6 +3517,8 @@ int main()
     // A write to a pipe or socket whose reader has gone (the chat's Node bridge after it exits, a
     // client that hung up) must fail with EPIPE, not end the app without a word: SIGPIPE's default.
     signal(SIGPIPE, SIG_IGN);
+    // The terminal's own 16 colours, for the colour under a figure on the desk shade (docs/desk-sprites.md).
+    sprites::readTermPalette();
     // Detect auth mode once before any LLM consumer initialises.
     AuthConfig::instance().detect();
     // WWDOS_THEME=ega starts in the Borland EGA colours (default: monochrome).

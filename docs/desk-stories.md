@@ -44,7 +44,7 @@ later line is replaced by its value, and `~` expands. `$here` is the story's fol
 |---|---|
 | `window NAME at=X,Y [size=WxH] exec="command"` | a terminal window running the command; X,Y are world cells of the frame's top-left; size includes the frame (default 82x27) |
 | `window NAME at=X,Y size=WxH text=FILE` | a window showing a text file (path from the story's folder) |
-| `cast NAME POSE=DRAWING ... [speed=14] [voice="say voice"] [rate=190] [fg=15]` | a figure; the first pose is the resting one; `walk`, `jump`, `right`, `left` are used by the moves of those names. DRAWING is a file in the story's folder, or NAME.txt in `primers` |
+| `cast NAME POSE=DRAWING ... [speed=14] [voice="say voice"] [rate=190] [fg=auto]` | a figure; the first pose is the resting one; `walk`, `jump`, `right`, `left` are used by the moves of those names. DRAWING is a file in the story's folder, or NAME.txt in `primers` |
 
 Windows may sit anywhere in the world, overlap, and differ in size. A window placed later is in front. Place a
 second view's windows one view width to the right and pan to them with `camera`.

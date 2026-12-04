@@ -98,7 +98,7 @@ def size(text):
 
 
 class Actor:
-    def __init__(self, desk, name, poses, fg=15, speed=14.0, voice=None, rate=190):
+    def __init__(self, desk, name, poses, fg="auto", speed=14.0, voice=None, rate=190):
         """poses: {name: text}; the first is the resting pose, "walk" (if present) is shown while moving.
         speed is cells per second. voice is a macOS say voice for Actor.say (None: text only)."""
         self.desk, self.name, self.poses, self.fg, self.speed = desk, name, poses, fg, speed

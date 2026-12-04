@@ -17,6 +17,12 @@ extern std::function<TWindow*(const std::string&)> findWindow;
 // IPC commands sprite, sprite_clear, sprite_state. Returns JSON or "err ...".
 std::string command(const std::string& name, const std::map<std::string, std::string>& kv);
 
+// Call once before the screen starts: asks the terminal for its 16 colours (OSC 4) and sets WWDOS_TERM_PALETTE,
+// unless the variable is already set or there is no terminal. Waits at most 300 ms.
+void readTermPalette();
+// "terminal": the 16 colours came from the terminal or the variable. "ega": the EGA table stands in for them.
+const char* paletteSource();
+
 void layout();   // place every sprite now (call after the windows moved, e.g. a pan step)
 void tick();     // advance moves and frame cycles; call from idle
 

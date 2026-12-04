@@ -7,7 +7,8 @@
 //   - a window: the cell shows if it lies inside the frame and the sprite is unbound or bound to it;
 //   - no window (bare desk): the cell shows only for air>=1;
 //   - an unbound sprite with air>=1 shows over everything, window frames included (a jump);
-//   - air=2 shows the cell whatever is under it, for a bound sprite too.
+//   - air=2 shows the cell whatever is under it, for a bound sprite too;
+//   - air=-1 (ground) shows the cell only on the bare desk: every window hides it, frame included.
 // The cells that show are drawn by one-row views in the application group, in front of the desk.
 // A cell takes the background colour of what is under it unless bg= is given; over a shade glyph (░ ▒ ▓ █) it takes
 // the mix the terminal shows there.
@@ -31,6 +32,11 @@
 #include <cstdlib>
 #include <sstream>
 #include <vector>
+
+#include <fcntl.h>
+#include <sys/select.h>
+#include <termios.h>
+#include <unistd.h>
 
 extern int api_pan_x();
 extern int api_pan_y();
@@ -164,6 +170,65 @@ static const TColorRGB* termPalette() {
     return state == 1 ? pal : nullptr;
 }
 
+}  // namespace
+
+void readTermPalette() {
+    if (std::getenv("WWDOS_TERM_PALETTE")) return;
+    int fd = ::open("/dev/tty", O_RDWR | O_NOCTTY);
+    if (fd < 0) return;
+    termios old;
+    if (tcgetattr(fd, &old) != 0) { ::close(fd); return; }
+    termios raw = old;
+    cfmakeraw(&raw);
+    tcsetattr(fd, TCSANOW, &raw);
+    std::string q;
+    for (int i = 0; i < 16; ++i) q += "\x1b]4;" + std::to_string(i) + ";?\x1b\\";
+    (void) !::write(fd, q.data(), q.size());
+    std::string buf, got[16];
+    int n = 0;
+    auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
+    while (n < 16 && std::chrono::steady_clock::now() < end) {
+        fd_set rs; FD_ZERO(&rs); FD_SET(fd, &rs);
+        timeval tv{0, 50000};
+        if (select(fd + 1, &rs, nullptr, nullptr, &tv) <= 0) continue;
+        char tmp[2048];
+        ssize_t k = ::read(fd, tmp, sizeof tmp);
+        if (k <= 0) break;
+        buf.append(tmp, (size_t) k);
+        // Each answer: ESC ] 4 ; <i> ; rgb:RRRR/GGGG/BBBB (1 to 4 hex digits a channel), then BEL or ESC \.
+        size_t at = 0;
+        n = 0;
+        while ((at = buf.find("]4;", at)) != std::string::npos) {
+            at += 3;
+            int idx = std::atoi(buf.c_str() + at);
+            size_t r = buf.find(";rgb:", at);
+            if (r == std::string::npos || idx < 0 || idx > 15) continue;
+            r += 5;
+            std::string hex;
+            for (int ch = 0; ch < 3 && r < buf.size(); ++ch) {
+                size_t e = r;
+                while (e < buf.size() && std::isxdigit((unsigned char) buf[e])) ++e;
+                std::string part = buf.substr(r, e - r);
+                if (part.empty()) break;
+                if (part.size() == 1) part += part;
+                hex += part.substr(0, 2);
+                r = e + 1;
+            }
+            if (hex.size() == 6) got[idx] = hex;
+        }
+        for (auto& g : got) if (!g.empty()) ++n;
+    }
+    tcsetattr(fd, TCSANOW, &old);
+    ::close(fd);
+    if (n < 16) return;
+    std::string v;
+    for (int i = 0; i < 16; ++i) v += (i ? "," : "") + got[i];
+    setenv("WWDOS_TERM_PALETTE", v.c_str(), 1);
+}
+const char* paletteSource() { return termPalette() ? "terminal" : "ega"; }
+
+namespace {
+
 static bool rgbOf(TColor c, TColorRGB& out) {
     if (c.isRGB()) { out = c.asRGB(); return true; }
     if (c.isXTerm() && c.asXTerm() >= 16) { out = TColorConversion::XTerm256toRGB(c.asXTerm()); return true; }
@@ -225,7 +290,8 @@ std::vector<Cell> wanted(Clock::time_point now) {
                 if (!show) {
                     TWindow* top = nullptr;
                     for (auto* w : wins) if (w->getBounds().contains(p)) { top = w; break; }
-                    if (!top) show = s.air >= 1;
+                    if (!top) show = s.air >= 1 || s.air < 0;
+                    else if (s.air < 0) show = false;
                     else {
                         TRect in = top->getBounds(); in.grow(-1, -1);
                         show = in.contains(p) && (!s.win || s.win == top);
@@ -288,7 +354,14 @@ void place(bool force) {
                 a = under.attribute;
                 TColorRGB mix;
                 if (shadeMix(under, mix)) a.setBackground(mix);
-                a.setForeground(TColorBIOS(c.fg & 15));
+                TColorRGB back;
+                if (c.fg >= 0) a.setForeground(TColorBIOS(c.fg & 15));
+                else if (rgbOf(a.getBackground(), back)) {
+                    // fg=auto: black on a light cell, white on a dark one, as 24-bit so no palette can grey it.
+                    uint32_t v = back;
+                    int lum = (int) (((v >> 16) & 255) * 299 + ((v >> 8) & 255) * 587 + (v & 255) * 114) / 1000;
+                    a.setForeground(lum >= 128 ? TColorRGB(0, 0, 0) : TColorRGB(255, 255, 255));
+                } else a.setForeground(TColorBIOS(15));
             }
             v->cells.push_back(*c.ch);
             v->attrs.push_back(a);
@@ -312,7 +385,8 @@ Sprite* find(const std::string& name) {
 std::string stateJson() {
     auto now = Clock::now();
     std::ostringstream o;
-    o << "{\"layouts\":" << g_layouts << ",\"ticks\":" << g_ticks << ",\"runs\":" << g_pool.size() << ",\"sprites\":[";
+    const char* tp = std::getenv("WWDOS_TERM_PALETTE");
+    o << "{\"palette\":\"" << paletteSource() << "\",\"term_palette\":\"" << (termPalette() && tp ? tp : "") << "\",\"layouts\":" << g_layouts << ",\"ticks\":" << g_ticks << ",\"runs\":" << g_pool.size() << ",\"sprites\":[";
     bool first = true;
     for (auto& s : g_sprites) {
         double px, py; bool done;
@@ -363,7 +437,7 @@ std::string command(const std::string& name, const std::map<std::string, std::st
     if (has("text")) parseText(*s, str("text"));
     if (has("fps")) s->fps = (int)num("fps", 0);
     if (has("loop")) s->loop = num("loop", 0) != 0;
-    if (has("fg")) s->fg = (int)num("fg", 7);
+    if (has("fg")) s->fg = str("fg") == "auto" ? -1 : (int)num("fg", 7);
     if (has("bg")) s->bg = (int)num("bg", -1);
     if (has("air")) s->air = (int)num("air", 0);
     if (has("show")) s->shown = num("show", 1) != 0;

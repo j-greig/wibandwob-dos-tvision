@@ -131,7 +131,7 @@ class Player:
         self.home = {n: tuple(int(v) for v in kv["at"].split(",")) for n, kv in self.s.windows}
         for name, kv in self.s.cast:
             poses = {k: self.s.pose_text(v) for k, v in kv.items() if k not in CAST_OPTS}
-            self.who[name] = Actor(d, name, poses, fg=int(kv.get("fg", 15)), speed=float(kv.get("speed", 14)),
+            self.who[name] = Actor(d, name, poses, fg=kv.get("fg", "auto"), speed=float(kv.get("speed", 14)),
                                    voice=kv.get("voice"), rate=int(kv.get("rate", 190)))
 
     # positions: a number, floor (feet on the floor row), floor-3, left, right (touching that edge)
