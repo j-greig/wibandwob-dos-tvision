@@ -444,14 +444,14 @@ class TCustomMenuBar : public TMenuBar
 {
 public:
     enum KaomojiMood {
-        NEUTRAL,      // つ◕‿◕‿◕༽つ - Default
-        EXCITED,      // つ◉‿◉‿◉༽つ - Tool use, window spawning
-        THINKING,     // つ●‿●‿●༽つ - LLM processing
-        SLEEPY,       // つ◡‿◡‿◡༽つ - Idle, blinking
-        CURIOUS,      // つ○‿○‿○༽つ - User input
-        MEMORY,       // つ■‿■‿■༽つ - Symbient memory tool
-        GEOMETRIC,    // つ□‿□‿□༽つ - Geometric tool/pattern mode
-        SURPRISED     // つ◎‿◎‿◎༽つ - Errors, unexpected events
+        NEUTRAL,      // ༼つ◕‿◕‿◕༽つ - Default
+        EXCITED,      // ༼つ◉‿◉‿◉༽つ - Tool use, window spawning
+        THINKING,     // ༼つ●‿●‿●༽つ - LLM processing
+        SLEEPY,       // ༼つ◡‿◡‿◡༽つ - Idle, blinking
+        CURIOUS,      // ༼つ○‿○‿○༽つ - User input
+        MEMORY,       // ༼つ■‿■‿■༽つ - Symbient memory tool
+        GEOMETRIC,    // ༼つ□‿□‿□༽つ - Geometric tool/pattern mode
+        SURPRISED     // ༼つ◎‿◎‿◎༽つ - Errors, unexpected events
     };
 
     TCustomMenuBar(const TRect& bounds, TMenu* aMenu) : TMenuBar(bounds, aMenu) {
@@ -511,7 +511,7 @@ public:
         // A show's kaomojiText first, then the residents' sleep (resident_life.cpp), then the mood.
         const char* lifeFace = kaomojiText.empty() ? life::kaomoji() : nullptr;
         const char* kaomoji = !kaomojiText.empty() ? kaomojiText.c_str() : (lifeFace ? lifeFace : getKaomojiForState());
-        int kaomojiWidth = (kaomojiText.empty() && !lifeFace) ? 12 : std::max(12, (int)strwidth(kaomoji) + 1);
+        int kaomojiWidth = std::max(12, (int)strwidth(kaomoji) + 1);
         int xPos = size.x - kaomojiWidth;
 
         if (xPos > 1) {
@@ -554,18 +554,18 @@ private:
 
     const char* getKaomojiForState() {
         // Blink overrides mood
-        if (isBlinking) return "つ-‿-‿-༽つ";
+        if (isBlinking) return "༼つ-‿-‿-༽つ";
 
         switch(currentMood) {
-            case EXCITED:    return "つ◉‿◉‿◉༽つ";
-            case THINKING:   return "つ●‿●‿●༽つ";
-            case SLEEPY:     return "つ◡‿◡‿◡༽つ";
-            case CURIOUS:    return "つ○‿○‿○༽つ";
-            case MEMORY:     return "つ■‿■‿■༽つ";
-            case GEOMETRIC:  return "つ□‿□‿□༽つ";
-            case SURPRISED:  return "つ◎‿◎‿◎༽つ";
+            case EXCITED:    return "༼つ◉‿◉‿◉༽つ";
+            case THINKING:   return "༼つ●‿●‿●༽つ";
+            case SLEEPY:     return "༼つ◡‿◡‿◡༽つ";
+            case CURIOUS:    return "༼つ○‿○‿○༽つ";
+            case MEMORY:     return "༼つ■‿■‿■༽つ";
+            case GEOMETRIC:  return "༼つ□‿□‿□༽つ";
+            case SURPRISED:  return "༼つ◎‿◎‿◎༽つ";
             case NEUTRAL:
-            default:         return "つ◕‿◕‿◕༽つ";
+            default:         return "༼つ◕‿◕‿◕༽つ";
         }
     }
 };

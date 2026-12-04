@@ -3438,7 +3438,7 @@ std::string command(const std::string& name, const KV& kv) {
 
 const char* kaomoji() {
     if (!g_asleep) return nullptr;
-    return dreamAlive() ? "つ-‿-‿-༽つ ~~" : "つ-‿-‿-༽つ zZ";
+    return dreamAlive() ? "༼つ-‿-‿-༽つ ~~" : "༼つ-‿-‿-༽つ zZ";
 }
 
 std::string statusWord() {
