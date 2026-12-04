@@ -99,6 +99,7 @@
 #include "windows/frame_animation_window.h"
 // Transparent background text view
 #include "transparent_text_view.h"
+#include "desk_sprites.h"
 // TUI Browser window
 #include "browser_view.h"
 // Scramble cat presence
@@ -142,6 +143,7 @@ class TWindow; TWindow* createAsciiGridDemoWindow(const TRect &bounds);
 #include <string>
 #include <cstdlib>
 #include <ctime>
+#include <chrono>
 #include <cmath>
 #include <sys/stat.h>
 #include <cstdio>
@@ -576,7 +578,15 @@ private:
 // panBy(dx,dy) moves the camera: every desktop window moves by (-dx,-dy) and the offset adds up.
 // World position of a window = screen origin + offset. Zoomed windows and modal dialogs stay put.
 namespace pan {
-struct State { int x = 0, y = 0; bool dragging = false; TPoint last = {0, 0}; };
+struct State {
+    int x = 0, y = 0; bool dragging = false; TPoint last = {0, 0};
+    int pendX = 0, pendY = 0;          // drag cells waiting for the next frame
+    double remX = 0, remY = 0;         // wheel cells still to travel (eased over frames)
+    std::chrono::steady_clock::time_point lastFrame;
+    long steps = 0; double lastUs = 0, maxUs = 0;   // panBy count and cost, reported by pan_state
+    std::vector<std::pair<TWindow*, TRect>> keep;   // window bounds saved when the terminal is resized
+    TRect keepDesk; bool restore = false;
+};
 static State g;
 
 static bool pinned(TWindow* w)
@@ -600,13 +610,20 @@ template <class F> static void eachWindow(F f)
 static void panBy(int dx, int dy)
 {
     if ((!dx && !dy) || !TProgram::deskTop) return;
-    TProgram::deskTop->lock();
+    // One step = new bounds for every window, then one redraw of the desk. Window contents are
+    // buffered, so the redraw copies buffers; moveTo per window redrew the desk once per window.
+    auto t0 = std::chrono::steady_clock::now();
     eachWindow([&](TWindow* w) {
         if (pinned(w)) return;
-        w->moveTo(w->origin.x - dx, w->origin.y - dy);
+        TRect r = w->getBounds();
+        r.move(-dx, -dy);
+        w->setBounds(r);
     });
-    TProgram::deskTop->unlock();
+    TProgram::deskTop->redraw();   // drawView would copy the desk's cached buffer, which is stale
+    g.lastUs = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count();
+    g.maxUs = std::max(g.maxUs, g.lastUs); ++g.steps;
     g.x += dx; g.y += dy;
+    sprites::layout();
     if (TProgram::statusLine) TProgram::statusLine->drawView();
 }
 
@@ -631,7 +648,8 @@ static std::string stateJson()
         ++n;
     });
     std::ostringstream os;
-    os << "{\"x\":" << g.x << ",\"y\":" << g.y << ",\"windows\":" << n;
+    os << "{\"x\":" << g.x << ",\"y\":" << g.y << ",\"windows\":" << n
+       << ",\"steps\":" << g.steps << ",\"last_us\":" << (long)g.lastUs << ",\"max_us\":" << (long)g.maxUs;
     if (TProgram::deskTop) os << ",\"view\":{\"x\":" << g.x << ",\"y\":" << g.y
                               << ",\"w\":" << TProgram::deskTop->size.x << ",\"h\":" << TProgram::deskTop->size.y << "}";
     if (any) os << ",\"world_bounds\":{\"x\":" << ax << ",\"y\":" << ay << ",\"w\":" << (bx - ax) << ",\"h\":" << (by - ay) << "}";
@@ -643,27 +661,75 @@ static std::string stateJson()
 static bool altHeld(const TEvent& e) { return (e.mouse.controlKeyState & (kbLeftAlt | kbRightAlt)) != 0; }
 static bool shiftHeld(const TEvent& e) { return (e.mouse.controlKeyState & kbShift) != 0; }
 
-// True when no window lies under the desk point p (screen coordinates).
-static bool emptyDeskAt(TPoint p)
+// True when the screen point p is on the desk (not the menu bar or status line), over a window or not.
+static bool onDesk(TPoint p)
 {
     if (!TProgram::deskTop) return false;
-    TPoint local = TProgram::deskTop->makeLocal(p);
-    if (!TProgram::deskTop->getExtent().contains(local)) return false;
-    bool hit = false;
-    eachWindow([&](TWindow* w) { if ((w->state & sfVisible) && w->getBounds().contains(local)) hit = true; });
-    return !hit;
+    return TProgram::deskTop->getExtent().contains(TProgram::deskTop->makeLocal(p));
 }
 
-// Called at the end of TWwdosApp::getEvent: Alt+left-drag on empty desk pans, Alt+wheel pans.
+// Called at the end of TWwdosApp::getEvent: Alt+left-drag anywhere on the desk pans (windows do not get that drag), Alt+wheel pans.
 // Consumed events become evNothing. Plain drags and clicks pass through unchanged.
+// Applies waiting motion at most once per frame (8 ms). Drag cells are applied whole; wheel cells
+// are eased: each frame travels 35% of what is left, at least one cell, so a flick slows to a stop.
+static void frame()
+{
+    bool moving = g.pendX || g.pendY || std::fabs(g.remX) >= 1 || std::fabs(g.remY) >= 1;
+    TProgram::eventTimeoutMs = moving ? 8 : 20;
+    if (!moving) { g.remX = g.remY = 0; return; }
+    auto now = std::chrono::steady_clock::now();
+    if (std::chrono::duration_cast<std::chrono::milliseconds>(now - g.lastFrame).count() < 8) return;
+    g.lastFrame = now;
+    auto ease = [](double& rem) {
+        if (std::fabs(rem) < 1) return 0;
+        int take = (int)std::lround(rem * 0.35);
+        if (take == 0) take = rem > 0 ? 1 : -1;
+        rem -= take;
+        return take;
+    };
+    int dx = g.pendX + ease(g.remX), dy = g.pendY + ease(g.remY);
+    g.pendX = g.pendY = 0;
+    panBy(dx, dy);
+}
+
+// The desk is a viewport, so a terminal resize must show more or less of the world and leave every
+// window's size and place alone. Turbo Vision scales windows with the desk (gfGrowRel). The bounds are
+// TProgram::getEvent handles cmScreenChanged itself, so the bounds are saved before each base getEvent
+// and put back after it when the desk's size changed.
+static void beforeEvent()
+{
+    if (!TProgram::deskTop) return;
+    g.keep.clear();
+    g.keepDesk = TProgram::deskTop->getExtent();
+    eachWindow([](TWindow* w) { g.keep.push_back({w, w->getBounds()}); });
+}
+static void afterEvent()
+{
+    if (!TProgram::deskTop || TProgram::deskTop->getExtent() == g.keepDesk) return;
+    eachWindow([](TWindow* w) {
+        for (auto& k : g.keep)
+            if (k.first == w) {
+                if ((w->state & sfModal) || k.second == g.keepDesk) return;   // zoomed: follow the desk
+                if (w->getBounds() != k.second) {   // changeBounds: locate() would clamp to the desk
+                    bool vis = (w->state & sfVisible) != 0;
+                    if (vis) w->hide();
+                    TRect r = k.second; w->changeBounds(r);
+                    if (vis) w->show();
+                }
+                return;
+            }
+    });
+    TProgram::deskTop->redraw();
+}
+
 static void handleInput(TEvent& e)
 {
     if (e.what == evMouseDown) relaxDrag();
+    struct AtExit { ~AtExit() { frame(); } } atExit;
     if (g.dragging) {
         if (e.what == evMouseMove || e.what == evMouseAuto) {
-            int dx = g.last.x - e.mouse.where.x, dy = g.last.y - e.mouse.where.y;
+            g.pendX += g.last.x - e.mouse.where.x; g.pendY += g.last.y - e.mouse.where.y;
             g.last = e.mouse.where;
-            panBy(dx, dy);
             e.what = evNothing;
         } else if (e.what == evMouseUp) {
             g.dragging = false;
@@ -671,7 +737,7 @@ static void handleInput(TEvent& e)
         }
         return;
     }
-    if (e.what == evMouseDown && (e.mouse.buttons & mbLeftButton) && altHeld(e) && emptyDeskAt(e.mouse.where)) {
+    if (e.what == evMouseDown && (e.mouse.buttons & mbLeftButton) && altHeld(e) && onDesk(e.mouse.where)) {
         g.dragging = true;
         g.last = e.mouse.where;
         e.what = evNothing;
@@ -681,10 +747,10 @@ static void handleInput(TEvent& e)
         const int step = 3;
         int w = e.mouse.wheel;
         bool horiz = shiftHeld(e);
-        if (w == mwLeft) panBy(-step * 2, 0);
-        else if (w == mwRight) panBy(step * 2, 0);
-        else if (w == mwUp) { if (horiz) panBy(-step * 2, 0); else panBy(0, -step); }
-        else if (w == mwDown) { if (horiz) panBy(step * 2, 0); else panBy(0, step); }
+        if (w == mwLeft) g.remX -= step * 2;
+        else if (w == mwRight) g.remX += step * 2;
+        else if (w == mwUp) { if (horiz) g.remX -= step * 2; else g.remY -= step; }
+        else if (w == mwDown) { if (horiz) g.remX += step * 2; else g.remY += step; }
         e.what = evNothing;
     }
 }
@@ -693,6 +759,7 @@ static void handleInput(TEvent& e)
 std::string api_pan(int dx, int dy) { pan::panBy(dx, dy); return pan::stateJson(); }
 std::string api_pan_to(int x, int y) { pan::panTo(x, y); return pan::stateJson(); }
 std::string api_pan_state() { return pan::stateJson(); }
+std::string api_sprite_command(const std::string& name, const std::map<std::string, std::string>& kv) { return sprites::command(name, kv); }
 int api_pan_x() { return pan::g.x; }
 int api_pan_y() { return pan::g.y; }
 
@@ -1315,6 +1382,7 @@ TWwdosApp::TWwdosApp() :
 #endif
 
     resident::Hooks residentHooks;
+    sprites::findWindow = [this](const std::string& id) { return findWindowById(id); };
     residentHooks.findWindow = [this](const std::string& id) { return findWindowById(id); };
     residentHooks.idOf = [this](TWindow* w) {
         findWindowById("");  // gives unregistered windows (dialogs) a stable id without an event
@@ -3382,7 +3450,9 @@ void TWwdosApp::getEvent(TEvent& event)
     if (resident::takeEvent(event)) return;
     bool fromPut = pending.what != evNothing;
     deskmosh::screenBefore();   // the optional screen layer shows only while the screen flushes
+    pan::beforeEvent();
     TApplication::getEvent(event);
+    pan::afterEvent();
     deskmosh::screenAfter();
     // The key that wakes the residents or closes the boot screen is used up here, before it is
     // logged as the person's typing: it is logged once, as what it did.
@@ -3404,6 +3474,7 @@ void TWwdosApp::idle()
 {
     TApplication::idle();
     stepSweep();
+    sprites::tick();
     deskmosh::tick();
     life::tick();
     sound::poll();   // MIDI input to the synth (app/sound)
@@ -3853,7 +3924,8 @@ static void relocateExact(TWindow* w, TRect r) {
     TPoint mn, mx;
     w->sizeLimits(mn, mx);
     TPoint sz = r.b - r.a;
-    if (sz.x >= mn.x && sz.y >= mn.y) { w->locate(r); return; }
+    // Larger than the desk is allowed too: the desk is a viewport (docs/pan-mode.md).
+    if (sz.x >= mn.x && sz.y >= mn.y && sz.x <= mx.x && sz.y <= mx.y) { w->locate(r); return; }
     if (sz.x < 1 || sz.y < 1) return;
     bool vis = (w->state & sfVisible) != 0;
     if (vis) w->hide();

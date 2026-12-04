@@ -39,6 +39,7 @@ extern void api_cascade(TWwdosApp& app);
 extern std::string api_pan(int dx, int dy);
 extern std::string api_pan_to(int x, int y);
 extern std::string api_pan_state();
+extern std::string api_sprite_command(const std::string& name, const std::map<std::string, std::string>& kv);
 extern void api_toggle_scramble(TWwdosApp& app);
 extern void api_expand_scramble(TWwdosApp& app);
 extern std::string api_scramble_say(TWwdosApp& app, const std::string& text);
@@ -239,6 +240,9 @@ const std::vector<CommandCapability>& get_command_capabilities() {
         {"pan", "Pan the camera by dx=, dy= cells (world is unbounded; windows move by -dx,-dy on screen); returns pan_state", true},
         {"pan_to", "Set the camera's world offset to x=, y= (0,0 is home); returns pan_state", true},
         {"pan_home", "Return the camera to world offset 0,0; returns pan_state", true},
+        {"sprite", "Put or change a desk sprite (docs/desk-sprites.md): name=, text= rows (primer form: optional FPS=n line, frames split by a ---- line), win= window id (x,y are then cells inside its frame) or none (world cells), x= y=, to_x= to_y= ms= arc= to move, fg= bg=, air=0|1|2, loop=, show=, front=1; returns sprite_state", true},
+        {"sprite_clear", "Remove the desk sprite name=, or every sprite", false},
+        {"sprite_state", "Every desk sprite: name, win, x, y, w, h, frames, moving, air", false},
         {"pan_state", "Camera offset {x,y}, the viewport rect and the world bounding box of all windows (world = screen + offset)", false},
         {"look_glance", "Every window, one line each: id, type, title, rect, z, owner, whether the person can see it (seen all|part|none), one sentence of state; reader= adds what changed since that reader last looked. Changes nothing", false},
         {"look_read", "One window's text (id=): the model's text for editor, terminal, chat and paint windows, else its cells as drawn; from=, limit= page the lines. Marks the window's frame for the person (reader=). Changes nothing else", false},
@@ -900,6 +904,7 @@ static std::string exec_registry_command_inner(
            << "}";
         return os.str();
     }
+    if (name == "sprite" || name == "sprite_clear" || name == "sprite_state") return api_sprite_command(name, kv);
     if (name == "pan" || name == "pan_to" || name == "pan_home" || name == "pan_state") {
         auto num = [&](const char* k, int def) { auto it = kv.find(k); return it == kv.end() ? def : std::atoi(it->second.c_str()); };
         if (name == "pan") return api_pan(num("dx", 0), num("dy", 0));

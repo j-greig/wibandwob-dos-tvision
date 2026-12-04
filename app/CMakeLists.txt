@@ -15,6 +15,7 @@ set(TV_COMMON_SOURCES
     resident_input.cpp
     resident_senses.cpp
     resident_acts.cpp
+    desk_sprites.cpp
     desk_mosh.cpp
     resident_life.cpp
     resident_tool.cpp

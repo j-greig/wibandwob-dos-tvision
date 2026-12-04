@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""Move text figures between windows on a WibWob-DOS desk (docs/desk-sprites.md).
+
+    from desk_actors import Desk, Actor
+    desk = Desk("/tmp/wibwob_pan.sock")
+    cat = Actor(desk, "scramble", {"sit": SIT_TEXT, "walk": WALK_TEXT})
+    cat.put(win_a, 10, 18)                 # cells inside window A's frame
+    cat.walk(60)                           # along the row, inside the window
+    cat.cross(win_b, "right")              # off A's right edge, in at B's left edge, as if the edges touch
+    cat.jump(win_c, 30, 18, arc=8)         # through the air over the desk, visible between the windows
+    cat.hop(40)                            # along the row in small hops
+    bird.float_at(100, 40); bird.fly(10, 20)   # unbound: world cells, over the desk and the windows
+
+Positions are cells inside a window's frame (0,0 is the first cell inside it). Each call returns when
+the move has ended. Text is in the primer-file form: optional first line FPS=n, frames split by ----.
+"""
+import json, socket, time, urllib.parse
+
+
+class Desk:
+    def __init__(self, sock="/tmp/wibwob_pan.sock"):
+        self.sock = sock
+
+    def ipc(self, cmd, **kv):
+        parts = ["cmd:" + cmd] + [f"{k}={urllib.parse.quote(str(v), safe='')}" for k, v in kv.items()]
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(5)
+        s.connect(self.sock)
+        s.sendall((" ".join(parts) + "\n").encode())
+        out = b""
+        try:
+            while True:
+                b = s.recv(65536)
+                if not b:
+                    break
+                out += b
+        except socket.timeout:
+            pass
+        s.close()
+        return out.decode("utf-8", "replace").strip()
+
+    def window(self, wid):
+        """World position and size of a window: {x, y, w, h} (x,y the frame's top-left cell)."""
+        for w in json.loads(self.ipc("get_state"))["windows"]:
+            if w["id"] == wid:
+                return {"x": w["world_x"], "y": w["world_y"], "w": w["w"], "h": w["h"]}
+        raise KeyError(wid)
+
+    def inside(self, wid):
+        """Cells inside the frame: (width, height)."""
+        w = self.window(wid)
+        return w["w"] - 2, w["h"] - 2
+
+
+def size(text):
+    rows = [l for l in text.split("\n") if not l.startswith("FPS=")]
+    if "----" in rows:
+        rows = rows[: rows.index("----")]
+    return max(len(r) for r in rows), len(rows)
+
+
+class Actor:
+    def __init__(self, desk, name, poses, fg=15, speed=14.0):
+        """poses: {name: text}; the first is the resting pose, "walk" (if present) is shown while moving.
+        speed is cells per second."""
+        self.desk, self.name, self.poses, self.fg, self.speed = desk, name, poses, fg, speed
+        self.rest = next(iter(poses))
+        self.w, self.h = size(poses[self.rest])
+        self.win, self.x, self.y = None, 0, 0
+
+    def _set(self, name=None, **kv):
+        r = self.desk.ipc("sprite", name=name or self.name, **kv)
+        if r.startswith("err"):
+            raise RuntimeError(r)
+
+    def pose(self, pose):
+        self._set(text=self.poses[pose])
+
+    def put(self, win, x, y, pose=None):
+        self.win, self.x, self.y = win, x, y
+        self._set(text=self.poses[pose or self.rest], win=win, x=x, y=y, fg=self.fg, air=0)
+
+    def _ms(self, cells):
+        return max(1, int(abs(cells) / self.speed * 1000))
+
+    def walk(self, x, y=None, wait=True):
+        """Move inside the current window to x (and y)."""
+        y = self.y if y is None else y
+        ms = self._ms(max(abs(x - self.x), abs(y - self.y) * 2))
+        if "walk" in self.poses:
+            self.pose("walk")
+        self._set(to_x=x, to_y=y, ms=ms)
+        self.x, self.y = x, y
+        if wait:
+            time.sleep(ms / 1000)
+            self.pose(self.rest)
+        return ms
+
+    def hop(self, x, step=7, arc=2):
+        """Move along the row to x in hops of step cells, each arc cells high."""
+        while self.x != x:
+            nx = x if abs(x - self.x) <= step else self.x + (step if x > self.x else -step)
+            ms = max(180, self._ms(abs(nx - self.x)))
+            self._set(to_x=nx, to_y=self.y, ms=ms, arc=arc)
+            self.x = nx
+            time.sleep(ms / 1000 + 0.06)
+
+    def float_at(self, wx, wy, pose=None, air=1):
+        """Unbind: put the figure at world cell wx,wy. air=1 shows it over the desk and every window."""
+        self.win, self.x, self.y = None, wx, wy
+        self._set(text=self.poses[pose or self.rest], win="", x=wx, y=wy, fg=self.fg, air=air)
+
+    def fly(self, wx, wy, arc=0, pose=None):
+        """An unbound figure moves to world cell wx,wy at its speed. Poses "right" and "left", if
+        present, are picked from the direction of travel."""
+        if pose is None:
+            pose = "right" if wx > self.x and "right" in self.poses else "left" if wx < self.x and "left" in self.poses else None
+        if pose:
+            self.pose(pose)
+        ms = self._ms(max(abs(wx - self.x), abs(wy - self.y) * 2))
+        self._set(to_x=wx, to_y=wy, ms=ms, arc=arc)
+        self.x, self.y = wx, wy
+        time.sleep(ms / 1000)
+
+    def cross(self, to_win, side="right", y=None):
+        """Leave the current window through one edge and enter to_win through the opposite edge, with
+        no gap: the part that has left one window is already showing in the other. Ends fully inside
+        to_win, touching the edge it came in by. y= sets the row in to_win (default: the same row)."""
+        aw, ah = self.desk.inside(self.win)
+        bw, bh = self.desk.inside(to_win)
+        y2 = self.y if y is None else y
+        # (start in B, end in A, end in B) for the twin and the leaver
+        if side == "right":
+            ax, ay, bx0, by0, bx1, by1 = aw, self.y, self.x - aw, y2, 0, y2
+        elif side == "left":
+            ax, ay, bx0, by0, bx1, by1 = -self.w, self.y, bw + self.x, y2, bw - self.w, y2
+        elif side == "down":
+            ax, ay, bx0, by0, bx1, by1 = self.x, ah, self.x, self.y - ah, self.x, 0
+        else:  # up
+            ax, ay, bx0, by0, bx1, by1 = self.x, -self.h, self.x, bh + self.y, self.x, bh - self.h
+        cells = max(abs(ax - self.x), abs(ay - self.y) * 2)
+        ms = self._ms(cells)
+        text = self.poses["walk" if "walk" in self.poses else self.rest]
+        twin = self.name + "~"
+        self._set(text=text)
+        self._set(name=twin, text=text, win=to_win, x=bx0, y=by0, fg=self.fg)
+        self._set(to_x=ax, to_y=ay, ms=ms)
+        self._set(name=twin, to_x=bx1, to_y=by1, ms=ms)
+        time.sleep(ms / 1000)
+        self.put(to_win, bx1, by1)
+        self.desk.ipc("sprite_clear", name=twin)
+
+    def jump(self, to_win, x, y, arc=8, ms=900, pose=None, air=1):
+        """Leave the window and fly to cell x,y of to_win in an arc arc cells high, visible over the desk.
+        The figure shows over the desk, the window frames and every window on the way."""
+        a, b = self.desk.window(self.win), self.desk.window(to_win)
+        wx0, wy0 = a["x"] + 1 + self.x, a["y"] + 1 + self.y
+        wx1, wy1 = b["x"] + 1 + x, b["y"] + 1 + y
+        if pose or "jump" in self.poses:
+            self.pose(pose or "jump")
+        self._set(win="", x=wx0, y=wy0, air=air, front=1)
+        self._set(to_x=wx1, to_y=wy1, ms=ms, arc=arc)
+        time.sleep(ms / 1000)
+        self.put(to_win, x, y)

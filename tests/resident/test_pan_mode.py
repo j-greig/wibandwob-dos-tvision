@@ -107,11 +107,32 @@ def test_person(desk):
     R.check(desk.j("pan_state")["x"] == 0 and pos(desk)[a] == home, "Alt-Home returns home")
 
 
+def test_resize(desk):
+    print("\n[terminal] a resize keeps every window's size and place")
+    import subprocess
+    desk.ipc("close_all")
+    desk.ipc("pan_home")
+    desk.editor(2, 1, 30, 8, "KeepA")
+    b = desk.editor(90, 20, 40, 12, "KeepB")
+    desk.ipc("resize_window", id=b, width=60, height=70)   # taller than the desk
+    R.check(desk.windows()[b]["h"] == 70, "a window can be taller than the desk")
+    def rects():
+        return {i: (w["x"], w["y"], w["w"], w["h"]) for i, w in desk.windows().items()}
+    before = rects()
+    for cols, rows in ((110, 34), (200, 60), (160, 50)):
+        subprocess.run(["tmux", "-L", desk.name, "resize-window", "-t", desk.name, "-x", str(cols), "-y", str(rows)], check=True)
+        time.sleep(0.8)
+        desk.ipc("pan_state")   # any event after the resize puts the bounds back
+        time.sleep(0.3)
+        R.check(rects() == before, f"windows unchanged at {cols}x{rows}: {rects()}")
+
+
 def main():
     desk = Desk(os.environ.get("PAN_TEST_NAME", "pantest")).start()
     try:
         test_socket(desk)
         test_person(desk)
+        test_resize(desk)
     except Exception as e:  # noqa: BLE001
         R.check(False, f"exception: {e!r}")
     finally:

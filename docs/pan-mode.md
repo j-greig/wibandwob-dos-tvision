@@ -28,7 +28,10 @@ All four reply with `pan_state`'s JSON.
 
 ## Input
 
-- Alt (Option) + left-drag on empty desk: pan (the ground follows the pointer).
+- Alt (Option) + left-drag anywhere on the desk, over a window or not: pan (the ground follows the
+  pointer). The window under the pointer does not receive that drag.
+- Wheel motion is eased: each frame (8 ms) travels 35% of the cells still owed, at least one, so a
+  flick slows to a stop. Drag motion is applied whole, once per frame.
 - Alt + wheel: pan 3 rows; Alt + horizontal wheel: pan 6 columns. Alt + Shift + wheel pans
   horizontally where the terminal sends Shift with the wheel (tmux drops those events).
 - View > Pan Home, or Alt-Home: back to 0,0 (command 9977, `cmPanHome`).
@@ -37,6 +40,12 @@ All four reply with `pan_state`'s JSON.
   dragged window inside the desk, and the pointer cannot leave the terminal, so use a pan to take a
   window fully off screen.
 - The status line shows `PAN x,y` while the offset is not 0,0.
+
+## Terminal resize
+
+A change of terminal size or font size shows more or less of the world. Every window keeps its size
+and place (Turbo Vision's proportional scaling is undone after each resize), and `resize_window`
+accepts a size larger than the desk. Zoomed windows and modal dialogs still follow the desk.
 
 ## Workspaces
 
@@ -53,5 +62,14 @@ the screen); files without it are clamped as before.
 - The desktop pattern is one repeated character, so it is not shifted; the ground looks still.
 - Windows opened while away from home open at screen positions, i.e. near the camera.
 - `PAN x,y` is drawn over the right end of the status items on narrow terminals.
-- Panning moves every window (`moveTo`), O(windows) per step; fine for tens of windows.
+- One pan step sets new bounds on every window and redraws the desk once from the windows' buffers
+  (about 0.2 ms for 33 windows). `pan_state` reports `steps`, `last_us` and `max_us` for this.
 - Not ported to the browser desktop separately (same source file, untested there).
+
+## Smooth output
+
+- `vendor/tvision` wraps each screen flush in synchronized output (terminal mode 2026), so a terminal that
+  supports it (Ghostty, kitty, WezTerm, iTerm2) shows a pan step as one frame.
+- Turbo Vision caps screen updates at 60 per second. Start the desk with `TVISION_MAX_FPS=120` for a
+  120 Hz display.
+- Figures that move between windows: `docs/desk-sprites.md`.
