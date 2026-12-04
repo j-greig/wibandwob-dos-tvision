@@ -12,6 +12,9 @@
 // Stubs for command_registry.cpp link dependencies
 class TWwdosApp {};
 void api_cascade(TWwdosApp&) {}
+std::string api_pan(int, int) { return "{}"; }
+std::string api_pan_to(int, int) { return "{}"; }
+std::string api_pan_state() { return "{}"; }
 void api_tile(TWwdosApp&) {}
 void api_close_all(TWwdosApp&) {}
 void api_save_workspace(TWwdosApp&) {}

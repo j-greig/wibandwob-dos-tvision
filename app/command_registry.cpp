@@ -36,6 +36,9 @@ std::string terminal_registry_command(const std::string& name, const std::map<st
 #include <tvision/tv.h>
 
 extern void api_cascade(TWwdosApp& app);
+extern std::string api_pan(int dx, int dy);
+extern std::string api_pan_to(int x, int y);
+extern std::string api_pan_state();
 extern void api_toggle_scramble(TWwdosApp& app);
 extern void api_expand_scramble(TWwdosApp& app);
 extern std::string api_scramble_say(TWwdosApp& app, const std::string& text);
@@ -233,6 +236,10 @@ const std::vector<CommandCapability>& get_command_capabilities() {
         {"resident_front", "What is in front: the modal dialog or open menu, its controls with labels and kinds, and how to accept or cancel; the focused window; other dialogs", false},
         {"resident_press", "Press a dialog control by its label (label=, item= for a list or cluster entry, value= for an input line; id= or the dialog in front)", true},
         {"resident_menu", "List the menu bar as names, or choose=File>Open a menu item by name (id= sends the command to that window first)", true},
+        {"pan", "Pan the camera by dx=, dy= cells (world is unbounded; windows move by -dx,-dy on screen); returns pan_state", true},
+        {"pan_to", "Set the camera's world offset to x=, y= (0,0 is home); returns pan_state", true},
+        {"pan_home", "Return the camera to world offset 0,0; returns pan_state", true},
+        {"pan_state", "Camera offset {x,y}, the viewport rect and the world bounding box of all windows (world = screen + offset)", false},
         {"look_glance", "Every window, one line each: id, type, title, rect, z, owner, whether the person can see it (seen all|part|none), one sentence of state; reader= adds what changed since that reader last looked. Changes nothing", false},
         {"look_read", "One window's text (id=): the model's text for editor, terminal, chat and paint windows, else its cells as drawn; from=, limit= page the lines. Marks the window's frame for the person (reader=). Changes nothing else", false},
         {"look_study", "A rectangle of cells (x, y, w, h in desktop cells; screen=1 for screen rows; id= for a window's own picture) with text, colour runs [x,n,fg,bg] and a ruler of column numbers. Changes nothing", false},
@@ -892,6 +899,13 @@ static std::string exec_registry_command_inner(
            << ",\"window_height\":" << ((fh > 0 ? fh : totalLines) + 3)
            << "}";
         return os.str();
+    }
+    if (name == "pan" || name == "pan_to" || name == "pan_home" || name == "pan_state") {
+        auto num = [&](const char* k, int def) { auto it = kv.find(k); return it == kv.end() ? def : std::atoi(it->second.c_str()); };
+        if (name == "pan") return api_pan(num("dx", 0), num("dy", 0));
+        if (name == "pan_to") return api_pan_to(num("x", 0), num("y", 0));
+        if (name == "pan_home") return api_pan_to(0, 0);
+        return api_pan_state();
     }
     if (name == "window_text") {
         auto id_it = kv.find("id");

@@ -246,6 +246,7 @@ const ushort cmOpenMonodraw = 118;
 const ushort cmScreenshot = 101;
 const ushort cmPatternContinuous = 106;
 const ushort cmPatternTiled = 107;
+const ushort cmPanHome = 9977;   // View > Pan Home, Alt-Home (docs/pan-mode.md)
 // Edit menu commands
 const ushort cmSettings = 117;
 
@@ -570,6 +571,131 @@ private:
 /*---------------------------------------------------------*/
 /* TCustomStatusLine - Status line with white hotkeys     */
 /*---------------------------------------------------------*/
+
+// Pan mode (docs/pan-mode.md): the desktop is a viewport onto an unbounded world of cells.
+// panBy(dx,dy) moves the camera: every desktop window moves by (-dx,-dy) and the offset adds up.
+// World position of a window = screen origin + offset. Zoomed windows and modal dialogs stay put.
+namespace pan {
+struct State { int x = 0, y = 0; bool dragging = false; TPoint last = {0, 0}; };
+static State g;
+
+static bool pinned(TWindow* w)
+{
+    if (!w || (w->state & sfModal)) return true;
+    TRect ext = TProgram::deskTop->getExtent();
+    return w->getBounds() == ext;   // zoomed to the whole desk
+}
+
+template <class F> static void eachWindow(F f)
+{
+    if (!TProgram::deskTop) return;
+    TView* start = TProgram::deskTop->first();
+    if (!start) return;
+    std::vector<TWindow*> wins;
+    TView* v = start;
+    do { if (auto* w = dynamic_cast<TWindow*>(v)) wins.push_back(w); v = v->next; } while (v != start);
+    for (auto* w : wins) f(w);
+}
+
+static void panBy(int dx, int dy)
+{
+    if ((!dx && !dy) || !TProgram::deskTop) return;
+    TProgram::deskTop->lock();
+    eachWindow([&](TWindow* w) {
+        if (pinned(w)) return;
+        w->moveTo(w->origin.x - dx, w->origin.y - dy);
+    });
+    TProgram::deskTop->unlock();
+    g.x += dx; g.y += dy;
+    if (TProgram::statusLine) TProgram::statusLine->drawView();
+}
+
+static void panTo(int x, int y) { panBy(x - g.x, y - g.y); }
+
+// Windows can be dragged up past the desk's top edge (Turbo Vision's default stops them there).
+static void relaxDrag()
+{
+    eachWindow([](TWindow* w) { w->dragMode &= ~(dmLimitLoX | dmLimitLoY | dmLimitHiX | dmLimitHiY); });
+}
+
+static std::string stateJson()
+{
+    bool any = false;
+    int ax = 0, ay = 0, bx = 0, by = 0, n = 0;
+    eachWindow([&](TWindow* w) {
+        if (w->state & sfModal) return;
+        int x0 = w->origin.x + g.x, y0 = w->origin.y + g.y;
+        int x1 = x0 + w->size.x, y1 = y0 + w->size.y;
+        if (!any) { ax = x0; ay = y0; bx = x1; by = y1; any = true; }
+        else { ax = std::min(ax, x0); ay = std::min(ay, y0); bx = std::max(bx, x1); by = std::max(by, y1); }
+        ++n;
+    });
+    std::ostringstream os;
+    os << "{\"x\":" << g.x << ",\"y\":" << g.y << ",\"windows\":" << n;
+    if (TProgram::deskTop) os << ",\"view\":{\"x\":" << g.x << ",\"y\":" << g.y
+                              << ",\"w\":" << TProgram::deskTop->size.x << ",\"h\":" << TProgram::deskTop->size.y << "}";
+    if (any) os << ",\"world_bounds\":{\"x\":" << ax << ",\"y\":" << ay << ",\"w\":" << (bx - ax) << ",\"h\":" << (by - ay) << "}";
+    else os << ",\"world_bounds\":null";
+    os << "}";
+    return os.str();
+}
+
+static bool altHeld(const TEvent& e) { return (e.mouse.controlKeyState & (kbLeftAlt | kbRightAlt)) != 0; }
+static bool shiftHeld(const TEvent& e) { return (e.mouse.controlKeyState & kbShift) != 0; }
+
+// True when no window lies under the desk point p (screen coordinates).
+static bool emptyDeskAt(TPoint p)
+{
+    if (!TProgram::deskTop) return false;
+    TPoint local = TProgram::deskTop->makeLocal(p);
+    if (!TProgram::deskTop->getExtent().contains(local)) return false;
+    bool hit = false;
+    eachWindow([&](TWindow* w) { if ((w->state & sfVisible) && w->getBounds().contains(local)) hit = true; });
+    return !hit;
+}
+
+// Called at the end of TWwdosApp::getEvent: Alt+left-drag on empty desk pans, Alt+wheel pans.
+// Consumed events become evNothing. Plain drags and clicks pass through unchanged.
+static void handleInput(TEvent& e)
+{
+    if (e.what == evMouseDown) relaxDrag();
+    if (g.dragging) {
+        if (e.what == evMouseMove || e.what == evMouseAuto) {
+            int dx = g.last.x - e.mouse.where.x, dy = g.last.y - e.mouse.where.y;
+            g.last = e.mouse.where;
+            panBy(dx, dy);
+            e.what = evNothing;
+        } else if (e.what == evMouseUp) {
+            g.dragging = false;
+            e.what = evNothing;
+        }
+        return;
+    }
+    if (e.what == evMouseDown && (e.mouse.buttons & mbLeftButton) && altHeld(e) && emptyDeskAt(e.mouse.where)) {
+        g.dragging = true;
+        g.last = e.mouse.where;
+        e.what = evNothing;
+        return;
+    }
+    if (e.what == evMouseWheel && altHeld(e)) {
+        const int step = 3;
+        int w = e.mouse.wheel;
+        bool horiz = shiftHeld(e);
+        if (w == mwLeft) panBy(-step * 2, 0);
+        else if (w == mwRight) panBy(step * 2, 0);
+        else if (w == mwUp) { if (horiz) panBy(-step * 2, 0); else panBy(0, -step); }
+        else if (w == mwDown) { if (horiz) panBy(step * 2, 0); else panBy(0, step); }
+        e.what = evNothing;
+    }
+}
+} // namespace pan
+
+std::string api_pan(int dx, int dy) { pan::panBy(dx, dy); return pan::stateJson(); }
+std::string api_pan_to(int x, int y) { pan::panTo(x, y); return pan::stateJson(); }
+std::string api_pan_state() { return pan::stateJson(); }
+int api_pan_x() { return pan::g.x; }
+int api_pan_y() { return pan::g.y; }
+
 class TCustomStatusLine : public TStatusLine
 {
 public:
@@ -607,9 +733,26 @@ public:
         drawLlmIndicator();
         drawApiIndicator();
         drawLife();
+        drawPan();
     }
 
 private:
+    // "PAN x,y" at the far left of the right-hand indicators while the camera is away from home.
+    void drawPan()
+    {
+        if (!pan::g.x && !pan::g.y) return;
+        std::string s = "PAN " + std::to_string(pan::g.x) + "," + std::to_string(pan::g.y);
+        int len = (int)s.size();
+        std::string lw = life::statusWord();
+        int xPos = size.x - 22 - (lw.empty() ? 0 : (int)strwidth(lw.c_str()) + 2) - len - 2;
+        if (xPos < 1) return;
+        TDrawBuffer b;
+        TAttrPair c = getColor(0x0301);
+        b.moveChar(0, ' ', c, len + 2);
+        b.moveStr(1, s.c_str(), c);
+        writeBuf(xPos, 0, len + 2, 1, b);
+    }
+
     // The residents' state and what they are reading, left of the LLM indicator (resident_life.cpp).
     void drawLife()
     {
@@ -1463,6 +1606,10 @@ void TWwdosApp::handleEvent(TEvent& event)
                 setPatternMode(true);
                 clearEvent(event);
                 break;
+            case cmPanHome:
+                pan::panTo(0, 0);
+                break;
+
             case cmPatternTiled:
                 setPatternMode(false);
                 clearEvent(event);
@@ -2927,6 +3074,7 @@ TMenuBar* TWwdosApp::initMenuBar(TRect r)
             *new TMenuItem("FIGlet Edit ~T~ext...", cmFigletEditText, kbNoKey) +
             (TMenuItem&) buildFigletFontSubMenu() +
         *new TSubMenu("~V~iew", kbAltV) +
+            *new TMenuItem("Pan Home", cmPanHome, kbAltHome, hcNoContext, "Alt-Home") +
             *new TMenuItem("ASCII Grid ~D~emo", cmAsciiGridDemo, kbNoKey) +
             *new TMenuItem("~A~nimated Blocks", cmAnimatedBlocks, kbNoKey) +
             *new TMenuItem("Animated Gradie~n~t", cmAnimatedGradient, kbNoKey) +
@@ -3044,7 +3192,8 @@ TStatusLine* TWwdosApp::initStatusLine(TRect r)
             *new TStatusItem("~F8~ Scramble", kbF8, cmScrambleCat) +
             *new TStatusItem(0, kbAltM, deskmosh::cmMoshToggle) +
             *new TStatusItem(0, kbAltP, termtransport::cmTermToggle) +
-            *new TStatusItem(0, kbAltQ, life::cmLifeStopAll)
+            *new TStatusItem(0, kbAltQ, life::cmLifeStopAll) +
+            *new TStatusItem(0, kbAltHome, cmPanHome)
     );
 }
 
@@ -3241,6 +3390,7 @@ void TWwdosApp::getEvent(TEvent& event)
     resident::noteOrigin(event, fromPut);
     resident::afterBase(event);
     deskmosh::noteEvent(event);   // Esc twice stops a desk mosh
+    pan::handleInput(event);      // Alt+drag / Alt+wheel pan the camera (docs/pan-mode.md)
 }
 
 void TWwdosApp::putEvent(TEvent& event)
@@ -3645,6 +3795,8 @@ std::string api_get_state(TWwdosApp& app) {
              << ",\"type\":\"" << windowTypeName(w) << "\""
              << ",\"x\":" << w->origin.x
              << ",\"y\":" << w->origin.y
+             << ",\"world_x\":" << (w->origin.x + pan::g.x)
+             << ",\"world_y\":" << (w->origin.y + pan::g.y)
              << ",\"w\":" << w->size.x
              << ",\"h\":" << w->size.y
              << ",\"z\":" << z
@@ -3679,6 +3831,7 @@ std::string api_get_state(TWwdosApp& app) {
     }
 
     json << "]";
+    json << ",\"pan\":{\"x\":" << pan::g.x << ",\"y\":" << pan::g.y << "}";
 
     // Append chat_log for multiplayer relay bridge
     json << ",\"chat_log\":[";
@@ -4123,6 +4276,22 @@ bool TWwdosApp::loadWorkspaceFromFile(const std::string& path)
     // Close current windows
     closeAll();
 
+    // Camera offset the bounds were saved at (pan mode); a file without it is at home.
+    // A file with it keeps off-screen windows where they were (no clamp to the screen below).
+    bool panFile = false;
+    {
+        int px = 0, py = 0;
+        size_t panPos = data.rfind("\"pan\"");
+        size_t lastWin = data.rfind(']');
+        if (panPos != std::string::npos && panPos > lastWin) {
+            panFile = true;
+            size_t pos = data.find('{', panPos);
+            if (pos != std::string::npos) { parseKeyedNumber(data, pos+1, "x", px); parseKeyedNumber(data, pos+1, "y", py); }
+        }
+        pan::g.x = px; pan::g.y = py;
+        if (statusLine) statusLine->drawView();
+    }
+
     // Apply globals
     USE_CONTINUOUS_PATTERN = continuous;
 
@@ -4160,9 +4329,11 @@ bool TWwdosApp::loadWorkspaceFromFile(const std::string& path)
             x = std::max(0, maxW - x - w);
         if (anchor.find("bottom") != std::string::npos)
             y = std::max(0, maxH - y - h);
-        if (x < 0) x = 0; if (y < 0) y = 0;
-        if (x + w > maxW) x = std::max(0, maxW - w);
-        if (y + h > maxH) y = std::max(0, maxH - h);
+        if (!panFile) {
+            if (x < 0) x = 0; if (y < 0) y = 0;
+            if (x + w > maxW) x = std::max(0, maxW - w);
+            if (y + h > maxH) y = std::max(0, maxH - h);
+        }
         TRect bounds(x,y,x+w,y+h);
 
         TWindow *win = nullptr;
@@ -4571,6 +4742,8 @@ std::string TWwdosApp::buildWorkspaceJson()
     json += "\n  ]";
     if (focusedIndex >= 0)
         json += ",\n  \"focusedIndex\": " + std::to_string(focusedIndex);
+    // Bounds above are screen cells; "pan" is the camera offset they were saved at (last key).
+    json += ",\n  \"pan\": { \"x\": " + std::to_string(pan::g.x) + ", \"y\": " + std::to_string(pan::g.y) + " }";
     json += "\n}";
     return json;
 }
