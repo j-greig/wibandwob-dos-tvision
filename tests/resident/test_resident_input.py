@@ -271,7 +271,7 @@ def test_s3(desk):
     R.check(names[:6] == ["File", "Edit", "View", "Window", "Tools", "Help"], f"menu bar listed by name: {names}")
 
     # The resident opens a dialog: it is the resident's, and the person keeps typing.
-    j, _ = q(desk, "resident_menu", choose="Help>About WIBWOBWORLD")
+    j, _ = q(desk, "resident_menu", choose="Help>About WibWob-DOS")
     time.sleep(0.3)
     f = desk.j("resident_front")
     R.check(f["modal"] and f["front"]["kind"] == "dialog", "resident_front reports a modal dialog")
@@ -306,7 +306,7 @@ def test_s3(desk):
     f = desk.j("resident_front")
     R.check(f["menu_open"] and f["front"]["kind"] == "menu", "the person's open menu is reported as a menu")
     items = [i["name"] for i in f["front"].get("items", [])]
-    R.check("About WIBWOBWORLD" in items, f"with its items: {items[:4]}")
+    R.check("About WibWob-DOS" in items, f"with its items: {items[:4]}")
     desk.person_keys("a")
     time.sleep(0.4)
     f = desk.j("resident_front")

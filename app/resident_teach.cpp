@@ -256,7 +256,7 @@ void tickSelftest() {
               jfield(d, "state"));
         break;
     }
-    case 3: queue("resident_menu", {{"choose", "Help>About WIBWOBWORLD"}}); break;
+    case 3: queue("resident_menu", {{"choose", "Help>About WibWob-DOS"}}); break;
     case 4: {
         std::string f = actAs(a, "resident_front", {});
         bool dlg = f.find("\"kind\":\"dialog\"") != std::string::npos;

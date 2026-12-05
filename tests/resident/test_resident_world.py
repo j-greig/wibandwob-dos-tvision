@@ -147,7 +147,7 @@ def test_describe(desk):
     desk.ipc("close_window", id=chat)
 
     # A dialog in front: described by its kind, its controls and its text.
-    desk.ipc("resident_menu", choose="Help>About WIBWOBWORLD", actor="wib")
+    desk.ipc("resident_menu", choose="Help>About WibWob-DOS", actor="wib")
     time.sleep(1.0)
     alld = desk.j("describe")
     dlg = [w for w in alld["windows"] if w["class"] == "dialog"]

@@ -2201,7 +2201,19 @@ void TWwdosApp::handleEvent(TEvent& event)
 
             // Help menu commands
             case cmAbout:
-                messageBox("WIBWOBWORLD Test Pattern Generator\n\nBuilt with Turbo Vision\nつ◕‿◕‿◕༽つ", mfInformation | mfOKButton);
+            {
+                int sw = TScreen::screenWidth, sh = TScreen::screenHeight;
+                int bw = std::min(58, sw - 2), bh = std::min(15, sh - 2);
+                TRect r((sw - bw) / 2, (sh - bh) / 2, (sw - bw) / 2 + bw, (sh - bh) / 2 + bh);
+                messageBoxRect(r,
+                    "\x03WibWob-DOS\n"
+                    "\x03༼つ◕‿◕‿⚆༽つ ༼つ⚆‿◕‿◕༽つ\n\n"
+                    "\x03version 0." WWDOS_BUILD_NO " (" WWDOS_COMMIT ")\n"
+                    "\x03" "Built with Turbo Vision\n\n"
+                    "\x03github.com/j-greig/wibandwob-dos-tvision\n"
+                    "\x03wibandwob.com",
+                    mfInformation | mfOKButton);
+            }
                 clearEvent(event);
                 break;
             case cmKeyboardShortcuts:
@@ -3227,7 +3239,7 @@ TMenuBar* TWwdosApp::initMenuBar(TRect r)
                     *new TMenuItem("~A~bout the residents", resident::cmResidentAbout, kbNoKey)
             ) +
         *new TSubMenu("~H~elp", kbAltH) +
-            *new TMenuItem("~A~bout WIBWOBWORLD", cmAbout, kbNoKey) +
+            *new TMenuItem("~A~bout WibWob-DOS", cmAbout, kbNoKey) +
             *new TMenuItem("~K~eyboard Shortcuts", cmKeyboardShortcuts, kbNoKey) +
             *new TMenuItem("A~P~I Key Help", cmApiKeyHelp, kbNoKey) +
             *new TMenuItem("~L~LM Status", cmLlmStatus, kbNoKey)

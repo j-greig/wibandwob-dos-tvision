@@ -121,6 +121,13 @@ set_source_files_properties(tr808_audio.cpp PROPERTIES COMPILE_DEFINITIONS "WWDO
 # Scores are found in scores/ of the source tree when run from elsewhere.
 set_source_files_properties(sound/sound_host.cpp PROPERTIES COMPILE_DEFINITIONS "WWDOS_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
 target_link_libraries(wwdos PRIVATE tvision tvterm-core)
+# Help > About shows a build number (commits on this branch) and the short commit, read when cmake configures.
+execute_process(COMMAND git rev-list --count HEAD WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+                OUTPUT_VARIABLE WWDOS_BUILD_NO OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+execute_process(COMMAND git rev-parse --short HEAD WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+                OUTPUT_VARIABLE WWDOS_COMMIT OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+set_source_files_properties(wwdos_app.cpp PROPERTIES COMPILE_DEFINITIONS
+    "WWDOS_BUILD_NO=\"${WWDOS_BUILD_NO}\";WWDOS_COMMIT=\"${WWDOS_COMMIT}\"")
 # The machine's sound stream (app/sound/stream.cpp) plays through an AudioQueue.
 if(APPLE)
     target_link_libraries(wwdos PRIVATE "-framework AudioToolbox" "-framework CoreFoundation" "-framework CoreMIDI")

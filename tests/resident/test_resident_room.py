@@ -111,7 +111,7 @@ def test_feed(desk):
     time.sleep(0.3)
 
     # A resident waits on a dialog its own input opened in front of w1.
-    j = desk.j("resident_menu", id=w1, choose="Help>About WIBWOBWORLD", actor="wib")
+    j = desk.j("resident_menu", id=w1, choose="Help>About WibWob-DOS", actor="wib")
     time.sleep(0.8)
     k = desk.j("resident_key", id=w1, text="x", actor="wib")
     time.sleep(0.6)
