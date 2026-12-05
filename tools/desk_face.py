@@ -4,6 +4,7 @@
     python3 tools/desk_face.py run [--sock /tmp/wibwob_pan.sock] [--quiet]   watch the desk until stopped (Ctrl-C)
     python3 tools/desk_face.py narrate [--sock S] [--quiet]                  speak about the focused window as it changes
     python3 tools/desk_face.py say wib|wob "text" [--sock S]                 speak one line with a moving mouth
+    python3 tools/desk_face.py sing FILE [SKIP] [--sock S]                   sing along to audio that is already playing
     python3 tools/desk_face.py reset [--sock S]                              give the slot back to the app
 
 Rest face is ༼つ◕‿◕‿◕༽つ. While Wib talks the right eye is ⚆, while Wob talks the left eye is ⚆, and that voice's
@@ -66,6 +67,42 @@ def speak(who, text):
         time.sleep(0.12)
     face(eyes)
     time.sleep(0.3)
+    face()
+
+
+def sing(path, skip=0.0):
+    """Move the mouths to the loudness of an audio file from SKIP seconds in, in step with the wall clock (start the
+    player at the same moment). A mouth opens on each rise in level; the lead (the ⚆ eye) passes between Wib and Wob
+    at each dip after two seconds, both sing on the loudest frames, and the eyes blink every few seconds."""
+    import array, math
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(skip), "-i", path, "-ac", "1", "-ar", "8000", "-f", "s16le", "-"],
+                         capture_output=True, check=True).stdout
+    pcm, hop = array.array("h", raw), 800  # 0.1 s frames
+    rms = [math.sqrt(sum(x * x for x in pcm[i:i + hop]) / hop) for i in range(0, len(pcm) - hop, hop)]
+    top = max(rms or [1]) or 1
+    who, since, t0, blink = "wib", 0, time.time(), 3.0
+    while True:
+        t = time.time() - t0
+        i = int(t * 10)
+        if i >= len(rms):
+            break
+        near = rms[max(0, i - 6):i + 6]
+        mean = sum(near) / len(near)
+        if rms[i] < 0.03 * top:  # silence: rest
+            face()
+        elif t >= blink:
+            face("―――")
+            blink = t + random.uniform(2.5, 5.0)
+        else:
+            if rms[i] < 0.75 * mean and i - since > 20:
+                who, since = ("wob" if who == "wib" else "wib"), i
+            up = rms[i] > mean * 1.05
+            both = rms[i] > 0.8 * top
+            m0 = random.choice(POOLS["wib"][1:]) if up and (who == "wib" or both) else "‿"
+            m1 = random.choice(POOLS["wob"][1:]) if up and (who == "wob" or both) else "‿"
+            eyes = "⚆◕⚆" if both else ("◕◕⚆" if who == "wib" else "⚆◕◕")
+            ipc("chrome_set", part="kaomoji", text=f"༼つ{eyes[0]}{m0}{eyes[1]}{m1}{eyes[2]}༽つ")
+        time.sleep(max(0, (i + 1) / 10 - (time.time() - t0)))
     face()
 
 
@@ -218,6 +255,8 @@ if __name__ == "__main__":
     try:
         if a[:1] == ["say"] and len(a) == 3 and a[1] in VOICE:
             speak(a[1], a[2])
+        elif a[:1] == ["sing"] and len(a) >= 2:
+            sing(a[1], float(a[2]) if len(a) > 2 else 0.0)
         elif a[:1] == ["reset"]:
             ipc("chrome_set", part="kaomoji", text="")
         elif a[:1] == ["run"]:

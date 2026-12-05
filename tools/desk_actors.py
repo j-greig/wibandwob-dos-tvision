@@ -15,7 +15,7 @@
 Positions are cells inside a window's frame (0,0 is the first cell inside it). Each call returns when
 the move has ended. Text is in the primer-file form: optional first line FPS=n, frames split by ----.
 """
-import json, re, socket, subprocess, threading, time, urllib.parse
+import random, json, re, socket, subprocess, threading, time, urllib.parse
 
 
 class Desk:
@@ -98,9 +98,15 @@ def size(text):
 
 
 class Actor:
-    def __init__(self, desk, name, poses, fg="auto", speed=14.0, voice=None, rate=190):
+    def __init__(self, desk, name, poses, fg="auto", speed=14.0, voice=None, rate=190, face=None):
         """poses: {name: text}; the first is the resting pose, "walk" (if present) is shown while moving.
-        speed is cells per second. voice is a macOS say voice for Actor.say (None: text only)."""
+        speed is cells per second. voice is a macOS say voice for Actor.say (None: text only).
+        face: {"mouth": (row, col), "eyes": [(row, col), ...], "pool": "mouth glyphs", "bar": "wib"|"wob"|None} for the
+        resting pose. With a face the eyes blink every few seconds, the mouth moves while say() speaks, and when bar
+        is set the menu-bar kaomoji moves the same mouth at the same moment."""
+        self.face, self.talking, self.cur = face, False, None
+        if face:
+            threading.Thread(target=self._blink, daemon=True).start()
         self.desk, self.name, self.poses, self.fg, self.speed = desk, name, poses, fg, speed
         self.voice, self.rate, self.line = voice, rate, None
         self.rest = next(iter(poses))
@@ -112,21 +118,92 @@ class Actor:
         if r.startswith("err"):
             raise RuntimeError(r)
 
+    def _faced(self, mouth=None, shut=False):
+        """The resting pose with another mouth glyph, or with the eyes shut."""
+        rows = [list(r) for r in self.poses[self.rest].split("\n")]
+        if mouth:
+            r, c = self.face["mouth"]
+            rows[r][c] = mouth
+        if shut:
+            for r, c in self.face["eyes"]:
+                rows[r][c] = "─"
+        return "\n".join("".join(r) for r in rows)
+
+    def _bar(self, mouth="‿", shut=False):
+        who = self.face.get("bar")
+        if who:
+            e = "―――" if shut else ("◕◕⚆" if who == "wib" else "⚆◕◕")
+            m0, m1 = (mouth, "‿") if who == "wib" else ("‿", mouth)
+            self.desk.ipc("chrome_set", part="kaomoji", text=f"༼つ{e[0]}{m0}{e[1]}{m1}{e[2]}༽つ")
+
+    def _blink(self):
+        while True:
+            time.sleep(random.uniform(2.5, 6.0))
+            if self.talking or self.cur not in (None, self.rest):
+                continue
+            try:
+                self._set(text=self._faced(shut=True))
+                time.sleep(0.16)
+                if not self.talking:
+                    self._set(text=self.poses[self.rest])
+            except (OSError, RuntimeError):
+                return
+
+    def _talk(self, proc, secs):
+        """Move the mouth until the voice stops (or for secs when there is no voice); one blink in a long line."""
+        self.talking, end, n = True, time.time() + (30 if proc else secs), 0
+        try:
+            while time.time() < end and (proc is None or proc.poll() is None):
+                n += 1
+                shut = n % 23 == 0
+                m = random.choice(self.face["pool"])
+                if self.cur in (None, self.rest):
+                    self._set(text=self._faced(m, shut))
+                self._bar(m, shut)
+                time.sleep(0.12)
+            if self.cur in (None, self.rest):
+                self._set(text=self.poses[self.rest])
+            if self.face.get("bar"):
+                self.desk.ipc("chrome_set", part="kaomoji", text="༼つ◕‿◕‿◕༽つ")
+        except (OSError, RuntimeError):
+            pass
+        self.talking = False
+
     def _line_at(self):
         return self.x + (self.w - len(self.line)) // 2, max(0, self.y - 2)
 
+    turn = threading.Lock()      # one voice at a time across every actor on the desk
+
     def say(self, text, secs=2.4):
         """Show one line of text above the figure for secs seconds and speak it with the actor's voice.
-        Returns at once. The line follows walk and hop; cross, jump and fly remove it."""
+        Returns at once. With sound on, a line waits until the actor speaking before it has finished, so two
+        voices never overlap; the text appears when the voice starts. The line follows walk and hop; cross, jump
+        and fly remove it."""
+        if self.voice and self.desk.sound:
+            threading.Thread(target=self._say_turn, args=(text, secs), daemon=True).start()
+        else:
+            self._say_now(text, secs, None)
+
+    def _say_turn(self, text, secs):
+        with Actor.turn:
+            spoken = re.sub(r"[^\w\s.,?!']", " ", text).strip()
+            proc = subprocess.Popen(["say", "-v", self.voice, "-r", str(self.rate), spoken])
+            try:
+                self._say_now(text, secs, proc)
+            except (OSError, RuntimeError):
+                pass
+            proc.wait()
+            time.sleep(0.25)
+
+    def _say_now(self, text, secs, proc):
         self.line = text
         bx, by = self._line_at()
         shown = "\u00a0" + text.replace(" ", "\u00a0") + "\u00a0"   # a plain space in a sprite is see-through
         bx -= 1
         self._set(name=self.name + "!", text=shown, win=self.win or "", x=bx, y=by, fg=self.fg,
                   air=0 if self.win else 1, front=1)
-        if self.voice and self.desk.sound:
-            spoken = re.sub(r"[^\w\s.,?!']", " ", text).strip()
-            subprocess.Popen(["say", "-v", self.voice, "-r", str(self.rate), spoken])
+        if self.face and not self.talking:
+            threading.Thread(target=self._talk, args=(proc, max(1.0, len(text) / 14)), daemon=True).start()
         threading.Timer(secs, lambda: self.hush(text)).start()
 
     def hush(self, only=None):
@@ -140,6 +217,7 @@ class Actor:
             self._set(name=self.name + "!", to_x=bx, to_y=by, ms=ms, arc=arc)
 
     def pose(self, pose):
+        self.cur = pose
         self._set(text=self.poses[pose])
 
     def put(self, win, x, y, pose=None):
