@@ -115,7 +115,12 @@ def up(argv):
         script = ('tell application "Ghostty"\n set cfg to new surface configuration\n'
                   f' set command of cfg to "/bin/zsh -c \'{line}\'"\n set font size of cfg to 11\n'
                   ' set w to new window with configuration cfg\n activate window w\nend tell')
+        before = set(ghostty_windows())
         subprocess.run(["osascript", "-e", script], check=True)
+        time.sleep(1)
+        new = [w for w in ghostty_windows() if w not in before]
+        if new:
+            st.update(cgwin=new[0])
     else:
         sys.exit(f"unknown terminal {term!r}: rex or ghostty")
     json.dump(st, open(STATE, "w"))
@@ -251,6 +256,27 @@ def check():
     return 0 if ok else 1
 
 
+def ghostty_windows():
+    """CoreGraphics ids of Ghostty's normal windows, front first."""
+    js = ('ObjC.import("CoreGraphics"); var l=ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(0,0)));'
+          'l.filter(function(x){return x.kCGWindowOwnerName=="Ghostty" && x.kCGWindowLayer==0})'
+          '.map(function(x){return x.kCGWindowNumber}).join(" ")')
+    return sh("osascript", "-l", "JavaScript", "-e", js).split()
+
+
+def ghostty_raise(wid):
+    """Bring the desk's Ghostty window to the front: Ghostty stops drawing a covered window, so its capture is blank."""
+    js = ('ObjC.import("CoreGraphics"); var l=ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(0,0)));'
+          'var w=l.filter(function(x){return x.kCGWindowNumber==%s})[0]; w ? w.kCGWindowBounds.X+","+w.kCGWindowBounds.Y : ""' % wid)
+    pos = sh("osascript", "-l", "JavaScript", "-e", js).strip()
+    if pos:
+        x, y = (int(float(v)) for v in pos.split(","))
+        subprocess.run(["osascript", "-e", 'tell application "System Events" to tell process "Ghostty" to perform action '
+                        f'"AXRaise" of (first window whose position is {{{x}, {y}}})', "-e",
+                        'tell application "Ghostty" to activate'], capture_output=True)
+        time.sleep(1)
+
+
 def look():
     """Photograph the WWDOS window only (never a whole display: other apps are private). Text capture as fallback."""
     rc = check()
@@ -258,13 +284,19 @@ def look():
           'var w=l.filter(function(x){return x.kCGWindowOwnerName=="Rex" && String(x.kCGWindowName||"").indexOf("WWDOS")==0})[0];'
           'w ? String(w.kCGWindowNumber) : ""')
     wid = subprocess.run(["osascript", "-l", "JavaScript", "-e", js], capture_output=True, text=True).stdout.strip()
+    if state().get("term") == "ghostty":
+        wid = str(state().get("cgwin", ""))
+        if wid in ghostty_windows():
+            ghostty_raise(wid)
+        else:
+            wid = ""
     if wid.isdigit():
         f = "/tmp/wwdos_look.png"
         subprocess.run(["screencapture", "-x", "-o", "-l", wid, f])
         subprocess.run(["sips", "-Z", "1800", f, "--out", f], capture_output=True)
         print("look:", f)
     else:
-        print("note no Rex window named WWDOS found (hidden, or the desk is a tab); text capture only")
+        print("note no desk window found (hidden, a tab, or a Ghostty desk started before cgwin was recorded); text capture only")
     try:
         txt = sh("rex", "capture", "-b", json.load(open("/tmp/wwdos_desk.json"))["block"])
         open("/tmp/wwdos_look.txt", "w").write(txt)
