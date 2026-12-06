@@ -222,6 +222,7 @@ const std::vector<CommandCapability>& get_command_capabilities() {
         {"terminal_status", "What the programs in a terminal window report about themselves with OSC 7501 (working, blocked on a question, done, error, with a message): the headline and every record (id=)", false},
         {"desk_status", "The desk's own OSC 7501 status as the terminal it runs in sees it (Rex shows it on the tab); state=working|blocked|done|error|idle|clear with id=, msg=, kind=, title=, progress= reports a job (a show, a print)", false},
         {"rex_event", "An event from the person's Rex workspace, sent by tools/rex/wibwob_relay.lua: kind=status|exit|bell|block|window|session with block=, session=, label=, state=, status_kind=, app=, msg=, exit=, what=. It goes to the Feed; a blocked or failed program wakes the residents and Scramble remarks on it", false},
+        {"open_rex", "Open a live Rex terminal (a block) as a desk window you can type into: block=<id or label>, optional session=, fit=1 (size the block to the window), x, y, w, h, title. Its program status shows on the frame", false},
         {"rex_world", "What the residents know of the person's Rex workspace: every block's last status and exit, newest first", false},
         {"terminal_record", "Record a terminal window's output as an asciinema v2 cast: action=start file=<path.cast>, action=stop, action=state (id=)", false},
         {"open_cast", "Open a cast player window for an asciinema v2 file (file=, optional x, y, speed=, loop=1, paused=1); no child process runs", false},
@@ -743,6 +744,26 @@ static std::string exec_registry_command_inner(
         return api_spawn_terminal_exec(app, hasBounds ? &bounds : nullptr,
                                        ei != kv.end() ? ei->second : "",
                                        ti != kv.end() ? ti->second : "", hold);
+    }
+    if (name == "open_rex") {
+        // A live Rex terminal as a desk window: a terminal running tools/rex/rex_mirror.py (docs/rex.md).
+        auto get = [&](const char* k) { auto it = kv.find(k); return it == kv.end() ? std::string() : it->second; };
+        std::string block = get("block"), session = get("session");
+        if (block.empty()) return "err open_rex needs block=<id or label> (rex block ls)";
+        auto q = [](const std::string& v) {   // one shell word
+            std::string o = "'";
+            for (char c : v) { if (c == '\'') o += "'\\''"; else o += c; }
+            return o + "'";
+        };
+        std::string exec = "python3 tools/rex/rex_mirror.py " + q(block);
+        if (!session.empty()) exec += " -s " + q(session);
+        if (get("fit") == "1") exec += " --fit";
+        int x = kv.count("x") ? std::atoi(get("x").c_str()) : 2, y = kv.count("y") ? std::atoi(get("y").c_str()) : 1;
+        int w = kv.count("w") ? std::atoi(get("w").c_str()) : 82, h = kv.count("h") ? std::atoi(get("h").c_str()) : 26;
+        TRect bounds(x, y, x + w, y + h);
+        std::string title = get("title");
+        if (title.empty()) title = "Rex: " + block + (session.empty() ? std::string() : " in " + session);
+        return api_spawn_terminal_exec(app, &bounds, exec, title, true);
     }
     if (name == "terminal_write") {
         auto it = kv.find("text");

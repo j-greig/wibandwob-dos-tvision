@@ -731,7 +731,8 @@ public:
         inner_(rec, status), wrapper_(wrapper), exec_(exec), hold_(hold ? "1" : "0"), pidFile_(pidFile)
     {
         const char *sh = std::getenv("SHELL");
-        shell_ = (sh && *sh && wrapper_ != sh) ? sh : "/bin/zsh";
+        // No SHELL (a desk started by a script, a pty test): zsh where it exists (macOS), else sh.
+        shell_ = (sh && *sh && wrapper_ != sh) ? sh : (access("/bin/zsh", X_OK) == 0 ? "/bin/zsh" : "/bin/sh");
         vars_[0] = {"TERM", "xterm-256color"};
         vars_[1] = {"COLORTERM", "truecolor"};
         vars_[2] = {"SHELL", wrapper_.c_str()};

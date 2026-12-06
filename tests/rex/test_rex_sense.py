@@ -87,6 +87,25 @@ class RexSense(unittest.TestCase):
             relay.terminate()
             relay.wait()
 
+    @unittest.skipUnless(rex_bin(), "rex is not installed")
+    def test_open_rex_window(self):
+        """A Rex block as a desk window: its screen shows, typing reaches it, its status marks the frame."""
+        d = self.d
+        sess = f"rsmirror{os.getpid() % 10000}"
+        rex("new", sess, "--", "bash", "--norc")
+        try:
+            time.sleep(0.4)
+            rex("send", "-s", sess, f"clear; echo hello-from-rex; . {HERE}/st.sh; st working app=cargo 'msg=Linking'\n")
+            wid = d.ipc_json("open_rex", block="shell", session=sess, w=60, h=12)["id"]
+            self.assertTrue(wait(lambda: "hello-from-rex" in d.ipc("terminal_read", window_id=wid)))
+            head = wait(lambda: d.ipc_json("terminal_status", id=wid).get("headline"))
+            self.assertEqual((head or {}).get("app"), "cargo")
+            d.ipc("terminal_write", window_id=wid, text="echo typed-in-desk\r")
+            self.assertTrue(wait(lambda: "typed-in-desk" in rex("capture", "-s", sess, "--trim")))
+            self.assertIn(f"Rex: shell in {sess}", d.ipc_json("describe", id=wid)["title"])
+        finally:
+            rex("kill", sess, check=False)
+
 
 if __name__ == "__main__":
     unittest.main()
