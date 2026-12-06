@@ -563,3 +563,47 @@ class TestIpcAuthHandshake:
             assert result is False
         finally:
             sd._AUTH_SECRET = original
+
+
+class TestDesyncedCameras:
+    """A room shares world cells: panning one desk moves nobody else (docs/pan-mode.md)."""
+
+    def test_panning_alone_makes_no_delta(self):
+        home = {"windows": [{"id": "w1", "type": "test_pattern", "x": 10, "y": 4, "w": 20, "h": 8,
+                             "world_x": 10, "world_y": 4}], "pan": {"x": 0, "y": 0}}
+        panned = {"windows": [{"id": "w1", "type": "test_pattern", "x": -20, "y": -6, "w": 20, "h": 8,
+                               "world_x": 10, "world_y": 4}], "pan": {"x": 30, "y": 10}}
+        assert compute_delta(windows_from_state(home), windows_from_state(panned)) is None
+        assert windows_from_state(panned)["w1"]["x"] == 10
+
+    def test_world_move_is_a_delta(self):
+        a = {"windows": [{"id": "w1", "type": "t", "x": 0, "y": 0, "w": 5, "h": 5, "world_x": 30, "world_y": 10}]}
+        b = {"windows": [{"id": "w1", "type": "t", "x": 1, "y": 0, "w": 5, "h": 5, "world_x": 31, "world_y": 10}]}
+        d = compute_delta(windows_from_state(a), windows_from_state(b))
+        assert d and d["update"][0]["x"] == 31
+
+    def _panned_desk(self, cam):
+        calls = []
+        def fake_raw(sock_path, cmd, params):
+            calls.append((cmd, params))
+            if cmd == "pan_state":
+                return json.dumps({"x": cam[0], "y": cam[1]})
+            if cmd == "create_window":
+                return '{"success":true,"id":"w_local"}'
+            return '{"success":true}'
+        def fake_cmd(sock_path, cmd, params):
+            return fake_raw(sock_path, cmd, params) is not None
+        return calls, fake_cmd, fake_raw
+
+    def test_apply_puts_world_cells_through_this_camera(self):
+        calls, fake_cmd, fake_raw = self._panned_desk((30, 10))
+        with patch("state_diff.ipc_command", side_effect=lambda s, c, p: (calls.append((c, p)), True)[1]), \
+             patch("state_diff.ipc_command_raw", side_effect=fake_raw):
+            apply_delta_to_ipc("/tmp/fake.sock", {
+                "add": [{"id": "r1", "type": "test_pattern", "x": 40, "y": 12, "w": 20, "h": 8}],
+                "update": [{"id": "r2", "x": 30, "y": 10}],
+            })
+        create = [p for c, p in calls if c == "create_window"][0]
+        move = [p for c, p in calls if c == "move_window"][0]
+        assert (create["x"], create["y"]) == (10, 2)
+        assert (move["x"], move["y"]) == (0, 0)
