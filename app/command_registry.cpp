@@ -9,6 +9,7 @@
 #include "resident_senses.h"
 #include "desk_mosh.h"
 #include "desk_status.h"
+#include "rex_sense.h"
 #include "resident_life.h"
 #include "resident_hands.h"
 #include "resident_teach.h"
@@ -220,6 +221,8 @@ const std::vector<CommandCapability>& get_command_capabilities() {
         {"terminal_state", "A terminal window's program: state running|paused|exited, its name, seconds paused, and keyboard grab|focus|none (grab: the window holds the keyboard) (id=)", false},
         {"terminal_status", "What the programs in a terminal window report about themselves with OSC 7501 (working, blocked on a question, done, error, with a message): the headline and every record (id=)", false},
         {"desk_status", "The desk's own OSC 7501 status as the terminal it runs in sees it (Rex shows it on the tab); state=working|blocked|done|error|idle|clear with id=, msg=, kind=, title=, progress= reports a job (a show, a print)", false},
+        {"rex_event", "An event from the person's Rex workspace, sent by tools/rex/wibwob_relay.lua: kind=status|exit|bell|block|window|session with block=, session=, label=, state=, status_kind=, app=, msg=, exit=, what=. It goes to the Feed; a blocked or failed program wakes the residents and Scramble remarks on it", false},
+        {"rex_world", "What the residents know of the person's Rex workspace: every block's last status and exit, newest first", false},
         {"terminal_record", "Record a terminal window's output as an asciinema v2 cast: action=start file=<path.cast>, action=stop, action=state (id=)", false},
         {"open_cast", "Open a cast player window for an asciinema v2 file (file=, optional x, y, speed=, loop=1, paused=1); no child process runs", false},
         {"cast_control", "Drive a cast player window: action=play|pause|toggle, seek=<seconds>, speed=<0.25-8>, loop=0|1 (id=, default the focused player)", false},
@@ -929,6 +932,8 @@ static std::string exec_registry_command_inner(
     }
     if (deskmosh::isCommand(name)) return deskmosh::command(name, kv);
     if (name == "desk_status") return deskstatus::command(kv);
+    if (name == "rex_event") return rexsense::event(kv);
+    if (name == "rex_world") return rexsense::world(kv);
     if (name == "describe") return resident::cmdDescribe(kv);
     if (name == "help") return resident::cmdHelp(kv);
     if (name == "resident_undo") return resident::cmdUndo(kv);

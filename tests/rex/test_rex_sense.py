@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""The residents' sense of the person's Rex workspace (app/rex_sense.cpp, tools/rex/wibwob_relay.lua).
+
+    python3 tests/rex/test_rex_sense.py      # rex_event through the socket; with Rex on PATH, the relay end to end
+"""
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+from rexdesk import Desk, rex, rex_bin  # noqa: E402
+
+
+def wait(pred, timeout=6.0):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        v = pred()
+        if v:
+            return v
+        time.sleep(0.1)
+    return pred()
+
+
+class RexSense(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.d = Desk(f"rsense{os.getpid() % 10000}", backend="pty", env={"WWDOS_SLEEP_MS": "0"}).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.d.stop()
+
+    def scramble_text(self):
+        sid = next((w["id"] for w in self.d.ipc_json("get_state")["windows"] if w.get("type") == "scramble"), None)
+        return "\n".join(self.d.ipc_json("window_text", id=sid).get("lines", [])) if sid else ""
+
+    def test_events(self):
+        d = self.d
+        d.ipc("open_scramble")
+        r = d.ipc_json("rex_event", kind="status", block="block:aa", session="agents", label="shell",
+                       state="blocked", status_kind="permission", app="claude-code", msg="Edit 3 files?")
+        self.assertEqual(r["sentence"], 'claude-code is waiting for permission: Edit 3 files? ("shell" in agents)')
+        acts = d.ipc_json("acts", limit=500)["acts"]
+        self.assertTrue(any(a["actor"] == "rex" and "Edit 3 files?" in a["what"] for a in acts))
+        world = d.ipc_json("rex_world")["blocks"]
+        self.assertEqual(world[0]["state"], "blocked")
+        self.assertEqual(world[0]["app"], "claude-code")
+        self.assertTrue(wait(lambda: "waiting on you" in str(self.scramble_text())), "Scramble said nothing")
+        # the desk's own reports come back through Rex: ignored
+        r = d.ipc_json("rex_event", kind="status", block="block:me", state="working", app="wibwob")
+        self.assertIn("ignored", r)
+        # an exit, a bell, a close
+        self.assertIn("exited with status 2", d.ipc_json("rex_event", kind="exit", block="block:bb", session="ci",
+                                                          label="tests", exit="2")["sentence"])
+        self.assertIn("bell", d.ipc_json("rex_event", kind="bell", block="block:bb")["sentence"])
+        d.ipc("rex_event", kind="block", what="closed", block="block:bb")
+        self.assertFalse(any(b["block"] == "block:bb" for b in d.ipc_json("rex_world")["blocks"]))
+        self.assertTrue(d.ipc("rex_event", kind="nonsense").startswith("err"))
+
+    @unittest.skipUnless(rex_bin(), "rex is not installed")
+    def test_relay_end_to_end(self):
+        d = self.d
+        board = tempfile.mkdtemp(prefix="switch-")
+        sess = f"rsagent{os.getpid() % 10000}"
+        relay = subprocess.Popen([rex_bin(), "do", os.path.join(ROOT, "tools/rex/wibwob_relay.lua"), "--all",
+                                  f"repo={ROOT}", f"sock={d.sock}", f"board={board}"],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            time.sleep(1.0)
+            rex("new", sess, "--", "bash", "--norc")
+            time.sleep(0.4)
+            rex("send", "-s", sess, f". {HERE}/st.sh; st blocked kind=question app=agentx 'msg=Which branch?'\n")
+            got = wait(lambda: next((b for b in d.ipc_json("rex_world")["blocks"] if b["app"] == "agentx"), None))
+            self.assertTrue(got, "the relay did not reach the desk")
+            self.assertEqual(got["session"], sess)
+            self.assertEqual(got["msg"], "Which branch?")
+            self.assertTrue(wait(lambda: "Which branch?" in open(os.path.join(board, "switch.board")).read()
+                                 if os.path.exists(os.path.join(board, "switch.board")) else False))
+            self.assertIn("blocked 1", open(os.path.join(board, "switch.data")).read())
+        finally:
+            rex("kill", sess, check=False)
+            relay.terminate()
+            relay.wait()
+
+
+if __name__ == "__main__":
+    unittest.main()

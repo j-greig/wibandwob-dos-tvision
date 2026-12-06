@@ -116,6 +116,7 @@ add_executable(wwdos
     feed_view.cpp
     program_status.cpp
     desk_status.cpp
+    rex_sense.cpp
 )
 target_include_directories(wwdos PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 # The TR-808 finds modules/tr808/samples in the source tree when run from elsewhere.
@@ -244,6 +245,7 @@ add_executable(command_registry_test EXCLUDE_FROM_ALL
     resident_room.cpp
     desk_status.cpp
     program_status.cpp
+    rex_sense.cpp
 )
 target_link_libraries(command_registry_test PRIVATE tvision)
 
