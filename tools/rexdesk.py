@@ -239,6 +239,15 @@ class Desk:
                 os.write(self._pty_fd, ch.encode())
                 time.sleep(0.005)
 
+    def write(self, data: str):
+        """Sends bytes in one write, as a paste, a phone's compose drawer or a mouse report arrives."""
+        if self.backend == "rex":
+            rex("block", "call", "-s", self.session, "-b", self.block, "write", json.dumps({"data": data}), input="")
+        elif self.backend == "tmux":
+            subprocess.run(["tmux", "-L", self.name, "send-keys", "-t", self.name, "-l", data], check=True)
+        else:
+            os.write(self._pty_fd, data.encode())
+
     # ---- the screen
     def capture(self, fmt: str = "text") -> str:
         if self.backend == "rex":

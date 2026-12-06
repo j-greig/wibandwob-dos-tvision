@@ -7,6 +7,7 @@
 /*                                                         */
 /*---------------------------------------------------------*/
 
+#include "paste_keys.h"
 #include "text_editor_view.h"
 #include "ega_theme.h"
 #include "text_wrap.h"
@@ -189,6 +190,7 @@ void TTextEditorView::handleEvent(TEvent &ev)
     TView::handleEvent(ev);
     if (readOnly) return;
 
+    ww::normalisePaste(ev);
     if (ev.what == evKeyDown) {
         bool handled = true;
 

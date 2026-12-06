@@ -517,13 +517,24 @@ public:
         int kaomojiWidth = std::max(12, (int)strwidth(kaomoji) + 1);
         int xPos = size.x - kaomojiWidth;
 
-        if (xPos > 1) {
+        // On a narrow screen (a phone) the menus come first: no face over the last menu.
+        if (xPos > 1 && xPos >= menusEnd()) {
             TDrawBuffer b;
             TAttrPair cNormal = getColor(0x0301);
             b.moveChar(0, ' ', cNormal, kaomojiWidth);
             b.moveStr(0, kaomoji, cNormal);
             writeBuf(xPos, 0, kaomojiWidth, 1, b);
         }
+    }
+
+    // The first column after the menu labels, as TMenuBar::draw lays them out.
+    int menusEnd() const {
+        if (!menuText.empty()) return (int) strwidth(menuText.c_str());
+        int x = 1;
+        if (menu)
+            for (TMenuItem* p = menu->items; p; p = p->next)
+                if (p->name) x += cstrlen(p->name) + 2;
+        return x;
     }
 
     void setMood(KaomojiMood mood, int durationMs = 2000) {
@@ -583,6 +594,7 @@ private:
 namespace pan {
 struct State {
     int x = 0, y = 0; bool dragging = false; TPoint last = {0, 0};
+    bool armed = false, touched = false;  // touch pan: a plain press on bare desk, then whether it moved
     int pendX = 0, pendY = 0;          // drag cells waiting for the next frame
     double remX = 0, remY = 0;         // wheel cells still to travel (eased over frames)
     std::chrono::steady_clock::time_point lastFrame;
@@ -671,6 +683,26 @@ static bool onDesk(TPoint p)
     return TProgram::deskTop->getExtent().contains(TProgram::deskTop->makeLocal(p));
 }
 
+// True when p is on the desk and no window covers it.
+static bool bareDesk(TPoint p)
+{
+    if (!onDesk(p)) return false;
+    TPoint l = TProgram::deskTop->makeLocal(p);
+    TView* hit = TProgram::deskTop->firstThat([](TView* v, void* arg) -> Boolean {
+        return (v->state & sfVisible) && dynamic_cast<TWindow*>(v) && v->getBounds().contains(*(TPoint*) arg);
+    }, &l);
+    return hit == nullptr;
+}
+
+// Touch pan: a phone has no Alt key, so a plain drag on bare desk pans too. On below 80 columns,
+// or always with WWDOS_TOUCH_PAN=1; WWDOS_TOUCH_PAN=0 turns it off.
+static bool touchPan()
+{
+    static int env = [] { const char* v = std::getenv("WWDOS_TOUCH_PAN"); return v && *v ? (*v == '0' ? 0 : 1) : -1; }();
+    if (env >= 0) return env == 1;
+    return TProgram::deskTop && TProgram::deskTop->size.x < 80;
+}
+
 // Called at the end of TWwdosApp::getEvent: Alt+left-drag anywhere on the desk pans (windows do not get that drag), Alt+wheel pans.
 // Consumed events become evNothing. Plain drags and clicks pass through unchanged.
 // Applies waiting motion at most once per frame (8 ms). Drag cells are applied whole; wheel cells
@@ -740,6 +772,29 @@ static void handleInput(TEvent& e)
         }
         return;
     }
+    if (g.armed) {
+        // The press went through to the desk (a click there still works); a move makes it a pan.
+        if (e.what == evMouseMove || e.what == evMouseAuto) {
+            if (e.mouse.where.x != g.last.x || e.mouse.where.y != g.last.y) {
+                g.touched = true;
+                g.pendX += g.last.x - e.mouse.where.x; g.pendY += g.last.y - e.mouse.where.y;
+                g.last = e.mouse.where;
+            }
+            e.what = evNothing;
+            return;
+        }
+        if (e.what == evMouseUp) {
+            if (g.touched) e.what = evNothing;
+            g.armed = g.touched = false;
+            return;
+        }
+        if (e.what == evMouseDown) g.armed = g.touched = false;
+    }
+    if (e.what == evMouseDown && (e.mouse.buttons & mbLeftButton) && !altHeld(e) && touchPan() && bareDesk(e.mouse.where)) {
+        g.armed = true; g.touched = false;
+        g.last = e.mouse.where;
+        return;
+    }
     if (e.what == evMouseDown && (e.mouse.buttons & mbLeftButton) && altHeld(e) && onDesk(e.mouse.where)) {
         g.dragging = true;
         g.last = e.mouse.where;
@@ -800,13 +855,24 @@ public:
             return;
         }
         TStatusLine::draw();
-        drawLlmIndicator();
+        // Below 80 columns (a phone) the keys come first: the indicators go
+        // only where they leave the items whole (rightmost first).
         drawApiIndicator();
+        drawLlmIndicator();
         drawLife();
         drawPan();
     }
 
 private:
+    // The first column after the status items, as TStatusLine::draw lays them out.
+    // From 80 columns up the indicators keep their places, as they always have.
+    int itemsEnd() const {
+        if (size.x >= 80) return 0;
+        int x = 0;
+        for (TStatusItem* p = items; p; p = p->next)
+            if (p->text) x += cstrlen(p->text) + 2;
+        return x;
+    }
     // "PAN x,y" at the far left of the right-hand indicators while the camera is away from home.
     void drawPan()
     {
@@ -815,7 +881,7 @@ private:
         int len = (int)s.size();
         std::string lw = life::statusWord();
         int xPos = size.x - 22 - (lw.empty() ? 0 : (int)strwidth(lw.c_str()) + 2) - len - 2;
-        if (xPos < 1) return;
+        if (xPos < 1 || xPos < itemsEnd()) return;
         TDrawBuffer b;
         TAttrPair c = getColor(0x0301);
         b.moveChar(0, ' ', c, len + 2);
@@ -830,7 +896,7 @@ private:
         if (s.empty()) return;
         int len = (int)strwidth(s.c_str());
         int xPos = size.x - len - 22;
-        if (xPos < 1) return;
+        if (xPos < 1 || xPos < itemsEnd()) return;
         TDrawBuffer b;
         TAttrPair c = getColor(0x0301);
         b.moveChar(0, ' ', c, len + 2);
@@ -861,7 +927,7 @@ private:
         // Place to the left of the API indicator (API indicator ~8 chars from right)
         int labelLen = static_cast<int>(strlen(label));
         int xPos = size.x - labelLen - 10;  // 10 = API indicator width + gap
-        if (xPos < 1) return;
+        if (xPos < 1 || xPos < itemsEnd()) return;
 
         TDrawBuffer b;
         TColorAttr attr(fg, bg);
@@ -894,7 +960,7 @@ private:
 
         int labelLen = strlen(label);
         int xPos = size.x - labelLen - 1;
-        if (xPos < 1) return;
+        if (xPos < 1 || xPos < itemsEnd()) return;
 
         TDrawBuffer b;
         TColorAttr attr(fg, bg);

@@ -6,6 +6,7 @@
 /*                                                         */
 /*---------------------------------------------------------*/
 
+#include "paste_keys.h"
 #include "scramble_view.h"
 #include "scramble_engine.h"
 #include "text_wrap.h"
@@ -609,6 +610,7 @@ void TScrambleInputView::handleEvent(TEvent& event)
 {
     // Handle keyboard events directly — don't pass to TView first
     // (avoids TV's focus-gating on keyboard dispatch)
+    ww::normalisePaste(event);
     if (event.what == evKeyDown) {
         // Block all input while thinking — prevents overloading the API
         if (thinking) {
