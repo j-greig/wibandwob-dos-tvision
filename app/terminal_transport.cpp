@@ -187,6 +187,24 @@ std::string terminal_registry_command(const std::string& name, const std::map<st
         if (!t) return err;
         return stateJson(t);
     }
+    if (name == "terminal_status") {
+        // What the programs in a terminal reported with OSC 7501 (docs/program-status.md).
+        std::string err;
+        TWibWobTerminalWindow* t = target(kv, err);
+        if (!t) return err;
+        std::string j = "{\"id\":\"" + jsonEsc(idOf(t)) + "\"";
+        pstatus::Record head;
+        std::string app;
+        if (t->statusHeadline(head, app)) j += ",\"headline\":" + pstatus::toJson(head, app);
+        j += ",\"records\":[";
+        bool first = true;
+        for (auto& r : t->programStatus()) {
+            if (!first) j += ",";
+            first = false;
+            j += pstatus::toJson(r.first, r.second);
+        }
+        return j + "]}";
+    }
     if (name == "open_cast") {
         std::string file = str(kv, "file"), err;
         if (file.empty()) return "err open_cast needs file=<path.cast>";

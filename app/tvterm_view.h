@@ -2,6 +2,7 @@
 #define TVTERM_VIEW_H
 
 #include "describe.h"
+#include "program_status.h"
 
 // Commands and help contexts of the terminal transport (docs/terminal-transport.md).
 namespace termtransport {
@@ -48,6 +49,9 @@ public:
     long stopRecording(std::string &err) { err = "not recording"; return -1; }
     std::string recordingPath() const { return std::string(); }
     double recordingSeconds() const { return 0; }
+    // Program status (OSC 7501, docs/program-status.md): nothing reports in this build.
+    std::vector<std::pair<pstatus::Record, std::string>> programStatus() const { return {}; }
+    bool statusHeadline(pstatus::Record &, std::string &) const { return false; }
 private:
     std::string fixedTitle_;
 };
@@ -134,6 +138,14 @@ public:
     std::string recordingPath() const;
     double recordingSeconds() const;
 
+    // ---- program status (OSC 7501, docs/program-status.md): what the programs inside say
+    // they are doing, read from the pty by the emulator wrapper.
+    void setStatusStore(std::shared_ptr<pstatus::SharedStore> s) { status_ = std::move(s); }
+    std::vector<std::pair<pstatus::Record, std::string>> programStatus() const;
+    // The record that best says what the terminal is doing, and its effective app.
+    bool statusHeadline(pstatus::Record &out, std::string &app) const;
+    unsigned statusSpin() const { return spin_; }
+
 private:
     using Super = tvterm::BasicTerminalWindow;
     std::string fixedTitle_;
@@ -145,6 +157,13 @@ private:
     std::shared_ptr<ww::CastRecorder> recorder_;
     std::chrono::steady_clock::time_point pausedAt_;
     void transportChanged();
+    std::shared_ptr<pstatus::SharedStore> status_;
+    uint64_t statusSeen_ {0};        // the store version last told to the Feed and /events
+    std::string statusLastSentence_;
+    bool exitedSeen_ {false};
+    unsigned spin_ {0};
+    std::chrono::steady_clock::time_point spinAt_;
+    void pollStatus();
 };
 
 

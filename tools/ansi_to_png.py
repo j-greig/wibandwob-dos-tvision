@@ -27,6 +27,7 @@ from PIL import Image, ImageDraw, ImageFont
 FONT_CANDIDATES = [
     Path.home() / "Repos/wibandwob-heartbeat/.claude/skills/tweet/scripts/fonts/unifont-mono.ttf",
     Path.home() / "Repos/wibandwob-heartbeat/fonts/UnifontExMono.ttf",
+    Path("/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"),   # Linux, cloud sessions
 ]
 # The 16 EGA colours as Turbo Vision's 24-bit backend draws them (xterm-style index order).
 EGA = [
