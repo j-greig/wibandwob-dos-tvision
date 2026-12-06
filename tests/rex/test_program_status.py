@@ -93,6 +93,24 @@ class ProgramStatus(unittest.TestCase):
             self.assertIn("The show finished", root()["msg"])
             self.assertTrue(d.ipc("desk_status", state="working").startswith("err"))
 
+    def test_resume_report(self):
+        # OSC 7577: with a token in its environment the desk tells the terminal how to start it again.
+        import base64, hashlib, re
+        token = "test-token-0123456789abcdef"
+        name = f"psr{os.getpid() % 10000}"
+        with Desk(name, cols=100, rows=30, backend="pty", env={"OSC7577_TOKEN": token}) as d:
+            pat = re.compile(rb"\x1b\]7577;([^\x1b\x07]*)\x1b\\")
+            m = wait(lambda: pat.search(d.raw()))
+            self.assertTrue(m, "the desk sent no OSC 7577 report")
+            body, mac = m.group(1).decode().rsplit(":mac=", 1)
+            self.assertEqual(mac, hashlib.sha256((body + ":" + token).encode()).hexdigest())
+            kv = dict(p.split("=", 1) for p in body.split(":"))
+            self.assertEqual(set(kv), {"pid", "time", "argv", "cwd"})
+            argv0 = base64.b64decode(kv["argv"]).decode()
+            self.assertTrue(os.path.isabs(argv0) and os.path.basename(argv0) == "wwdos", argv0)
+            self.assertEqual(base64.b64decode(kv["cwd"]).decode(), os.getcwd())
+            self.assertLess(abs(int(kv["time"]) - time.time()), 30)
+
     def test_backends(self):
         for b in backends():
             with self.subTest(backend=b):
