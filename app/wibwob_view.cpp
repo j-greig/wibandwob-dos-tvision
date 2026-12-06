@@ -5,6 +5,7 @@
 /*                                                         */
 /*---------------------------------------------------------*/
 
+#include "paste_keys.h"
 #include "resident_senses.h"
 #include "wibwob_view.h"
 #include "describe.h"
@@ -426,6 +427,7 @@ void TWibWobInputView::handleEvent(TEvent& event) {
         }
     }
 
+    ww::normalisePaste(event);
     if (event.what == evKeyDown && inputEnabled) {
         switch (event.keyDown.keyCode) {
             case kbEnter:
