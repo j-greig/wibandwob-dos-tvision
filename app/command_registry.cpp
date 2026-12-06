@@ -8,6 +8,7 @@
 #include "resident_input.h"
 #include "resident_senses.h"
 #include "desk_mosh.h"
+#include "desk_status.h"
 #include "resident_life.h"
 #include "resident_hands.h"
 #include "resident_teach.h"
@@ -217,6 +218,8 @@ const std::vector<CommandCapability>& get_command_capabilities() {
         {"terminal_resume", "Resume a paused terminal window's program from where it stopped (id=, default as terminal_pause)", false},
         {"terminal_toggle", "Pause a running terminal window's program, or resume a paused one (id=, default as terminal_pause)", false},
         {"terminal_state", "A terminal window's program: state running|paused|exited, its name, seconds paused, and keyboard grab|focus|none (grab: the window holds the keyboard) (id=)", false},
+        {"terminal_status", "What the programs in a terminal window report about themselves with OSC 7501 (working, blocked on a question, done, error, with a message): the headline and every record (id=)", false},
+        {"desk_status", "The desk's own OSC 7501 status as the terminal it runs in sees it (Rex shows it on the tab); state=working|blocked|done|error|idle|clear with id=, msg=, kind=, title=, progress= reports a job (a show, a print)", false},
         {"terminal_record", "Record a terminal window's output as an asciinema v2 cast: action=start file=<path.cast>, action=stop, action=state (id=)", false},
         {"open_cast", "Open a cast player window for an asciinema v2 file (file=, optional x, y, speed=, loop=1, paused=1); no child process runs", false},
         {"cast_control", "Drive a cast player window: action=play|pause|toggle, seek=<seconds>, speed=<0.25-8>, loop=0|1 (id=, default the focused player)", false},
@@ -925,6 +928,7 @@ static std::string exec_registry_command_inner(
         if (name == "look_mark") return resident::cmdMark(kv);
     }
     if (deskmosh::isCommand(name)) return deskmosh::command(name, kv);
+    if (name == "desk_status") return deskstatus::command(kv);
     if (name == "describe") return resident::cmdDescribe(kv);
     if (name == "help") return resident::cmdHelp(kv);
     if (name == "resident_undo") return resident::cmdUndo(kv);

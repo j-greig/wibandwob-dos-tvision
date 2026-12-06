@@ -114,6 +114,8 @@ add_executable(wwdos
     figlet_text_view.cpp
     backrooms_tv_view.cpp
     feed_view.cpp
+    program_status.cpp
+    desk_status.cpp
 )
 target_include_directories(wwdos PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 # The TR-808 finds modules/tr808/samples in the source tree when run from elsewhere.
@@ -220,6 +222,10 @@ add_test(NAME tr808_engine COMMAND tr808_engine_test)
 add_executable(sound_test sound/sound_test.cpp sound/synth.cpp sound/mixer.cpp sound/ears.cpp sound/score.cpp sound/tracker.cpp sound/jam_rule.cpp sound/voice.cpp)
 add_test(NAME sound COMMAND sound_test)
 
+# OSC 7501 parser, store and scanner (docs/program-status.md)
+add_executable(program_status_test program_status_test.cpp program_status.cpp)
+add_test(NAME program_status COMMAND program_status_test)
+
 # command_registry_test (native ctest coverage for registry capability payload)
 add_executable(command_registry_test EXCLUDE_FROM_ALL
     command_registry_test.cpp
@@ -236,6 +242,8 @@ add_executable(command_registry_test EXCLUDE_FROM_ALL
     resident_teach.cpp
     resident_listen.cpp
     resident_room.cpp
+    desk_status.cpp
+    program_status.cpp
 )
 target_link_libraries(command_registry_test PRIVATE tvision)
 

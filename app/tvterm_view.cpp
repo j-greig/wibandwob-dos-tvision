@@ -32,6 +32,8 @@
 #endif
 #include "terminal_transport.h"
 #include "cast_record.h"
+#include "desk_status.h"
+#include "resident_senses.h"
 
 // Command IDs for tvterm integration — must not collide with existing app commands.
 // These are wired through TVTermConstants so tvterm-core uses our IDs. Every field is
@@ -71,6 +73,8 @@ TWibWobTerminalWindow::TWibWobTerminalWindow(
 
 void TWibWobTerminalWindow::handleEvent(TEvent &ev)
 {
+    if (ev.what == evBroadcast && ev.message.command == termConsts.cmCheckTerminalUpdates)
+        pollStatus();
     // Alt-P reaches the window as a key when a resident addresses it (resident_key id=),
     // and as cmTermToggle from the status line or the Window menu when a person presses it.
     if ((ev.what == evKeyDown && ev.keyDown.keyCode == kbAltP) ||
@@ -519,6 +523,65 @@ void TWibWobTerminalWindow::transportChanged()
     if (frame) frame->drawView();
 }
 
+// ---------------------------------------------------------------- program status (OSC 7501)
+
+std::vector<std::pair<pstatus::Record, std::string>> TWibWobTerminalWindow::programStatus() const
+{
+    return status_ ? status_->snapshot() : std::vector<std::pair<pstatus::Record, std::string>>{};
+}
+
+bool TWibWobTerminalWindow::statusHeadline(pstatus::Record &out, std::string &app) const
+{
+    return status_ && status_->headline(out, app);
+}
+
+// Every idle pass: the program exiting drops working and blocked records (the spec's lifetime
+// rule); a change goes to the frame, the Feed (one act in the program's name) and /events.
+void TWibWobTerminalWindow::pollStatus()
+{
+    if (!status_) return;
+    if (!exitedSeen_ && runState() == RunState::Exited)
+    {
+        exitedSeen_ = true;
+        std::lock_guard<std::mutex> g(status_->m);
+        status_->store.dropTransient();
+    }
+    uint64_t v = status_->version();
+    pstatus::Record head;
+    std::string app;
+    bool has = status_->headline(head, app);
+    auto now = std::chrono::steady_clock::now();
+    if (has && head.state == "working" && now - spinAt_ > std::chrono::milliseconds(250))
+    {
+        ++spin_;
+        spinAt_ = now;
+        if (frame) frame->drawView();
+    }
+    if (v == statusSeen_) return;
+    statusSeen_ = v;
+    if (frame) frame->drawView();
+    const auto &hk = resident::hooks();
+    std::string id = hk.idOf ? hk.idOf(this) : std::string();
+    std::string sentence = has ? pstatus::sentence(head, app) : std::string();
+    if (sentence != statusLastSentence_)
+    {
+        statusLastSentence_ = sentence;
+        // The Feed: once per change of what the terminal says, in the program's name.
+        resident::addAct(resident::Who{app.empty() ? std::string("program") : app, resident::Source::App},
+                         has ? sentence : std::string("cleared its status"), id, "program status");
+    }
+    std::string j = "{\"id\":\"" + id + "\",\"records\":[";
+    bool first = true;
+    for (auto &r : status_->snapshot())
+    {
+        if (!first) j += ",";
+        first = false;
+        j += pstatus::toJson(r.first, r.second);
+    }
+    j += "]}";
+    deskstatus::publish("program_status", j);
+}
+
 // ---------------------------------------------------------------- the frame's mark
 
 namespace {
@@ -542,6 +605,21 @@ public:
         TColorAttr col = mapColor((state & sfActive) ? 3 : 1);
         b.moveStr(0, w->isPaused() ? "[►]" : "[‖]", col);
         writeLine(x, 0, 3, 1, b);
+        // Program status: the program's own mark left of the transport mark, as Rex marks a tab.
+        pstatus::Record head;
+        std::string app;
+        if (x >= 4 && w->statusHeadline(head, app))
+        {
+            const char *m = pstatus::mark(head, w->statusSpin());
+            if (*m)
+            {
+                TDrawBuffer s;
+                s.moveStr(0, "[", col);
+                s.moveStr(1, m, col);
+                s.moveStr(2, "]", col);
+                writeLine(x - 4, 0, 3, 1, s);
+            }
+        }
     }
 
     void handleEvent(TEvent &ev) override
@@ -572,33 +650,65 @@ TFrame *TWibWobTerminalWindow::initTermFrame(TRect r)
 
 namespace {
 
-// Passes everything to tvterm's vterm emulator and gives the program's output, as it is
-// read from the pty, to the window's cast recorder (when it is recording).
+// Passes everything to tvterm's vterm emulator, gives the program's output, as it is read from
+// the pty, to the window's cast recorder (when it is recording), and reads the program status
+// reports (OSC 7501) in it into the window's store. libvterm ignores OSC 7501 itself.
 class RecordingEmulator final : public tvterm::TerminalEmulator
 {
 public:
-    RecordingEmulator(tvterm::TerminalEmulator &inner, std::shared_ptr<ww::CastRecorder> rec) :
-        inner_(inner), rec_(std::move(rec)) {}
+    RecordingEmulator(tvterm::TerminalEmulator &inner, tvterm::Writer &w, std::shared_ptr<ww::CastRecorder> rec,
+                      std::shared_ptr<pstatus::SharedStore> status) :
+        inner_(inner), writer_(w), rec_(std::move(rec)), status_(std::move(status))
+    {
+        scan_.on7501 = [this](const std::string &body) {
+            pstatus::Report rep;
+            if (!status_ || !pstatus::parseBody(body, rep)) return;
+            if (rep.query) {
+                std::string reply = pstatus::queryReply();
+                writer_.write(TSpan<const char>(reply.data(), reply.size()));
+                return;
+            }
+            std::lock_guard<std::mutex> g(status_->m);
+            status_->store.apply(rep.rec);
+        };
+        scan_.onPrompt = [this] {
+            if (!status_) return;
+            std::lock_guard<std::mutex> g(status_->m);
+            status_->store.dropTransient();
+        };
+        scan_.onReset = [this] {
+            if (!status_) return;
+            std::lock_guard<std::mutex> g(status_->m);
+            status_->store.clearAll();
+        };
+    }
     ~RecordingEmulator() { delete &inner_; }
     void handleEvent(const tvterm::TerminalEvent &ev) noexcept override
     {
-        if (ev.type == tvterm::TerminalEventType::ClientDataRead && rec_)
-            rec_->output(ev.clientDataRead.data, ev.clientDataRead.size);
+        if (ev.type == tvterm::TerminalEventType::ClientDataRead)
+        {
+            if (rec_) rec_->output(ev.clientDataRead.data, ev.clientDataRead.size);
+            scan_.feed(ev.clientDataRead.data, ev.clientDataRead.size);
+        }
         inner_.handleEvent(ev);
     }
     void updateState(tvterm::TerminalState &state) noexcept override { inner_.updateState(state); }
 private:
     tvterm::TerminalEmulator &inner_;
+    tvterm::Writer &writer_;
     std::shared_ptr<ww::CastRecorder> rec_;
+    std::shared_ptr<pstatus::SharedStore> status_;
+    pstatus::Scanner scan_;
 };
 
 class RecordingEmulatorFactory final : public tvterm::TerminalEmulatorFactory
 {
 public:
-    explicit RecordingEmulatorFactory(std::shared_ptr<ww::CastRecorder> rec) : rec_(std::move(rec)) {}
+    RecordingEmulatorFactory(std::shared_ptr<ww::CastRecorder> rec, std::shared_ptr<pstatus::SharedStore> status) :
+        rec_(std::move(rec)), status_(std::move(status)) {}
     tvterm::TerminalEmulator &create(TPoint size, tvterm::Writer &w) noexcept override
     {
-        return *new RecordingEmulator(inner_.create(size, w), rec_);
+        return *new RecordingEmulator(inner_.create(size, w), w, rec_, status_);
     }
     TSpan<const tvterm::EnvironmentVar> getCustomEnvironment() noexcept override
     {
@@ -607,6 +717,7 @@ public:
 private:
     tvterm::VTermEmulatorFactory inner_;
     std::shared_ptr<ww::CastRecorder> rec_;
+    std::shared_ptr<pstatus::SharedStore> status_;
 };
 
 // Wraps the vterm factory and adds the environment that makes tools/term_exec.sh the
@@ -615,8 +726,9 @@ class ExecEmulatorFactory final : public tvterm::TerminalEmulatorFactory
 {
 public:
     ExecEmulatorFactory(const std::string &wrapper, const std::string &exec, bool hold,
-                        const std::string &pidFile, std::shared_ptr<ww::CastRecorder> rec) :
-        inner_(rec), wrapper_(wrapper), exec_(exec), hold_(hold ? "1" : "0"), pidFile_(pidFile)
+                        const std::string &pidFile, std::shared_ptr<ww::CastRecorder> rec,
+                        std::shared_ptr<pstatus::SharedStore> status) :
+        inner_(rec, status), wrapper_(wrapper), exec_(exec), hold_(hold ? "1" : "0"), pidFile_(pidFile)
     {
         const char *sh = std::getenv("SHELL");
         shell_ = (sh && *sh && wrapper_ != sh) ? sh : "/bin/zsh";
@@ -689,7 +801,8 @@ TWindow* createTerminalWindowExec(const TRect &bounds, const std::string &exec, 
     snprintf(pidFile, sizeof(pidFile), "/tmp/wwdos-term-%d-%u.pid", (int) getpid(), ++counter);
     unlink(pidFile);
     auto rec = std::make_shared<ww::CastRecorder>();
-    ExecEmulatorFactory factory(wrapper, exec, hold, pidFile, rec);
+    auto status = std::make_shared<pstatus::SharedStore>();
+    ExecEmulatorFactory factory(wrapper, exec, hold, pidFile, rec, status);
     TPoint viewSize = BasicTerminalWindow::viewSize(bounds);
     // No message box: this runs from the API with nobody at the keyboard.
     std::vector<pid_t> before = termChildPids();
@@ -700,6 +813,7 @@ TWindow* createTerminalWindowExec(const TRect &bounds, const std::string &exec, 
     w->setChildPidFile(pidFile);
     w->setLeaderPid(newChild(before));
     w->setRecorder(rec);
+    w->setStatusStore(status);
     return w;
 }
 
@@ -707,7 +821,8 @@ TWindow* createTerminalWindow(const TRect &bounds)
 {
     using namespace tvterm;
     auto rec = std::make_shared<ww::CastRecorder>();
-    RecordingEmulatorFactory factory(rec);
+    auto status = std::make_shared<pstatus::SharedStore>();
+    RecordingEmulatorFactory factory(rec, status);
     TPoint viewSize = BasicTerminalWindow::viewSize(bounds);
     std::vector<pid_t> before = termChildPids();
     auto *termCtrl = TerminalController::create(viewSize, factory, onTermError);
@@ -716,6 +831,7 @@ TWindow* createTerminalWindow(const TRect &bounds)
     auto *w = new TWibWobTerminalWindow(bounds, *termCtrl);
     w->setLeaderPid(newChild(before));
     w->setRecorder(rec);
+    w->setStatusStore(status);
     return w;
 }
 
@@ -741,6 +857,9 @@ std::string TWibWobTerminalWindow::describeState() const {
     case RunState::Running: if (!prog.empty()) s += "; running " + prog; break;
     }
     if (keyboard() == "grab") s += "; it holds the keyboard (Alt-End or terminal_release gives it back)";
+    pstatus::Record head;
+    std::string app;
+    if (statusHeadline(head, app)) s += "; " + pstatus::sentence(head, app);
 #endif
     return s;
 }

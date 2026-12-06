@@ -3436,6 +3436,8 @@ std::string command(const std::string& name, const KV& kv) {
     return "";
 }
 
+bool asleep() { return g_asleep; }
+
 const char* kaomoji() {
     if (!g_asleep) return nullptr;
     return dreamAlive() ? "༼つ-‿-‿-༽つ ~~" : "༼つ-‿-‿-༽つ zZ";

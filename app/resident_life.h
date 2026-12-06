@@ -95,6 +95,8 @@ std::string command(const std::string& name, const KV& kv);
 // What the menu bar's kaomoji slot and the status line show for the residents' state;
 // nullptr / "" when there is nothing to add.
 const char* kaomoji();
+// True while the residents sleep (nobody there for WWDOS_SLEEP_MS).
+bool asleep();
 std::string statusWord();
 
 // Menu commands of Tools > Residents handled here.

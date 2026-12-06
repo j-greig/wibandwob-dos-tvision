@@ -161,6 +161,7 @@ class TWindow; TWindow* createAsciiGridDemoWindow(const TRect &bounds);
 // Local API IPC bridge (Unix domain socket)
 #include "api_ipc.h"
 #include "command_registry.h"
+#include "desk_status.h"
 
 // SIGTERM or SIGHUP (a shutdown, a closed terminal): the residents write their self to disk
 // from idle(), then the app quits. tvision's own SIGTERM handler chains to this one.
@@ -186,6 +187,7 @@ struct TLifeEditorWindow : public TTextEditorWindow {
     }
 };
 static void onQuitSignal(int signo) { g_quitSignal = signo; }
+static std::string g_closeHow = "Exit";   // how the app closed, for the desk's resume report
 #include "window_type_registry.h"
 
 // Find first existing primer directory across module paths.
@@ -1506,6 +1508,47 @@ TWwdosApp::TWwdosApp() :
     fprintf(stderr, "[wibwob] IPC socket: %s\n", sockPath.c_str());
     // The chat's bridge (app/llm/sdk_bridge) reaches the desktop through this socket.
     setenv("WWDOS_SOCKET", sockPath.c_str(), 1);
+
+    // The desk's own OSC 7501 status (docs/program-status.md): what is running, read each tick.
+    deskstatus::setPublish([this](const char* type, const std::string& json) {
+        if (ipcServer) ipcServer->publish_event(type, json);
+    });
+    deskstatus::setProbe([this](deskstatus::Live& live) {
+        live.asleep = life::asleep();
+        if (scrambleEngine.isBusy()) {
+            pstatus::Record r; r.id = "scramble"; r.state = "working"; r.app = "scramble"; r.msg = "Scramble is thinking";
+            live.jobs.push_back(r);
+        }
+        if (!deskTop) return;
+        TView* first = deskTop->first();
+        if (!first) return;
+        TView* v = first;
+        do {
+            TWindow* w = dynamic_cast<TWindow*>(v);
+            std::string id;
+            if (w) { auto it = winToId.find(w); if (it != winToId.end()) id = it->second; }
+            if (!id.empty()) {
+                if (auto* chat = dynamic_cast<TWibWobWindow*>(w)) {
+                    if (chat->isReplying()) {
+                        pstatus::Record r; r.id = id; r.state = "working"; r.app = "wibwob"; r.msg = "Wib&Wob are replying";
+                        live.jobs.push_back(r);
+                    }
+                } else if (auto* term = dynamic_cast<TWibWobTerminalWindow*>(w)) {
+                    // Nested status: a program in a desk terminal reports to the desk, the desk to Rex.
+                    pstatus::Record head;
+                    std::string app;
+                    if (term->statusHeadline(head, app) && head.state != "idle") {
+                        head.id = id;
+                        head.app = app;
+                        const char* t = term->getTitle(0);
+                        if (t && *t) head.title = std::string(t).substr(0, 60);
+                        live.jobs.push_back(head);
+                    }
+                }
+            }
+            v = v->next;
+        } while (v != first);
+    });
 
     if (!ipcServer->start(sockPath)) {
         fprintf(stderr, "[wibwob] ERROR: IPC server failed to start on %s\n", sockPath.c_str());
@@ -3333,6 +3376,7 @@ void TWwdosApp::run()
     // Call parent run to initialize everything first
     TApplication::run();
     life::close("exit");   // the self goes back to disk while the desktop still exists
+    deskstatus::shutdown(g_closeHow);
 }
 
 TRect TWwdosApp::calculateWindowBounds(const std::string& filePath)
@@ -3468,6 +3512,7 @@ void TWwdosApp::getEvent(TEvent& event)
     deskmosh::screenAfter();
     // The key that wakes the residents or closes the boot screen is used up here, before it is
     // logged as the person's typing: it is logged once, as what it did.
+    if (!fromPut && (event.what & (evKeyDown | evMouseDown))) deskstatus::personSeen();
     if (!fromPut && (event.what & (evKeyDown | evMouse))) life::consoleInput(event);
     resident::noteOrigin(event, fromPut);
     resident::afterBase(event);
@@ -3489,9 +3534,11 @@ void TWwdosApp::idle()
     sprites::tick();
     deskmosh::tick();
     life::tick();
+    deskstatus::tick();   // the desk's OSC 7501 status to the terminal it runs in
     sound::poll();   // MIDI input to the synth (app/sound)
     if (g_quitSignal) {
         life::close(g_quitSignal == SIGTERM ? "SIGTERM" : "SIGHUP");
+        g_closeHow = g_quitSignal == SIGTERM ? "SIGTERM" : "SIGHUP";
         g_quitSignal = 0;
         TEvent quit = {};
         quit.what = evCommand;

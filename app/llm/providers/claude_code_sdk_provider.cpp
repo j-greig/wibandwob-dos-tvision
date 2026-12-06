@@ -5,6 +5,7 @@
 /*                                                         */
 /*---------------------------------------------------------*/
 
+#include "../../desk_status.h"
 #include "claude_code_sdk_provider.h"
 #include "../base/llm_provider_factory.h"
 #include "../base/path_search.h"
@@ -514,6 +515,11 @@ void ClaudeCodeSDKProvider::poll() {
                         : WIFSIGNALED(st) ? "signal " + std::to_string(WTERMSIG(st)) : "status " + std::to_string(st);
         resident::addAct(resident::Who{"app", resident::Source::App}, "the chat's bridge process ended (" + how + ")", "",
                          "child process died");
+        {
+            pstatus::Record r; r.id = "chat"; r.state = "error"; r.app = "wibwob";
+            r.msg = "The chat's bridge process ended (" + how + ")";
+            deskstatus::report(r);
+        }
         nodeBridge->pid = -1;
         nodeBridge->shutdown();
         streamingActive = false;

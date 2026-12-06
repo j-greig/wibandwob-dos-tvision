@@ -170,6 +170,8 @@ public:
 
     // API: queue a user message to be processed when the engine is idle
     void injectUserMessage(const std::string& text) { pendingAsk_ = text; pendingAskWho_ = resident::currentWho(); }
+    // True while a reply streams (the desk's OSC 7501 status, desk_status.cpp).
+    bool isReplying() const { return busy(); }
 
 private:
     static TFrame* initFrame(TRect r);
