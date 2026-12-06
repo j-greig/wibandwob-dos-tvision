@@ -135,6 +135,31 @@ def ipc_command_raw(sock_path: str, cmd: str, params: dict[str, Any]) -> str | N
 
 # ── State extraction ──────────────────────────────────────────────────────────
 
+def _to_world(win: dict) -> dict:
+    """Desynced cameras: a room shares world cells, not screen cells.
+
+    A panned desk (docs/pan-mode.md) reports screen x/y plus world_x/world_y. The room keeps the
+    world position, so one visitor panning moves nobody else's view and sends no delta; each
+    desk turns world back into its own screen cells when it applies a delta (_camera).
+    """
+    if "world_x" not in win and "world_y" not in win:
+        return win
+    out = dict(win)
+    out["x"] = out.pop("world_x", out.get("x", 0))
+    out["y"] = out.pop("world_y", out.get("y", 0))
+    return out
+
+
+def _camera(sock_path: str) -> tuple[int, int]:
+    """This desk's pan offset (world = screen + offset); 0,0 for a desk without pan mode."""
+    raw = ipc_command_raw(sock_path, "pan_state", {})
+    try:
+        p = json.loads(raw) if raw else {}
+        return int(p.get("x", 0)), int(p.get("y", 0))
+    except (ValueError, TypeError, AttributeError):
+        return 0, 0
+
+
 def _normalise_win(win: dict) -> dict:
     """Normalise width/height → w/h so compute_delta comparisons are stable.
 
@@ -175,7 +200,7 @@ def windows_from_state(state: dict) -> dict[str, dict]:
     for win in raw:
         if not isinstance(win, dict):
             continue
-        norm = _normalise_win(win)
+        norm = _to_world(_normalise_win(win))
         if norm.get("type") in _INTERNAL_TYPES:
             continue
         wid = norm.get("id") or norm.get("title", "")
@@ -274,6 +299,7 @@ def apply_delta_to_ipc(
     Returns list of applied command strings for logging/testing.
     """
     applied = []
+    cam_x, cam_y = _camera(sock_path) if (delta.get("add") or delta.get("update")) else (0, 0)
 
     def _map_id(remote_id: str) -> str:
         if not remote_id:
@@ -286,8 +312,8 @@ def apply_delta_to_ipc(
             applied.append(f"SKIP create_window internal type={win_type}")
             continue
         rect = _rect(win)
-        x = rect.get("x", 0)
-        y = rect.get("y", 0)
+        x = rect.get("x", 0) - cam_x
+        y = rect.get("y", 0) - cam_y
         w = rect.get("w") or rect.get("width", 40)
         h = rect.get("h") or rect.get("height", 20)
         params: dict = {"type": win_type, "x": x, "y": y, "w": w, "h": h}
@@ -334,12 +360,13 @@ def apply_delta_to_ipc(
             # Defaulting to 0 when keys are absent would send spurious move_window
             # x=0 y=0 for size-only updates.
             if "x" in rect and "y" in rect:
+                sx, sy = rect["x"] - cam_x, rect["y"] - cam_y
                 ok = ipc_command(sock_path, "move_window", {
                     "id": wid,
-                    "x": rect["x"],
-                    "y": rect["y"],
+                    "x": sx,
+                    "y": sy,
                 })
-                tag = f"move_window id={remote_id} x={rect['x']} y={rect['y']}"
+                tag = f"move_window id={remote_id} x={sx} y={sy}"
                 if wid != remote_id:
                     tag += f" local_id={wid}"
                 applied.append(tag if ok else f"FAIL {tag}")
