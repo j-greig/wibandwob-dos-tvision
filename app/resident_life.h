@@ -97,6 +97,8 @@ std::string command(const std::string& name, const KV& kv);
 const char* kaomoji();
 // True while the residents sleep (nobody there for WWDOS_SLEEP_MS).
 bool asleep();
+// Wakes sleeping residents for something from outside the desk (a Rex event); nothing when awake.
+void wakeFor(const std::string& actor, const std::string& how);
 std::string statusWord();
 
 // Menu commands of Tools > Residents handled here.

@@ -162,6 +162,7 @@ class TWindow; TWindow* createAsciiGridDemoWindow(const TRect &bounds);
 #include "api_ipc.h"
 #include "command_registry.h"
 #include "desk_status.h"
+#include "rex_sense.h"
 
 // SIGTERM or SIGHUP (a shutdown, a closed terminal): the residents write their self to disk
 // from idle(), then the app quits. tvision's own SIGTERM handler chains to this one.
@@ -1512,6 +1513,12 @@ TWwdosApp::TWwdosApp() :
     // The desk's own OSC 7501 status (docs/program-status.md): what is running, read each tick.
     deskstatus::setPublish([this](const char* type, const std::string& json) {
         if (ipcServer) ipcServer->publish_event(type, json);
+    });
+    // Scramble remarks on what happens in the person's other Rex tabs (rex_sense.cpp).
+    rexsense::setSay([this](const std::string& line) {
+        if (!scrambleWindow) return;
+        if (auto* mv = scrambleWindow->getMessageView()) mv->addMessage("scramble", line);
+        if (auto* sv = scrambleWindow->getView()) sv->say(line);
     });
     deskstatus::setProbe([this](deskstatus::Live& live) {
         live.asleep = life::asleep();

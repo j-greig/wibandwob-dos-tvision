@@ -3437,6 +3437,7 @@ std::string command(const std::string& name, const KV& kv) {
 }
 
 bool asleep() { return g_asleep; }
+void wakeFor(const std::string& actor, const std::string& how) { wakeUp(Who{actor, Source::App}, how); }
 
 const char* kaomoji() {
     if (!g_asleep) return nullptr;

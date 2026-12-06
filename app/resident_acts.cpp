@@ -733,6 +733,7 @@ bool readOnly(const std::string& name, const KV& kv) {
     // The terminal transport logs its own acts with what changed (terminal_transport.cpp).
     if (name == "terminal_state" || name == "terminal_pause" || name == "terminal_resume" || name == "terminal_toggle" || name == "terminal_release") return true;
     if (name == "terminal_status" || (name == "desk_status" && str(kv, "state").empty())) return true;   // OSC 7501 reads
+    if (name == "rex_world" || name == "rex_event") return true;   // rex_event logs its own act, as actor rex (rex_sense.cpp)
     if (name == "cast_state" || (name == "terminal_record" && (str(kv, "action").empty() || str(kv, "action") == "state"))) return true;
     if (name == "midi") { std::string a = str(kv, "action"); return a.empty() || a == "state" || a == "log"; }
     if (name == "resident_manners") return !has(kv, "clear");
