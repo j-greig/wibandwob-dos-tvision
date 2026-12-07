@@ -1,0 +1,308 @@
+{
+ "animated-spinner": {
+  "alt": "A four-frame spinning bar loading animation drawn with pipe, slash and dash characters.",
+  "tags": [
+   "spinner",
+   "loading",
+   "animation",
+   "animated",
+   "progress",
+   "wait",
+   "rotating",
+   "bar",
+   "frames",
+   "busy"
+  ]
+ },
+ "ascii-portrait": {
+  "alt": "A framed box of scattered random punctuation symbols labelled as a portrait sample.",
+  "tags": [
+   "portrait",
+   "face",
+   "person",
+   "pattern",
+   "texture",
+   "noise",
+   "scatter",
+   "framed",
+   "random",
+   "sample"
+  ]
+ },
+ "box-pattern": {
+  "alt": "A grid of boxes with alternating star and plus symbols inside each cell.",
+  "tags": [
+   "box",
+   "grid",
+   "pattern",
+   "tiles",
+   "cells",
+   "border",
+   "table",
+   "checkerboard",
+   "star",
+   "plus",
+   "geometric"
+  ]
+ },
+ "circuit-trace": {
+  "alt": "A wide framed field of scattered symbols suggesting circuit traces.",
+  "tags": [
+   "circuit",
+   "electronics",
+   "trace",
+   "wires",
+   "pattern",
+   "texture",
+   "board",
+   "tech",
+   "noise",
+   "scatter"
+  ]
+ },
+ "deep-signal": {
+  "alt": "A framed field of scattered slashes, dots and symbols like noisy signal static.",
+  "tags": [
+   "signal",
+   "deep",
+   "noise",
+   "static",
+   "pattern",
+   "texture",
+   "scatter",
+   "transmission",
+   "radio",
+   "abstract"
+  ]
+ },
+ "faces-wibwob": {
+  "alt": "A small framed field of scattered random symbols labelled faces-wibwob.",
+  "tags": [
+   "faces",
+   "face",
+   "wib",
+   "wob",
+   "portrait",
+   "heads",
+   "pattern",
+   "texture",
+   "scatter",
+   "people"
+  ]
+ },
+ "folk-punk-01": {
+  "alt": "A framed field of scattered random symbols labelled folk-punk.",
+  "tags": [
+   "folk",
+   "punk",
+   "band",
+   "music",
+   "pattern",
+   "texture",
+   "scatter",
+   "poster",
+   "abstract",
+   "noise"
+  ]
+ },
+ "geometry-cube": {
+  "alt": "A framed field of scattered symbols labelled geometry-cube.",
+  "tags": [
+   "geometry",
+   "cube",
+   "shape",
+   "box",
+   "pattern",
+   "texture",
+   "3d",
+   "scatter",
+   "abstract",
+   "geometric"
+  ]
+ },
+ "hello-world": {
+  "alt": "A large Hello World banner with a welcome message and Wib and Wob kaomoji.",
+  "tags": [
+   "hello",
+   "world",
+   "welcome",
+   "greeting",
+   "text",
+   "banner",
+   "wib",
+   "wob",
+   "kaomoji",
+   "logo",
+   "sign",
+   "example"
+  ]
+ },
+ "hex-grid": {
+  "alt": "A framed field of scattered symbols labelled hex-grid.",
+  "tags": [
+   "hex",
+   "hexagon",
+   "grid",
+   "pattern",
+   "texture",
+   "honeycomb",
+   "cells",
+   "abstract",
+   "scatter",
+   "geometric"
+  ]
+ },
+ "monster-a": {
+  "alt": "A large framed field of scattered symbols labelled monster-a.",
+  "tags": [
+   "monster",
+   "creature",
+   "beast",
+   "pattern",
+   "texture",
+   "scatter",
+   "abstract",
+   "spooky",
+   "noise"
+  ]
+ },
+ "mycelium-net": {
+  "alt": "A framed field of scattered symbols suggesting a fungal network.",
+  "tags": [
+   "mycelium",
+   "fungus",
+   "mushroom",
+   "network",
+   "web",
+   "roots",
+   "pattern",
+   "texture",
+   "organic",
+   "abstract"
+  ]
+ },
+ "reality-breaks": {
+  "alt": "A large framed field of scattered glitchy symbols labelled reality-breaks.",
+  "tags": [
+   "reality",
+   "glitch",
+   "break",
+   "broken",
+   "pattern",
+   "texture",
+   "noise",
+   "scatter",
+   "abstract",
+   "chaos"
+  ]
+ },
+ "rune-wall": {
+  "alt": "A framed wall of scattered rune-like symbols.",
+  "tags": [
+   "rune",
+   "runes",
+   "wall",
+   "stone",
+   "pattern",
+   "texture",
+   "glyphs",
+   "ancient",
+   "abstract",
+   "scatter"
+  ]
+ },
+ "simple-landscape": {
+  "alt": "A starry night sky over simple mountains and wavy water.",
+  "tags": [
+   "landscape",
+   "mountains",
+   "hills",
+   "scenery",
+   "nature",
+   "sky",
+   "stars",
+   "night",
+   "water",
+   "waves",
+   "outdoors"
+  ]
+ },
+ "spore-colony": {
+  "alt": "A framed field of scattered symbols suggesting a spore colony.",
+  "tags": [
+   "spore",
+   "spores",
+   "colony",
+   "fungus",
+   "organic",
+   "pattern",
+   "texture",
+   "cluster",
+   "abstract",
+   "scatter"
+  ]
+ },
+ "synth-soup": {
+  "alt": "A framed field of scattered symbols labelled synth-soup.",
+  "tags": [
+   "synth",
+   "synthesizer",
+   "soup",
+   "music",
+   "sound",
+   "pattern",
+   "texture",
+   "scatter",
+   "abstract",
+   "noise"
+  ]
+ },
+ "twin-engine": {
+  "alt": "A framed field of scattered symbols labelled twin-engine.",
+  "tags": [
+   "twin",
+   "engine",
+   "machine",
+   "motor",
+   "pattern",
+   "texture",
+   "scatter",
+   "mechanical",
+   "abstract",
+   "noise"
+  ]
+ },
+ "void-crawler": {
+  "alt": "A framed field of scattered symbols labelled void-crawler.",
+  "tags": [
+   "void",
+   "crawler",
+   "creature",
+   "bug",
+   "dark",
+   "space",
+   "pattern",
+   "texture",
+   "scatter",
+   "abstract",
+   "spooky"
+  ]
+ },
+ "wibwob-faces": {
+  "alt": "Two round faces labelled Wib the artist and Wob the scientist with kaomoji.",
+  "tags": [
+   "wib",
+   "wob",
+   "faces",
+   "symbients",
+   "duo",
+   "pair",
+   "portrait",
+   "heads",
+   "kaomoji",
+   "logo",
+   "text",
+   "characters"
+  ]
+ }
+}

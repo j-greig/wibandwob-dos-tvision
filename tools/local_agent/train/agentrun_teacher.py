@@ -10,7 +10,8 @@ conversation.
 
 Key: AGENTRUN_API_KEY or ~/.config/agentrun/token. It is sent only in the Authorization header and
 never printed or written. Limits: 5 runs per rolling 10 minutes (enforced here), max_cost_usd per
-run from AGENTRUN_MAX_COST_USD (default 1.50, AgentRun minimum 1.00).
+run from AGENTRUN_MAX_COST_USD (default 1.50, AgentRun minimum 1.00). AGENTRUN_MAX_RUNS caps the
+number of runs one process starts, for a fixed budget.
 """
 
 import json
@@ -28,6 +29,7 @@ MODEL = "openai/gpt-5.6-luna"
 CAP_USD = max(1.0, float(os.environ.get("AGENTRUN_MAX_COST_USD", "1.50")))
 DONE = {"completed", "failed", "cancelled", "canceled", "input_required", "succeeded"}
 WINDOW, LIMIT = 600.0, 5
+MAX_RUNS = int(os.environ.get("AGENTRUN_MAX_RUNS", "0"))  # 0: no cap; otherwise stop starting runs after this many
 INSTRUCTIONS = ("You plan tool calls for a text-mode desktop that you cannot reach. Never run commands "
                 "or edit files. Reply with only one JSON object and nothing else.")
 
@@ -94,9 +96,12 @@ class AgentRunTeacher:
             "Reply with {\"calls\": [{\"name\": \"<tool>\", \"arguments\": {...}}, ...]}: the next tool calls, "
             "in order, that finish the goal. Use only listed tools and arguments. A string \"$N\" as an "
             "argument value stands for the window id returned by call N (1-based) of this reply, so you can "
-            "open windows and place them in one reply. Prefer place for positions. End with look then done "
-            "when you are sure the calls finish the goal; otherwise stop at look and you will see the result.",
+            "open windows and place them in one reply. Follow the system prompt's task rules. End with "
+            "read_screen then finish_task when you are sure the calls finish the goal; otherwise stop at "
+            "read_screen and you will see the result.",
         ])
+        if MAX_RUNS and len(self.runs) >= MAX_RUNS:
+            raise ValueError(f"AGENTRUN_MAX_RUNS={MAX_RUNS} reached; no more runs started")
         self._throttle()
         t0 = time.time()
         started = self._api("POST", f"/agents/{self.agent_id}/runs",
@@ -124,18 +129,21 @@ class AgentRunTeacher:
         return calls
 
     def __call__(self, messages, tools, timeout=None):
+        results = [m["content"] for m in messages[self.batch_start:] if m["role"] == "tool"]
+        if self.queue and results and '"ok":false' in results[-1].replace(" ", ""):
+            self.queue = []  # a call in this batch failed: plan again from the error
         if not self.queue:
             self.queue = self._plan(messages, tools)
             self.batch_start = len(messages)
+            results = []
         call = self.queue.pop(0)
-        results = [m["content"] for m in messages[self.batch_start:] if m["role"] == "tool"]
 
         def sub(v):
             if isinstance(v, str) and re.fullmatch(r"\$\d+", v):
                 n = int(v[1:]) - 1
                 if n >= len(results):
                     raise ValueError(f"placeholder {v} refers to a call not yet run")
-                m = re.search(r'"id"\s*:\s*"([^"]+)"', results[n])
+                m = re.search(r'"window_ids?"\s*:\s*\[?\s*"([^"]+)"', results[n])
                 if not m:
                     raise ValueError(f"placeholder {v}: call {n + 1} returned no id")
                 return m.group(1)

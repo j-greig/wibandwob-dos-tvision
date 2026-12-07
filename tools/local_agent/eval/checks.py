@@ -13,6 +13,8 @@ or both. An empty selector matches every window.
 """
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from typing import Callable
 
 Result = tuple[bool, str]
@@ -352,6 +354,74 @@ def focused(state: dict, sel: dict) -> Result:
     return True, f"{w['id']} is in front"
 
 
+def _primer_name(w: dict) -> str | None:
+    path = (w.get("props") or {}).get("path") or (w.get("props") or {}).get("primer_path")
+    return Path(str(path)).stem if path else None
+
+
+def _primer_tags() -> dict:
+    """Curated tags from every module's primer-tags.json, read at check time so goals name no private art."""
+    root = Path(__file__).resolve().parents[3]
+    tags: dict = {}
+    for f in sorted(root.glob("modules*/*/primer-tags.json")):
+        try:
+            tags.update(json.loads(f.read_text()))
+        except (OSError, ValueError):
+            pass
+    return tags
+
+
+def _visible(w: dict, others: list[dict]) -> float:
+    """Fraction of w's cells not covered by windows in front of it (lower z is in front)."""
+    x, y, ww, hh = _r(w)
+    front = [_r(o) for o in others if o is not w and o.get("z", 0) < w.get("z", 0)]
+    shown = sum(1 for cy in range(y, y + hh) for cx in range(x, x + ww)
+                if not any(ox <= cx < ox + ow and oy <= cy < oy + oh for ox, oy, ow, oh in front))
+    return shown / max(ww * hh, 1)
+
+
+def primers(state: dict, names: list[str] | None = None, tags_any: list[str] | None = None,
+            min: int | None = None, max: int | None = None, no_overlap: bool = False,
+            no_overlap_all: bool = False, overlap: bool = False, min_visible: float | None = None,
+            inbounds: bool = True) -> Result:
+    """Primer windows (props.path set). names: the exact set of primer names. tags_any: every primer has
+    one of these curated tags. min/max: primer count. no_overlap: primers do not overlap each other;
+    no_overlap_all: no window overlaps any other; overlap: at least one primer pair overlaps;
+    min_visible: each primer keeps this fraction of its cells uncovered."""
+    ws = [w for w in _wins(state) if _primer_name(w)]
+    got = sorted(_primer_name(w) for w in ws)
+    if names is not None and got != sorted(names):
+        return False, f"primers {got}, wanted exactly {sorted(names)}"
+    if tags_any:
+        tags = _primer_tags()
+        want = {t.lower() for t in tags_any}
+        off = [n for n in got if not want & {str(t).lower() for t in tags.get(n, {}).get("tags", [])}]
+        if off:
+            return False, f"primers {off} have none of the tags {sorted(want)}"
+    if min is not None and len(ws) < min:
+        return False, f"{len(ws)} primers, wanted at least {min}"
+    if max is not None and len(ws) > max:
+        return False, f"{len(ws)} primers, wanted at most {max}"
+    if no_overlap:
+        ok, why = _overlap(ws)
+        if not ok:
+            return False, why
+    if no_overlap_all:
+        ok, why = _overlap(_wins(state))
+        if not ok:
+            return False, why
+    if overlap and _overlap(ws)[0]:
+        return False, "no two primers overlap; the goal asked for overlap"
+    if min_visible is not None:
+        low = [(_primer_name(w), round(_visible(w, ws), 2)) for w in ws if _visible(w, ws) < min_visible]
+        if low:
+            return False, f"primers less than {min_visible:.0%} visible: {low}"
+    ok, why = _guard(state, inbounds, ws)
+    if not ok:
+        return False, why
+    return True, f"{len(ws)} primers: {got}"
+
+
 def all_of(state: dict, parts: list[dict]) -> Result:
     """Every sub-check passes. parts: [{"check": name, "args": {...}}, ...]."""
     reasons = []
@@ -367,7 +437,7 @@ CHECKS: dict[str, Callable[..., Result]] = {
     "empty": empty, "count": count, "types": types, "absent": absent, "titled": titled,
     "text": text, "figlet": figlet, "row": row, "column": column, "grid": grid,
     "left_of": left_of, "above": above, "region": region, "size": size, "at": at,
-    "cascade": cascade, "focused": focused, "all": all_of,
+    "cascade": cascade, "focused": focused, "primers": primers, "all": all_of,
 }
 
 

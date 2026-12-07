@@ -6,7 +6,7 @@
 
 1. Every goal: setup + oracle must PASS its check.
 2. Every goal: setup alone (the agent did nothing) must FAIL, and so must oracle then close_all.
-3. WRONG: ten hand-scripted wrong end states, each must FAIL the named goal's check.
+3. WRONG: hand-scripted wrong end states, each must FAIL the named goal's check.
 
     uv run tools/local_agent/eval/test_checks.py [--api URL]
 """
@@ -29,6 +29,10 @@ def O(a, t="text_editor", title=None, rect=None):
 
 
 # goal id -> wrong ops run after that goal's setup. Each must fail the goal's check.
+def P(a, name, x=0, y=0):
+    return {"op": "primer", "as": a, "name": name, "x": x, "y": y}
+
+
 WRONG = {
     "open-01": [O("a", "life")],                                           # wrong type
     "open-13": [O("a", rect=(10, 5, 50, 14))],                             # height off by one
@@ -45,6 +49,15 @@ WRONG = {
     "cleanup-03": [{"op": "close", "win": "a"}, {"op": "close", "win": "b"}],  # closed the one to keep
     "layout-13": [O("a", rect=(0, 0, 100, 30)), O("b", rect=(100, 40, 80, 20))],  # overlap-free but off the desktop
     "focus-01": [{"op": "focus", "win": "c"}],                             # wrong window in front
+    "primer-01": [P("a", "cat-classic-small", 2, 2), P("b", "being-wibbler", 22, 2),
+                  P("c", "being-wobbler", 40, 2)],                          # wobbler instead of the flag tower
+    "primer-02": [P("a", "cat-classic-small", 2, 2), P("b", "being-wibbler", 22, 2),
+                  P("c", "cat-mjau-long-cat-asleep", 40, 2)],               # a wibbler is not a cat
+    "primer-03": [P("b", "being-wibbler", 10, 5), P("c", "being-wibbler", 90, 2)],  # covers the Keep window
+    "primer-04": [P(c, n, 4 + 45 * i, 2) for i, (c, n) in enumerate(
+        [("a", "place-castle-tower-www-flag"), ("b", "place-castle-tower-in-a-cube"),
+         ("c", "place-castle-tower-walking-anim")])],                       # three, and none overlap
+    "primer-05": [P("a", "place-island-ground", 0, 0), P("b", "place-island-ground", 0, 10)],  # overlapping
 }
 
 

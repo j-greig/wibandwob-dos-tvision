@@ -338,6 +338,34 @@ G("cleanup", "Close every window that is narrower than 40 cells; leave the other
   [op_open("a", title="Wide1", rect=(0, 0, 60, 15)), op_open("b", title="Narrow", rect=(62, 0, 20, 15)),
    op_open("c", title="Wide2", rect=(84, 0, 60, 15))])
 
+# ---------------- primer (public modules/wibwob-2026 art only) ----------------
+def op_primer(a, name, x=0, y=0):
+    return {"op": "primer", "as": a, "name": name, "x": x, "y": y}
+
+
+G("primer", "Open exactly these three primers, not overlapping: cat-classic-small, being-wibbler and "
+  "place-castle-tower-www-flag.", "primers",
+  {"names": ["cat-classic-small", "being-wibbler", "place-castle-tower-www-flag"], "no_overlap": True},
+  [op_primer("a", "cat-classic-small", 2, 2), op_primer("b", "being-wibbler", 22, 2),
+   op_primer("c", "place-castle-tower-www-flag", 40, 2)])
+G("primer", "Make a collage of at least three cat primers, none overlapping.", "primers",
+  {"tags_any": ["cat", "cats", "kitten"], "min": 3, "no_overlap": True},
+  [op_primer("a", "cat-classic-small", 2, 2), op_primer("b", "cat-mjau-long-cat-asleep", 22, 2),
+   op_primer("c", "cat-two-cats-sleepy-and-awake", 54, 2)])
+G("primer", "Add two being-wibbler primers to the desktop without covering the Keep window.", "all",
+  {"parts": [{"check": "primers", "args": {"names": ["being-wibbler", "being-wibbler"], "no_overlap_all": True}},
+             {"check": "titled", "args": {"title": "Keep", "type": "text_editor"}},
+             {"check": "text", "args": {"contains": "keep me"}}]},
+  [op_primer("b", "being-wibbler", 70, 2), op_primer("c", "being-wibbler", 90, 2)],
+  [op_open("a", title="Keep", rect=(0, 0, 60, 20)), {"op": "text", "win": "a", "content": "keep me"}])
+G("primer", "Make an overlapping moodboard of at least four castle primers; each must stay at least half visible.",
+  "primers", {"tags_any": ["castle"], "min": 4, "overlap": True, "min_visible": 0.5},
+  [op_primer("a", "place-castle-tower-www-flag", 10, 2), op_primer("b", "place-castle-tower-in-a-cube", 20, 4),
+   op_primer("c", "place-castle-tower-walking-anim", 50, 6), op_primer("d", "place-castle-west-tower-cutaway", 60, 8)])
+G("primer", "Open five place-island-ground primers without any overlap; open only as many as fit.", "primers",
+  {"min": 1, "max": 2, "no_overlap": True},
+  [op_primer("a", "place-island-ground", 0, 0), op_primer("b", "place-island-ground", 0, 20)])
+
 Path(__file__).with_name("goals.jsonl").write_text("".join(json.dumps(g) + "\n" for g in goals))
 from collections import Counter  # noqa: E402
 print(len(goals), dict(Counter(g["category"] for g in goals)))

@@ -7,6 +7,7 @@
 import argparse
 import importlib.util
 import json
+import json as _json
 import os
 from pathlib import Path
 import random
@@ -132,76 +133,65 @@ def load_check(path):
     return module.run_check
 
 
-def run(api, task, base_tools, steps, timeout, check, teacher=None):
-    teacher = teacher or ask_teacher
+class TeacherLLM(httpx.Client):
+    """Stands in for the student's llama-server: loop.run_goal posts each turn here with the current
+    SYSTEM prompt, history and tool_specs, and gets back the teacher's single tool call. The payloads
+    are kept so the record holds exactly what the student sees. It subclasses httpx.Client because
+    run_goal only accepts a URL or a Client."""
+
+    def __init__(self, teacher, timeout):
+        super().__init__(base_url="http://teacher.invalid")  # never contacted: post is overridden
+        self.teacher, self.timeout = teacher, timeout
+        self.turns = []  # (messages, tools, assistant message)
+
+    def post(self, path, json=None):
+        name, args = self.teacher(json["messages"], json["tools"], self.timeout)
+        call = {"id": f"call_{len(self.turns) + 1}", "type": "function",
+                "function": {"name": name, "arguments": _json.dumps(args)}}
+        msg = {"role": "assistant", "content": "", "tool_calls": [call]}
+        self.turns.append((json["messages"], json["tools"], msg))
+        return _Reply({"choices": [{"message": msg}]})
+
+
+class _Reply:
+    def __init__(self, data):
+        self.data = data
+
+    def json(self):
+        return self.data
+
+
+def run(api, task, steps, timeout, check, teacher=None):
+    """Run one goal through loop.run_goal with the teacher as the model, then verify the final state."""
+    llm = TeacherLLM(teacher or ask_teacher, timeout)
     before = state(api)
-    screen = loop.screen_state(api)
-    messages = [
-        {"role": "system", "content": loop.SYSTEM.format(**screen["desktop"])},
-        {"role": "user", "content": f"Goal: {task['goal']}\nCurrent screen: {loop.state_text(screen)}"},
-    ]
-    events, tools_by_turn = [], []
-    previous = None
-    for step in range(1, steps + 1):
-        tools = loop.live_tools(base_tools, screen)
-        tools_by_turn.append(tools)
-        name, args = teacher(messages, tools, timeout)
-        if name not in {tool["function"]["name"] for tool in tools}:
-            raise ValueError(f"unlisted tool {name}")
-        call_id = f"call_{step}"
-        messages.append({"role": "assistant", "content": "", "tool_calls": [
-            {"id": call_id, "type": "function",
-             "function": {"name": name, "arguments": json.dumps(args)}},
-        ]})
-        initial = state(api)
-        if name == "done":
-            if previous != "look":
-                raise ValueError("done must immediately follow look")
-            ok, result = True, "ok"
-        elif name == "look":
-            if args:
-                raise ValueError("look takes no arguments")
-            ok, result = True, loop.look_text(api)
-        elif name == "get_state":
-            ok, result = True, loop.state_text(screen)
-        else:
-            ok, result = loop.call_tool(api, name, args)
-        if not ok or (result.startswith("HTTP ") and not result.startswith("HTTP 200:")):
-            raise ValueError(f"{name} failed: {result}")
-        after = state(api)
-        messages.append({"role": "tool", "tool_call_id": call_id, "content": result})
-        events.append({"name": name, "args": args, "result": result,
-                       "state_before": initial, "state_after": after})
-        if name == "done":
-            record = {"event": "end", "goal": task["goal"], "group": task["group"],
-                      "task": task, "tools": tools, "tools_by_turn": tools_by_turn,
-                      "messages": messages, "steps": events,
-                      "initial_state": before, "final_state": after, "finished": True}
-            if "eval" in task:
-                if check is None:
-                    raise ValueError("goal-file tasks need eval/checks.py")
-                passed, reason = check(task["eval"]["check"], after, task["eval"].get("args"))
-                if passed is not True:
-                    raise ValueError(f"eval/checks.py rejected the trajectory: {reason}")
-                return {**record, "verified": True}
-            if not layout_passes(task, before, after):
-                raise ValueError("layout verifier failed")
-            if check is not None:
-                layout = "row" if task["group"] == "split" else task["group"]
-                layout_args = ({"rows": task["rows"], "cols": task["cols"]}
-                               if layout == "grid" else {"n": len(task["types"])})
-                predicates = [
-                    {"check": "types", "args": {"types": list(task["types"]), "no_overlap": True}},
-                    {"check": layout, "args": layout_args},
-                ]
-                passed, reason = check("all", after, {"parts": predicates})
-                if passed is not True:
-                    raise ValueError(f"eval/checks.py rejected the trajectory: {reason}")
-            return {**record, "verified": True}
-        previous = name
-        screen = loop.screen_state(api)
-        messages.append({"role": "user", "content": f"Current screen: {loop.state_text(screen)}"})
-    raise ValueError("step limit reached")
+    # run_goal would ask the model for the finish-gate requirements; the teacher only answers tool turns,
+    # so pass them: no count gate, and text is wanted when the goal's check reads text or figlet
+    checks = _json.dumps(task.get("eval", {}))
+    wants_text = '"check": "text"' in checks or '"check": "figlet"' in checks
+    out = loop.run_goal(task["goal"], api, llm, steps, require={"counts": [], "wants_text": wants_text})
+    after = state(api)
+    if not out["summary"]["finished"]:
+        raise ValueError(f"finish_task not accepted after {out['summary']['steps']} steps")
+    bad = [c for s in out["steps"] for c in s["tool_calls"] if not c["ok"]]
+    last_messages, _, last_msg = llm.turns[-1]
+    # the last payload ends before the final call; add that call and its result (finish_task succeeded)
+    messages = last_messages + [last_msg, {"role": "tool", "tool_call_id": last_msg["tool_calls"][0]["id"],
+                                           "content": _json.dumps({"ok": True}, separators=(",", ":"))}]
+    tools_by_turn = [t for _, t, _ in llm.turns]
+    record = {"event": "end", "goal": task["goal"], "group": task["group"], "task": task,
+              "tools": tools_by_turn[-1], "tools_by_turn": tools_by_turn, "messages": messages, "steps": out["steps"],
+              "failed_calls": len(bad), "initial_state": before, "final_state": after, "finished": True}
+    if "eval" in task:
+        if check is None:
+            raise ValueError("goal-file tasks need eval/checks.py")
+        passed, reason = check(task["eval"]["check"], after, task["eval"].get("args"))
+        if passed is not True:
+            raise ValueError(f"eval/checks.py rejected the trajectory: {reason}")
+        return {**record, "verified": True, "check_reason": reason}
+    if not layout_passes(task, before, after):
+        raise ValueError("layout verifier failed")
+    return {**record, "verified": True}
 
 
 def main():
@@ -252,12 +242,9 @@ def main():
     from ops import run_ops
     t_start = time.time()
     with httpx.Client(base_url=args.api, timeout=30) as api:
-        openapi = api.get("/openapi.json")
-        openapi.raise_for_status()
-        base_tools = loop.build_base_tools(openapi.json(), loop.DEFAULT_TOOLS)
         for goal in goals:
             try:
-                ok, result = loop.call_tool(api, "close_all", {})
+                ok, result = loop.call_tool(api, "close_all_windows", {}, set())
                 if not ok:
                     raise ValueError(f"reset failed: {result}")
                 n_runs = len(teacher.runs) if teacher is not None else 0
@@ -267,7 +254,7 @@ def main():
                 if "eval" in goal:
                     run_ops(api, goal["eval"].get("setup", []))
                 t0 = time.time()
-                record = run(api, goal, base_tools, args.steps, args.timeout, check, teacher)
+                record = run(api, goal, args.steps, args.timeout, check, teacher)
                 record["seconds"] = round(time.time() - t0, 1)
                 record["teacher"] = args.teacher
                 if teacher is not None:

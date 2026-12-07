@@ -9,7 +9,7 @@ GET /state is judged by the goal's check (checks.py). No model judging.
         [--limit N] [--out results.jsonl] [--steps 12] [--think] [--only cat,cat] [--stub]
 
 Per goal: close all windows, run the goal's `setup` ops, call loop.run_goal(goal_text, api, llm,
-steps, think), read /state, run the check. results.jsonl gets one line per goal (id, category,
+steps, think, require=goal["require"] if present), read /state, run the check. results.jsonl gets one line per goal (id, category,
 goal, passed, reason, seconds, run_goal's return value if it is a dict). Prints the pass rate
 overall and per category. --stub skips the model: it runs the goal's `oracle` ops instead, which
 tests the harness without a model.
@@ -66,6 +66,7 @@ def main() -> None:
     run_goal = None if a.stub else load_run_goal()
     out = open(a.out, "w") if a.out else None
 
+    run_id = time.strftime("%Y%m%d-%H%M%S")  # groups the records of one eval run
     tally: dict[str, list[int]] = defaultdict(lambda: [0, 0])
     for g in goals:
         api.post("/windows/close_all", json={})
@@ -76,7 +77,7 @@ def main() -> None:
             if a.stub:
                 run_ops(api, g.get("oracle", []), ids)
             else:
-                info = run_goal(g["goal"], api, llm, a.steps, a.think)
+                info = run_goal(g["goal"], api, llm, a.steps, a.think, require=g.get("require"))
         except Exception as e:  # noqa: BLE001
             err = f"{type(e).__name__}: {e}"
         secs = round(time.time() - t0, 1)
@@ -90,7 +91,9 @@ def main() -> None:
         if out:
             rec = {"id": g["id"], "category": g["category"], "goal": g["goal"], "passed": ok,
                    "reason": why, "seconds": secs, "run": info.get("summary") if isinstance(info, dict) else None,
-                   "stub": a.stub, "think": a.think}
+                   "finished": (info or {}).get("summary", {}).get("finished") if isinstance(info, dict) else None,
+                   "steps": (info or {}).get("summary", {}).get("steps") if isinstance(info, dict) else None,
+                   "run_id": run_id, "stub": a.stub, "think": a.think}
             out.write(json.dumps(rec, default=str) + "\n")
             out.flush()
 
