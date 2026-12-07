@@ -46,10 +46,12 @@ TOOLS: dict[str, tuple[str, str, str]] = {
     "tile_windows": ("POST", "/windows/tile", "Tile all windows as full-width rows. Undoes any placement; never use it when the goal names positions."),
     "cascade_windows": ("POST", "/windows/cascade", "Cascade all windows."),
     "close_all": ("POST", "/windows/close_all", "Close every window."),
+    "set_theme": ("POST", "/theme/variant", "Change the colour theme of the whole desktop: monochrome, dark_pastel or ega."),
+    "set_theme_mode": ("POST", "/theme/mode", "Switch the desktop between light and dark."),
 }
 # tile/cascade undo placements (the observed failure), so they are off unless --tools names them.
 DEFAULT_TOOLS = ["get_state", "open_window", "send_text", "send_figlet", "move_window",
-                 "focus_window", "close_window", "close_all"]
+                 "focus_window", "close_window", "close_all", "set_theme", "set_theme_mode"]
 READ_ONLY = {"get_state", "look", "done"}
 # A 2B model does better with a short enum than with 34 window types.
 WINDOW_TYPES = ["text_editor", "test_pattern", "gradient", "life", "orbit", "cube", "verse", "paint"]
