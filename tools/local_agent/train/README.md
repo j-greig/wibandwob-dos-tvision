@@ -1,0 +1,32 @@
+# Local agent training
+
+Run these commands from the repository root. Generation uses the live WibWob-DOS API and Claude Code with a subscription login or `CLAUDE_CODE_OAUTH_TOKEN`. Use a dedicated desktop instance. The generator closes all windows before each task and leaves the final desktop visible.
+
+```sh
+# Preview seeded tasks without contacting Claude or the desktop.
+uv run --offline --no-python-downloads tools/local_agent/train/gen_teacher.py --count 8
+
+# Collect verified trajectories.
+uv run --offline --no-python-downloads tools/local_agent/train/gen_teacher.py \
+  --dedicated-desktop --api http://127.0.0.1:8089 --count 40 \
+  --out /tmp/wwdos-teacher
+
+# If uv lacks a cached httpx environment, use the existing API venv.
+# tools/api_server/venv/bin/python -B tools/local_agent/train/gen_teacher.py ...
+
+python3 tools/local_agent/train/to_mlx.py /tmp/wwdos-teacher/*.jsonl \
+  --out /tmp/wwdos-mlx
+
+tools/local_agent/train/train_lora.sh /path/to/local-mlx-4bit-base \
+  /tmp/wwdos-mlx /tmp/wwdos-adapter
+```
+
+The driver runs `claude -p --model sonnet` once per action with the system prompt from the student harness, chat history and current tool schemas. It reads a structured tool call from Claude's JSON output and executes it through the harness. The Claude process runs without API-key credentials or built-in tools. Each accepted run records the OpenAI chat messages, schemas and raw API state before and after each action. Acceptance requires a successful `look` immediately before `done`, successful tool calls and a final layout that matches the requested types and order. When `eval/checks.py` is present, its `run_check` also verifies the final state. Use `--checks PATH` to select an alternate module with that interface.
+
+The starter generator covers rows, columns, grids and horizontal splits on the live canvas. Each task starts with an empty desktop. Content and repair tasks, varied starting states, recovery sampling, held-out tool-argument BPB and GRPO are outside this first scaffold.
+
+The converter accepts JSONL records with `goal`, `verified: true`, `messages` and `tools`. Fields can also appear on the `start` and `end` records of a run. Provide `tools_by_turn` when the schemas change between assistant turns. MLX gets one chat prefix ending at each assistant turn, with the exact tools for that turn. With prompt masking enabled, only the last assistant reply in each prefix contributes to loss. Tool arguments are parsed from OpenAI's JSON strings to objects for the tokenizer template. Splits approximate 80/10/10 by group, with at least one group per split when three or more exist. A `group` keeps a task family together. Without it, the normalized goal is the grouping key.
+
+The older files in `logs/local_agent/` have flattened step summaries, truncated results and no explicit verifier pass. The converter reports these as skipped. If every record is skipped, it exits with status 1 before writing any splits.
+
+The launcher uses cached MLX-LM packages and a local 4-bit MLX base. Start with a 2B model on the 16 GB M1. Defaults are batch 1, gradient accumulation 4, gradient checkpointing, rank 8 on 16 layers, learning rate 1e-5 and 400 iterations. Set `ITERS` or `MAX_SEQ_LENGTH` to override the defaults. Check that the selected tokenizer renders a sample with tool calls, results and state messages the same way as the student runtime. Inspect tokenized lengths before training so final assistant targets fit the sequence limit.
