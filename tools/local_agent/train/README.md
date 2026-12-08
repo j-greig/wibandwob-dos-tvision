@@ -30,3 +30,25 @@ The converter accepts JSONL records with `goal`, `verified: true`, `messages` an
 The older files in `logs/local_agent/` have flattened step summaries, truncated results and no explicit verifier pass. The converter reports these as skipped. If every record is skipped, it exits with status 1 before writing any splits.
 
 The launcher uses cached MLX-LM packages and a local 4-bit MLX base. Start with a 2B model on the 16 GB M1. Defaults are batch 1, gradient accumulation 4, gradient checkpointing, rank 8 on 16 layers, learning rate 1e-5 and 400 iterations. Set `ITERS` or `MAX_SEQ_LENGTH` to override the defaults. Check that the selected tokenizer renders a sample with tool calls, results and state messages the same way as the student runtime. Inspect tokenized lengths before training so final assistant targets fit the sequence limit.
+
+## Self-rollouts: rejection-sampled SFT from the student's own runs
+
+`rollouts.py` runs the student K times per goal (temperature 1.0) in the real harness and scores each run with
+`eval/checks.py`. It records the exact request at every turn (loop.py compacts old state, so each turn's prompt is
+the recorded one, not the previous prompt plus a message). Reward: 0 unless the check passes and `finish_task` was
+accepted, else 1 + 0.1 * clip(1 - tool_calls / 15, 0, 1), the Hugging Face harness-adapter formula.
+
+```sh
+# 8 runs per goal on a dedicated desktop; writes rollouts.jsonl and profile.jsonl
+uv run tools/local_agent/train/rollouts.py sample --llm http://127.0.0.1:8180 --api http://127.0.0.1:8195 \
+  --k 8 --out /tmp/wwdos-rollouts
+
+# passing runs only, fewest tool calls first, eval goals excluded; then train as above
+uv run tools/local_agent/train/rollouts.py select /tmp/wwdos-rollouts/rollouts.jsonl --out /tmp/wwdos-rft \
+  --per-goal 2 --holdout tools/local_agent/eval/holdout.txt
+tools/local_agent/train/train_lora.sh /path/to/local-mlx-4bit-base /tmp/wwdos-rft /tmp/wwdos-adapter
+```
+
+`profile.jsonl` bands each goal: `solved` (K/K), `mixed` or `never`. Only mixed goals carry a learning signal;
+send never goals to the teacher. `eval/holdout.txt` lists the 35 goals kept out of training. Test without a desk or
+model: `uv run --with httpx tools/local_agent/train/test_rollouts.py`.
