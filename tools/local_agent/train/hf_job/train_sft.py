@@ -93,10 +93,11 @@ def main() -> None:
     if not train:
         raise SystemExit("no training rows")
 
+    DEV = "cuda" if torch.cuda.is_available() else "cpu"  # cpu only for dry runs with a tiny model
     cfg = AutoConfig.from_pretrained(a.base)
     vl = hasattr(cfg, "vision_config") and AutoModelForImageTextToText is not None
     cls = AutoModelForImageTextToText if vl else AutoModelForCausalLM
-    model = cls.from_pretrained(a.base, dtype=torch.bfloat16, device_map={"": 0})
+    model = cls.from_pretrained(a.base, dtype=torch.bfloat16, device_map={"": DEV})
     model.config.use_cache = False
     skip = ("visual", "vision", "lm_head", "mtp", "embed")
     targets = [n for n, m in model.named_modules() if isinstance(m, nn.Linear) and not any(s in n for s in skip)]
@@ -112,8 +113,8 @@ def main() -> None:
         opt, lambda s: min(1.0, (s + 1) / max(1, steps // 10)) * 0.5 * (1 + math.cos(math.pi * min(s, steps) / steps)))
 
     def loss_of(ex):
-        ids = torch.tensor([ex["input_ids"]], device="cuda")
-        lab = torch.tensor([ex["labels"]], device="cuda")
+        ids = torch.tensor([ex["input_ids"]], device=DEV)
+        lab = torch.tensor([ex["labels"]], device=DEV)
         return model(input_ids=ids, labels=lab).loss
 
     def evaluate():
@@ -156,7 +157,7 @@ def main() -> None:
         from huggingface_hub import snapshot_download
         snap = Path(snapshot_download(a.base, allow_patterns=["*.json", "*.jinja", "*.txt"]))
         for f in snap.iterdir():
-            if f.is_file() and not (out / "merged" / f.name).exists():
+            if f.is_file() and not f.name.endswith(".index.json") and not (out / "merged" / f.name).exists():
                 (out / "merged" / f.name).write_bytes(f.read_bytes())
     except Exception as e:  # noqa: BLE001
         print(f"processor files not copied: {e}", flush=True)
