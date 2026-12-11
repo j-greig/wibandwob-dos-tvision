@@ -122,11 +122,20 @@ def sample(a: argparse.Namespace) -> int:
     llm = a.llm_client or RecordingLLM(a.llm)
     path = out_dir / "rollouts.jsonl"
     run_id = time.strftime("%Y%m%d-%H%M%S")
+    done = defaultdict(int)  # a rerun into the same --out continues where the last one stopped
+    if path.exists():
+        for r in _rows(path):
+            done[r["id"]] += 1
     with path.open("a", encoding="utf-8") as out:
         for g in goals:
-            for k in range(a.k):
-                api.post("/windows/close_all", json={})
-                run_ops(api, g.get("setup", []))
+            for k in range(done[g["id"]], a.k):
+                try:
+                    api.post("/windows/close_all", json={})
+                    run_ops(api, g.get("setup", []))
+                except httpx.HTTPError as e:  # desk or API down: skip this run, the rerun fills it
+                    print(f"skip {g['id']} k={k}: setup {type(e).__name__}: {e}", flush=True)
+                    time.sleep(10)
+                    continue
                 llm.reset()
                 t0 = time.time()
                 info, err = None, None
@@ -135,7 +144,12 @@ def sample(a: argparse.Namespace) -> int:
                                          require=g.get("require"))
                 except Exception as e:  # noqa: BLE001
                     err = f"{type(e).__name__}: {e}"
-                state = api.get("/state").json()
+                try:
+                    state = api.get("/state").json()
+                except (httpx.HTTPError, ValueError) as e:
+                    print(f"skip {g['id']} k={k}: /state {type(e).__name__}: {e}", flush=True)
+                    time.sleep(10)
+                    continue
                 passed, why = run_check(g["check"], state, g.get("args"))
                 s = (info or {}).get("summary", {})
                 steps = (info or {}).get("steps", [])

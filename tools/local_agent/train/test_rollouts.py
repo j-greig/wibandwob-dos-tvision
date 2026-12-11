@@ -1,7 +1,11 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["httpx"]
+# ///
 """Test rollouts.py with no desktop and no model: the fake desk from eval/test_smoke.py and a scripted model
 that solves the goal on even runs and opens the wrong window on odd runs.
 
-    uv run --with httpx tools/local_agent/train/test_rollouts.py
+    uv run tools/local_agent/train/test_rollouts.py
 """
 from __future__ import annotations
 
