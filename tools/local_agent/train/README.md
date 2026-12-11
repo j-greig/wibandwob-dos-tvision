@@ -67,6 +67,25 @@ hf jobs logs <job id>
 uv run tools/local_agent/train/hf_job/submit.py fetch   # results to ~/wwdos-rollouts/hf
 ```
 
+`~/.config/uv/uv.toml` pins `exclude-newer`; run these with `uv run --exclude-newer <recent date>` when uv cannot
+resolve `huggingface_hub>=2.7`. `pack` ships the working tree of tracked files only: `git add` a new file first.
+
+`--phases` runs one or more steps in one job (default `sample`); with more than one, each writes its own folder:
+
+| phase | does | writes |
+|---|---|---|
+| `sample` | K runs per training goal | `train/` |
+| `holdout` | `EVAL_K` (4) runs per `eval/holdout.txt` goal at `EVAL_TEMP` (0.7) | `holdout-base/` |
+| `sft` | `rollouts.py select` on `train/` plus `--prior` files, LoRA SFT (`sft.py`), merge, serve the merged model | `sft-data/`, `sft.log`, `adapter/` |
+| `tuned` | holdout and training goals again on the merged model (`TUNED_TRAIN=0` skips training goals) | `holdout-tuned/`, `train-tuned/` |
+
+```sh
+uv run tools/local_agent/train/hf_job/submit.py run --steps 16 --timeout 4h --to ~/wwdos-rollouts/hf-run2 \
+  --phases "sample holdout sft tuned" --prior ~/wwdos-rollouts/hf/rollouts.jsonl --env EPOCHS=2
+```
+
+Give each concurrent job its own `--to`: `fetch` reads the job id from `LAST_JOB` in that folder.
+
 Dry run without a GPU on any Ubuntu box with the build deps:
 `uv run tools/local_agent/train/hf_job/submit.py pack`, then
 `SRC=~/.cache/wwdos-hf-job OUT=/tmp/jobout WORK=/tmp/jobwork FAKE_LLM=1 SKIP_APT=1 DESKS=4 K=2 bash ~/.cache/wwdos-hf-job/job.sh`

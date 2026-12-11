@@ -105,7 +105,7 @@ def main() -> int:
     r.add_argument("--model", default="Qwen/Qwen3.5-4B")
     r.add_argument("--desks", type=int, default=12)
     r.add_argument("--k", type=int, default=8)
-    r.add_argument("--steps", type=int, default=12)
+    r.add_argument("--steps", type=int, default=16)
     r.add_argument("--temperature", type=float, default=1.0)
     r.add_argument("--timeout", default="2h")
     r.add_argument("--to", default="~/wwdos-rollouts/hf")
