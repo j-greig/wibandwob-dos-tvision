@@ -67,14 +67,17 @@ class RecordingLLM(httpx.Client):
     message). Requests without tools (extract_requirements) pass through unrecorded. run_goal accepts a
     Client, so it uses this one unchanged. Pass transport= in tests."""
 
-    def __init__(self, base_url: str, timeout: float = 300, **kw):
+    def __init__(self, base_url: str, timeout: float = 300, model: str | None = None, **kw):
         super().__init__(base_url=base_url, timeout=timeout, **kw)
         self.turns: list[dict] = []
+        self.model = model  # sent as "model" on every request (vLLM picks the served model or adapter by it)
 
     def reset(self) -> None:
         self.turns = []
 
     def post(self, url, *a, json=None, **kw):  # noqa: A002 - httpx's own keyword
+        if self.model and isinstance(json, dict):
+            json = {**json, "model": self.model}
         r = super().post(url, *a, json=json, **kw)
         if isinstance(json, dict) and json.get("tools"):
             try:
@@ -138,7 +141,7 @@ def sample(a: argparse.Namespace) -> int:
     if a.api_client is not None:
         desks = [(a.api_client, a.llm_client)]
     else:
-        desks = [(httpx.Client(base_url=u.strip(), timeout=30), RecordingLLM(a.llm, timeout=a.llm_timeout))
+        desks = [(httpx.Client(base_url=u.strip(), timeout=30), RecordingLLM(a.llm, timeout=a.llm_timeout, model=a.llm_model))
                  for u in a.api.split(",") if u.strip()]
     lock = threading.Lock()
     out = path.open("a", encoding="utf-8")
@@ -330,6 +333,7 @@ def main(argv: list[str] | None = None, **clients) -> int:
                    help="desk API URL; a comma list runs one worker per desk in parallel")
     s.add_argument("--only-file", default=None, help="file of goal ids or categories to run (one per line)")
     s.add_argument("--llm-timeout", type=float, default=300)
+    s.add_argument("--llm-model", default=None, help="model name sent with each request (vLLM served name)")
     s.add_argument("--model-tag", default=None, help="recorded on every run, e.g. qwen3.5-4b-bf16-vllm")
     s.add_argument("--goals", default=str(EVAL / "goals.jsonl"))
     s.add_argument("--only", default=None, help="comma list of categories or goal ids")

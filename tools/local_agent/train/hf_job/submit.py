@@ -7,6 +7,10 @@
     uv run tools/local_agent/train/hf_job/submit.py pack                  # tarball only, to check what ships
     uv run tools/local_agent/train/hf_job/submit.py run [--flavor l4x1] [--desks 12] [--k 8] [--timeout 2h]
     uv run tools/local_agent/train/hf_job/submit.py fetch [--to ~/wwdos-rollouts/hf]
+    # train on job 1's passing runs, then compare base and the tuned model in one job:
+    uv run .../submit.py run --flavor l40sx1 --timeout 3h --name wwdos-sft1 \
+        --env OUT=/out/sft1 --env "SELECT_FROM=/out/<job1 id>/rollouts.jsonl" --env TRAIN=1 \
+        --env "EVALS=base=Qwen/Qwen3.5-4B=holdout=4 sft1=sft=all=4"
 
 Needs a Hugging Face login with Jobs access (`hf auth login`) and credit on the account. `run` packs the
 tracked source (plus the three vendor trees the build needs; never modules-private), syncs it to the
@@ -67,9 +71,13 @@ def run(a) -> int:
     out_local.mkdir(parents=True, exist_ok=True)
     src = sync_job_volume(str(stage), "/src")
     out = sync_job_volume(str(out_local), "/out", read_only=False)
-    env = {"DESKS": str(a.desks), "ROLLOUT_K": str(a.k), "MODEL": a.model, "STEPS": str(a.steps), "TEMPERATURE": str(a.temperature)}
+    env = {"DESKS": str(a.desks), "ROLLOUT_K": str(a.k), "MODEL": a.model, "STEPS": str(a.steps),
+           "TEMPERATURE": str(a.temperature)}
+    for kv in a.env or []:  # stage settings for job.sh: SELECT_FROM, TRAIN, EVALS, OUT, PER_GOAL, EPOCHS, LR
+        k, _, v = kv.partition("=")
+        env[k] = v
     job = run_job(image=a.image, command=["bash", "/src/job.sh"], env=env, flavor=a.flavor, timeout=a.timeout,
-                  name="wwdos-rollouts", volumes=[src, out], labels={"project": "wwdos-local-agent"})
+                  name=a.name, volumes=[src, out], labels={"project": "wwdos-local-agent"})
     print(f"job {job.id} as {me} on {a.flavor}: {job.url}")
     print(f"logs: hf jobs logs {job.id}    results: uv run {Path(__file__).relative_to(REPO)} fetch --to {out_local}")
     (out_local / "LAST_JOB").write_text(f"{job.id}\n{out.source}\n{out.path or ''}\n")
@@ -81,7 +89,8 @@ def fetch(a) -> int:
     out_local = Path(a.to).expanduser()
     job_id, source, path = (out_local / "LAST_JOB").read_text().splitlines()[:3]
     remote = f"hf://buckets/{source}" + (f"/{path}" if path else "")
-    sync_bucket(remote, str(out_local))
+    # merged checkpoints are 8 GB each: leave them in the bucket unless asked
+    sync_bucket(remote, str(out_local), exclude=None if a.all else ["*/merged/*"])
     print(f"fetched {remote} -> {out_local} (job {job_id})")
     return 0
 
@@ -100,7 +109,10 @@ def main() -> int:
     r.add_argument("--temperature", type=float, default=1.0)
     r.add_argument("--timeout", default="2h")
     r.add_argument("--to", default="~/wwdos-rollouts/hf")
+    r.add_argument("--name", default="wwdos-rollouts")
+    r.add_argument("--env", action="append", help="KEY=VALUE for job.sh (repeatable)")
     f = sub.add_parser("fetch")
+    f.add_argument("--all", action="store_true", help="also fetch merged model weights")
     f.add_argument("--to", default="~/wwdos-rollouts/hf")
     a = ap.parse_args()
     if a.cmd == "pack":
