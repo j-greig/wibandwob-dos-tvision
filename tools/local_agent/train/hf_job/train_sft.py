@@ -114,8 +114,11 @@ def main() -> None:
 
     def loss_of(ex):
         ids = torch.tensor([ex["input_ids"]], device=DEV)
-        lab = torch.tensor([ex["labels"]], device=DEV)
-        return model(input_ids=ids, labels=lab).loss
+        # Targets are the last n tokens, so only their logits are needed: full-sequence fp32 logits
+        # over a 248k vocab take ~5 GB at 5k tokens and run a 24 GB card out of memory.
+        n = sum(1 for t in ex["labels"] if t != -100)
+        logits = model(input_ids=ids, logits_to_keep=n + 1).logits[0, :-1].float()
+        return torch.nn.functional.cross_entropy(logits, ids[0, -n:])
 
     def evaluate():
         if not valid:
