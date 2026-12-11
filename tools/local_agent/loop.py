@@ -1064,10 +1064,20 @@ def run_goal(goal: str, api, llm, steps: int = 16, think: bool = False, *, tools
                     ok, out = _res(False, error=f"unknown tool {name}")
                 elif name == "finish_task":
                     cur = screen_state(api, owned)
-                    why = (["call read_screen after your last change and check the screen against the goal"] if dirty else []) \
-                        + done_blockers(cur, owned, approved, req)
-                    if why:
-                        ok, out = _res(False, refused=why)
+                    bl = done_blockers(cur, owned, approved, req)
+                    if dirty:
+                        # Read the screen for the model instead of only refusing: a 4B model told
+                        # "call read_screen" repeats finish_task until it runs out of steps.
+                        shot, shot_ok = look_text(api, owned)
+                        dirty = not shot_ok
+                        screen = screen or shot_ok
+                        nxt = ("still to fix: " + "; ".join(bl)) if bl else \
+                            "no blockers. If this screen meets the goal, call finish_task again; otherwise make the missing change."
+                        ok, out = False, json.dumps({"ok": False, "refused": ["you had not read the screen since your last change"]},
+                                                    separators=(",", ":")) + "\nSCREEN (read for you):\n" + shot + "\nNEXT: " + nxt
+                        refused_done += 1
+                    elif bl:
+                        ok, out = _res(False, refused=bl)
                         refused_done += 1
                     else:
                         ok, out, finished = *_res(True), True
