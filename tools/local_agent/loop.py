@@ -44,7 +44,8 @@ WINDOW_TYPES = ["text_editor", "test_pattern", "gradient", "life", "orbit", "cub
 SLOTS = ["left", "right", "top", "bottom", "top-left", "top-right", "bottom-left", "bottom-right",
          "centre", "thirds-1", "thirds-2", "thirds-3", "full"]
 MIN_W, MIN_H = 12, 5
-LAYOUTS = ["row", "column", "grid", "hero", "pyramid", "moodboard"]
+LAYOUTS = ["row", "column", "grid", "cascade", "hero", "pyramid", "moodboard"]
+PRIMER_LAYOUTS = [lay for lay in LAYOUTS if lay != "cascade"]
 # Approved overlaps are per run: run_goal keeps a dict {frozenset({id_a, id_b}): {id_a: rect_a, id_b: rect_b}} filled
 # when a layered layout (moodboard or overlap > 0) places windows. An approval lapses as soon as either
 # window's rect differs from the approved one (moved, closed, re-laid out, id reused).
@@ -91,16 +92,59 @@ def _pack_cols(cols, sizes, gap, x0, y0, bw, bh, out):
     return sum(cws) + gap * (len(cols) - 1), max(chs)
 
 
-def arrange(sizes: list[tuple[int, int]], layout: str, gap: int, align: str, W: int, H: int) -> list[dict] | str:
-    """Flex-like packing at own sizes, group centred. row and column wrap onto new lines when they would
-    overflow the desktop; hero wraps the side windows into columns. Returns rects or an error."""
+def _fit_line(sizes: list[tuple[int, int]], gap: int, limit: int, axis: int, floor: int) -> list[tuple[int, int]]:
+    """Shrink sizes along axis so one line fits in limit; unchanged when it already fits or cannot fit at floor."""
+    total = sum(s[axis] for s in sizes) + gap * (len(sizes) - 1)
+    room = limit - gap * (len(sizes) - 1)
+    if total <= limit or room < floor * len(sizes):
+        return sizes
+    each = room // len(sizes)
+    return [(each, s[1]) if axis == 0 else (s[0], each) for s in sizes]
+
+
+def arrange(sizes: list[tuple[int, int]], layout: str, gap: int, align: str, W: int, H: int,
+            cols: int = 0) -> list[dict] | str:
+    """Flex-like packing at own sizes, group centred. row and column first shrink their windows to share one
+    line evenly, and wrap onto new lines only when even the minimum size overflows the desktop; hero wraps the
+    side windows into columns. Returns rects or an error."""
     n, out = len(sizes), [None] * len(sizes)
     idx = list(range(n))
     if layout == "row":
+        sizes = _fit_line(sizes, gap, W, 0, MIN_W)
+    elif layout == "column":
+        sizes = _fit_line(sizes, gap, H, 1, MIN_H)
+    if layout == "row":
         rows = _wrap(idx, sizes, gap, W, 0)
     elif layout == "grid":
-        k = 2 if n <= 4 else 3
-        rows = [idx[i:i + k] for i in range(0, n, k)]
+        # true grid: every window in a column shares its left edge, every window in a row its top edge;
+        # cells shrink evenly when the grid would overflow the desktop
+        k = min(n, cols if cols else (2 if n <= 4 else 3))
+        nr = -(-n // k)
+        cw = [max(sizes[i][0] for i in idx[c::k]) for c in range(k)]
+        rh = [max(sizes[i][1] for i in idx[r * k:(r + 1) * k]) for r in range(nr)]
+        if sum(cw) + gap * (k - 1) > W:
+            cw = [max(MIN_W, (W - gap * (k - 1)) // k)] * k
+        if sum(rh) + gap * (nr - 1) > H:
+            rh = [max(MIN_H, (H - gap * (nr - 1)) // nr)] * nr
+        tw, th = sum(cw) + gap * (k - 1), sum(rh) + gap * (nr - 1)
+        if tw > W or th > H:
+            return f"grid is {tw}x{th}, desktop is {W}x{H}; try fewer windows"
+        x0, y0 = (W - tw) // 2, (H - th) // 2
+        for i in idx:
+            r, c = divmod(i, k)
+            out[i] = {"x": x0 + sum(cw[:c]) + gap * c, "y": y0 + sum(rh[:r]) + gap * r,
+                      "w": min(sizes[i][0], cw[c]), "h": min(sizes[i][1], rh[r])}
+        return out
+    elif layout == "cascade":
+        # each window one step right and down from the one before; the caller raises them in order
+        w = min(max(s[0] for s in sizes), W - 3 * (n - 1))
+        h = min(max(s[1] for s in sizes), H - 2 * (n - 1))
+        if w < MIN_W or h < MIN_H:
+            return f"cascade of {n} windows does not fit the {W}x{H} desktop; try fewer windows"
+        x0, y0 = (W - w - 3 * (n - 1)) // 2, (H - h - 2 * (n - 1)) // 2
+        for i in idx:
+            out[i] = {"x": x0 + 3 * i, "y": y0 + 2 * i, "w": w, "h": h}
+        return out
     elif layout == "pyramid":
         rows = [[0]] + _wrap(idx[1:], sizes, gap, W, 0) if n > 1 else [[0]]
     elif layout == "column":
@@ -183,7 +227,8 @@ The desktop is {w} cells wide and {h} cells tall. x runs 0..{w} left to right, y
 - After each step you receive a block headed "# CURRENT STATE". It is context about the desktop, not a new request. The goal stays the one in the first user message.
 
 # TASK RULES
-- When the goal names a position (left, right, top half, corner, in a row), open the window, then call place_window with the matching slot. Three windows in a row use thirds-1, thirds-2, thirds-3.
+- When the goal names a position for one window (left, right, top half, corner, centre), open the window, then call place_window with the matching slot.
+- When the goal asks for several windows side by side, in a row, stacked or in a grid: open every window first, then call arrange_windows once with all their ids and layout row, column or grid (for an R by C grid pass columns C). To cascade windows use layout cascade. Do not place them one by one.
 - When the goal asks for text, a poem or a list, call write_text on a text_editor window with lines set to the list of lines, all in one call. Write as many lines as the goal asks for.
 - When the goal asks for big letters, a title card or figlet, open a text_editor and call write_figlet on it. Pass font when the goal names one (for example slant).
 - When the goal asks for a theme or light/dark mode, call set_theme or set_theme_mode first.
@@ -195,13 +240,13 @@ The desktop is {w} cells wide and {h} cells tall. x runs 0..{w} left to right, y
 finish_task is refused while any of these fails; the refusal says which:
 1. You called read_screen after your last change, and it succeeded.
 2. Every window lies inside the desktop.
-3. Windows you opened do not overlap any other window, except windows that compose_primers or arrange_windows laid out as a moodboard or with overlap, while they stay where it put them.
+3. Windows you opened do not overlap any other window, except windows that compose_primers or arrange_windows laid out as a moodboard, a cascade or with overlap, while they stay where it put them.
 4. When the goal asks for text or figlet, every text_editor you opened holds text or figlet. A window marked "text": "(empty)" is not done.
 5. When the goal names a window type and number (for example "two text editors", "a cube"), at least that many windows of that type are open.
 Check positions and content against the goal yourself before finish_task; they are not checked for you.
 {speech}
 # EXAMPLES
-Goal "three windows in a row": open_window type gradient, place_window thirds-1; open_window type life, place_window thirds-2; open_window type orbit, place_window thirds-3; read_screen; finish_task.
+Goal "three windows in a row": open_window type gradient; open_window type life; open_window type orbit; arrange_windows with the three ids, layout row; read_screen; finish_task.
 Goal "title card HI with a cube on the right": open_window type text_editor title HI; write_figlet text HI; place_window left; open_window type cube; place_window right; read_screen; finish_task."""
 
 SPEECH = """
@@ -262,17 +307,18 @@ def tool_specs(names: list[str], ids: list[str], W: int, H: int) -> list[dict]:
         "read_screen": ("Return the screen as text: each window's position, overlaps, free space and the visible text. Call it after your last change and before finish_task.", {}, []),
         "finish_task": ("Submit the result and end the task. You MUST call read_screen first. Refused while a window you opened is empty or overlaps another. Nothing can be done after it succeeds.",
                         {"summary": {"type": "string", "description": "one sentence on what is on screen"}}, ["summary"]),
-        "arrange_windows": ("Lay out several windows as one group at their own sizes, centred on the desktop. row: side by side. column: stacked. grid: rows of two or three. hero: the first window large on one side, the rest stacked beside it. pyramid: one on top, the rest in a row below. moodboard: the first in the centre, the rest overlapping around it like a collage. Choose the layout that suits the topic.",
+        "arrange_windows": ("Lay out several windows as one group at their own sizes, centred on the desktop. row: side by side. column: stacked. grid: rows of two or three, or columns per row. cascade: overlapping, each one step right and down, the last in front. hero: the first window large on one side, the rest stacked beside it. pyramid: one on top, the rest in a row below. moodboard: the first in the centre, the rest overlapping around it like a collage. Choose the layout that suits the topic.",
                             {"window_ids": {"type": "array", "items": wid, "description": "windows in order; the first is the hero"},
                              "layout": {"type": "string", "enum": LAYOUTS},
+                             "columns": {"type": "integer", "description": "grid only: windows per row (default 2 for up to four windows, else 3)"},
                              "gap": {"type": "integer", "description": "cells between windows, 0..6 (default 2)"},
-                             "align": {"type": "string", "enum": ["centre", "top", "bottom"], "description": "how windows of different heights line up in a row"}},
+                             "align": {"type": "string", "enum": ["centre", "top", "bottom"], "description": "how windows of different heights line up in a row (default top)"}},
                             ["window_ids", "layout"]),
         "compose_primers": ("Open several primers and lay them out as one centred group in the largest free area of the desktop, at each primer's own size. "
                             "Tries your layout, then other non-layered layouts, then drops primers from the end of the list until the group fits. "
                             "Returns the window ids and rects, the layout used, and the names that were unknown, too large, dropped or failed; ok is false when nothing opened.",
                             {"names": {"type": "array", "items": {"type": "string"}, "description": "primer names from find_primers, most important first"},
-                             "layout": {"type": "string", "enum": LAYOUTS, "description": "preferred layout"},
+                             "layout": {"type": "string", "enum": PRIMER_LAYOUTS, "description": "preferred layout"},
                              "gap": {"type": "integer", "description": "cells between windows, 0..6 (default 2)"},
                              "overlap": {"type": "integer", "enum": [0, 5, 10, 15], "description": "percent of each window edge that may overlap its neighbour, for a layered collage (default 0)"}},
                             ["names", "layout"]),
@@ -697,10 +743,10 @@ def compose(api: httpx.Client, st: dict, args: dict, owned: set[str], approved: 
         return _res(False, error="gap and overlap must be integers")
     pct = pct if pct in (0, 5, 10, 15) else 0
     first = str(args.get("layout") or "grid")
-    if first not in LAYOUTS:
-        return _res(False, error=f"layout must be one of {LAYOUTS}")
+    if first not in PRIMER_LAYOUTS:
+        return _res(False, error=f"layout must be one of {PRIMER_LAYOUTS}")
     layered = first == "moodboard" or pct > 0
-    order = [first] + [lay for lay in LAYOUTS if lay not in (first, "moodboard")]
+    order = [first] + [lay for lay in PRIMER_LAYOUTS if lay not in (first, "moodboard")]
     others = [w["rect"] for w in st.get("windows", []) if w.get("rect")]
     box = (free_rects(others, W, H, n=1, min_area=MIN_W * MIN_H) or [None])[0]
     if box is None:
@@ -743,7 +789,7 @@ def compose(api: httpx.Client, st: dict, args: dict, owned: set[str], approved: 
                 failed[n] = f"opened as {wid} but move failed: {merr}"
         placed[wid] = {"name": n, **(got or {})}
     if layered and placed:
-        approve_overlaps(list(placed), approved)
+        approve_overlaps(api, list(placed), approved)
     note = "fits" if lay == first else f"{first} did not fit; used {lay}"
     if not placed:
         return _res(False, error="no primer opened", failed=failed, unknown=unknown, too_large=too_large)
@@ -776,7 +822,11 @@ def call_tool(api: httpx.Client, name: str, args: dict, owned: set[str],
         except (TypeError, ValueError):
             return _res(False, error="gap must be an integer")
         sizes = [((wins[i].get("rect") or {}).get("w", 20), (wins[i].get("rect") or {}).get("h", 8)) for i in ids]
-        rects = arrange(sizes, str(args.get("layout")), gap, str(args.get("align") or "centre"), W, H)
+        try:
+            cols = max(0, min(int(args.get("columns") or 0), len(ids)))
+        except (TypeError, ValueError):
+            return _res(False, error="columns must be an integer")
+        rects = arrange(sizes, str(args.get("layout")), gap, str(args.get("align") or "top"), W, H, cols)
         if isinstance(rects, str):
             return _res(False, error=rects, unknown_ids=unknown)
         placed, failed = {}, {}
@@ -788,8 +838,12 @@ def call_tool(api: httpx.Client, name: str, args: dict, owned: set[str],
                 placed[i] = got
         if not placed:
             return _res(False, error="no window moved", failed=failed, unknown_ids=unknown)
-        if args.get("layout") == "moodboard":
-            approve_overlaps(list(placed), approved)
+        if args.get("layout") == "cascade":
+            for i in ids:
+                if i in placed:
+                    api.post(f"/windows/{i}/focus")
+        if args.get("layout") in ("moodboard", "cascade"):
+            approve_overlaps(api, list(placed), approved)
         return _res(True, layout=args.get("layout"), placed=placed, unknown_ids=unknown, failed=failed)
     if name == "compose_primers":
         return compose(api, st, args, owned, approved)
