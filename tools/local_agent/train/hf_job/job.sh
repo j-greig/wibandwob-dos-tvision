@@ -4,7 +4,7 @@
 # with vLLM (or fake_llm.py when FAKE_LLM=1), and runs rollouts.py sample across all desks into $OUT.
 #
 # Inputs (env): SRC (dir holding wwdos-src.tar.gz, default /src), OUT (results dir, default /out/<job id>),
-#   DESKS (default 12), K (default 8), MODEL (default Qwen/Qwen3.5-4B), ONLY_FILE (goal ids, default
+#   DESKS (default 12), ROLLOUT_K (default 8; HF Jobs refuses one-letter env names), MODEL (default Qwen/Qwen3.5-4B), ONLY_FILE (goal ids, default
 #   train/train_goals.txt in the tarball), STEPS (default 12), TEMPERATURE (default 1.0), FAKE_LLM=1 (no GPU),
 #   WORK (build dir, default /work), SKIP_APT=1 (build deps already installed).
 set -euo pipefail
@@ -12,7 +12,7 @@ SRC=${SRC:-/src}
 JOB=${HF_JOB_ID:-local-$(date +%s)}
 OUT=${OUT:-/out/$JOB}
 DESKS=${DESKS:-12}
-K=${K:-8}
+K=${ROLLOUT_K:-${K:-8}}
 MODEL=${MODEL:-Qwen/Qwen3.5-4B}
 STEPS=${STEPS:-12}
 TEMPERATURE=${TEMPERATURE:-1.0}

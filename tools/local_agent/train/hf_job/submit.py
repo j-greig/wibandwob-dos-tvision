@@ -67,7 +67,7 @@ def run(a) -> int:
     out_local.mkdir(parents=True, exist_ok=True)
     src = sync_job_volume(str(stage), "/src")
     out = sync_job_volume(str(out_local), "/out", read_only=False)
-    env = {"DESKS": str(a.desks), "K": str(a.k), "MODEL": a.model, "STEPS": str(a.steps), "TEMPERATURE": str(a.temperature)}
+    env = {"DESKS": str(a.desks), "ROLLOUT_K": str(a.k), "MODEL": a.model, "STEPS": str(a.steps), "TEMPERATURE": str(a.temperature)}
     job = run_job(image=a.image, command=["bash", "/src/job.sh"], env=env, flavor=a.flavor, timeout=a.timeout,
                   name="wwdos-rollouts", volumes=[src, out], labels={"project": "wwdos-local-agent"})
     print(f"job {job.id} as {me} on {a.flavor}: {job.url}")
