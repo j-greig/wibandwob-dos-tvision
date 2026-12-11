@@ -229,6 +229,7 @@ The desktop is {w} cells wide and {h} cells tall. x runs 0..{w} left to right, y
 # TASK RULES
 - When the goal names a position for one window (left, right, top half, corner, centre), open the window, then call place_window with the matching slot.
 - When the goal asks for several windows side by side, in a row, stacked or in a grid: open every window first, then call arrange_windows once with all their ids and layout row, column or grid (for an R by C grid pass columns C). To cascade windows use layout cascade. Do not place them one by one.
+- Words that relate two windows mean a layout with the ids in reading order: "B beside A" or "B on the right of A" is row [A, B]; "B under A" or "B below A" is column [A, B]; "B above A" is column [B, A].
 - When the goal asks for text, a poem or a list, call write_text on a text_editor window with lines set to the list of lines, all in one call. Write as many lines as the goal asks for.
 - When the goal asks for big letters, a title card or figlet, open a text_editor and call write_figlet on it. Pass font when the goal names one (for example slant).
 - When the goal asks for a theme or light/dark mode, call set_theme or set_theme_mode first.
