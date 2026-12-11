@@ -106,74 +106,111 @@ def _final_messages(turns: list[dict], steps: list[dict]) -> list[dict]:
 
 
 def sample(a: argparse.Namespace) -> int:
+    """K runs per goal. With several --api URLs (one per desk), one worker thread drives each desk and they
+    share one llm server and one output file; that is how a GPU job fills the server's batch."""
+    import queue
+    import threading
+
     loop = _load("local_agent_loop", AGENT / "loop.py")
     from checks import run_check  # noqa: E402
     from ops import run_ops  # noqa: E402
 
     goals = [json.loads(ln) for ln in Path(a.goals).read_text().splitlines() if ln.strip()]
-    if a.only:
-        keep = set(a.only.split(","))
+    keep = set(a.only.split(",")) if a.only else set()
+    if a.only_file:
+        keep |= {ln.split("#")[0].strip() for ln in Path(a.only_file).read_text().splitlines()} - {""}
+    if keep:
         goals = [g for g in goals if g["category"] in keep or g["id"] in keep]
     if a.limit:
         goals = goals[: a.limit]
     out_dir = Path(a.out)
     out_dir.mkdir(parents=True, exist_ok=True)
-    api = a.api_client or httpx.Client(base_url=a.api, timeout=30)
-    llm = a.llm_client or RecordingLLM(a.llm)
     path = out_dir / "rollouts.jsonl"
     run_id = time.strftime("%Y%m%d-%H%M%S")
     done = defaultdict(int)  # a rerun into the same --out continues where the last one stopped
     if path.exists():
         for r in _rows(path):
             done[r["id"]] += 1
-    with path.open("a", encoding="utf-8") as out:
-        for g in goals:
-            for k in range(done[g["id"]], a.k):
-                try:
-                    api.post("/windows/close_all", json={})
-                    run_ops(api, g.get("setup", []))
-                except httpx.HTTPError as e:  # desk or API down: skip this run, the rerun fills it
-                    print(f"skip {g['id']} k={k}: setup {type(e).__name__}: {e}", flush=True)
-                    time.sleep(10)
-                    continue
-                llm.reset()
-                t0 = time.time()
-                info, err = None, None
-                try:
-                    info = loop.run_goal(g["goal"], api, llm, a.steps, a.think, temperature=a.temperature,
-                                         require=g.get("require"))
-                except Exception as e:  # noqa: BLE001
-                    err = f"{type(e).__name__}: {e}"
-                try:
-                    state = api.get("/state").json()
-                except (httpx.HTTPError, ValueError) as e:
-                    print(f"skip {g['id']} k={k}: /state {type(e).__name__}: {e}", flush=True)
-                    time.sleep(10)
-                    continue
-                passed, why = run_check(g["check"], state, g.get("args"))
-                s = (info or {}).get("summary", {})
-                steps = (info or {}).get("steps", [])
-                finished = bool(s.get("finished"))
-                n_calls = int(s.get("tool_calls") or 0)
-                rec = {
-                    "event": "end", "run_id": run_id, "id": g["id"], "category": g["category"], "group": g["id"],
-                    "k": k, "goal": g["goal"], "passed": bool(passed), "finished": finished,
-                    "reward": reward(bool(passed), finished, n_calls, a.budget), "reason": why if not err else f"{err}; {why}",
-                    "tool_calls": n_calls, "failed_calls": n_calls - int(s.get("tool_calls_ok") or 0),
-                    "done_refused": s.get("done_refused"), "steps": s.get("steps"), "seconds": round(time.time() - t0, 1),
-                    "temperature": a.temperature, "think": a.think,
-                    "verified": bool(passed and finished and llm.turns),
-                    "turns": llm.turns,
-                }
-                if llm.turns:
-                    rec["messages"] = _final_messages(llm.turns, steps)
-                    rec["tools_by_turn"] = [t["tools"] for t in llm.turns]
-                    rec["tools"] = rec["tools_by_turn"][-1]
-                out.write(json.dumps(rec, ensure_ascii=False, default=str) + "\n")
-                out.flush()
-                print(f"{'PASS' if rec['verified'] else 'fail'} {g['id']:<12} k={k} r={rec['reward']:<6} "
-                      f"calls={n_calls:<3} {rec['seconds']:>6}s  {str(why)[:80]}", flush=True)
-    api.post("/windows/close_all", json={})
+    units: queue.Queue = queue.Queue()
+    for g in goals:
+        for k in range(done[g["id"]], a.k):
+            units.put((g, k))
+    if a.api_client is not None:
+        desks = [(a.api_client, a.llm_client)]
+    else:
+        desks = [(httpx.Client(base_url=u.strip(), timeout=30), RecordingLLM(a.llm, timeout=a.llm_timeout))
+                 for u in a.api.split(",") if u.strip()]
+    lock = threading.Lock()
+    out = path.open("a", encoding="utf-8")
+
+    def one(api, llm, g, k) -> None:
+        try:
+            api.post("/windows/close_all", json={})
+            run_ops(api, g.get("setup", []))
+        except httpx.HTTPError as e:  # desk or API down: skip this run, the rerun fills it
+            print(f"skip {g['id']} k={k}: setup {type(e).__name__}: {e}", flush=True)
+            time.sleep(10)
+            return
+        llm.reset()
+        t0 = time.time()
+        info, err = None, None
+        try:
+            info = loop.run_goal(g["goal"], api, llm, a.steps, a.think, temperature=a.temperature,
+                                 require=g.get("require"))
+        except Exception as e:  # noqa: BLE001
+            err = f"{type(e).__name__}: {e}"
+        try:
+            state = api.get("/state").json()
+        except (httpx.HTTPError, ValueError) as e:
+            print(f"skip {g['id']} k={k}: /state {type(e).__name__}: {e}", flush=True)
+            time.sleep(10)
+            return
+        passed, why = run_check(g["check"], state, g.get("args"))
+        s = (info or {}).get("summary", {})
+        steps = (info or {}).get("steps", [])
+        finished = bool(s.get("finished"))
+        n_calls = int(s.get("tool_calls") or 0)
+        rec = {
+            "event": "end", "run_id": run_id, "id": g["id"], "category": g["category"], "group": g["id"],
+            "k": k, "goal": g["goal"], "passed": bool(passed), "finished": finished,
+            "reward": reward(bool(passed), finished, n_calls, a.budget), "reason": why if not err else f"{err}; {why}",
+            "tool_calls": n_calls, "failed_calls": n_calls - int(s.get("tool_calls_ok") or 0),
+            "done_refused": s.get("done_refused"), "steps": s.get("steps"), "seconds": round(time.time() - t0, 1),
+            "temperature": a.temperature, "think": a.think, "model": a.model_tag,
+            "verified": bool(passed and finished and llm.turns),
+            "turns": llm.turns,
+        }
+        if llm.turns:
+            rec["messages"] = _final_messages(llm.turns, steps)
+            rec["tools_by_turn"] = [t["tools"] for t in llm.turns]
+            rec["tools"] = rec["tools_by_turn"][-1]
+        line = json.dumps(rec, ensure_ascii=False, default=str) + "\n"
+        with lock:
+            out.write(line)
+            out.flush()
+            print(f"{'PASS' if rec['verified'] else 'fail'} {g['id']:<12} k={k} r={rec['reward']:<6} "
+                  f"calls={n_calls:<3} {rec['seconds']:>6}s  {str(why)[:80]}", flush=True)
+
+    def worker(api, llm) -> None:
+        while True:
+            try:
+                g, k = units.get_nowait()
+            except queue.Empty:
+                return
+            one(api, llm, g, k)
+
+    print(f"{units.qsize()} runs on {len(desks)} desk(s)", flush=True)
+    threads = [threading.Thread(target=worker, args=d, daemon=True) for d in desks]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    out.close()
+    for api, _ in desks:
+        try:
+            api.post("/windows/close_all", json={})
+        except httpx.HTTPError:
+            pass
     _write_profile(path, out_dir / "profile.jsonl")
     return 0
 
@@ -289,7 +326,11 @@ def main(argv: list[str] | None = None, **clients) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("sample")
     s.add_argument("--llm", default="http://127.0.0.1:8180")
-    s.add_argument("--api", default="http://127.0.0.1:8195")
+    s.add_argument("--api", default="http://127.0.0.1:8195",
+                   help="desk API URL; a comma list runs one worker per desk in parallel")
+    s.add_argument("--only-file", default=None, help="file of goal ids or categories to run (one per line)")
+    s.add_argument("--llm-timeout", type=float, default=300)
+    s.add_argument("--model-tag", default=None, help="recorded on every run, e.g. qwen3.5-4b-bf16-vllm")
     s.add_argument("--goals", default=str(EVAL / "goals.jsonl"))
     s.add_argument("--only", default=None, help="comma list of categories or goal ids")
     s.add_argument("--limit", type=int, default=None)

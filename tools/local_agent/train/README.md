@@ -52,3 +52,23 @@ tools/local_agent/train/train_lora.sh /path/to/local-mlx-4bit-base /tmp/wwdos-rf
 `profile.jsonl` bands each goal: `solved` (K/K), `mixed` or `never`. Only mixed goals carry a learning signal;
 send never goals to the teacher. `eval/holdout.txt` lists the 35 goals kept out of training. Test without a desk or
 model: `uv run --with httpx tools/local_agent/train/test_rollouts.py`.
+
+## Rollouts on Hugging Face hardware
+
+`hf_job/job.sh` builds wwdos inside a Hugging Face Job (image `vllm/vllm-openai`), starts 12 private desks with an
+API each, serves Qwen3.5-4B with vLLM, and runs `rollouts.py sample` across all desks (`--api` takes a comma list;
+one worker per desk) on the 57 goals in `train_goals.txt`. `hf_job/submit.py` packs the tracked source
+(no modules-private), syncs it to the account's private jobs-artifacts bucket and starts the job:
+
+```sh
+hf auth login                                           # once, a token with Jobs access
+uv run tools/local_agent/train/hf_job/submit.py run     # l4x1, $0.80/h, 2 h timeout
+hf jobs logs <job id>
+uv run tools/local_agent/train/hf_job/submit.py fetch   # results to ~/wwdos-rollouts/hf
+```
+
+Dry run without a GPU on any Ubuntu box with the build deps:
+`uv run tools/local_agent/train/hf_job/submit.py pack`, then
+`SRC=~/.cache/wwdos-hf-job OUT=/tmp/jobout WORK=/tmp/jobwork FAKE_LLM=1 SKIP_APT=1 DESKS=4 K=2 bash ~/.cache/wwdos-hf-job/job.sh`
+(`fake_llm.py` opens the window the goal names, reads the screen and finishes).
+vLLM serves the bf16 weights, not the Q4_K_M GGUF the Mac runs, so pass rates can differ a little from the Air's.
