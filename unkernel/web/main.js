@@ -3,12 +3,13 @@
 // after the files are loaded.
 import { checkSupport, createKernel, wispBackend } from "/unkernel/web.mjs";
 
+const image = globalThis.wwdosImage;
 const note = document.getElementById("note");
 const params = new URLSearchParams(location.search);
 
 // Measure after loading the atlas font. Fitting with a fallback leaves the
 // wrong column count even after the right glyphs arrive.
-const cell = new FontFace("WibWob Cell", 'url("./cell.ttf")');
+const cell = new FontFace("WibWob Cell", image?.font || 'url("./cell.ttf")');
 try {
   document.fonts.add(await cell.load());
 } catch (error) {
@@ -62,20 +63,24 @@ async function boot() {
     return;
   }
   const t0 = performance.now();
-  const response = await fetch("/wwdos.cpio.gz");
-  if (!response.ok) throw new Error("no initramfs: run unkernel/build.sh");
-  const initrd = new Uint8Array(await response.arrayBuffer());
+  let initrd = image?.initrd;
+  if (!initrd) {
+    const response = await fetch("/wwdos.cpio.gz");
+    if (!response.ok) throw new Error("no initramfs: run unkernel/build.sh");
+    initrd = new Uint8Array(await response.arrayBuffer());
+  }
 
   // The network: a Wisp proxy carries the guest's TCP. serve.mjs runs one at /wisp/ (the default on
   // localhost); ?wisp=wss://host/ names another, ?net=0 boots without a network.
-  const local = ["localhost", "127.0.0.1"].includes(location.hostname);
-  const wispUrl = params.get("net") === "0" ? null : params.get("wisp") || (local ? `ws://${location.host}/wisp/` : null);
+  const local = !image && ["localhost", "127.0.0.1"].includes(location.hostname);
+  const wispUrl = image || params.get("net") === "0" ? null : params.get("wisp") || (local ? `ws://${location.host}/wisp/` : null);
 
   // The API key for the desktop's model calls: asked for once, kept in this browser's storage, and handed to
   // /init as ANTHROPIC_API_KEY at boot. ?key=1 asks again, ?key=0 boots without one.
-  const apiKey = await askKey();
+  const apiKey = image ? null : await askKey();
 
   const vm = await createKernel({
+    kernel: image?.kernel,
     initrd,
     vsock: true, // the control bridge in /init (window.wwdos)
     net: wispUrl ? wispBackend(wispUrl) : undefined,
