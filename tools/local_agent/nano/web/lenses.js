@@ -360,18 +360,30 @@
   // of the feed. A word with an artwork (pictures.js: a primer, or a jgs piece with its signature and "(jgs)" title)
   // shows the drawing; any other word is written in big letters.
   var INKS = ['#55ffff', '#ffff55', '#ff55ff', '#55ff55', '#ffffff', '#ff5555', '#5555ff'];
-  function talkSteps(P, d) {
-    var gen = talkGen(P, L), cw = Math.max(34, Math.min(62, Math.floor(d.W * 0.27)));
+  function talkSteps(P, d, combo) {
+    var gen = talkGen(P, L), T = clock(), cw = Math.max(34, Math.min(62, Math.floor(d.W * 0.27)));
     if (d.W < 70) cw = Math.floor(d.W / 2);
-    var x0 = cw, RW = d.W - cw, ncol = Math.max(1, Math.floor(RW / 46)), cellW = Math.floor(RW / ncol), nrow = Math.max(1, Math.min(Math.floor(d.H / 9), Math.ceil(10 / ncol))), rowH = Math.floor(d.H / nrow);
-    return [{ say: 'open a text editor called Chat' }, { bind: [gen], rects: [{ x: 0, y: 0, w: cw, h: d.H }] },
+    var x0 = cw, RW = d.W - cw, ncol = Math.max(1, Math.floor(RW / 46)), cellW = Math.floor(RW / ncol), nrow = Math.max(1, Math.min(Math.floor(d.H / 9), Math.ceil((combo ? 16 : 10) / ncol))), rowH = Math.floor(d.H / nrow);
+    var pk = root.NanoArt && root.NanoArt.picker(false), extra = [], seenX = {};
+    // The combination also draws from the block's own words (the cut-up's material): each one with an artwork gets a window.
+    if (combo && pk) {
+      P.meth.forEach(function (m) { words(m[0]).forEach(function (w) { w = w.toLowerCase(); if (w.length > 2 && !seenX[w] && pk.has(w)) { seenX[w] = 1; extra.push(w); } }); });
+      P.b.ents.forEach(function (e) { var w = String(e[0]).toLowerCase(); if (e[2] && /^[a-z]{3,}$/.test(w) && !seenX[w] && pk.has(w)) { seenX[w] = 1; extra.push(w); } });
+      extra = extra.slice(0, 9);
+    }
+    var ch = combo ? Math.max(8, Math.floor(d.H * 0.62)) : d.H;
+    var open = combo ? [{ say: 'open a text editor called Chat' }, { say: 'open a text editor called Cutup' }, { bind: [gen, cutupGen(P)], rects: [{ x: 0, y: 0, w: cw, h: ch }, { x: 0, y: ch, w: cw, h: d.H - ch }] }]
+      : [{ say: 'open a text editor called Chat' }, { bind: [gen], rects: [{ x: 0, y: 0, w: cw, h: d.H }] }];
+    return open.concat([
       { live: async function (c) {
-        var done = 0, usedArt = new Set();
-        while (c.alive() && !(gen.over() && done >= gen.spoken.length)) {
-          if (done >= gen.spoken.length) { await c.sleep(250); continue; }
-          var word = gen.spoken[done].split(' ').pop(), cap = word[0].toUpperCase() + word.slice(1), pk = root.NanoArt && root.NanoArt.picker(false), piece = pk && pk.has(word) ? pk.pick(word, usedArt) : null, art = piece && piece.art;
+        var done = 0, usedArt = new Set(), queue = [], ns = 0, nx = 0;
+        while (c.alive()) {
+          while (ns < gen.spoken.length) queue.push(gen.spoken[ns++]);
+          while (nx < extra.length && T() > 2 + nx * 4) queue.push(extra[nx++]);
+          if (done >= queue.length) { if (gen.over() && nx >= extra.length) break; await c.sleep(250); continue; }
+          var word = queue[done].split(' ').pop(), cap = word[0].toUpperCase() + word.slice(1), piece = pk && pk.has(word) ? pk.pick(word, usedArt) : null, art = piece && piece.art;
           if (piece) usedArt.add(piece.id);
-          var hw = word.split('').reduce(function (n, ch) { return n * 31 + ch.charCodeAt(0) | 0; }, 7) >>> 0;
+          var hw = word.split('').reduce(function (n, ch2) { return n * 31 + ch2.charCodeAt(0) | 0; }, 7) >>> 0;
           var ids = await c.say(art ? 'open a text editor called ' + cap : 'write ' + word.toUpperCase() + ' in big letters in a text editor titled ' + cap);
           if (ids[0] && c.alive()) {
             var size = { w: Math.min(c.size(ids[0]).w, word.length * 9 + 6), h: Math.min(c.size(ids[0]).h, 9) }, lap = Math.floor(done / (ncol * nrow));
@@ -383,7 +395,7 @@
           }
           done++;
         }
-      } }];
+      } }]);
   }
 
   // ---------- the lenses ----------
@@ -425,7 +437,9 @@
       steps: function (P, d) { var w1 = Math.min(d.W, 64), h1 = Math.min(d.H, 16); return [{ say: 'open a text editor called Cutup' }, { say: 'open a gradient window' },
         { bind: [cutupGen(P), null], rects: [{ x: Math.floor((d.W - w1) / 2), y: Math.floor((d.H - h1) / 2), w: w1, h: h1 }, { x: 0, y: 0, w: d.W, h: d.H }], front: 0 }]; } }
     , { id: 'talk', name: 'Conversation', by: 'Wib & Wob', blurb: 'Wob turns each transaction into an image the tiny model knows and it answers clearly. Wib feeds it the raw words and it babbles. Each image they reach opens a window of its own.',
-      steps: talkSteps }
+      steps: function (P, d) { return talkSteps(P, d, false); } }
+    , { id: 'seance', name: 'All together', by: 'Burroughs, Wib & Wob', blurb: 'The cut-up poem, the conversation, and a window for every picture their words call up: the talk\'s images and the block\'s own method and token names.',
+      steps: function (P, d) { return talkSteps(P, d, true); } }
   ];
   root.NanoLenses = L;
 })(typeof window !== 'undefined' ? window : this);

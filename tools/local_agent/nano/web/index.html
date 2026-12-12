@@ -232,7 +232,7 @@ h2{font-size:14px;margin:0 0 8px;color:var(--cyan);font-weight:600}
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   function drawPickers(active) {
     $('rblocks').innerHTML = rich.map((b, i) => `<button class="chip" data-i="${i}" aria-pressed="${i === rb}">block ${b.number} · ${b.txs.length} txs</button>`).join('') +
-      '<button class="chip" id="playAll">Play all ten</button>';
+      '<button class="chip" id="playAll">Play all</button>';
     $('lenses').innerHTML = LZ.list.map(l => `<button class="lens" data-id="${l.id}" aria-pressed="${l.id === active}"><b>${esc(l.name)}</b><i>after ${esc(l.by)}</i><span>${esc(l.blurb)}</span></button>`).join('');
   }
   async function playLens(lens) {
