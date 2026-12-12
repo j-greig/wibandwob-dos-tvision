@@ -50,6 +50,20 @@ body[class*="mon-"] #time .lbl { color: var(--txt); } body[class*="mon-"] #time 
 body.mon-amber aside { text-shadow: 0 0 3px rgba(255, 176, 0, 0.3); }
 #legend { margin-top: 2px; } #legend span { margin-right: 1ch; white-space: nowrap; }
 #sheet .nw { animation: nw 0.6s ease-out; }
+/* the living computer (life.js): an overlay on the same cell grid; every cell it draws hides the sheet cell under it */
+#sheetbox { position: relative; }
+#life { position: absolute; left: 0; top: 0; margin: 0; line-height: 1; white-space: pre; pointer-events: none; color: transparent; }
+#life span { background: var(--desk); }
+#life .ph { background: var(--l3); color: var(--desk); } #life .pt { color: var(--l3); }
+#life .cf { color: var(--l3); } #life .ce { color: var(--l1); }
+#life .xs { color: var(--l3); } #life .gh { color: var(--l1); background: none; } #life .gn { color: var(--l2); background: none; }
+#life .mh { color: var(--l3); } #life .ms { color: var(--l1); } #life .md { color: var(--l3); } #life .mm { color: var(--l0); }
+#sheet.xray span.jgs, #sheet.xray span.primer, #sheet.xray span.pn, #sheet.xray span.fg { color: var(--l0); }
+#sheet.xray .wf, #sheet.xray .no { color: var(--l3); } #sheet.xray .wb { color: var(--l2); }
+/* base fee rose from the parent: wires one step brighter; fell: one step dimmer (palette steps only) */
+.fee-up.f0 .wb { color: var(--l1); } .fee-up.f0 .wf { color: var(--l2); } .fee-up.f1 .wb { color: var(--l2); } .fee-up.f1 .wf { color: var(--l3); } .fee-up.f2 .wb { color: var(--l3); }
+.fee-dn.f0 .wf { color: var(--l0); } .fee-dn.f1 .wb { color: var(--l0); } .fee-dn.f1 .wf { color: var(--l1); } .fee-dn.f2 .wb { color: var(--l1); } .fee-dn.f2 .wf { color: var(--l2); }
+#sheet.flash .wf, #sheet.flash .wb { color: var(--l3); }
 @keyframes nw { from { opacity: 0; } }
 aside { width: 300px; flex: none; min-height: 0; background: var(--blue); color: var(--white); display: flex; flex-direction: column; border-left: 1px solid #000; }
 aside .pnl { --pnl-bar-bg: var(--grey); --pnl-bar-fg: #000; --pnl-line: #000; }
@@ -98,7 +112,7 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
 #enter pre { margin: 0; line-height: 1.1; white-space: pre; color: #000; font: inherit; }
 #enter p { margin: 0; text-align: center; }
 #enter .btns { display: flex; gap: 4ch; flex-wrap: wrap; justify-content: center; }
-#enter button { font: inherit; color: #000; background: #fff; border: 0; border-radius: 0; padding: 0 1ch; box-shadow: 1ch 0.5lh 0 #000; cursor: pointer; }
+#enter button { font: inherit; color: #000; background: #fff; border: 0; border-radius: 0; padding: 0.5lh 1ch; box-shadow: 1ch 0.5lh 0 #000; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
 #enter button:active { transform: translate(1ch, 0.5lh); box-shadow: none; }
 #enter button:focus-visible { outline: none; }
 #enter button .m { visibility: hidden; } #enter button:focus .m { visibility: visible; }
@@ -132,6 +146,7 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
 <header id="menu">
   <span class="name">≡ WibWob-DOS · cabinet</span>
   <button class="b" id="monitor" title="cycle the monitor: Auto picks one from how full the block is">Auto</button>
+  <button class="b" id="exp" title="experiment: X-ray, Regulars, Memory">Experiment: off</button>
   <button class="b" id="voice" aria-pressed="false" title="Wib&amp;Wob read aloud">Voice</button>
   <button class="b" id="speak" title="which panel the voices read">speak: cut-up</button>
   <button id="hide" type="button" aria-label="Hide panels" title="hide the panels">⇥</button>
@@ -139,7 +154,7 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
 <button id="showtab" type="button" aria-label="Show panels" title="show the panels">≡</button>
 <main>
 <nav id="time" aria-label="past blocks, newest at top"></nav>
-<div id="stage"><pre id="sheet" aria-label="cabinet sheet">loading the model…</pre></div>
+<div id="stage"><div id="sheetbox"><pre id="sheet" aria-label="cabinet sheet">loading the model…</pre><pre id="life" aria-hidden="true"></pre></div></div>
 <aside>
   <a id="ethlink" href="https://etherscan.io/" target="_blank" rel="noopener">block -</a>
   <section data-panel="block" id="pblock">
@@ -171,6 +186,7 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
 <script src="live.js"></script>
 <script src="evvvoice.js"></script>
 <script src="cabinet.js"></script>
+<script src="life.js"></script>
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
@@ -184,7 +200,7 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
   $('hide').onclick = function () { panels(false); $('showtab').focus(); };
   $('showtab').onclick = function () { panels(true); $('hide').focus(); };
   var blocks = (window.RICH || []).slice(), at = blocks.length - 1, model = null, following = true, live = false, timer = null;
-  var built = {}, shown = null, reveal = null, feedRun = 0, voiceOn = false, KEEP = 10;
+  var built = {}, shown = null, reveal = null, pendingFlash = false, feedRun = 0, voiceOn = false, KEEP = 10;
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
   function get(b) { return built[b.number] || (built[b.number] = NanoCabinet.build(b, model)); }
 
@@ -236,13 +252,23 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
   var mon = 'auto'; try { mon = localStorage.getItem('cabinet.monitor') || 'auto'; } catch (e) {}
   if (!MON_NAMES[mon]) mon = 'auto';
   function monOf(b, r) { return mon === 'auto' ? (r || get(b)).monitor : mon; }
+  function feeDir(b) {
+    var p = blocks.filter(function (x) { return x.number === b.number - 1; })[0];
+    if (!p || !p.baseFeeGwei) return { dir: 0 };
+    var d = (b.baseFeeGwei - p.baseFeeGwei) / p.baseFeeGwei * 100;
+    return { dir: d > 0.05 ? 1 : d < -0.05 ? -1 : 0, pct: d };
+  }
   function fullStep(b) { var f = b.full || 0; return f < 0.5 ? 0 : f < 0.85 ? 1 : 2; }
   function legend(b, r, mn) {
     var K = NanoCabinet.KINDS, seen = {}; r.rows.forEach(function (x) { if (x.kind && K[x.kind]) seen[x.kind] = 1; });
     var h = '<div id="legend">monitor ' + MON_NAMES[mn] + (mon === 'auto' ? ' (' + Math.round((b.full || 0) * 100) + '% gas)<br>' + esc(NanoCabinet.autoRule()) : '') + '<br>';
     h += Object.keys(K).filter(function (k) { return seen[k]; }).map(function (k) { return '<span class="k' + k + (mn === 'ega' ? ' hi' : '') + '">■ ' + K[k] + '</span>'; }).join('');
     if (mn === 'ega') h += '<br>bright = tip above the block median';
-    return h + '<br>wires ' + ['dim: gas under 50%', 'normal: gas 50–85%', 'bright: gas over 85%'][fullStep(b)] + '</div>';
+    h += '<br>wires ' + ['dim: gas under 50%', 'normal: gas 50–85%', 'bright: gas over 85%'][fullStep(b)];
+    var fd = feeDir(b);
+    h += fd.dir ? ', one step ' + (fd.dir > 0 ? 'brighter: base fee rose ' : 'dimmer: base fee fell ') + Math.abs(fd.pct).toFixed(1) + '% from the parent' : ' (parent block not loaded, base fee change unknown)';
+    h += '<br>slot clock: one cell per second since the block time (a slot is 12 s)';
+    return h + '<div id="lifenotes"></div></div>';
   }
   $('monitor').textContent = 'Monitor: ' + MON_NAMES[mon];
   $('monitor').onclick = function () {
@@ -254,22 +280,46 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
     show();
   };
 
+  // ---------- the living computer (life.js) ----------
+  var EXP = ['off', 'xray', 'regulars', 'memory'], EXP_NAMES = { off: 'off', xray: 'X-ray', regulars: 'Regulars', memory: 'Memory' };
+  var exp = 'off'; try { exp = localStorage.getItem('cabinet.exp') || 'off'; } catch (e) {}
+  if (EXP.indexOf(exp) < 0) exp = 'off';
+  var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var life = window.NanoLife ? new NanoLife.Life($('life')) : null;
+  function startLife() {
+    var b = blocks[at]; if (!life || !b) return;
+    var r = get(b);
+    life.start(r, b, blocks.filter(function (x) { return x.number < b.number; }), exp, still);
+    var ln = $('lifenotes'); if (ln) ln.innerHTML = (life.notes || []).map(function (s) { return esc(s); }).join('<br>');
+  }
+  $('exp').textContent = 'Experiment: ' + EXP_NAMES[exp];
+  $('exp').onclick = function () {
+    exp = EXP[(EXP.indexOf(exp) + 1) % EXP.length];
+    try { localStorage.setItem('cabinet.exp', exp); } catch (e) {}
+    this.textContent = 'Experiment: ' + EXP_NAMES[exp];
+    show();
+  };
+  function flash() {
+    if (still) return;
+    var sh = $('sheet'); sh.classList.add('flash'); setTimeout(function () { sh.classList.remove('flash'); }, 450);
+  }
+
   // ---------- stage ----------
   function fit() {
     var st = $('stage'), sh = $('sheet');
     var fs = Math.min((st.clientHeight - 16) / NanoCabinet.H, (st.clientWidth - 16) / (NanoCabinet.W * 0.6));
-    sh.style.fontSize = Math.max(3, Math.floor(fs * 10) / 10) + 'px';
+    sh.style.fontSize = $('life').style.fontSize = Math.max(3, Math.floor(fs * 10) / 10) + 'px';
     var tw = (document.querySelector('#time .tv') || {}).clientWidth || 150;
     document.querySelectorAll('#time pre').forEach(function (p) { p.style.fontSize = Math.floor((tw - 12) / (NanoCabinet.W * 0.6) * 100) / 100 + 'px'; });
   }
   // The boxes appear one at a time (step k draws box k; the last step is the roof); each new box's cells fade in.
   function startReveal(r) {
-    clearInterval(reveal);
+    clearInterval(reveal); if (life) life.stop();
     var k = 0, sh = $('sheet');
     sh.innerHTML = NanoCabinet.html(r.S, 0, NanoCabinet.tones(r));
     reveal = setInterval(function () {
       k++;
-      if (k > r.steps) { clearInterval(reveal); reveal = null; sh.innerHTML = NanoCabinet.html(r.S, null, NanoCabinet.tones(r)); return; }
+      if (k > r.steps) { clearInterval(reveal); reveal = null; sh.innerHTML = NanoCabinet.html(r.S, null, NanoCabinet.tones(r)); startLife(); if (pendingFlash) { pendingFlash = false; flash(); } return; }
       sh.innerHTML = NanoCabinet.html(r.S, k, NanoCabinet.tones(r));
       if (k === r.steps && r.sign) say(r.sign.word, 'wib');
     }, Math.max(180, Math.min(450, 7000 / r.steps)));
@@ -280,7 +330,8 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
     shown = b.number;
     var mn = monOf(b, r);
     document.body.className = document.body.className.replace(/\s*mon-\w+|\s*f\d/g, '') + ' mon-' + mn;
-    $('sheet').className = 'mon-' + mn + ' f' + fullStep(b);
+    var fd = feeDir(b);
+    $('sheet').className = 'mon-' + mn + ' f' + fullStep(b) + (fd.dir > 0 ? ' fee-up' : fd.dir < 0 ? ' fee-dn' : '') + (exp === 'xray' ? ' xray' : '');
     if (fresh) startReveal(r);
     var n = b.txs ? b.txs.length : 0;
     $('ethlink').href = 'https://etherscan.io/block/' + b.number;
@@ -298,6 +349,7 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
     if (fresh) { startFeed(b); startCut(b); }
     timeline();
     fit();
+    if (!reveal) startLife();
   }
 
   // ---------- feed and cut-up ----------
@@ -375,7 +427,7 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
     var p = window.NanoLive ? NanoLive.latest(live ? last : 0) : Promise.reject(new Error('no live.js'));
     p.then(function (b) {
       live = true;
-      if (b && (!blocks.length || b.number > last)) { b.live = true; blocks.push(b); if (blocks.length > 40) { delete built[blocks[0].number]; blocks.shift(); } at = blocks.length - 1; show(); }
+      if (b && (!blocks.length || b.number > last)) { b.live = true; blocks.push(b); if (blocks.length > 40) { delete built[blocks[0].number]; blocks.shift(); } at = blocks.length - 1; pendingFlash = true; show(); }
       $('status').textContent = 'following mainnet · next look in 12 s';
     }).catch(function () {
       at = (at + 1) % blocks.length; show();   // offline (a published artifact without network): replay the recorded blocks

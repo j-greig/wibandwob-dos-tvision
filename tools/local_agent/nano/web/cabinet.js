@@ -395,7 +395,7 @@
       S.cur = n;
       var r = cube(S, c, l, w, h, n), x0 = r[0], x1 = r[1], yt = r[2], yb = r[3];
       var iw = x1 - x0 - 3, ih = yb - yt - 2, lx = x0 + 2, floor = yb - 1, z = 5 + l * 0.01 + c * 0.001;
-      var row = { no: n, shape: shape, step: n, lab: r[4], places: [] };
+      var row = { no: n, shape: shape, step: n, lab: r[4], places: [], box: [x0, x1, yt, yb] };
       if (k in beings) {
         var bg = beings[k], ad = b.addrs[bg.ent], CL = creature(ad), cd = dims(CL);
         var cap = bg.role === 'builder' ? 'block builder' : 'sent ' + bg.count + ' txs';
