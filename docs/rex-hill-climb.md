@@ -7,7 +7,7 @@ The baseline is a6c5a00 on 12 December 2026.
 | --- | --- | --- | --- | --- | --- |
 | 1 Status out | 3 | 3 | 2 | 3 | Idle report verified on resumed block |
 | 2 Status in | 3 | ? | 2 | 3 | Explain the single-cell mark |
-| 3 Residents | 3 | 2 | 2 | 1 | Start relay |
+| 3 Residents | 3 | 2 | 3 | 3 | Relaunch relay after restart |
 | 4 Switchboard | 3 | 2 | 3 | 3 | Watch updates across a server restart |
 | 5 Phone | 2 | ? | 3 | 2 | iOS hardware |
 | 6 Block mirror | 3 | ? | 2 | 2 | Idle polling and reconnect |
@@ -32,7 +32,7 @@ The baseline is a6c5a00 on 12 December 2026.
 | 9 | 2026-12-12 | 8 | Forward a desk to a second local name, check API state and SSE, stop and reconnect, reject a dead endpoint without leaving a forward. | Path collides, startup timeout still announces success | Local alias and bounded readiness probes | Live IPC, API and SSE round trip, reconnect and failure cleanup pass | Yes | e7ffd66 |
 | 10 | 2026-12-12 | 10 | Two Rex desks share a named primer, keep its title and world position under independent pans, then move it offscreen and back. | Right coordinates, missing title on second desk | Carry title, colour and ink with new windows | Same world state including ink 0 on both desks | Yes | 0ac3efc |
 | 11 | 2026-12-12 | 5 | At 85 columns and away from home, keep the full key labels. At 120 columns still show pan and API. | PAN and LLM split two shortcuts | Measure keys on every screen | 80, 85, 120 columns pass, 85-column capture legible | Yes | 69de6c5 |
-| 12 | 2026-12-12 | 3, 4 | One command starts a desk with live Switchboard, a waiting question reaches the residents, and closing the board stops its relay. | Separate relay command | | | | |
+| 12 | 2026-12-12 | 3, 4 | One command starts a desk with live Switchboard, a waiting question reaches the residents, and closing the board stops its relay. | Separate relay command | Add --listen to rexdesk | Live question reached Scramble, closing the window stopped forwarding | Yes | 9e1dc1b |
 
 ## Resume evidence
 
@@ -48,3 +48,27 @@ On macOS with Rex 1.0.1 and Python 3.12, run the Rex tests, resident input with 
 under zsh. Resident input passed 68 with the About text failure. Room passed 168 with two
 skips and seven failures (four chat relay, two reconnect and one menu accelerator).
 All 55 state diff checks passed.
+
+
+## Handover after loop 12
+
+[PR 59](https://github.com/j-greig/wibandwob-dos-tvision/pull/59) is for manual review.
+The final run passed 19 Rex tests and 7 subtests, with the same resident, room and state
+diff results as the baseline. Both Switchboard renderers ran. Use Python 3.12 with
+pytest, Pillow, PyYAML, websockets and the API requirements. From the repository root run
+
+```sh
+export WWDOS_BIN="$PWD/build-glitch/app/wwdos"
+python3 -m pytest -q tests/rex
+RESIDENT_TEST_NAME="hill$$" python3 tests/resident/test_resident_input.py
+python3 -m pytest -q tests/room/test_state_diff.py
+python3 -m pytest -q tests/room
+```
+
+The [offline guest](../unkernel/README.md) packed twice to identical bytes from the same
+inputs. The final HTML was 13,105,895 bytes. Chrome offline showed Chorus and Duet, each
+with an interactive aarch64 shell. The storage and delivery model for a token remains open.
+
+Next checks in order of risk include a live iOS client, a physically remote tunnel,
+and two networked PartyKit visitors. The two-desk test uses the real room delta functions
+directly. The listening window and nested terminal processes are not restored by resume.
