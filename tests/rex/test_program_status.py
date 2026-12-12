@@ -76,9 +76,10 @@ class ProgramStatus(unittest.TestCase):
             self.assertEqual(recs[tid].get("app"), "terraform")
             self.assertIn("Apply 3 changes?", recs[""]["msg"])
 
-            # feature detection: the window answers "?"
+            # Strip the leading ESC ] before printing. %q escapes punctuation
+            # differently in bash and zsh, and replaying the OSC would hide it.
             d.ipc("terminal_write", window_id=tid,
-                  text="printf '\\033]7501;?\\033\\\\'; read -rs -t 1 -d '\\' r; printf 'reply=%q\\n' \"$r\"\n")
+                  text="printf '\\033]7501;?\\033\\\\'; read -rs -t 1 -d '\\' r; printf 'reply=%s\\n' \"${r#??}\"\n")
             text = wait(lambda: "7501;?:states=idle" in d.ipc("terminal_read", window_id=tid), timeout=3)
             self.assertTrue(text, "no feature detection reply: " + d.ipc("terminal_read", window_id=tid))
 

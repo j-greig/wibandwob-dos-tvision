@@ -73,15 +73,24 @@ def main() -> int:
     ap.add_argument("--fit", action="store_true")
     ap.add_argument("--fps", type=float, default=10)
     a = ap.parse_args()
-    target = ["-b", a.block] + (["-s", a.session] if a.session else [])
     out = sys.stdout.buffer
 
-    title = call(target, "title") or {}
+    # Resolve labels once. A mirror of our own block would otherwise feed its
+    # status (and keystrokes) straight back to itself, even after the job clears.
+    info = subprocess.run([rex_bin(), "block", "inspect", a.block, "--json",
+                           *(["-s", a.session] if a.session else [])],
+                          capture_output=True, stdin=subprocess.DEVNULL, timeout=10)
+    if info.returncode:
+        sys.stderr.buffer.write(info.stderr)
+        return 1
+    block_id = json.loads(info.stdout)["block"]["block_id"]
+    target = ["-b", block_id]
+    watching_self = block_id == os.environ.get("REX_BLOCK")
     label = a.block if len(a.block) < 20 else a.block[-6:]
     out.write(f"\x1b]2;Rex: {label}{' in ' + a.session if a.session else ''}\x07".encode())
 
     def fit(*_):
-        if a.fit:
+        if a.fit and not watching_self:
             cols, rows = shutil.get_terminal_size()
             call(target, "resize", {"columns": cols, "rows": rows})
     fit()
@@ -123,7 +132,7 @@ def main() -> int:
                 out.write(frame.encode("utf-8", "replace"))
                 out.flush()
             now = time.time()
-            if now >= next_status:   # the Rex program's status, re-reported here once a second
+            if not watching_self and now >= next_status:   # the Rex program's status, re-reported here once a second
                 next_status = now + 1.0
                 st = call(target, "program_status") or {}
                 recs = st.get("records", [])
@@ -139,6 +148,8 @@ def main() -> int:
                 data = os.read(fd, 4096)
                 if not data:
                     return 0
+                if watching_self:
+                    continue
                 call(target, "write", {"data": data.decode("utf-8", "replace")})
                 quiet_since = time.time()
     finally:
