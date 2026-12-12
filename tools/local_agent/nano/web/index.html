@@ -11,16 +11,18 @@
 :root{color-scheme:dark;--bg:#0000a8;--deep:#000070;--ink:#f2f2f2;--dim:#a8c4ff;--cyan:#55ffff;--yel:#ffff55;--red:#ff5555}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Mono",Menlo,Consolas,monospace;overflow-x:clip}
-header{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 20px;padding:12px 16px 8px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:6px 20px;padding:8px 12px}
+nav button{padding:6px 12px;min-height:36px}
 h1{font-size:22px;margin:0;font-weight:600;color:var(--yel)}
 header p{margin:0;color:var(--dim);font-size:13px}
 nav{margin-left:auto;display:flex;gap:6px}
 nav button,.go,.chip,.blk{font:inherit;color:var(--ink);background:var(--deep);border:1px solid var(--dim);padding:8px 14px;cursor:pointer;min-height:40px}
 nav button[aria-pressed=true]{background:var(--cyan);color:#000;border-color:var(--cyan)}
-#deskwrap{background:#000;height:min(62vh,640px);border-block:2px solid var(--cyan)}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:12px;padding:0 12px 12px;align-items:start}
+#deskwrap{background:#000;aspect-ratio:4/3;width:min(100%,calc((100vh - 76px)*4/3));margin-inline:auto;border:2px solid var(--cyan)}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}main{max-height:none!important}}
 iframe,canvas{display:block;width:100%;height:100%;border:0}
-main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;padding:14px 16px 28px;max-width:1400px}
-@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}}
+main{display:grid;gap:14px;max-height:calc(100vh - 76px);overflow:auto;padding-right:4px;align-content:start}
 form{display:flex;gap:8px}
 input{flex:1;font:16px "IBM Plex Mono",monospace;background:#000;color:var(--yel);border:1px solid var(--cyan);padding:10px 12px;min-height:44px}
 input:focus,button:focus-visible{outline:2px solid var(--yel);outline-offset:1px}
@@ -28,14 +30,15 @@ input:focus,button:focus-visible{outline:2px solid var(--yel);outline-offset:1px
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .chip{font-size:13px;padding:6px 10px;min-height:36px;text-align:left}
 h2{font-size:14px;margin:0 0 8px;color:var(--cyan);font-weight:600}
-#log{list-style:none;margin:0;padding:0;display:grid;gap:10px;max-height:46vh;overflow:auto}
+#log{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 #log li{background:var(--deep);border-left:3px solid var(--cyan);padding:8px 10px}
 #log li.bad{border-color:var(--red)}
 #log .req{color:var(--yel)}
 #log code{display:block;color:var(--ink);font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:4px}
 #log .meta{color:var(--dim);font-size:12px}
 #blocks{display:grid;gap:6px}
-#lenses{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px;margin-top:10px}
+#lenses{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;margin-top:10px}
+.lens span{display:none}.lens[aria-pressed=true] span{display:block}.lens[aria-pressed=true]{grid-column:1/-1}
 .lens{font:inherit;color:var(--ink);background:var(--deep);border:1px solid var(--dim);padding:8px 10px;cursor:pointer;text-align:left;display:grid;gap:2px}
 .lens b{color:var(--yel);font-weight:600}.lens i{color:var(--cyan);font-style:normal;font-size:12px}.lens span{color:var(--dim);font-size:12px;line-height:1.35}
 .lens[aria-pressed=true],.chip[aria-pressed=true]{border-color:var(--yel);background:#000}
@@ -51,8 +54,9 @@ h2{font-size:14px;margin:0 0 8px;color:var(--cyan);font-weight:600}
 <header>
   <h1>WibWob-DOS · nano</h1>
   <p>a 288 KB model, trained from scratch, writes the commands; the desktop runs them</p>
-  <nav><button id="tabType" aria-pressed="true">Type</button><button id="tabBlock" aria-pressed="false">Block</button><button id="tabLens" aria-pressed="false">Lenses</button></nav>
+  <nav><button id="tabType" aria-pressed="true">Type</button><button id="tabBlock" aria-pressed="false">Block</button><button id="tabLens" aria-pressed="false">Lenses</button><button id="zoomOut" aria-label="Smaller type" hidden>A−</button><button id="zoomIn" aria-label="Larger type" hidden>A+</button></nav>
 </header>
+<div class="app">
 <div id="deskwrap"><iframe id="desk" title="WibWob-DOS desktop" hidden></iframe><canvas id="screen" hidden></canvas></div>
 <template id="welcome"> type a request in the box below, or pick one:
    open a cube window and a life window side by side
@@ -73,6 +77,7 @@ h2{font-size:14px;margin:0 0 8px;color:var(--cyan);font-weight:600}
     <div id="paneLens" hidden>
       <h2>One block, many readings</h2>
       <div class="chips" id="rblocks"></div>
+      <p class="note" id="follownote"></p>
       <div id="lenses"></div>
       <p class="note">The model opens and names the windows from plain sentences (see the log). The block decides what lives inside them. "Play all" shows each lens for 12 seconds. Score makes sound.</p>
     </div>
@@ -83,11 +88,13 @@ h2{font-size:14px;margin:0 0 8px;color:var(--cyan);font-weight:600}
     <ul id="log"></ul>
   </section>
 </main>
+</div>
 <script src="config.js"></script>
 <script src="weights.js"></script>
 <script src="fonts.js"></script>
 <script src="blocks.js"></script>
 <script src="rich.js"></script>
+<script src="live.js"></script>
 <script src="art.js"></script>
 <script src="pictures.js"></script>
 <script src="nano.js"></script>
@@ -116,6 +123,9 @@ h2{font-size:14px;margin:0 0 8px;color:var(--cyan);font-weight:600}
     const scr = new NanoScreen(cv, $('welcome').textContent);
     desk = new NanoDesk.Desk(lines => Promise.resolve(lines.map(l => scr.run(l))), () => Promise.resolve(scr.info()));
     desk.inks = true;
+    $('zoomOut').hidden = $('zoomIn').hidden = false;
+    $('zoomOut').addEventListener('click', () => scr.zoom((scr.cellPx || 4) - 1));
+    $('zoomIn').addEventListener('click', () => scr.zoom((scr.cellPx || 4) + 1));
     ready = true;
   }
 
@@ -193,8 +203,18 @@ h2{font-size:14px;margin:0 0 8px;color:var(--cyan);font-weight:600}
     const h = b.hash.slice(2).match(/../g).map(x => parseInt(x, 16));
     const prog = NanoArt.plan(b.methods.map(m => m[0]).concat(b.contracts.map(c => c[0]), b.texts || []), Math.min(8, 4 + Math.round(b.txs / 60)), h);
     if (!prog) return;
-    busy = true; let res; const t0 = performance.now();
-    try { res = await desk.run(prog); } finally { busy = false; }
+    busy = true; let res; const t0 = performance.now(), before = new Set(desk.wins.map(w => w.id));
+    try {
+      res = await desk.run(prog);
+      // spread the drawings across the desk, in front, where the block's hash puts them
+      const fresh = desk.wins.filter(w => !before.has(w.id)), W = desk.cols, H = desk.rows - 2;
+      fresh.forEach((w, i) => {
+        const ww = Math.min(w.rect.w, W), hh = Math.min(w.rect.h, H);
+        const x = Math.round((i + 0.5) / fresh.length * W - ww / 2) + (h[i] % 9) - 4, y = h[8 + i] % Math.max(1, H - hh + 1);
+        desk.setRect(w, { x: Math.max(0, Math.min(W - ww, x)), y: y, w: ww, h: hh }); desk.toFront(w.id);
+      });
+      await desk.flush();
+    } finally { busy = false; }
     logItem('artworks from the block\'s words', prog, res, Math.round(performance.now() - t0));
   }
   let playing = false;
@@ -210,11 +230,37 @@ h2{font-size:14px;margin:0 0 8px;color:var(--cyan);font-weight:600}
 
   // ---------------- Lenses tab ----------------
   const rich = window.RICH || [], LZ = window.NanoLenses;
-  let rb = rich.length - 1, token = 0;
+  let rb = rich.length - 1, token = 0, curLens = '', following = false, rotating = false, followTok = 0;
+  // Follow: bring in each new block and replay the lens on it. Live from a public node where the page may use the
+  // network (live.js); a published artifact may not, so there it walks the recorded blocks round and round.
+  async function follow() {
+    const my = ++followTok;
+    while (following && my === followTok) {
+      let nb = null, live = true;
+      try { nb = await window.NanoLive.latest(Math.max.apply(null, rich.map(b => b.number))); } catch (e) { live = false; }
+      if (my !== followTok || !following) return;
+      if (live && !nb) { await sleep(3000); continue; }
+      if (live) { rich.push(nb); if (rich.length > 80) rich.shift(); rb = rich.length - 1; }
+      else rb = (rb + 1) % rich.length;
+      $('follownote').textContent = live ? 'Following Ethereum live from a public node: a new block about every 12 seconds.'
+        : 'This page cannot reach the network here, so it replays ' + rich.length + ' recorded blocks in order. The copy you run yourself follows the chain live.';
+      let lens = LZ.list.find(l => l.id === curLens) || LZ.list[LZ.list.length - 1];
+      if (rotating) lens = LZ.list[(LZ.list.indexOf(lens) + 1) % LZ.list.length];
+      const t0 = Date.now(), tk = token + 1;
+      await playLens(lens);
+      while (following && my === followTok && token === tk && Date.now() - t0 < 12000) await sleep(200);
+    }
+  }
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   function drawPickers(active) {
-    $('rblocks').innerHTML = rich.map((b, i) => `<button class="chip" data-i="${i}" aria-pressed="${i === rb}">block ${b.number} · ${b.txs.length} txs</button>`).join('') +
-      '<button class="chip" id="playAll">Play all ten</button>';
+    if (active) curLens = active;
+    const from = Math.max(0, Math.min(rb - 2, rich.length - 6));
+    $('rblocks').innerHTML = rich.slice(from, from + 6).map((b, k) => `<button class="chip" data-i="${from + k}" aria-pressed="${from + k === rb}">block ${b.number} · ${b.txs.length} txs${b.live ? ' · live' : ''}</button>`).join('') +
+      `<button class="chip" id="follow" aria-pressed="${following}">${following ? 'Following' : 'Follow blocks'}</button>` +
+      `<button class="chip" id="rotate" aria-pressed="${rotating}">Change lens each block</button>` +
+      '<button class="chip" id="playAll">Play all</button>';
+    $('lenses').dataset.active = curLens;
+    active = curLens;
     $('lenses').innerHTML = LZ.list.map(l => `<button class="lens" data-id="${l.id}" aria-pressed="${l.id === active}"><b>${esc(l.name)}</b><i>after ${esc(l.by)}</i><span>${esc(l.blurb)}</span></button>`).join('');
   }
   async function playLens(lens) {
@@ -232,6 +278,18 @@ h2{font-size:14px;margin:0 0 8px;color:var(--cyan);font-weight:600}
         await run(st.say);
         desk.wins.filter(w => !before.has(w.id)).map(w => w.id).sort((a, b) => +a.slice(1) - +b.slice(1)).forEach(id => opened.push(id));
         await sleep(250);
+      } else if (st.live) {
+        await st.live({
+          alive: () => my === token, sleep,
+          say: async text => { const before = new Set(desk.wins.map(w => w.id)); await run(text); return desk.wins.filter(w => !before.has(w.id)).map(w => w.id); },
+          size: id => { const w = desk.byId(id); return w ? { w: w.rect.w, h: w.rect.h } : { w: 30, h: 8 }; },
+          place: async (id, r, gen, ink) => {
+            while (busy) await sleep(30);
+            busy = true;
+            try { const w = desk.byId(id); if (!w) return; desk.setRect(w, r); if (gen) desk.bind(id, gen); else if (ink && desk.inks) desk.emit('ink ' + id + ' ' + ink); await desk.flush(); }
+            finally { busy = false; }
+          }
+        });
       } else {
         while (busy) await sleep(30);
         busy = true;
@@ -252,6 +310,9 @@ h2{font-size:14px;margin:0 0 8px;color:var(--cyan);font-weight:600}
   });
   $('rblocks').addEventListener('click', async e => {
     const el = e.target.closest('.chip'); if (!el) return;
+    if (el.id === 'follow') { following = !following; drawPickers(); if (following) follow(); else followTok++; return; }
+    if (el.id === 'rotate') { rotating = !rotating; drawPickers(); return; }
+    following = false; followTok++;
     if (el.id === 'playAll') {
       const my = token + 1;
       for (const l of LZ.list) { await playLens(l); if (token > my + LZ.list.indexOf(l)) return; await sleep(12000); if (token !== my + LZ.list.indexOf(l)) return; }

@@ -317,6 +317,7 @@
     receive: 'the moon', commit: 'stars', fill: 'rain', exit: 'night', unwrap: 'flowers', wrap: 'snow', buy: 'coffee', sell: 'autumn', settle: 'mountains' };
   var KIND = ['a two line poem', 'a haiku', 'a short poem', 'a verse', 'a few lines', 'a three line poem'];
   var WOB = '༼つ⚆‿◕‿◕༽つ ', WIB = '༼つ◕‿◕‿⚆༽つ ', CAT = '/ᐠ｡ﻌ｡ᐟ\\   ';
+  var SPARE = ['stars', 'clouds', 'dreams', 'time', 'cats', 'the sun', 'summer', 'love', 'the forest'];
   function said(prog) { var m = /"\s(.*?)\s"/.exec(prog || ''); return m ? m[1].split(' / ').map(function (s) { return s.trim(); }).filter(Boolean) : []; }
   function scramble(s, seed) {
     return s.split(' ').map(function (w, i) { var a = w.split(''); for (var k = a.length - 1; k > 0; k--) { var j = pos(seed + i * 7 + k, k + 1, 9); var t = a[k]; a[k] = a[j]; a[j] = t; } return a.join(''); }).join(' ');
@@ -329,7 +330,7 @@
     var turn = 0;
     function next() {
       var t = picks[turn % picks.length], m = t.m || 'send', ws = words(m), key = ws[0] || 'send', b = P.bytes[(turn * 3) % 32];
-      var img = !t.ok ? 'fog' : t.eth >= 1 ? 'the sea' : IMAGE[key] || ['stars', 'clouds', 'dreams', 'time'][b % 4];
+      var img = !t.ok ? 'fog' : t.eth >= 1 ? 'the sea' : IMAGE[key] || SPARE[pos(t.i, SPARE.length, 11)];
       var raw = ws.join(' ') || (/^0x/.test(m) ? m : 'ether'), topicWord = img.replace(/^the /, '');
       lines.push({ c: 'h', s: 'tx ' + t.i + '  ' + P.label(t.f) + (t.m ? ' → ' + m + ' @ ' + P.label(t.to) : ' → ' + t.eth + ' ETH → ' + P.label(t.to)) + (t.ok ? '' : '  ✗ failed') });
       var wob = said(ask('write ' + KIND[b % KIND.length] + ' about ' + img + ' in a text editor'));
@@ -345,14 +346,71 @@
         lines.push({ c: 'c', s: CAT + scramble(clip(cat, 9), turn + 2) });
       }
       lines.push({ c: '', s: '' });
+      if (!seenI[img]) { seenI[img] = 1; spoken.push(img); }
       turn++;
     }
-    return { anim: true, draw: function (w, h) {
+    // A long line wraps under its own text, so the feed can be a narrow column beside the pictures.
+    function wrap(l, w) {
+      if (l.length <= w) return [l];
+      var out = [], cur = '', pad = '            ';
+      l.split(' ').forEach(function (word) {
+        if (cur && (cur + ' ' + word).length > w) { out.push(cur); cur = pad + word; }
+        else cur = cur ? cur + ' ' + word : word;
+      });
+      if (cur) out.push(cur);
+      return out;
+    }
+    var seenI = {}, spoken = [];
+    return { anim: true, spoken: spoken, over: function () { return turn >= picks.length; }, draw: function (w, h) {
       while (turn < Math.min(picks.length, 1 + Math.floor(T() / 3))) next();
       var shown = Math.floor(T() * 40), vis = [], used = 0;
-      for (var i = 0; i < lines.length && used < shown; i++) { vis.push(lines[i].s.slice(0, shown - used)); used += lines[i].s.length + 1; }
-      return vis.slice(-Math.max(1, h)).map(function (l) { return ' ' + l.slice(0, w - 1); }).join('\n');
+      for (var i = 0; i < lines.length && used < shown; i++) {
+        wrap(lines[i].s.slice(0, shown - used), w - 2).forEach(function (x) { vis.push(x); });
+        used += lines[i].s.length + 1;
+      }
+      return vis.slice(-Math.max(1, h)).map(function (l) { return ' ' + l; }).join('\n');
     } };
+  }
+  // Each picture word the talk reaches gets a window of its own, opened by the model, in a loose cluster to the right
+  // of the feed. A word with an artwork (pictures.js: a primer, or a jgs piece with its signature and "(jgs)" title)
+  // shows the drawing; any other word is written in big letters.
+  var INKS = ['#55ffff', '#ffff55', '#ff55ff', '#55ff55', '#ffffff', '#ff5555', '#5555ff'];
+  function talkSteps(P, d, combo) {
+    var gen = talkGen(P, L), T = clock(), cw = Math.max(34, Math.min(62, Math.floor(d.W * 0.27)));
+    if (d.W < 70) cw = Math.floor(d.W / 2);
+    var x0 = cw, RW = d.W - cw, ncol = Math.max(1, Math.floor(RW / 46)), cellW = Math.floor(RW / ncol), nrow = Math.max(1, Math.min(Math.floor(d.H / 9), Math.ceil((combo ? 16 : 10) / ncol))), rowH = Math.floor(d.H / nrow);
+    var pk = root.NanoArt && root.NanoArt.picker(false), extra = [], seenX = {};
+    // The combination also draws from the block's own words (the cut-up's material): each one with an artwork gets a window.
+    if (combo && pk) {
+      P.meth.forEach(function (m) { words(m[0]).forEach(function (w) { w = w.toLowerCase(); if (w.length > 2 && !seenX[w] && pk.has(w)) { seenX[w] = 1; extra.push(w); } }); });
+      P.b.ents.forEach(function (e) { var w = String(e[0]).toLowerCase(); if (e[2] && /^[a-z]{3,}$/.test(w) && !seenX[w] && pk.has(w)) { seenX[w] = 1; extra.push(w); } });
+      extra = extra.slice(0, 9);
+    }
+    var ch = combo ? Math.max(8, Math.floor(d.H * 0.62)) : d.H;
+    var open = combo ? [{ say: 'open a text editor called Chat' }, { say: 'open a text editor called Cutup' }, { bind: [gen, cutupGen(P)], rects: [{ x: 0, y: 0, w: cw, h: ch }, { x: 0, y: ch, w: cw, h: d.H - ch }] }]
+      : [{ say: 'open a text editor called Chat' }, { bind: [gen], rects: [{ x: 0, y: 0, w: cw, h: d.H }] }];
+    return open.concat([
+      { live: async function (c) {
+        var done = 0, usedArt = new Set(), queue = [], ns = 0, nx = 0;
+        while (c.alive()) {
+          while (ns < gen.spoken.length) queue.push(gen.spoken[ns++]);
+          while (nx < extra.length && T() > 2 + nx * 4) queue.push(extra[nx++]);
+          if (done >= queue.length) { if (gen.over() && nx >= extra.length) break; await c.sleep(250); continue; }
+          var word = queue[done].split(' ').pop(), cap = word[0].toUpperCase() + word.slice(1), piece = pk && pk.has(word) ? pk.pick(word, usedArt) : null, art = piece && piece.art;
+          if (piece) usedArt.add(piece.id);
+          var hw = word.split('').reduce(function (n, ch2) { return n * 31 + ch2.charCodeAt(0) | 0; }, 7) >>> 0;
+          var ids = await c.say(art ? 'open a text editor called ' + cap : 'write ' + word.toUpperCase() + ' in big letters in a text editor titled ' + cap);
+          if (ids[0] && c.alive()) {
+            var size = { w: Math.min(c.size(ids[0]).w, word.length * 9 + 6), h: Math.min(c.size(ids[0]).h, 9) }, lap = Math.floor(done / (ncol * nrow));
+            if (art) { var al = art.split('\n'); size = { w: Math.min(RW, 2 + Math.max.apply(null, al.map(function (s) { return s.length; }))), h: Math.min(d.H, 2 + al.length) }; }
+            var ww = Math.min(size.w, RW), hh = Math.min(size.h, d.H), col = done % ncol, row = Math.floor(done / ncol) % nrow;
+            var x = x0 + col * cellW + pos(hw, Math.max(1, cellW - ww + 6), 3) + lap * 5, y = row * rowH + pos(hw, Math.max(1, rowH - hh), 5) + lap * 4;
+            c.place(ids[0], { x: Math.max(x0, Math.min(d.W - ww, x)), y: Math.max(0, Math.min(d.H - hh, y)), w: ww, h: hh },
+              art ? { ink: INKS[done % INKS.length], title: cap + (piece.kind === 'jgs' ? ': ' + piece.title + ' (jgs)' : ''), draw: (function (a) { return function () { return a; }; })(art) } : null, INKS[done % INKS.length]);
+          }
+          done++;
+        }
+      } }]);
   }
 
   // ---------- the lenses ----------
@@ -393,8 +451,10 @@
     { id: 'burroughs', name: 'Cut-up', by: 'William Burroughs', blurb: 'A poem typed out from the block\'s own words: method names, token symbols, and anything people wrote into their transactions.',
       steps: function (P, d) { var w1 = Math.min(d.W, 64), h1 = Math.min(d.H, 16); return [{ say: 'open a text editor called Cutup' }, { say: 'open a gradient window' },
         { bind: [cutupGen(P), null], rects: [{ x: Math.floor((d.W - w1) / 2), y: Math.floor((d.H - h1) / 2), w: w1, h: h1 }, { x: 0, y: 0, w: d.W, h: d.H }], front: 0 }]; } }
-    , { id: 'talk', name: 'Conversation', by: 'Wib&Wob', blurb: 'Every line is the tiny model\'s. Wob asks it for a poem about the image each transaction suggests; Wib hands it the raw method names and it babbles, or Wib puts them into Wob\'s line. Scramble cuts in on some turns, scrambled.',
-      steps: function (P, d) { return [{ say: 'open a text editor called Chat' }, { say: FACTS }, { bind: [talkGen(P, L), facts(P)], rects: withFacts(d) }]; } }
+    , { id: 'talk', name: 'Conversation', by: 'Wib&Wob', blurb: 'Every line is the tiny model\'s. Wob asks it for a poem about the image each transaction suggests; Wib hands it the raw method names and it babbles, or puts them into Wob\'s line. Scramble cuts in on some turns, scrambled. Each image they reach opens a window of its own.',
+      steps: function (P, d) { return talkSteps(P, d, false); } }
+    , { id: 'seance', name: 'All together', by: 'Burroughs, Wib&Wob', blurb: 'The cut-up poem, the conversation, and a window for every picture their words call up: the talk\'s images and the block\'s own method and token names.',
+      steps: function (P, d) { return talkSteps(P, d, true); } }
   ];
   root.NanoLenses = L;
 })(typeof window !== 'undefined' ? window : this);

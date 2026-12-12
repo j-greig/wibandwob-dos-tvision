@@ -8,6 +8,7 @@
 
   var SHADE = { '█': 1, '▓': 0.75, '▒': 0.5, '░': 0.25 };   // block shades as fills: no seams between cells
 
+  var WIDE = /[\u1100-\u115f\u2e80-\u303e\u3041-\u33ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]/;
   function hex(c) { c = c.replace('#', ''); return [parseInt(c.substr(0, 2), 16), parseInt(c.substr(2, 2), 16), parseInt(c.substr(4, 2), 16)]; }
   function mix(a, b, f) { var p = hex(a), q = hex(b); return 'rgb(' + p.map(function (v, i) { return Math.round(v * f + q[i] * (1 - f)); }).join(',') + ')'; }
 
@@ -23,11 +24,14 @@
   Screen.prototype.measure = function () {
     var r = this.cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
     this.cw = 8; this.ch = 16;
-    this.cols = Math.max(40, Math.floor(r.width / this.cw)); this.rows = Math.max(12, Math.floor(r.height / this.ch));
-    this.cv.width = Math.round(r.width * dpr); this.cv.height = Math.round(r.height * dpr);
-    this.ctx.setTransform(dpr * r.width / (this.cols * this.cw), 0, 0, dpr * r.height / (this.rows * this.ch), 0, 0);
+    var px = this.cellPx || 4;   // CSS pixels per cell across; a cell is twice as tall
+    this.cols = Math.max(40, Math.floor(r.width / px)); this.rows = Math.max(12, Math.floor(r.height / (px * 2)));
+    var dev = Math.max(2, Math.round(px * dpr));   // whole device pixels per cell, so shaded cells meet without seams
+    this.cv.width = this.cols * dev; this.cv.height = this.rows * dev * 2;
+    this.ctx.setTransform(dev / this.cw, 0, 0, dev * 2 / this.ch, 0, 0);
     this.dirty = true;
   };
+  Screen.prototype.zoom = function (px) { this.cellPx = Math.max(3, Math.min(10, px)); this.measure(); return this.cellPx; };
   Screen.prototype.find = function (n) { for (var i = 0; i < this.wins.length; i++) if (this.wins[i].name === n) return i; return -1; };
   Screen.prototype.run = function (line) {
     var bar = line.indexOf('|'), head = (bar < 0 ? line : line.slice(0, bar)).trim().split(/\s+/), tail = bar < 0 ? '' : line.slice(bar + 1);
@@ -64,9 +68,9 @@
     g.font = this.font;
     function cell(x, y, c, ink, paper) {
       if (x < 0 || y < 0 || x >= cols || y >= rows) return;
-      g.fillStyle = paper; g.fillRect(x * cw, y * ch, cw + 0.5, ch + 0.5);
+      g.fillStyle = paper; g.fillRect(x * cw, y * ch, cw, ch);
       var shade = SHADE[c];
-      if (shade) { g.fillStyle = mix(ink, paper, shade); g.fillRect(x * cw, y * ch, cw + 0.5, ch + 0.5); }
+      if (shade) { g.fillStyle = mix(ink, paper, shade); g.fillRect(x * cw, y * ch, cw, ch); }
       else if (c && c !== ' ') { g.fillStyle = ink; g.fillText(c, x * cw, y * ch + 1); }
     }
     function str(x, y, s, ink, paper) { for (var i = 0; i < s.length; i++) cell(x + i, y, s[i], ink, paper); }
@@ -93,7 +97,12 @@
       str(ox + Math.floor((ww - t.length) / 2), oy, t, fr, C.win);
       for (y = 0; y < hh - 2 && y < w.lines.length; y++) {
         var ln = w.lines[y] || '';
-        for (x = 0; x < ww - 2 && x < ln.length; x++) cell(ox + 1 + x, oy + 1 + y, ln[x], w.ink || C.text, C.win);
+        // A wide glyph (East Asian wide, as in the kaomoji's つ) takes two cells, as in a terminal. Glyphs are drawn
+        // after the row's paper, so a fallback-font glyph a little wider than its cell is not cut by its neighbour.
+        var gl = [], cx = 0;
+        for (x = 0; x < ln.length && cx < ww - 2; x++) { var cw2 = WIDE.test(ln[x]) ? 2 : 1; gl.push([cx, ln[x]]); cx += cw2; }
+        for (x = 0; x < Math.min(cx, ww - 2); x++) cell(ox + 1 + x, oy + 1 + y, ' ', w.ink || C.text, C.win);
+        gl.forEach(function (q) { if (SHADE[q[1]]) cell(ox + 1 + q[0], oy + 1 + y, q[1], w.ink || C.text, C.win); else if (q[1] !== ' ') { g.fillStyle = w.ink || C.text; g.fillText(q[1], (ox + 1 + q[0]) * cw, (oy + 1 + y) * ch + 1); } });
       }
     }
     // the bars last: a shadow may reach the status line
