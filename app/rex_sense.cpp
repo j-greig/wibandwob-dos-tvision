@@ -77,7 +77,11 @@ void setSay(std::function<void(const std::string&)> say) { g_say = std::move(say
 std::string event(const std::map<std::string, std::string>& kv) {
     std::string kind = get(kv, "kind");
     std::string id = clean(get(kv, "block"), 80);
-    Block& b = g_blocks[id.empty() ? std::string("?") : id];
+    // Build the event from a copy. A close removes the stored block before
+    // publishing, and session events and ignored reports never create one.
+    auto existing = g_blocks.find(id);
+    Block b = existing == g_blocks.end() ? Block{} : existing->second;
+    bool closed = false;
     b.block = id;
     if (kv.count("session")) b.session = clean(get(kv, "session"), 40);
     if (kv.count("label")) b.label = clean(get(kv, "label"), 40);
@@ -127,9 +131,13 @@ std::string event(const std::map<std::string, std::string>& kv) {
     } else if (kind == "block" || kind == "window" || kind == "session") {
         std::string what = clean(get(kv, "what"), 20);   // created | closed | destroyed
         sentence = kind + " " + what + ": " + where(b);
-        if (what == "closed" || what == "destroyed") g_blocks.erase(id.empty() ? std::string("?") : id);
+        closed = what == "closed" || what == "destroyed";
     } else {
         return "err kind is status, exit, bell, block, window or session";
+    }
+    if (!id.empty()) {
+        if (closed) g_blocks.erase(id);
+        else g_blocks[id] = b;
     }
     resident::addAct(resident::Who{"rex", resident::Source::App}, sentence, "", "rex event");
     std::string j = "{\"kind\":\"" + jsonEsc(kind) + "\",\"block\":\"" + jsonEsc(id) + "\",\"session\":\"" +

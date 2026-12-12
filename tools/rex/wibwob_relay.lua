@@ -126,28 +126,60 @@ local function where(ctx)
   return b
 end
 
-rex.on("terminal.program_status_changed", function(ctx, ev)
-  local r = ev.record or {}
-  if r.effective_app == "wibwob" then return end   -- the desk itself
-  if (ev.id or "") ~= "" then return end           -- children: the root record speaks for the program
+local function report(ctx, r)
+  if (r.effective_app or r.app) == "wibwob" then return end
   local b = where(ctx)
+  if r.updated_at and b.updated == r.updated_at then return end
+  b.updated = r.updated_at
   b.state, b.app, b.msg, b.kind = r.state or "", r.effective_app or r.app or "", r.msg or "", r.kind or ""
   counts.reports = counts.reports + 1
   tell{ kind = "status", block = ctx.block_id, session = b.session, label = b.label, state = b.state,
         status_kind = b.kind, app = b.app, msg = b.msg, progress = r.progress }
   writeFeed(b.app ~= "" and b.app or b.label, b.state .. (b.msg ~= "" and (": " .. b.msg) or "") .. " (" .. b.label .. ")")
   writeBoard()
+end
+
+rex.on("terminal.program_status_changed", function(ctx, ev)
+  if (ev.id or "") == "" then report(ctx, ev.record or {}) end
 end)
 
 rex.on("terminal.program_status_removed", function(ctx, ev)
   local b = blocks[ctx.block_id]
-  if not b or b.app == "wibwob" then return end
-  -- working and blocked go when the program exits or a prompt starts; done and error stay
-  if b.state == "working" or b.state == "blocked" or ev.reason ~= "child_exited" then
-    b.state, b.msg = "", ""
-    writeBoard()
+  if not b or b.state == "" then return end
+  for _, id in ipairs(ev.ids or {}) do
+    if id == "" then
+      b.state, b.msg, b.kind, b.updated = "", "", "", nil
+      tell{ kind = "status", block = ctx.block_id, session = b.session, label = b.label, state = "clear" }
+      writeBoard()
+      return
+    end
   end
 end)
+
+-- Rex attaches the event stream after loading this script. Only then can it
+-- read the blocks of sessions that were already running.
+local function catchUp()
+  local list = rex.call("session.list")
+  for _, s in ipairs((list and list.sessions) or {}) do
+    local sid = s.session_id
+    local result = rex.session.list_blocks{session_id = sid}
+    if result then sessions[sid] = s.label or short(sid) end
+    for _, block in ipairs((result and result.blocks) or {}) do
+      if block.creator_name == "com.superlogical.terminal" then
+        local bid = block.block_id
+        labels[bid] = block.label or short(bid)
+        local status = rex.call("com.superlogical.terminal.program_status",
+                                {session_id = sid, block_id = bid, args = {}})
+        for _, r in ipairs((status and status.records) or {}) do
+          if (r.id or "") == "" then report({session_id = sid, block_id = bid}, r) end
+        end
+      end
+    end
+  end
+  writeBoard()
+end
+
+rex.after(0.2, catchUp)
 
 rex.on("terminal.child_exited", function(ctx, ev)
   local b = where(ctx)

@@ -14,6 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 from rexdesk import Desk, rex, rex_bin  # noqa: E402
+from isolated_rex import isolated_rex
 
 
 def wait(pred, timeout=6.0):
@@ -29,6 +30,8 @@ def wait(pred, timeout=6.0):
 class RexSense(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        if rex_bin():
+            cls.enterClassContext(isolated_rex())
         cls.d = Desk(f"rsense{os.getpid() % 10000}", backend="pty", env={"WWDOS_SLEEP_MS": "0"}).start()
 
     @classmethod
@@ -54,6 +57,7 @@ class RexSense(unittest.TestCase):
         # the desk's own reports come back through Rex: ignored
         r = d.ipc_json("rex_event", kind="status", block="block:me", state="working", app="wibwob")
         self.assertIn("ignored", r)
+        self.assertNotIn("block:me", d.ipc("rex_world"))
         # an exit, a bell, a close
         self.assertIn("exited with status 2", d.ipc_json("rex_event", kind="exit", block="block:bb", session="ci",
                                                           label="tests", exit="2")["sentence"])
@@ -61,6 +65,37 @@ class RexSense(unittest.TestCase):
         d.ipc("rex_event", kind="block", what="closed", block="block:bb")
         self.assertFalse(any(b["block"] == "block:bb" for b in d.ipc_json("rex_world")["blocks"]))
         self.assertTrue(d.ipc("rex_event", kind="nonsense").startswith("err"))
+
+    @unittest.skipUnless(rex_bin(), "rex is not installed")
+    def test_relay_catches_up_and_clears(self):
+        from pathlib import Path
+        d = self.d
+        sess = f"late{os.getpid()}"
+        rex("new", sess, "--", "bash", "--norc")
+        self.addCleanup(rex, "kill", sess, check=False)
+        rex("send", "-s", sess, f". {HERE}/st.sh; st blocked kind=question app=late 'msg=How high?'\r")
+        self.assertTrue(wait(lambda: "How high?" in rex("block", "call", "-s", sess, "-b", "shell",
+                                                        "program_status", input="")))
+        with tempfile.TemporaryDirectory() as board:
+            relay = subprocess.Popen([rex_bin(), "do", os.path.join(ROOT, "tools/rex/wibwob_relay.lua"),
+                                      "--all", "--fail-fast", f"repo={ROOT}", f"sock={d.sock}", f"board={board}"])
+            data = Path(board, "switch.board")
+            def waiting():
+                return data.exists() and "How high?" in data.read_text()
+            def current():
+                return next((b for b in d.ipc_json("rex_world")["blocks"] if b["session"] == sess), {})
+            try:
+                self.assertTrue(wait(lambda: waiting() and current().get("state") == "blocked"))
+                rex("send", "-s", sess, "st working id=child; st clear id=child; printf '\\a'\r")
+                self.assertTrue(wait(lambda: "bells 1" in Path(board, "switch.data").read_text()))
+                self.assertTrue(waiting())
+                rex("send", "-s", sess, "st clear\r")
+                self.assertTrue(wait(lambda: not waiting() and current().get("state") == ""))
+                rex("kill", sess)
+                self.assertTrue(wait(lambda: not current()))
+            finally:
+                relay.terminate()
+                relay.wait(timeout=5)
 
     @unittest.skipUnless(rex_bin(), "rex is not installed")
     def test_relay_end_to_end(self):
