@@ -1,0 +1,344 @@
+// Cabinet: a shelf of wire cubes (after heartbeat output/cabinet-2026-12-11/cabinet.py) built from an Ethereum block.
+// The block hash seeds the lattice (column heights, which boxes join). The block's own words (method names, token
+// symbols, calldata text) go to the nano WibWob-DOS model one per box as "show me a <word>" or "a primer about <word>";
+// the model's program (picture/primer $a " word ") chooses the kind and the word, and the art catalogue (art.js:
+// Wib&Wob primers and Joan G. Stark's pieces) supplies the drawing that fits the box. Four panels report the block.
+// NanoCabinet.build(block, model) returns {grid: [[ch, cls]...], boxes: [...], W, H}.
+(function (root) {
+  var NC = 4, NS = 6, PW = 27, PH = 15, DX = 3, OX = 7, SKY = 4;
+  var W = OX * 2 + NC * PW + DX, BASE = SKY + NS * PH + DX, H = BASE + 4;
+  var SHAPES = { hall: [2, 3], block: [2, 2], wide: [2, 1], tall: [1, 2], single: [1, 1] };
+  var BIG = ['isometric1', 'isometric2', 'isometric3', 'isometric4', 'larry3d', '3d_diagonal', 'univers', 'colossal',
+    'impossible', 'poison', '3-d', 'henry_3d', 'epic', 'georgia11'];
+  var NUMERAL = ['larry3d', 'colossal', 'epic', 'poison', 'georgia11', '3-d', 'henry_3d', 'nancyj', 'starwars', 'univers'];
+  var WORDS = ['WIB', 'WOB', 'KEPT', 'FED', 'ONCE', 'SOON', 'FOUND', 'LENT', 'AIR', 'NOW', 'HERE', 'ALL', 'W&W', 'YES'];
+
+  function rng(hex) {   // mulberry32 seeded from the block hash
+    var a = parseInt(String(hex || '0x1').slice(2, 10), 16) >>> 0 || 1;
+    function r() { a = (a + 0x6D2B79F5) >>> 0; var t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+    r.int = function (lo, hi) { return lo + Math.floor(r() * (hi - lo + 1)); };
+    r.pick = function (xs) { return xs[Math.floor(r() * xs.length)]; };
+    r.sample = function (xs, k) { var c = xs.slice(), o = []; while (o.length < k && c.length) o.push(c.splice(Math.floor(r() * c.length), 1)[0]); return o; };
+    return r;
+  }
+
+  // ---------- figlet (as desk.js) ----------
+  function figlet(text, fontName) {
+    var F = root.FIGFONTS && root.FIGFONTS[fontName];
+    if (!F) return null;
+    var out = [], r;
+    for (r = 0; r < F.h; r++) out.push('');
+    String(text).split('').forEach(function (ch) {
+      var g = F.c[ch] || F.c['?'] || F.c[' '];
+      var gw = Math.max.apply(null, g.map(function (s) { return s.length; })), shift = gw;
+      for (r = 0; r < F.h; r++) {
+        var line = out[r], trail = line.length - line.replace(/ +$/, '').length;
+        var lead = (g[r] || '').length - (g[r] || '').replace(/^ +/, '').length;
+        if ((g[r] || '').trim() === '') lead = gw;
+        shift = Math.min(shift, trail + lead);
+      }
+      if (out[0].length === 0) shift = 0;
+      for (r = 0; r < F.h; r++) {
+        var base = out[r], gl = (g[r] || '');
+        while (gl.length < gw) gl += ' ';
+        var start = base.length - shift, res = base.slice(0, Math.max(0, start)).split('');
+        for (var k = 0; k < gw; k++) { var pos = start + k, prev = pos < base.length ? base[pos] : ' ', c = gl[k]; res[pos] = c !== ' ' ? c : prev; }
+        for (var q = 0; q < res.length; q++) if (res[q] === undefined) res[q] = ' ';
+        out[r] = res.join('');
+      }
+    });
+    return clean(out);
+  }
+  function clean(L) {
+    L = L.map(function (l) { return l.replace(/\s+$/, ''); });
+    while (L.length && !L[0].trim()) L.shift();
+    while (L.length && !L[L.length - 1].trim()) L.pop();
+    var ind = Math.min.apply(null, L.filter(function (l) { return l.trim(); }).map(function (l) { return l.length - l.replace(/^ +/, '').length; }).concat([99]));
+    return L.map(function (l) { return l.slice(ind); });
+  }
+  function dims(L) { return [Math.max.apply(null, L.map(function (l) { return l.length; }).concat([0])), L.length]; }
+  function stacked(word, font) {
+    var rows = word.replace(/ /g, '').split('').map(function (ch) { return figlet(ch, font); });
+    if (rows.some(function (x) { return !x || !x.length; })) return null;
+    var w = Math.max.apply(null, rows.map(function (x) { return dims(x)[0]; }));
+    var out = [];
+    rows.forEach(function (x) { var p = Math.floor((w - dims(x)[0]) / 2); x.forEach(function (l) { out.push((' '.repeat(p) + l).replace(/\s+$/, '')); }); });
+    return out;
+  }
+  function fitFiglet(rnd, words, fonts, w, h, stack) {
+    var best = [];
+    words.forEach(function (word) {
+      fonts.forEach(function (font) {
+        [figlet(word, font)].concat(stack && word.length > 1 ? [stacked(word, font)] : []).forEach(function (L) {
+          if (!L || !L.length) return;
+          var d = dims(L);
+          if (d[0] <= w && d[1] <= h) best.push({ area: d[0] * d[1], word: word, font: font, L: L });
+        });
+      });
+    });
+    if (!best.length) return null;
+    best.sort(function (a, b) { return b.area - a.area; });
+    return rnd.pick(best.slice(0, 5));
+  }
+
+  // ---------- art catalogue ----------
+  var cat = null, index = null;
+  function catalogue() {
+    if (cat || !root.NANO_ART) return cat;
+    cat = root.NANO_ART.pieces.map(function (e) {
+      var L = clean(String(e.art).split('\n')), d = dims(L);
+      return { id: e.id, kind: e.kind, name: e.name, title: e.title, words: e.words, L: L, w: d[0], h: d[1] };
+    });
+    index = {};
+    cat.forEach(function (e, i) { e.words.forEach(function (w) { (index[w] = index[w] || []).push(i); }); });
+    return cat;
+  }
+  // The drawing for a box: matched to the model's word where the catalogue has one that fits, in the model's kind
+  // where possible (primer -> a Wib&Wob primer); otherwise any piece of that kind that fills the box well.
+  function choose(rnd, word, kind, iw, ih, used, lo) {
+    catalogue();
+    function fits(e) { return !used.has(e.id) && e.w <= iw && e.h <= ih; }
+    function fill(e) { return Math.min(e.w / iw, 1) * Math.min(e.h / ih, 1); }
+    var ws = [word]; if (word.length > 3 && /s$/.test(word)) ws.push(word.slice(0, -1));
+    var hits = [];
+    ws.forEach(function (w) { (index[w] || []).forEach(function (i) { if (fits(cat[i])) hits.push(cat[i]); }); });
+    var tries = [
+      hits.filter(function (e) { return e.kind === kind && fill(e) >= lo * 0.5; }),
+      hits.filter(function (e) { return fill(e) >= lo * 0.5; }),
+      cat.filter(function (e) { return e.kind === kind && fits(e) && fill(e) >= lo; }),
+      cat.filter(function (e) { return fits(e) && fill(e) >= lo; }),
+      cat.filter(fits)
+    ];
+    for (var t = 0; t < tries.length; t++) {
+      if (!tries[t].length) continue;
+      var good = tries[t].sort(function (a, b) { return fill(b) - fill(a); }).slice(0, t < 2 ? 4 : 12);
+      return { e: rnd.pick(good), matched: t < 2 };
+    }
+    return null;
+  }
+
+  // ---------- block words ----------
+  function split(s) { return String(s || '').replace(/([a-z])([A-Z])/g, '$1 $2').split(/[^A-Za-z]+/).map(function (w) { return w.toLowerCase(); }); }
+  var STOP = new Set(['the', 'and', 'for', 'with', 'from', 'out', 'set', 'get', 'all', 'via', 'tokens', 'token', 'exact', 'input', 'eth', 'uniswap', 'hum', 'proof', 'root', 'ops']);
+  function blockWords(b) {
+    var count = {}, order = [];
+    function add(w, n) { if (w.length < 3 || STOP.has(w)) return; if (!(w in count)) { count[w] = 0; order.push(w); } count[w] += n || 1; }
+    (b.txs || []).forEach(function (t) { split(Array.isArray(t) ? t[5] : t.method).forEach(function (w) { add(w); }); });
+    (b.ents || []).forEach(function (e) { if (e[2] && /^[A-Za-z]{3,}$/.test(e[0])) add(e[0].toLowerCase(), 2); });
+    (b.texts || []).forEach(function (s) { split(s).forEach(function (w) { add(w); }); });
+    catalogue();
+    var known = order.filter(function (w) { return index[w] || index[w.replace(/s$/, '')]; });
+    var rest = order.filter(function (w) { return known.indexOf(w) < 0; });
+    known.sort(function (a, b) { return count[b] - count[a]; });
+    return { words: known.concat(rest), count: count };
+  }
+  function methodCounts(b) {
+    var m = {};
+    (b.txs || []).forEach(function (t) { var k = (Array.isArray(t) ? t[5] : t.method) || 'transfer(eth)'; m[k] = (m[k] || 0) + 1; });
+    return Object.keys(m).map(function (k) { return [k, m[k]]; }).sort(function (a, b) { return b[1] - a[1]; });
+  }
+
+  // ---------- lattice ----------
+  function layout(rnd) {
+    var hs;
+    do { hs = []; for (var c = 0; c < NC; c++) hs.push(rnd.int(3, 6)); } while (new Set(hs).size < 2 || Math.max.apply(null, hs) !== 6);
+    var free = new Set(), boxes = [];
+    for (c = 0; c < NC; c++) for (var l = 0; l < hs[c]; l++) free.add(c + ',' + l);
+    function fitsAt(c, l, w, h) { for (var i = 0; i < w; i++) for (var j = 0; j < h; j++) if (!free.has((c + i) + ',' + (l + j))) return false; return true; }
+    function take(shape) {
+      var w = SHAPES[shape][0], h = SHAPES[shape][1];
+      for (var t = 0; t < 60; t++) {
+        var c = rnd.int(0, NC - w), l = rnd.int(0, NS - h);
+        if (fitsAt(c, l, w, h)) {
+          for (var i = 0; i < w; i++) for (var j = 0; j < h; j++) free.delete((c + i) + ',' + (l + j));
+          boxes.push([c, l, w, h, shape]); return;
+        }
+      }
+    }
+    var plan = (rnd() < 0.45 ? ['hall'] : []).concat(rnd() < 0.4 ? ['block'] : []);
+    for (var k = rnd.int(1, 2); k; k--) plan.push('wide');
+    for (k = rnd.int(1, 2); k; k--) plan.push('tall');
+    plan.forEach(take);
+    Array.from(free).map(function (s) { return s.split(',').map(Number); }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; })
+      .forEach(function (p) { boxes.push([p[0], p[1], 1, 1, 'single']); });
+    boxes.sort(function (a, b) { return (b[1] + b[3]) - (a[1] + a[3]) || a[0] - b[0]; });
+    return { hs: hs, boxes: boxes };
+  }
+
+  // ---------- canvas with depth ----------
+  function Sheet() {
+    this.ch = []; this.z = []; this.cls = [];
+    for (var y = 0; y < H; y++) { this.ch.push(new Array(W).fill(' ')); this.z.push(new Array(W).fill(-1)); this.cls.push(new Array(W).fill('')); }
+  }
+  Sheet.prototype.put = function (x, y, c, z, cls) {
+    if (x < 0 || y < 0 || x >= W || y >= H || z < this.z[y][x]) return;
+    this.ch[y][x] = c; this.z[y][x] = z; this.cls[y][x] = cls;
+  };
+  // Lines drawn solid across each row (spaces between the first and last mark hide the wire behind).
+  Sheet.prototype.place = function (L, x, y, z, cls) {
+    var self = this;
+    L.forEach(function (l, j) {
+      var a = l.length - l.replace(/^ +/, '').length, b = l.replace(/ +$/, '').length;
+      for (var i = a; i < b; i++) self.put(x + i, y + j, l[i], z, cls);
+    });
+  };
+  Sheet.prototype.box = function (L, x, y, z, cls) {   // solid rectangle (panels)
+    var d = dims(L), self = this;
+    for (var j = 0; j < d[1]; j++) for (var i = 0; i < d[0]; i++) self.put(x + i, y + j, L[j][i] || ' ', z, cls);
+  };
+
+  function cube(S, c, l, w, h, n) {
+    var x0 = OX + c * PW, x1 = OX + (c + w) * PW, yb = BASE - l * PH, yt = BASE - (l + h) * PH, x, y, zb = 1 + l * 0.01 + c * 0.001, zf = 9 + l * 0.01 + c * 0.001;
+    for (x = x0; x <= x1; x++) { S.put(x + DX, yb - DX, '┈', zb, 'wb'); S.put(x + DX, yt - DX, '┈', zb, 'wb'); S.put(x, yb, '┈', zf, 'wf'); S.put(x, yt, '┈', zf, 'wf'); }
+    for (y = yt; y <= yb; y++) { S.put(x0 + DX, y - DX, '┊', zb, 'wb'); S.put(x1 + DX, y - DX, '┊', zb, 'wb'); S.put(x0, y, '┊', zf, 'wf'); S.put(x1, y, '┊', zf, 'wf'); }
+    [x0, x1].forEach(function (cx) {
+      [yt, yb].forEach(function (cy) {
+        for (var k = 1; k < DX; k++) S.put(cx + k, cy - k, '╱', zb, 'wb');
+        S.put(cx + DX, cy - DX, '+', zb, 'wb'); S.put(cx, cy, '+', zf, 'wf');
+      });
+    });
+    (' ' + (n < 10 ? '0' : '') + n + ' ').split('').forEach(function (ch, i) { S.put(x0 + 2 + i, yb, ch, zf, 'no'); });
+    return [x0, x1, yt, yb];
+  }
+
+  function frame(title, body, w, style) {
+    var s = style === 'double' ? '═║╔╗╚╝' : '─│┌┐└┘';
+    var top = (s[2] + s[0] + (title || '') + s[0].repeat(w)).slice(0, w - 1) + s[3];
+    return [top].concat(body.map(function (l) { return s[1] + (l + ' '.repeat(w)).slice(0, w - 2) + s[1]; }), [s[4] + s[0].repeat(w - 2) + s[5]]);
+  }
+  function pad(s, n) { s = String(s); return s.length >= n ? s.slice(0, n) : ' '.repeat(n - s.length) + s; }
+  function rpad(s, n) { s = String(s); return (s + ' '.repeat(n)).slice(0, n); }
+  function utc(t) { var d = new Date(t * 1000); return d.toISOString().slice(11, 16); }
+
+  // Panels: what the block is, as a museum card, a WibWob-DOS listing, a terminal and a micrograph.
+  function panelInfo(b, nboxes) {
+    var n = b.txs ? b.txs.length : 0;
+    return frame('', [' BLOCK No. ' + b.number, ' ethereum mainnet', ' ' + '╌'.repeat(20), ' txs   ' + n, ' gas   ' + Math.round((b.full || 0) * 100) + '% full',
+      ' fee   ' + (b.baseFeeGwei || 0).toFixed(3) + ' gwei', ' boxes ' + nboxes + '  ' + utc(b.time) + ' UTC'], 24);
+  }
+  function panelDos(b) {
+    var body = ['C:\\BLOCK>dir'].concat(methodCounts(b).slice(0, 5).map(function (m) { return ' ' + rpad(m[0].toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8) || 'ETH', 9) + pad(m[1], 6); }), ['C:\\BLOCK>_']);
+    var L = frame('[■]═WIBWOB-DOS', body, 21, 'double');
+    return L.map(function (l, j) { return l + (j ? '░' : ' '); }).concat([' ' + '░'.repeat(21)]);
+  }
+  function panelCli(b, ask) {
+    return frame('tty', ['$ nano "' + ask.say + '"', '> ' + ask.prog, '$ ww block ' + String(b.number).slice(-5), '> ' + (b.txs ? b.txs.length : 0) + ' txs, ' + Math.round((b.full || 0) * 100) + '% gas', '$ █'], 22);
+  }
+  function panelGraph(b) {   // gas used per tx, the block in eight bins
+    var t = b.txs || [], bins = new Array(8).fill(0), rows = [];
+    t.forEach(function (x, i) { bins[Math.floor(i * 8 / Math.max(1, t.length))] += Array.isArray(x) ? (x[3] || 0) : 1; });
+    var mx = Math.max.apply(null, bins.concat([1]));
+    for (var lvl = 5; lvl >= 1; lvl--) rows.push(' ' + bins.map(function (v) { return v / mx * 5 >= lvl - 0.5 ? '██' : '  '; }).join(''));
+    rows.push(' ' + '─'.repeat(16)); rows.push(' first  →  last');
+    return frame('gas', rows, 20);
+  }
+
+  function build(b, model) {
+    var rnd = rng(b.hash), S = new Sheet(), lay = layout(rnd), hs = lay.hs, boxes = lay.boxes;
+    var bw = blockWords(b), words = bw.words.slice(), used = new Set(), rows = [], wi = 0, asks = [];
+    var traits = ['info', 'dos', 'cli', 'graph'].filter(function (t, i) { return rnd() < [0.9, 0.6, 0.6, 0.45][i]; });
+    var singles = []; boxes.forEach(function (bx, i) { if (bx[4] === 'single') singles.push(i); });
+    var slots = {}; rnd.sample(singles, Math.min(traits.length, singles.length)).forEach(function (i, k) { slots[i] = traits[k]; });
+    var all = boxes.map(function (_, i) { return i; }), house = new Set(rnd.sample(all, Math.ceil(boxes.length * 0.6)));
+    function ask(word, primer) {
+      var say = primer ? 'a primer about ' + word : 'show me a ' + word;
+      var prog = model ? model.program(say) : (primer ? 'primer' : 'picture') + ' $a " ' + word + ' "';
+      var m = /^(picture|primer)\s+\$\w\s+"\s*(.*?)\s*"/.exec(prog || '');
+      var a = { say: say, prog: prog, op: m ? m[1] : (primer ? 'primer' : 'picture'), word: m ? m[2] : word };
+      asks.push(a); return a;
+    }
+    function nextWord() { return wi < words.length ? words[wi++] : 'any'; }
+
+    boxes.forEach(function (bx, k) {
+      var n = k + 1, c = bx[0], l = bx[1], w = bx[2], h = bx[3], shape = bx[4];
+      var r = cube(S, c, l, w, h, n), x0 = r[0], x1 = r[1], yt = r[2], yb = r[3];
+      var iw = x1 - x0 - 3, ih = yb - yt - 2, lx = x0 + 2, floor = yb - 1, z = 5 + l * 0.01 + c * 0.001;
+      var row = { no: n, shape: shape };
+      if (k in slots) {
+        var t = slots[k], L;
+        if (t === 'cli') { var a0 = ask(nextWord(), false); L = panelCli(b, a0); row.word = a0.word; row.prog = a0.prog; }
+        else L = t === 'info' ? panelInfo(b, boxes.length) : t === 'dos' ? panelDos(b) : panelGraph(b);
+        var d = dims(L);
+        S.box(L, lx + Math.floor((iw - d[0]) / 2), floor - d[1] + 1 - Math.floor((ih - d[1]) / 2), z, 'pn');
+        row.holds = 'panel: ' + t; rows.push(row); return;
+      }
+      if (shape === 'single' && rnd() < 0.12) {
+        if (rnd() < 0.6) {
+          var f = fitFiglet(rnd, [(n < 10 ? '0' : '') + n], NUMERAL, iw, ih);
+          if (f) { var fd = dims(f.L); S.place(f.L, lx + Math.floor((iw - fd[0]) / 2), floor - fd[1] + 1 - Math.floor((ih - fd[1]) / 2), 4, 'fg'); row.holds = 'figlet ' + f.word + ' (' + f.font + ')'; }
+        }
+        if (!row.holds) row.holds = 'empty';
+        rows.push(row); return;
+      }
+      var a = ask(nextWord(), house.has(k)), kind = a.op === 'primer' ? 'primer' : 'jgs';
+      row.word = a.word; row.prog = a.prog;
+      if (shape === 'wide' && rnd() < 0.5) {   // a pinned row of one small specimen, as in an insect drawer
+        var p = choose(rnd, a.word, kind, 14, ih, used, 0.05);
+        if (p) {
+          var e = p.e, kk = Math.max(2, Math.min(4, Math.floor((iw + 2) / (e.w + 2))));
+          if (kk * e.w + (kk - 1) * 2 <= iw) {
+            var gap = Math.floor((iw - kk * e.w) / (kk + 1));
+            for (var i = 0; i < kk; i++) S.place(e.L, lx + gap + i * (e.w + gap), floor - e.h + 1, z, e.kind);
+            used.add(e.id); row.holds = label(e) + ' ×' + kk; row.matched = p.matched; row.e = e; rows.push(row); return;
+          }
+        }
+      }
+      var q = choose(rnd, a.word, kind, iw, ih, used, kind === 'primer' ? 0.12 : 0.3);
+      if (q) {
+        var e2 = q.e, sp = Math.min(2, Math.floor((iw - e2.w) / 2));
+        S.place(e2.L, lx + Math.floor((iw - e2.w) / 2) + rnd.int(-sp, sp), floor - e2.h + 1, z, e2.kind);
+        used.add(e2.id); row.holds = label(e2); row.matched = q.matched; row.e = e2;
+      }
+      rows.push(row);
+    });
+
+    // big figlet on the roof of the run of columns with the most open air: the block's top word, else a house word
+    var top = BASE - NS * PH, runs = [];
+    for (var a1 = 0; a1 < NC; a1++) for (var b1 = a1; b1 < NC; b1++) {
+      var air = Math.min.apply(null, hs.slice(a1, b1 + 1).map(function (x) { return NS - x; }));
+      if (air) runs.push([(b1 - a1 + 1) * air, a1, b1]);
+    }
+    var sign = new Set(), signRow = null;
+    if (runs.length) {
+      runs.sort(function (p, q) { return q[0] - p[0]; });
+      var A = runs[0][1], B = runs[0][2], roof = BASE - Math.max.apply(null, hs.slice(A, B + 1)) * PH;
+      var fw = (B - A + 1) * PW - 3, fh = roof - top - 2;
+      var cand = bw.words.slice(0, 3).filter(function (w) { return w.length <= 6; }).map(function (w) { return w.toUpperCase(); });
+      var f2 = fitFiglet(rnd, cand.length ? cand : [rnd.pick(WORDS)], BIG, fw, fh, true) || fitFiglet(rnd, [rnd.pick(WORDS)], BIG, fw, fh, true);
+      if (f2) {
+        var d2 = dims(f2.L);
+        S.place(f2.L, OX + A * PW + 2 + Math.floor((fw - d2[0]) / 2), roof - d2[1] - 1, 4, 'fg');
+        for (var s = A; s <= B; s++) sign.add(s);
+        signRow = { word: f2.word, font: f2.font };
+      }
+    }
+    for (var c2 = 0; c2 < NC; c2++) {   // small things on the other roofs
+      if (sign.has(c2) || hs[c2] === NS || rnd() > 0.6) continue;
+      var roof2 = BASE - hs[c2] * PH, a2 = ask(nextWord(), true), p2 = choose(rnd, a2.word, 'primer', PW - 4, Math.min(10, roof2 - top - 2), used, 0.1);
+      if (p2) { S.place(p2.e.L, OX + c2 * PW + 2 + rnd.int(0, Math.max(0, PW - 4 - p2.e.w)), roof2 - p2.e.h, 6, p2.e.kind); used.add(p2.e.id); rows.push({ no: null, roof: c2, word: a2.word, prog: a2.prog, holds: label(p2.e), matched: p2.matched, e: p2.e }); }
+    }
+    'wib&wob'.split('').forEach(function (ch, i) { S.put(W - 9 + i, H - 2, ch, 99, 'sg'); });
+    return { S: S, W: W, H: H, rows: rows, sign: signRow, hs: hs, asks: asks };
+  }
+  function label(e) { return e.kind === 'jgs' ? e.title + ' (jgs)' : e.name; }
+
+  // HTML for the sheet: runs of one class become one span.
+  function html(S) {
+    var out = [];
+    for (var y = 0; y < S.ch.length; y++) {
+      var line = '', cur = null, buf = '';
+      for (var x = 0; x < S.ch[y].length; x++) {
+        var c = S.cls[y][x];
+        if (c !== cur) { if (buf) line += cur ? '<span class="' + cur + '">' + esc(buf) + '</span>' : esc(buf); buf = ''; cur = c; }
+        buf += S.ch[y][x];
+      }
+      if (buf) line += cur ? '<span class="' + cur + '">' + esc(buf.replace(/ +$/, '')) + '</span>' : esc(buf.replace(/ +$/, ''));
+      out.push(line);
+    }
+    return out.join('\n');
+  }
+  function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function text(S) { return S.ch.map(function (r) { return r.join('').replace(/ +$/, ''); }).join('\n'); }
+
+  root.NanoCabinet = { build: build, html: html, text: text, W: W, H: H };
+})(typeof window !== 'undefined' ? window : this);
