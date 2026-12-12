@@ -1,6 +1,6 @@
 // EvvVoice: Wib and Wob speak with OpenEVV, compiled to WebAssembly and served beside the page as evv/evv.js
 // and evv/evv.wasm. The engine loads on the first enable(), which the page calls from the Voice button's click,
-// so the AudioContext starts inside that click. Wib is the Sandy preset with breath, Wob is Grandpa.
+// so the AudioContext starts inside that click. Wib is the Sandy preset with breath, Wob is Grandpa, Scramble (who "cat") is Reed.
 // If the engine does not load (a threaded build on a page that is not cross-origin isolated, a missing file),
 // the browser's own speech voices speak instead.
 // Interface: enable(), disable(), say(text, who) -> Promise that settles when the line has been spoken,
@@ -8,7 +8,7 @@
 (function () {
   var DIR = (window.EVV_DIR || 'evv/');
   var ctx = null, gain = null, vol = 1, last = null, engine = null, loading = null, mode = 'off', chain = Promise.resolve(), playing = null, gen = 0;
-  var PRESET = { wib: ['-v', '3'], wob: ['-v', '8'] };
+  var PRESET = { wib: ['-v', '3'], wob: ['-v', '8'], cat: ['-v', '1'] };   // 3 Sandy, 8 Grandpa, 1 Reed (Scramble)
   var BREATH = { wib: '`vy50 `vf30 ', wob: '' };
 
   var worker = null, waiting = {}, nextId = 1;
@@ -67,8 +67,8 @@
   function speech(text, who) {
     var synth = window.speechSynthesis; if (!synth) return Promise.resolve();
     var u = new SpeechSynthesisUtterance(text.toLowerCase()), vs = synth.getVoices().filter(function (v) { return /^en/i.test(v.lang); });
-    var want = who === 'wob' ? /grandpa/i : /sandy/i, v = vs.filter(function (x) { return want.test(x.name); })[0];
-    if (v) u.voice = v; else { u.pitch = who === 'wob' ? 0.55 : 1.5; u.rate = who === 'wob' ? 0.8 : 0.95; if (vs[0]) u.voice = vs[0]; }
+    var want = who === 'wob' ? /grandpa/i : who === 'cat' ? /reed/i : /sandy/i, v = vs.filter(function (x) { return want.test(x.name); })[0];
+    if (v) u.voice = v; else { u.pitch = who === 'wob' ? 0.55 : who === 'cat' ? 1 : 1.5; u.rate = who === 'wob' ? 0.8 : 0.95; if (vs[0]) u.voice = vs[0]; }
     return new Promise(function (ok) { u.onend = u.onerror = ok; setTimeout(ok, 15000); synth.speak(u); });
   }
 

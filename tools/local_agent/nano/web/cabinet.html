@@ -45,7 +45,7 @@ body[class*="mon-"] #time .lbl { color: var(--txt); } body[class*="mon-"] #time 
 :is(.mon-mono, .mon-amber, .mon-green) :is(#feed .wob, #cut .wob, #boxes .p, #ethlink) { color: var(--l2); }
 :is(.mon-mono, .mon-amber, .mon-green) :is(#feed .tx, #feed .cat, #boxes .d) { color: var(--l1); }
 :is(.mon-mono, .mon-amber, .mon-green) :is(#feed .hd, #boxes .m) { color: var(--l3); }
-:is(.mon-mono, .mon-amber, .mon-green) #cut .now { background: var(--l0); }
+:is(.mon-mono, .mon-amber, .mon-green) :is(#cut, #feed) .now { background: var(--l0); }
 :is(.mon-mono, .mon-amber, .mon-green) button.b { background: var(--l2); } :is(.mon-mono, .mon-amber, .mon-green) button.b[aria-pressed="true"] { background: var(--l3); }
 body.mon-amber aside { text-shadow: 0 0 3px rgba(255, 176, 0, 0.3); }
 #legend { margin-top: 2px; } #legend span { margin-right: 1ch; white-space: nowrap; }
@@ -82,7 +82,7 @@ button.b[aria-pressed="true"] { background: var(--cyan); }
 #cut { margin: 0; white-space: pre-wrap; font: inherit; }
 #cut div { min-height: 1.2em; } #cut .wib { color: var(--yellow); } #cut .wob { color: var(--cyan); }
 #cut .face { display: inline-block; width: 13ch; white-space: nowrap; }
-#cut .now { background: #1a1a5a; outline: 1px solid currentColor; }
+#cut .now, #feed .now { background: #1a1a5a; outline: 1px solid currentColor; }
 #pboxes .pnl-body { max-height: 30vh; }
 #boxes div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #boxes a { color: inherit; text-decoration: underline dotted; } #boxes .tg { margin-top: 3px; }
@@ -149,7 +149,7 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
   <button class="b" id="monitor" title="cycle the monitor: Auto picks one from how full the block is">Auto</button>
   <button class="b" id="exp" title="experiment: X-ray, Regulars, Memory">Experiment: off</button>
   <button class="b" id="voice" aria-pressed="false" title="Wib&amp;Wob read aloud">Voice</button>
-  <button class="b" id="speak" title="which panel the voices read">speak: cut-up</button>
+  <button class="b" id="speak" title="which panels the voices read: both, the cut-up or the feed">speak: both</button>
   <button id="hide" type="button" aria-label="Hide panels" title="hide the panels">⇥</button>
 </header>
 <button id="showtab" type="button" aria-label="Show panels" title="show the panels">≡</button>
@@ -213,27 +213,67 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
   function fallbackSay(text, who) {
     var synth = window.speechSynthesis; if (!synth) return null;
     var u = new SpeechSynthesisUtterance(String(text).toLowerCase()), vs = synth.getVoices().filter(function (v) { return /^en/i.test(v.lang); });
-    var want = who === 'wob' ? /grandpa/i : /sandy/i, v = vs.filter(function (x) { return want.test(x.name); })[0];
-    if (v) u.voice = v; else { u.pitch = who === 'wob' ? 0.55 : 1.5; u.rate = who === 'wob' ? 0.8 : 0.95; if (vs[0]) u.voice = vs[0]; }
+    var want = who === 'wob' ? /grandpa/i : who === 'cat' ? /reed/i : /sandy/i, v = vs.filter(function (x) { return want.test(x.name); })[0];
+    if (v) u.voice = v; else { u.pitch = who === 'wob' ? 0.55 : who === 'cat' ? 1 : 1.5; u.rate = who === 'wob' ? 0.8 : 0.95; if (vs[0]) u.voice = vs[0]; }
     return new Promise(function (ok) { u.onend = u.onerror = ok; setTimeout(ok, 15000); synth.speak(u); });
   }
   function say(text, who) {
     if (!voiceOn || !text) return null;
     try { return window.CabinetVoice ? CabinetVoice.say(text, who) : fallbackSay(text, who); } catch (e) { return null; }
   }
-  var speakWhat = 'cut';
-  try { if (localStorage.getItem('cabinet.speak') === 'feed') speakWhat = 'feed'; } catch (e) {}
-  $('speak').textContent = 'speak: ' + (speakWhat === 'cut' ? 'cut-up' : 'feed');
+  // speak: both (default) / cut-up / feed. In both, the block's share of plain ETH sends sets how many feed lines are
+  // spoken between cut-up lines (feedShare below); the cut-up always goes first.
+  var SPEAK = ['both', 'cut', 'feed'], SPEAK_NAMES = { both: 'both', cut: 'cut-up', feed: 'feed' }, speakWhat = 'both';
+  try { var sv = localStorage.getItem('cabinet.speak'); if (SPEAK.indexOf(sv) >= 0) speakWhat = sv; } catch (e) {}
+  $('speak').textContent = 'speak: ' + SPEAK_NAMES[speakWhat];
   $('speak').onclick = function () {
-    speakWhat = speakWhat === 'cut' ? 'feed' : 'cut';
-    this.textContent = 'speak: ' + (speakWhat === 'cut' ? 'cut-up' : 'feed');
+    speakWhat = SPEAK[(SPEAK.indexOf(speakWhat) + 1) % SPEAK.length];
+    this.textContent = 'speak: ' + SPEAK_NAMES[speakWhat];
     try { localStorage.setItem('cabinet.speak', speakWhat); } catch (e) {}
+    dropQueue(-1);
     if (window.CabinetVoice && CabinetVoice.disable && voiceOn) { CabinetVoice.disable(); CabinetVoice.enable(); }
   };
+  // The feed's share of spoken lines in "both": plain person-to-person ETH sends over all txs, held to 10-40%.
+  function feedShare(b) {
+    var txs = (b && b.txs) || [], sd = txs.filter(function (t) { return NanoCabinet.kindOf(t) === 'sd'; }).length;
+    var raw = txs.length ? sd / txs.length : 0;
+    return { sd: sd, n: txs.length, raw: raw, share: Math.min(0.4, Math.max(0.1, raw)) };
+  }
+  // One line is spoken at a time. Waiting cut-up lines go before waiting feed lines; a new block drops the old
+  // block's unspoken lines. Each request resolves true when spoken, false when dropped.
+  var queue = [], talking = false, spoke = { blk: 0, cut: 0, feed: 0, cutDone: false };
+  function dropQueue(keepBlk) {
+    queue = queue.filter(function (q) { if (q.blk === keepBlk) return true; q.ok(false); return false; });
+  }
+  function speakLine(text, who, src, blk) {
+    if (!voiceOn || !text) return null;
+    return new Promise(function (ok) { queue.push({ text: text, who: who, src: src, blk: blk, ok: ok }); pump(); });
+  }
+  function pump() {
+    if (talking || !queue.length) return;
+    var i = queue.findIndex(function (q) { return q.src !== 'feed'; });
+    var q = queue.splice(i < 0 ? 0 : i, 1)[0];
+    talking = true;
+    var p = say(q.text, q.who);
+    Promise.resolve(p).then(function () { talking = false; q.ok(true); pump(); });
+  }
+  // Is this feed line spoken in "both"? Each spoken cut-up line earns the feed share/(1-share) of a turn (20% earns
+  // a quarter, so one feed line per four cut-up lines); a feed line speaks when a whole turn is saved up. The saving
+  // carries over from block to block. After the block's cut-up has finished, the feed speaks freely until the next block.
+  var feedCredit = 0;
+  function earn(b) { var f = feedShare(b).share; feedCredit = Math.min(2, feedCredit + f / (1 - f)); }
+  function feedTurn(b) {
+    if (speakWhat === 'feed') return true;
+    if (speakWhat !== 'both' || spoke.blk !== b.number) return false;
+    if (spoke.cutDone) return true;
+    if (feedCredit < 1) return false;
+    feedCredit -= 1; return true;
+  }
   $('voice').onclick = function () {
     voiceOn = !voiceOn; this.setAttribute('aria-pressed', String(voiceOn));
     if (window.CabinetVoice) { try { if (voiceOn && CabinetVoice.enable) CabinetVoice.enable(); if (!voiceOn && CabinetVoice.disable) CabinetVoice.disable(); } catch (e) {} }
     else if (!voiceOn && window.speechSynthesis) speechSynthesis.cancel();
+    if (!voiceOn) dropQueue(-1);
   };
 
   // ---------- start dialog: shown on each load unless the visitor chose silent before ----------
@@ -273,6 +313,9 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
     var fd = feeDir(b);
     h += fd.dir ? ', one step ' + (fd.dir > 0 ? 'brighter: base fee rose ' : 'dimmer: base fee fell ') + Math.abs(fd.pct).toFixed(1) + '% from the parent' : ' (parent block not loaded, base fee change unknown)';
     h += '<br>slot clock: one cell per second since the block time (a slot is 12 s)';
+    var fs = feedShare(b);
+    h += '<br>voices (speak: both): the cut-up leads and the feed speaks ' + Math.round(fs.share * 100) + '% of lines, one feed line per ' +
+      +((1 - fs.share) / fs.share).toFixed(1) + ' cut-up lines: ' + fs.sd + ' of ' + fs.n + ' txs are plain ETH sends (' + Math.round(fs.raw * 100) + '%), held to 10–40%';
     return h + '<div id="lifenotes"></div></div>';
   }
   $('monitor').textContent = 'Monitor: ' + MON_NAMES[mon];
@@ -326,7 +369,7 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
       k++;
       if (k > r.steps) { clearInterval(reveal); reveal = null; sh.innerHTML = NanoCabinet.html(r.S, null, NanoCabinet.tones(r)); startLife(); if (pendingFlash) { pendingFlash = false; flash(); } return; }
       sh.innerHTML = NanoCabinet.html(r.S, k, NanoCabinet.tones(r));
-      if (k === r.steps && r.sign) say(r.sign.word, 'wib');
+      if (k === r.steps && r.sign) speakLine(r.sign.word, 'wib', 'sign', spoke.blk);   // the roof sign joins the queue ahead of the feed
     }, Math.max(180, Math.min(450, 7000 / r.steps)));
   }
   function show() {
@@ -372,17 +415,21 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
       d.appendChild(document.createTextNode(l.s));
       box.appendChild(d);
       var body = box.parentNode; body.scrollTop = body.scrollHeight;
-      var spoken = speakWhat === 'feed' && (l.who === 'wib' || l.who === 'wob') ? say(l.s, l.who) : null;
-      Promise.all([wait(l.who === 'tx' ? 700 : 1600), spoken && spoken.then ? spoken : null]).then(next);
+      var spoken = l.who !== 'tx' && speakWhat !== 'cut' && feedTurn(b) ? speakLine(l.s, l.who, 'feed', b.number) : null;
+      if (spoken) { spoke.feed++; d.classList.add('now'); }
+      Promise.all([wait(l.who === 'tx' ? 700 : 1600), spoken]).then(function () { d.classList.remove('now'); next(); });
     })();
   }
-  // The cut-up's lines alternate Wib, Wob, Wib... on screen and, by default, aloud; the line being spoken is lit.
+  // The cut-up's lines alternate Wib, Wob, Wib... on screen and aloud; the line being spoken is lit.
   var cutRun = 0, FACE = { wib: '༼つ◕‿◕‿⚆༽つ', wob: '༼つ⚆‿◕‿◕༽つ' };
   function startCut(b) {
     var run = ++cutRun, el = $('cut'), lines = NanoCabinet.cutup(b), i = 0, turn = 0;
     el.innerHTML = '';
+    dropQueue(b.number);
+    spoke = { blk: b.number, cut: 0, feed: 0, cutDone: false };
     (function next() {
-      if (run !== cutRun || i >= lines.length) return;
+      if (run !== cutRun) return;
+      if (i >= lines.length) { spoke.cutDone = true; return; }
       var s = lines[i++], d = document.createElement('div');
       el.appendChild(d);
       if (!s) return setTimeout(next, 300);
@@ -393,9 +440,9 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
         k += 1; t.textContent = s.slice(0, k) + (k < s.length ? '█' : '');
         if (k < s.length) return;
         clearInterval(typer);
-        var spoken = speakWhat === 'cut' ? say(s, who) : null;
-        if (spoken && spoken.then) d.classList.add('now');
-        Promise.all([wait(spoken && spoken.then ? 300 : 700), spoken && spoken.then ? spoken : null]).then(function () { d.classList.remove('now'); next(); });
+        var spoken = speakWhat !== 'feed' ? speakLine(s, who, 'cut', b.number) : null;
+        if (spoken) { spoke.cut++; earn(b); d.classList.add('now'); }
+        Promise.all([wait(spoken ? 300 : 700), spoken]).then(function () { d.classList.remove('now'); next(); });
       }, 45);
     })();
   }
