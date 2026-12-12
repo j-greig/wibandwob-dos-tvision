@@ -1,8 +1,8 @@
-// The cabinet wall: many blocks as tiny cabinets on one canvas, oldest top left to newest bottom right.
-// Each tiny cabinet is the block's real shelf lattice (NanoCabinet.layout seeded from the block hash, the same code
-// as the big sheet) drawn on the sheet's own cell grid, then sized so the wall fills the stage (a tile pixel
-// shows the strongest wire among the cells it covers). Only what a block header gives is drawn: the lattice, the Auto monitor
-// colours from gas fullness, and the wire brightness from the base fee change against the parent block.
+// The cabinet wall: one real cabinet per block for the last hour, day or month, newest top left, in a scrolling grid.
+// Each tile starts as the block's shelf lattice from its header alone (NanoCabinet.layout seeded from the block hash,
+// one canvas pixel per sheet cell, Auto monitor colours from gas fullness, wire brightness from the base fee change).
+// When a tile comes near the view its full block is fetched (block + receipts, NanoLive.byNumber, two at a time) and
+// opts.sheet(block) turns it into the still ASCII sheet that replaces the lattice. Walls never animate or speak.
 // NanoWall(host, opts) builds the view; wall.open('hour'|'day'|'month') fetches headers and fills the wall.
 (function (root) {
   'use strict';
@@ -56,30 +56,43 @@
     var fee = feeOf(f), d = fee > 0.0005 ? 1 : fee < -0.0005 ? -1 : 0, cl = function (i) { return Math.max(0, Math.min(3, i)); };
     return [p.desk, p.l[cl(s + d)], p.l[cl(s + 1 + d)]];
   }
+  var full = {};               // block number -> the block in full (NanoLive.byNumber), kept for the page's life
+  var sheets = {};             // block number -> { html, cls } of its still sheet
+  var FULL_LANES = 2;          // full blocks in flight at once
+  var COLS = ['auto', 1, 2, 3, 4, 6, 8];
+  function autoCols(w) { return w >= 2200 ? 6 : w >= 1700 ? 4 : w >= 1100 ? 3 : w >= 640 ? 2 : 1; }
 
   function Wall(host, opts) {
     this.host = host; this.opts = opts || {};
-    host.innerHTML = '<div class="wcap" aria-live="polite"></div><div class="wbox"><canvas class="wcv" tabindex="0" role="grid" aria-label="tiny cabinets, oldest top left, newest bottom right; arrow keys move, Enter opens a block"></canvas><div class="wsel" hidden></div><div class="wtip" hidden></div></div>';
-    this.cap = host.querySelector('.wcap'); this.box = host.querySelector('.wbox'); this.cv = host.querySelector('.wcv');
-    this.sel = host.querySelector('.wsel'); this.tip = host.querySelector('.wtip');
-    this.view = null; this.ns = []; this.focus = -1; this.drawMs = 0; this.fetchMs = 0; this.gen = 0;
+    host.innerHTML = '<div class="wcap"><button type="button" class="b wcols"></button> <span class="wtxt" aria-live="polite"></span></div>' +
+      '<div class="wbox"><div class="wgrid" role="list" aria-label="cabinets, newest first; arrow keys move, Enter opens a block"></div></div>';
+    this.cap = host.querySelector('.wtxt'); this.box = host.querySelector('.wbox'); this.grid = host.querySelector('.wgrid');
+    this.colBtn = host.querySelector('.wcols');
+    this.view = null; this.ns = []; this.tiles = {}; this.tileKey = ''; this.vis = {}; this.queue = []; this.inflight = 0; this.gen = 0; this.fetchMs = 0;
+    try { this.colPick = localStorage.getItem('cabinet.wallcols') || 'auto'; } catch (e) { this.colPick = 'auto'; }
     var self = this;
+    this.colBtn.onclick = function () {
+      var i = COLS.map(String).indexOf(String(self.colPick)); self.colPick = String(COLS[(i + 1) % COLS.length]);
+      try { localStorage.setItem('cabinet.wallcols', self.colPick); } catch (e) {}
+      self.fit();
+    };
     var raf = 0; new ResizeObserver(function () { cancelAnimationFrame(raf); raf = requestAnimationFrame(function () { if (self.view) self.fit(); }); }).observe(this.box);
-    this.cv.addEventListener('mousemove', function (e) { self.hover(self.at(e)); });
-    this.cv.addEventListener('mouseleave', function () { self.hover(-1); });
-    this.cv.addEventListener('click', function (e) { var i = self.at(e); if (i >= 0) self.pick(i); });
-    this.cv.addEventListener('focus', function () { if (self.focus < 0) self.focus = self.ns.length - 1; self.hover(self.focus); });
-    this.cv.addEventListener('blur', function () { self.hover(-1); });
-    this.cv.addEventListener('keydown', function (e) {
-      var i = self.focus < 0 ? self.ns.length - 1 : self.focus, mv = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -self.cols, ArrowDown: self.cols }[e.key];
-      if (mv) { e.preventDefault(); self.focus = Math.max(0, Math.min(self.ns.length - 1, i + mv)); self.hover(self.focus); }
-      else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); self.pick(i); }
+    this.io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { var n = +e.target.dataset.n; if (e.isIntersecting) { self.vis[n] = 1; self.want(n); } else delete self.vis[n]; });
+      self.pump();
+    }, { root: this.box, rootMargin: '600px 0px' });
+    this.grid.addEventListener('click', function (e) { var t = e.target.closest('.wt'); if (t) self.pick(+t.dataset.n); });
+    this.grid.addEventListener('keydown', function (e) {
+      var t = e.target.closest('.wt'); if (!t) return;
+      var list = self.order(), i = list.indexOf(+t.dataset.n), mv = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -self.cols, ArrowDown: self.cols }[e.key];
+      if (mv) { e.preventDefault(); var j = Math.max(0, Math.min(list.length - 1, i + mv)); self.tiles[list[j]].focus(); }
+      else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); self.pick(+t.dataset.n); }
     });
   }
-  // slot i (0 = oldest, top left) holds block ns[i]
+  Wall.prototype.order = function () { return this.ns.slice().reverse(); };   // newest first
   Wall.prototype.open = function (view) {
     var V = VIEWS[view], self = this, gen = ++this.gen;
-    this.view = view; this.done = false; this.ns = []; this.focus = -1; this.hover(-1);
+    this.view = view; this.done = false; this.ns = [];
     if (!root.NanoLive || !root.NanoLive.batch) return this.fail();
     this.cap.textContent = 'finding the newest block…';
     var t0 = performance.now();
@@ -126,77 +139,90 @@
     var p = mem[f.n - 1]; return p && p.base ? (f.base - p.base) / p.base : 0;
   }
   Wall.prototype.fail = function () {
-    this.ns = []; this.paint();
-    this.cap.innerHTML = 'The Hour, Day and Month walls fetch block headers from Ethereum, and this copy cannot reach the network (Claude artifacts may not fetch from other sites). The live copy has them: <a href="https://wibwob-cabinet.pages.dev/">wibwob-cabinet.pages.dev</a>';
+    this.ns = []; this.fit();
+    this.cap.innerHTML = 'The Hour, Day and Month walls fetch blocks from Ethereum, and this copy cannot reach the network (Claude artifacts may not fetch from other sites). The live copy has them: <a href="https://wibwob-cabinet.pages.dev/">wibwob-cabinet.pages.dev</a>.';
   };
   Wall.prototype.caption = function (V) {
-    var have = this.ns.filter(function (n) { return mem[n]; }), a = mem[this.ns[0]], z = mem[this.ns[this.ns.length - 1]];
+    if (!V || !this.ns.length) return;
+    var self = this, have = this.ns.filter(function (n) { return mem[n]; }).length, drawn = this.ns.filter(function (n) { return sheets[n]; }).length;
+    var a = mem[this.ns[0]], z = mem[this.ns[this.ns.length - 1]];
     var span = a && z ? ' · ' + new Date(a.t * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' to ' + new Date(z.t * 1000).toISOString().slice(11, 16) + ' UTC' : '';
-    this.cap.textContent = this.view[0].toUpperCase() + this.view.slice(1) + ': ' + V.n + ' cabinets, ' + V.say + ', blocks ' + this.ns[0] + ' to ' + this.ns[this.ns.length - 1] + span +
-      ' · oldest top left, newest bottom right · ' + (have.length < this.ns.length ? (this.done ? have.length + '/' + this.ns.length + ' headers (the node refused the rest; choose the view again to retry)' : 'loading ' + have.length + '/' + this.ns.length) : 'headers in ' + (this.fetchMs / 1000).toFixed(1) + ' s') +
-      ' · drawn in ' + this.drawMs.toFixed(1) + ' ms · each tile is ' + this.tw + ' x ' + this.th + ' screen pixels for the sheet\'s ' + root.NanoCabinet.W + ' x ' + root.NanoCabinet.H + ' cells; lattice, monitor and wire brightness only';
+    this.cap.textContent = this.view[0].toUpperCase() + this.view.slice(1) + ': ' + V.n + ' cabinets, ' + V.say + span + ' · newest top left · ' +
+      drawn + ' drawn in full, the rest load as you scroll (until then each shows its shelf lattice from the header) · ' +
+      (have < this.ns.length ? (this.done ? have + '/' + this.ns.length + ' headers (the node refused the rest; choose the view again to retry)' : 'headers ' + have + '/' + this.ns.length) :
+        'headers in ' + (this.fetchMs / 1000).toFixed(1) + ' s') + (self.fullMs ? ' · a full block takes about ' + Math.round(self.fullMs) + ' ms' : '');
   };
-  // The largest tile that fills the stage: try every column count, size the tile from the width and the sheet's own
-  // shape (a cell is 0.6 as wide as it is tall), shrink it when its rows would pass the bottom, keep the biggest.
-  // Each tile pixel shows the strongest wire among the sheet cells it covers, so lines stay crisp at any size.
+  // Columns: Auto picks by the wall's width (6 at 2200 px and wider, 4 from 1700, 3 from 1100, 2 from 640, else 1);
+  // the button pins a count. The font size makes one sheet exactly a tile wide (a cell is 0.6 as wide as it is tall).
   Wall.prototype.fit = function () {
-    var C = root.NanoCabinet, dpr = root.devicePixelRatio || 1, n = this.ns.length || 1, g = Math.max(2, Math.round(2 * dpr));
-    var aw = Math.floor(this.box.clientWidth * dpr), ah = Math.floor(this.box.clientHeight * dpr), asp = C.H / (C.W * 0.6), best = null;
-    for (var cols = 1; cols <= n; cols++) {
-      var rows = Math.ceil(n / cols), tw = Math.floor((aw - (cols - 1) * g) / cols), th = Math.floor(tw * asp), hmax = Math.floor((ah - (rows - 1) * g) / rows);
-      if (th > hmax) { th = hmax; tw = Math.floor(th / asp); }
-      if (tw >= 6 && th >= 6 && (!best || tw * th > best.tw * best.th)) best = { cols: cols, rows: rows, tw: tw, th: th };
-    }
-    if (!best) { cols = Math.max(1, Math.floor((aw + g) / (6 + g))); best = { cols: cols, rows: Math.ceil(n / cols), tw: 6, th: Math.round(6 * asp) }; }   // too small to fit: scroll
-    this.cols = best.cols; this.rows = best.rows; this.tw = best.tw; this.th = best.th; this.g = g; this.dpr = dpr;
-    this.xs = spans(C.W, this.tw); this.ys = spans(C.H, this.th);
-    this.cv.width = this.cols * (this.tw + g) - g; this.cv.height = this.rows * (this.th + g) - g;
-    this.cv.style.width = this.cv.width / dpr + 'px'; this.cv.style.height = this.cv.height / dpr + 'px';
+    var C = root.NanoCabinet, w = this.box.clientWidth - 2, g = 8;
+    this.cols = this.colPick === 'auto' ? autoCols(w) : +this.colPick;
+    var tw = (w - (this.cols - 1) * g) / this.cols, fs = Math.max(1, Math.floor(tw / (C.W * 0.6) * 100) / 100);
+    this.grid.style.gridTemplateColumns = 'repeat(' + this.cols + ', minmax(0, 1fr))';
+    this.grid.style.setProperty('--fs', fs + 'px'); this.grid.style.setProperty('--th', Math.ceil(fs * C.H) + 'px');
+    this.colBtn.textContent = 'Columns: ' + (this.colPick === 'auto' ? 'auto (' + this.cols + ')' : this.cols);
+    if (this.tileKey !== this.gen + ':' + this.ns.length) this.build();
     this.paint();
-    if (this.view && VIEWS[this.view] && this.ns.length) this.caption(VIEWS[this.view]);
+    if (this.view && VIEWS[this.view]) this.caption(VIEWS[this.view]);
   };
-  function spans(cells, px) { var r = new Int32Array(px + 1); for (var i = 0; i <= px; i++) r[i] = Math.floor(i * cells / px); return r; }
-  Wall.prototype.paint = function () {
-    var t0 = performance.now(), C = root.NanoCabinet, W = C.W, cv = this.cv, ctx = cv.getContext('2d');
-    if (!cv.width || !cv.height || !this.xs) return;
-    var img = ctx.createImageData(cv.width, cv.height), d = img.data, self = this, xs = this.xs, ys = this.ys;
-    for (var p = 3; p < d.length; p += 4) d[p] = 255;   // black between tiles
-    this.ns.forEach(function (n, i) {
-      var f = mem[n], ox = (i % self.cols) * (self.tw + self.g), oy = Math.floor(i / self.cols) * (self.th + self.g), x, y, v, cx, cy, x1, y1;
-      if (!f) {   // not here yet: a dim placeholder outline
-        for (x = 0; x < self.tw; x++) { set(ox + x, oy, [34, 34, 34]); set(ox + x, oy + self.th - 1, [34, 34, 34]); }
-        for (y = 0; y < self.th; y++) { set(ox, oy + y, [34, 34, 34]); set(ox + self.tw - 1, oy + y, [34, 34, 34]); }
-        return;
-      }
-      var m = cellMap(f.hash), c = inks(f);
-      for (y = 0; y < self.th; y++) {
-        y1 = Math.max(ys[y + 1], ys[y] + 1);
-        for (x = 0; x < self.tw; x++) {
-          v = 0; x1 = Math.max(xs[x + 1], xs[x] + 1);
-          for (cy = ys[y]; cy < y1 && v < 2; cy++) for (cx = xs[x]; cx < x1; cx++) if (m[cy * W + cx] > v) v = m[cy * W + cx];
-          set(ox + x, oy + y, c[v]);
-        }
-      }
+  // one tile per block: a label, the header lattice on a small canvas, and the sheet once the full block is here
+  Wall.prototype.build = function () {
+    var self = this, C = root.NanoCabinet;
+    this.io.disconnect(); this.grid.innerHTML = ''; this.tiles = {}; this.vis = {}; this.queue = []; this.tileKey = this.gen + ':' + this.ns.length;
+    this.order().forEach(function (n) {
+      var t = document.createElement('div'); t.className = 'wt'; t.dataset.n = n; t.tabIndex = 0; t.setAttribute('role', 'listitem');
+      t.innerHTML = '<div class="wl"></div><div class="wf"><canvas width="' + C.W + '" height="' + C.H + '"></canvas></div>';
+      self.grid.appendChild(t); self.tiles[n] = t; self.io.observe(t);
+      if (sheets[n]) self.put(n);
     });
-    function set(x, y, rgb) { var o = (y * cv.width + x) * 4; d[o] = rgb[0]; d[o + 1] = rgb[1]; d[o + 2] = rgb[2]; }
-    ctx.putImageData(img, 0, 0);
-    this.drawMs = performance.now() - t0;
   };
-  Wall.prototype.at = function (e) {
-    var r = this.cv.getBoundingClientRect(), x = (e.clientX - r.left) * this.dpr, y = (e.clientY - r.top) * this.dpr;
-    var c = Math.floor(x / (this.tw + this.g)), w = Math.floor(y / (this.th + this.g)), i = w * this.cols + c;
-    return c >= 0 && c < this.cols && i >= 0 && i < this.ns.length ? i : -1;
+  Wall.prototype.label = function (n) {
+    var f = mem[n], t = this.tiles[n]; if (!t) return;
+    var s = String(n) + (f ? ' · ' + new Date(f.t * 1000).toISOString().slice(11, 16) + ' · gas ' + Math.round(f.full * 100) + '% · ' + f.txs + ' tx · ' + f.gwei + ' gwei' : '');
+    var l = t.firstChild; if (l.textContent !== s) { l.textContent = s; t.setAttribute('aria-label', 'block ' + s + ' (Enter opens it)'); }
   };
-  Wall.prototype.hover = function (i) {
-    if (i < 0 || !this.ns.length) { this.sel.hidden = this.tip.hidden = true; return; }
-    var n = this.ns[i], f = mem[n], dpr = this.dpr, x = (i % this.cols) * (this.tw + this.g) / dpr, y = Math.floor(i / this.cols) * (this.th + this.g) / dpr;
-    var s = this.sel.style; s.left = this.cv.offsetLeft + x - 2 + 'px'; s.top = this.cv.offsetTop + y - 2 + 'px'; s.width = this.tw / dpr + 4 + 'px'; s.height = this.th / dpr + 4 + 'px'; this.sel.hidden = false;
-    this.tip.textContent = 'block ' + n + (f ? ' · ' + new Date(f.t * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' UTC · gas ' + Math.round(f.full * 100) + '% · ' + f.txs + ' txs · base fee ' + f.gwei + ' gwei' + (feeOf(f) > 0.0005 ? ' ▲' : feeOf(f) < -0.0005 ? ' ▼' : '') : ' · loading');
-    var t = this.tip.style; t.left = Math.min(this.cv.offsetLeft + x, this.box.clientWidth - 330) + 'px'; t.top = this.cv.offsetTop + y + this.th / dpr + 6 + 'px'; this.tip.hidden = false;
-    this.cv.setAttribute('aria-label', this.tip.textContent + ' (Enter opens it)');
+  // the header lattice, one canvas pixel per sheet cell, in the block's monitor colours
+  Wall.prototype.paint = function () {
+    var self = this, C = root.NanoCabinet;
+    this.ns.forEach(function (n) {
+      var t = self.tiles[n], f = mem[n]; if (!t) return;
+      self.label(n);
+      var cv = t.querySelector('canvas'); if (!cv || !f || cv.dataset.done) return;
+      var m = cellMap(f.hash), c = inks(f), ctx = cv.getContext('2d'), img = ctx.createImageData(C.W, C.H), d = img.data;
+      for (var i = 0; i < m.length; i++) { var rgb = c[m[i]]; d[i * 4] = rgb[0]; d[i * 4 + 1] = rgb[1]; d[i * 4 + 2] = rgb[2]; d[i * 4 + 3] = 255; }
+      ctx.putImageData(img, 0, 0); cv.dataset.done = '1';
+    });
   };
-  Wall.prototype.pick = function (i) { var n = this.ns[i]; this.focus = i; if (n && this.opts.onpick) this.opts.onpick(n, mem[n]); };
-  Wall.prototype.close = function () { this.gen++; this.view = null; this.hover(-1); };
+  // lazy full blocks: tiles in or near the view join the queue; FULL_LANES fetch at once, newest first, and a 429 makes every lane wait
+  Wall.prototype.want = function (n) { if (!sheets[n] && this.queue.indexOf(n) < 0) this.queue.push(n); };
+  Wall.prototype.pump = function () {
+    var self = this, gen = this.gen;
+    while (this.inflight < FULL_LANES) {
+      var vis = this.queue.filter(function (n) { return self.vis[n] && !sheets[n]; }).sort(function (a, b) { return b - a; });
+      this.queue = vis; if (!vis.length) return;
+      var n = vis.shift(); this.queue = vis; this.inflight++;
+      (function (n) {
+        var t0 = performance.now(), wait = Math.max(0, calm - Date.now());
+        new Promise(function (ok) { setTimeout(ok, wait); }).then(function () { return full[n] || root.NanoLive.byNumber(n); }).then(function (b) {
+          full[n] = b; self.tries = 0; var ms = performance.now() - t0; self.fullMs = self.fullMs ? self.fullMs * 0.8 + ms * 0.2 : ms;
+          if (self.opts.sheet) { var t1 = performance.now(); sheets[n] = self.opts.sheet(b); Wall.stats.push(Math.round(performance.now() - t1)); }
+          if (gen === self.gen) { self.put(n); self.caption(VIEWS[self.view]); }
+        }, function () {
+          self.tries = (self.tries || 0) + 1; calm = Date.now() + 1000 * Math.pow(2, Math.min(5, self.tries));
+          if (gen === self.gen) self.want(n);
+        }).then(function () { self.inflight--; self.pump(); });
+      })(n);
+    }
+  };
+  Wall.prototype.put = function (n) {
+    var t = this.tiles[n], s = sheets[n]; if (!t || !s) return;
+    var fr = t.querySelector('.wf'), pre = document.createElement('pre');
+    pre.className = s.cls; pre.innerHTML = s.html; pre.setAttribute('aria-hidden', 'true');
+    fr.innerHTML = ''; fr.appendChild(pre); t.classList.add('full');
+  };
+  Wall.prototype.pick = function (n) { if (n && this.opts.onpick) this.opts.onpick(n, mem[n], full[n]); };
+  Wall.prototype.close = function () { this.gen++; this.view = null; this.queue = []; };
+  Wall.stats = [];   // ms to turn each full block into its sheet (the nano model runs here, on the main thread)
   Wall.VIEWS = VIEWS;
   root.NanoWall = Wall;
 })(typeof window !== 'undefined' ? window : globalThis);
