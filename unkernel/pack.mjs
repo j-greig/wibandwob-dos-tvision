@@ -1,5 +1,6 @@
 // Build a standalone, single-CPU edition from the regular image and pinned SDK.
 // No proxy, API keys, external font, script imports or asset server at runtime.
+import { readLayout } from "./layouts.mjs";
 import { build } from "esbuild";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -66,6 +67,9 @@ function offlineGuest(cpio) {
   throw new Error("Missing newc trailer");
 }
 
+const files = process.argv.slice(2);
+const layouts = (files.length ? files : ["chorus", "duet"].map(name =>
+  join(import.meta.dirname, "layouts", name + ".ctl"))).map(readLayout);
 const kernel = gzip(singleCpu(read("node_modules/unkernel/dist/unkernel.wasm")));
 const initrd = gzip(offlineGuest(gunzipSync(readFileSync(join(out, "wwdos.cpio.gz")))));
 const font = gzip(read("web/cell.ttf"));
@@ -101,7 +105,7 @@ try {
   const [kernel, font, js] = await Promise.all([
     unzip("${kernel.toString("base64")}"), unzip("${font.toString("base64")}"), unzip("${js.toString("base64")}")
   ]);
-  globalThis.wwdosImage = { kernel, font, initrd: bytes("${initrd.toString("base64")}") };
+  globalThis.wwdosImage = { kernel, font, layouts: ${JSON.stringify(layouts).replaceAll("<", "\\u003c")}, initrd: bytes("${initrd.toString("base64")}") };
   const script = document.createElement("script");
   script.type = "module";
   script.textContent = new TextDecoder().decode(js);
