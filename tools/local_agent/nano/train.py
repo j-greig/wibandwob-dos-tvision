@@ -63,6 +63,7 @@ def tensorize(batch, vin, vout, max_in, max_out):
         src[b, :len(s)] = torch.tensor(ids); ssh[b, :len(s)] = torch.tensor(sh); pad[b, :len(s)] = False
         seq = p[: T - 1] + [EOS]
         tgt[b, 0] = vout.stoi[BOS]
+        last = -1
         for t, w in enumerate(seq):
             gi = vout.stoi.get(w)
             if gi is not None:
@@ -73,7 +74,11 @@ def tensorize(batch, vin, vout, max_in, max_out):
             if t + 1 < T:
                 tgt[b, t + 1] = gi if gi is not None else vout.stoi[UNK]
                 if w not in DSL_SET and pos:
-                    cp[b, t + 1] = pos[0]  # a content word is embedded through its source position
+                    # a content word is embedded through its source position: the first occurrence after the
+                    # last copied word, as runtime.copy_pos does at inference
+                    after = [i for i in pos if i > last]
+                    last = after[0] if after else pos[0]
+                    cp[b, t + 1] = last
     return src, ssh, pad, tgt, cp, valid
 
 

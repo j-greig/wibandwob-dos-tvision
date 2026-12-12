@@ -49,6 +49,16 @@ def export(pt: str, out: str) -> int:
     return len(data)
 
 
+def copy_pos(toks: list[str], w: str, last: int) -> int:
+    """Source position a copied word came from: its first occurrence after the last copied word, else its
+    first occurrence (so 'the cat sat on the mat' walks forward through both 'the's)."""
+    pos = [i for i, t in enumerate(toks) if t == w]
+    if not pos:
+        return -1
+    after = [i for i in pos if i > last]
+    return after[0] if after else pos[0]
+
+
 def _ln(x, w, b, eps=1e-5):
     m = x.mean(-1, keepdims=True)
     v = ((x - m) ** 2).mean(-1, keepdims=True)
@@ -120,13 +130,15 @@ class NanoRuntime:
             x = x + self._ff(p, _ln(x, W[p + "norm2.weight"], W[p + "norm2.bias"]))
         return x
 
-    def program(self, text: str, max_len=110) -> str:
+    def program(self, text: str, max_len=110, constrain=True) -> str:
+        from dsl import Constraint
         W = self.W
+        con = Constraint() if constrain else None
         toks = tokenize(text)[: self.cfg["max_in"]]
         mem = self.encode(toks)
         V = len(self.vout)
         out, embs = [], []
-        prev_id, prev_cp = self.sout["<s>"], -1
+        prev_id, prev_cp, last_cp = self.sout["<s>"], -1, -1
         for step in range(min(max_len, self.cfg["max_out"] - 1)):
             e = (mem[prev_cp] @ W["copy_in.weight"].T) if prev_cp >= 0 else W["out_emb.weight"][prev_id]
             embs.append(e + W["out_pos.weight"][step])
@@ -143,16 +155,31 @@ class NanoRuntime:
             hl = _ln(x[-1], W["norm.weight"], W["norm.bias"])
             gen = W["out_emb.weight"] @ hl
             ptr = mem @ (W["ptr_q.weight"] @ hl) / np.sqrt(self.d)
-            k = int(np.argmax(np.concatenate([gen, ptr])))
+            scores = np.concatenate([gen, ptr])
+            if con is not None:
+                cand = self.vout + toks
+                mask = np.array([con.ok(w) for w in cand])
+                if mask.any():
+                    scores = np.where(mask, scores, -1e9)
+            k = int(np.argmax(scores))
+            src = -1
             if k < V:
                 w = self.vout[k]
                 if w == "</s>":
                     break
             else:
                 w = toks[k - V]
+                src = k - V
+            if con is not None:
+                con.feed(w)
             out.append(w)
             prev_id = self.sout.get(w, self.sout["<unk>"])
-            prev_cp = toks.index(w) if (w not in self.dsl and w in toks) else -1
+            if w in self.dsl:
+                prev_cp = -1
+            else:
+                prev_cp = src if src >= 0 else copy_pos(toks, w, last_cp)
+            if prev_cp >= 0:
+                last_cp = prev_cp
         return " ".join(out)
 
 

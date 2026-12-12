@@ -332,3 +332,140 @@ def run_program(api: httpx.Client, program: str | list[str]) -> tuple[bool, str]
         return True, "ok"
     except (ProgramError, ValueError, IndexError, KeyError, StopIteration, httpx.HTTPError) as e:
         return False, f"{type(e).__name__}: {e} (after {len(ex.log)} statements)"
+
+
+# ---------------- grammar for constrained decoding ----------------
+OPS = ["open", "find", "write", "replace", "figlet", "reverse", "copy", "close", "keep", "focus", "layout", "tile",
+       "cascade", "fill", "put", "size", "move"]
+SEL_KINDS = ["type", "title", "front", "only", "all", "text", "narrower", "wider"]
+END = "</s>"
+
+
+def _is(*ws):
+    s = set(ws)
+    return lambda t: t in s
+
+
+def grammar():
+    """Coroutine: `pred = g.send(token)`; each pred says which next tokens keep the program valid.
+    Prime with next(g). Programs it accepts always parse in Executor (variables are opened before use)."""
+    defined: list[str] = []
+
+    def sel():
+        t = yield (lambda x: x in defined or x == "[")
+        if t != "[":
+            return
+        k = yield _is(*SEL_KINDS)
+        if k == "type":
+            yield _is(*TYPES)
+        elif k == "title":
+            yield from string()
+        elif k in ("narrower", "wider"):
+            yield str.isdigit
+        yield _is("]")
+
+    def string():
+        yield _is('"')
+        n = 0
+        while True:
+            t = yield (lambda x, n=n: (x not in ('"', ";", END)) or (x == '"' and n > 0))
+            if t == '"':
+                return
+            n += 1
+
+    def num():
+        yield (lambda x: x.isdigit() or x == "=")
+
+    first = True
+    while True:
+        op = yield (lambda x, f=first: x in OPS or (x == END and not f))
+        if op == END:
+            while True:
+                yield lambda x: False
+        first = False
+        if op in ("open", "find"):
+            v = VARS[len(defined)] if len(defined) < len(VARS) else None
+            yield _is(v)
+            if op == "open":
+                yield _is(*TYPES)
+                t = yield _is("title", ";", END)
+                defined.append(v)
+                if t == "title":
+                    yield from string()
+                else:
+                    if t == END:
+                        while True:
+                            yield lambda x: False
+                    continue
+            else:
+                yield from sel()
+                defined.append(v)
+        elif op in ("write", "replace"):
+            yield from sel(); yield from string()
+        elif op == "figlet":
+            yield from sel(); yield from string(); yield _is(*FONTS)
+        elif op in ("reverse", "close", "keep", "focus"):
+            yield from sel()
+        elif op == "copy":
+            yield from sel(); yield from sel()
+        elif op in ("tile", "cascade"):
+            pass
+        elif op in ("fill", "put"):
+            yield from sel(); yield _is(*REGIONS)
+        elif op in ("size", "move"):
+            yield from sel(); yield from num(); yield from num()
+        elif op == "layout":
+            t = yield (lambda x: x == "in" or x in defined or x == "[")
+            if t == "in":
+                yield _is("left", "right", "top", "bottom")
+                t = yield (lambda x: x in defined or x == "[")
+            # first item: t already read
+            if t == "[":
+                k = yield _is(*SEL_KINDS)
+                if k == "type":
+                    yield _is(*TYPES)
+                elif k == "title":
+                    yield from string()
+                elif k in ("narrower", "wider"):
+                    yield str.isdigit
+                yield _is("]")
+            last_bar = False
+            while True:
+                t = yield (lambda x, lb=last_bar: x in defined or x == "[" or (not lb and x in ("|", ";", END)))
+                if t in (";", END):
+                    if t == END:
+                        while True:
+                            yield lambda x: False
+                    break
+                if t == "|":
+                    last_bar = True
+                    continue
+                last_bar = False
+                if t == "[":
+                    k = yield _is(*SEL_KINDS)
+                    if k == "type":
+                        yield _is(*TYPES)
+                    elif k == "title":
+                        yield from string()
+                    elif k in ("narrower", "wider"):
+                        yield str.isdigit
+                    yield _is("]")
+            continue
+        t = yield _is(";", END)
+        if t == END:
+            while True:
+                yield lambda x: False
+
+
+class Constraint:
+    """Feeds tokens to the grammar and answers which next tokens are allowed."""
+
+    def __init__(self):
+        self.g = grammar()
+        self.pred = next(self.g)
+
+    def ok(self, tok: str) -> bool:
+        return self.pred(tok)
+
+    def feed(self, tok: str) -> None:
+        self.pred = self.g.send(tok)

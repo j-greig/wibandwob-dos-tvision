@@ -168,7 +168,8 @@ def content_spec(r):
         nw = c(r, NUMW[n])
         kind = c(r, ["poem", "short poem", "verse", "few lines"] + (["haiku"] if n == 3 else []))
         ph = c(r, [f"write a {nw} line {kind} about {topic}", f"with a {kind} about {topic} on {nw} lines",
-                   f"a {nw}-line {kind} about {topic}", f"write a {kind} about {topic}, {nw} lines"])
+                   f"a {nw}-line {kind} about {topic}", f"write a {kind} about {topic}, {nw} lines",
+                   f"write a {kind} about {topic} in it, on {nw} lines", f"compose a {nw} line {kind} about {topic}"])
         if kind == "haiku" and r.random() < .5:
             ph = f"write a haiku about {topic}"
         return ph, "\n".join(lines)
@@ -344,7 +345,13 @@ def g_size(r):
     if k < .3:
         x, y = r.randint(0, 100), r.randint(0, 30)
         p.add(f"move {v} {x} {y}")
-        eng += c(r, [f" at x={x}, y={y}", f" at {x}, {y}", f" at position {x},{y}"])
+        at = c(r, [f" at x={x}, y={y}", f" at {x}, {y}", f" at position {x},{y}", f" at x {x} y {y}"])
+        if r.random() < .5:
+            eng += at
+        else:  # position first, then size: "a text editor at x=10, y=5 sized 50 wide and 15 tall"
+            eng = c(r, [f"{c(r, OPEN_VERBS)} {win_phrase(r, typ)}{at} sized {w} wide and {h} tall",
+                        f"{c(r, OPEN_VERBS)} {win_phrase(r, typ)}{at}, {w} wide and {h} tall",
+                        f"{c(r, TYPE_NAMES[typ])}{at} with size {w} by {h}"])
     elif k < .6:
         reg = c(r, ["topleft", "topright", "bottomleft", "bottomright", "center"])
         p.add(f"put {v} {reg}")
@@ -720,8 +727,64 @@ def g_sentence(r):
                  f"type the sentence {st} into a text editor"]), p, ["$a"]
 
 
+
+def g_misc(r):
+    """Phrasings seen in real requests that the other builders don't produce."""
+    p = Prog()
+    k = r.randint(0, 5)
+    if k == 0:  # "open three windows: a text editor, a life window and an orbit window"
+        n = r.choice([2, 3, 4])
+        ts = [c(r, list(TYPE_NAMES)) for _ in range(n)]
+        vs = []
+        for t in ts:
+            v = p.var(); p.add(f"open {v} {t}"); vs.append(v)
+        lst = ", ".join(win_phrase(r, t) for t in ts[:-1]) + " and " + win_phrase(r, ts[-1])
+        how = arrange(r, p, vs) if r.random() < .4 else ""
+        return f"{c(r, OPEN_VERBS)} {c(r, NUMW[n])} windows{(' ' + how) if how else ''}: {lst}", p, vs
+    if k == 1:  # "two windows stacked vertically: an editor on top and a life window below it"
+        a, b = c(r, list(TYPE_NAMES)), c(r, list(TYPE_NAMES))
+        p.add(f"open $a {a} ; open $b {b}")
+        if r.random() < .5:
+            p.add("layout $a | $b")
+            return f"{c(r, OPEN_VERBS)} two windows stacked vertically: {win_phrase(r, a)} on top and {win_phrase(r, b)} below it", p, ["$a", "$b"]
+        p.add("layout $a $b")
+        return f"{c(r, OPEN_VERBS)} two windows side by side: {win_phrase(r, a)} on the left and {win_phrase(r, b)} on the right", p, ["$a", "$b"]
+    if k == 2:  # "make a 2 by 3 grid (2 rows, 3 columns) of six gradient windows"
+        rows, cols = c(r, [(2, 2), (2, 3), (3, 2), (1, 3), (3, 1)])
+        n = rows * cols
+        t = c(r, list(TYPE_NAMES))
+        vs = []
+        for _ in range(n):
+            v = p.var(); p.add(f"open {v} {t}"); vs.append(v)
+        p.add("layout " + " | ".join(" ".join(vs[i * cols:(i + 1) * cols]) for i in range(rows)))
+        nw = c(r, NUMW.get(n, [str(n)]))
+        return c(r, [f"make a {rows} by {cols} grid ({rows} rows, {cols} columns) of {nw} {c(r, TYPE_PLURAL[t])}",
+                     f"make a {rows} by {cols} grid of {nw} {c(r, TYPE_PLURAL[t])}, none overlapping",
+                     f"a {rows}x{cols} grid of {c(r, TYPE_PLURAL[t])}"]), p, vs
+    if k == 3:  # two small windows in corners
+        a, b = c(r, list(TYPE_NAMES)), c(r, list(TYPE_NAMES))
+        ra, rb = r.sample(["topleft", "topright", "bottomleft", "bottomright"], 2)
+        w, h = r.choice([20, 24, 30, 40]), r.choice([8, 10, 12])
+        p.add(f"open $a {a} ; open $b {b} ; size $a {w} {h} ; size $b {w} {h} ; put $a {ra} ; put $b {rb}")
+        p.st = [p.st[0].replace(f" ; size $a {w} {h} ; size $b {w} {h}", " ; size $a 30 10 ; size $b 30 10")]
+        return (f"{c(r, OPEN_VERBS)} {win_phrase(r, a)} in {c(r, REGION_NAMES[ra])} and {win_phrase(r, b)} in "
+                f"{c(r, REGION_NAMES[rb])}, {c(r, ['small', 'both small', 'small, not overlapping'])}"), p, ["$a", "$b"]
+    if k == 4:  # a window filling the whole screen
+        t = c(r, list(TYPE_NAMES))
+        p.add(f"open $a {t} ; fill $a full")
+        return c(r, [f"{c(r, OPEN_VERBS)} {win_phrase(r, t)} that fills the whole screen",
+                     f"{c(r, OPEN_VERBS)} {win_phrase(r, t)} covering the full screen", f"a full screen {c(r, TYPE_NAMES[t])}"]), p, ["$a"]
+    # one window placed, another unplaced: "a text editor with WELCOME in big letters, and a life window on the right"
+    t = c(r, [x for x in TYPE_NAMES if x != "text_editor"])
+    reg = c(r, ["right", "bottom"])
+    word = c(r, BIG_WORDS)
+    p.add(f'open $a text_editor ; figlet $a " {word} " standard ; open $b {t} ; fill $a {"left" if reg == "right" else "top"} ; fill $b {reg}')
+    return (f"make a title card: a text editor with {word} in big letters, and {win_phrase(r, t)} on "
+            f"{c(r, REGION_NAMES[reg])}"), p, ["$a", "$b"]
+
+
 GENS = [(g_open, 3), (g_text, 3), (g_figlet, 2), (g_layout, 3), (g_pair_place, 3), (g_size, 2), (g_existing, 4),
-        (g_edit, 2), (g_combo, 2), (g_scene, 6), (g_each, 2), (g_existing_multi, 3), (g_sentence, 1)]
+        (g_edit, 2), (g_combo, 2), (g_scene, 6), (g_each, 2), (g_existing_multi, 3), (g_sentence, 1), (g_misc, 2)]
 
 
 def sample(r: random.Random) -> tuple[str, str]:
