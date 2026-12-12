@@ -329,6 +329,11 @@ h2{font-size:14px;margin:0 0 8px;color:var(--cyan);font-weight:600}
   $('tabLens').addEventListener('click', () => tab('lens'));
   $('tabType').addEventListener('click', () => tab('type'));
   $('tabBlock').addEventListener('click', () => tab('block'));
+  // The page opens on the Lenses tab, following blocks through the All together lens, once the model is loaded.
+  if (rich.length && LZ.list.some(l => l.id === 'seance')) {
+    tab('lens'); curLens = 'seance'; following = true; drawPickers();
+    (async () => { while (!(model && ready)) await sleep(100); if (following) follow(); })();
+  }
   window.nanoDemo = { run, sentences, desk: () => desk, lens: id => playLens(LZ.list.find(l => l.id === id)) };
 }
 </script>
