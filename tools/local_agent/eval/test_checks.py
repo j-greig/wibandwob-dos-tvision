@@ -64,9 +64,12 @@ WRONG = {
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--api", default="http://127.0.0.1:8191")
+    ap.add_argument("--only", default="", help="comma-separated goal id prefixes (e.g. hard- to check new goals)")
     a = ap.parse_args()
     api = httpx.Client(base_url=a.api, timeout=30)
     goals = {g["id"]: g for g in (json.loads(l) for l in (HERE / "goals.jsonl").read_text().splitlines() if l.strip())}
+    if a.only:
+        goals = {k: v for k, v in goals.items() if k.startswith(tuple(a.only.split(",")))}
     bad = 0
 
     def end_state(g, extra=None, oracle=False, close_after=False):
@@ -93,6 +96,8 @@ def main() -> int:
     print(f"{len(goals)} goals: oracle pass / no-op fail / closed-all fail checked, {bad} problems so far")
 
     for gid, ops in WRONG.items():
+        if gid not in goals:
+            continue
         g = goals[gid]
         ok, why = run_check(g["check"], end_state(g, extra=ops), g["args"])
         print(f"{'BAD ' if ok else 'ok  '} wrong state fails {gid}: {why[:100]}")

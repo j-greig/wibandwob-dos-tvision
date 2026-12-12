@@ -366,6 +366,123 @@ G("primer", "Open five place-island-ground primers without any overlap; open onl
   {"min": 1, "max": 2, "no_overlap": True},
   [op_primer("a", "place-island-ground", 0, 0), op_primer("b", "place-island-ground", 0, 20)])
 
+# ---------------- hard ----------------
+# Longer jobs: several windows with text and placement in one goal, or a messy desktop to put right.
+# Added 2026-12-12 when the base model reached 95% on the holdout; split between train_goals and holdout.
+def C(*parts):
+    return {"parts": [{"check": c, "args": a} for c, a in parts]}
+
+
+G("hard", "Close the cube window and put the remaining windows in a row.", "all",
+  C(("absent", {"sel": {"type": "cube"}}), ("count", {"n": 3}), ("row", {"n": 3})),
+  [{"op": "close", "win": "c"}, op_move("a", 0, 0, 50, 20), op_move("b", 52, 0, 50, 20), op_move("d", 104, 0, 50, 20)],
+  [op_open("a", title="A", rect=(5, 5, 50, 20)), op_open("b", title="B", rect=(15, 8, 50, 20)),
+   op_open("c", "cube", rect=(25, 10, 50, 20)), op_open("d", "life", rect=(35, 12, 50, 20))])
+G("hard", "Open a text editor titled Plan with three numbered steps, a Game of Life window to its right, "
+  "and a cube window under both of them.", "all",
+  C(("text", {"contains": ["1", "2", "3"], "sel": {"title": "Plan"}, "min_lines": 3}),
+    ("left_of", {"a": {"title": "Plan"}, "b": {"type": "life"}}),
+    ("above", {"a": {"title": "Plan"}, "b": {"type": "cube"}}),
+    ("above", {"a": {"type": "life"}, "b": {"type": "cube"}}), ("count", {"n": 3, "no_overlap": True})),
+  [op_open("a", title="Plan", rect=(0, 0, 70, 20)), op_text("a", "1. wake\n2. code\n3. sleep"),
+   op_open("b", "life", rect=(80, 0, 70, 20)), op_open("c", "cube", rect=(0, 24, 150, 22))])
+G("hard", "Fix the typo in the Draft window so that it reads: the cat sat on the mat", "text",
+  {"equals": "the cat sat on the mat", "sel": {"title": "Draft"}},
+  [op_text("s", "the cat sat on the mat", "replace")],
+  [op_open("s", title="Draft", rect=(10, 5, 60, 12)), op_text("s", "teh cat sat on the mat")])
+G("hard", "Open four gradient windows as a 2x2 grid.", "all",
+  C(("grid", {"rows": 2, "cols": 2, "sel": {"type": "gradient"}}), ("count", {"n": 4})),
+  [op_open("a", "gradient", rect=(0, 0, 78, 23)), op_open("b", "gradient", rect=(80, 0, 78, 23)),
+   op_open("c", "gradient", rect=(0, 24, 78, 23)), op_open("d", "gradient", rect=(80, 24, 78, 23))])
+G("hard", "Put the windows One, Two and Three side by side in that order from left to right, not overlapping.", "all",
+  C(("row", {"n": 3}), ("left_of", {"a": {"title": "One"}, "b": {"title": "Two"}}),
+    ("left_of", {"a": {"title": "Two"}, "b": {"title": "Three"}})),
+  [op_move("a", 0, 0, 50, 15), op_move("b", 52, 0, 50, 15), op_move("c", 104, 0, 50, 15)],
+  [op_open("c", title="Three", rect=(2, 2, 50, 15)), op_open("a", title="One", rect=(30, 10, 50, 15)),
+   op_open("b", title="Two", rect=(60, 20, 50, 15))])
+G("hard", "Open a text editor titled Sign with HELLO in big slant letters, and a verse window to its right, "
+  "not overlapping.", "all",
+  C(("figlet", {"text": "HELLO", "font": "slant", "sel": {"title": "Sign"}}),
+    ("left_of", {"a": {"title": "Sign"}, "b": {"type": "verse"}}), ("count", {"n": 2, "no_overlap": True})),
+  [op_open("a", title="Sign", rect=(0, 0, 80, 20)), op_fig("a", "HELLO", "slant"),
+   op_open("b", "verse", rect=(82, 0, 70, 20))])
+G("hard", "Close every window except the Keep editor, then make Keep fill the left half of the desktop.", "all",
+  C(("count", {"n": 1}), ("titled", {"title": "Keep", "type": "text_editor"}),
+    ("region", {"sel": {"title": "Keep"}, "where": "left"}), ("size", {"sel": {"title": "Keep"}, "min_w": 70, "min_h": 40}),
+    ("text", {"contains": "keep me", "sel": {"title": "Keep"}})),
+  [{"op": "close", "win": "b"}, {"op": "close", "win": "c"}, {"op": "close", "win": "d"}, op_move("a", 0, 0, 80, 48)],
+  [op_open("a", title="Keep", rect=(90, 20, 40, 10)), op_text("a", "keep me"), op_open("b", "life", rect=(0, 0, 40, 15)),
+   op_open("c", "orbit", rect=(45, 0, 40, 15)), op_open("d", "cube", rect=(0, 20, 40, 15))])
+G("hard", "Open text editors titled Ant, Bee and Cat, and a fourth titled Index that lists those three titles, "
+  "one per line. No window may overlap another.", "all",
+  C(("text", {"contains": ["Ant", "Bee", "Cat"], "sel": {"title": "Index"}, "min_lines": 3}),
+    ("titled", {"title": "Ant"}), ("titled", {"title": "Bee"}), ("titled", {"title": "Cat"}),
+    ("count", {"n": 4, "no_overlap": True})),
+  [op_open("a", title="Ant", rect=(0, 0, 50, 15)), op_open("b", title="Bee", rect=(52, 0, 50, 15)),
+   op_open("c", title="Cat", rect=(104, 0, 50, 15)), op_open("d", title="Index", rect=(0, 20, 50, 15)),
+   op_text("d", "Ant\nBee\nCat")])
+G("hard", "Move the Notes window to the top-left corner of the desktop without changing its size.", "all",
+  C(("at", {"sel": {"title": "Notes"}, "x": 0, "y": 0}), ("size", {"sel": {"title": "Notes"}, "w": 44, "h": 13})),
+  [op_move("a", 0, 0)], [op_open("a", title="Notes", rect=(100, 30, 44, 13)), op_text("a", "do not lose me")])
+G("hard", "Bring the window titled Back to the front and type the word done into it.", "all",
+  C(("focused", {"sel": {"title": "Back"}}), ("text", {"contains": "done", "sel": {"title": "Back"}}),
+    ("text", {"sel": {"title": "Front"}, "absent_text": "done"})),
+  [{"op": "focus", "win": "b"}, op_text("b", "done")],
+  [op_open("b", title="Back", rect=(0, 0, 60, 20)), op_open("a", title="Front", rect=(70, 0, 60, 20))])
+G("hard", "Open three Game of Life windows stacked in a column on the right half of the desktop.", "all",
+  C(("column", {"n": 3, "sel": {"type": "life"}}), ("region", {"sel": {"type": "life"}, "where": "right"}),
+    ("count", {"n": 3})),
+  [op_open("a", "life", rect=(80, 0, 70, 15)), op_open("b", "life", rect=(80, 16, 70, 15)),
+   op_open("c", "life", rect=(80, 32, 70, 15))])
+G("hard", "Make a desk with a text editor titled Clock across the top half and two Game of Life windows "
+  "side by side in the bottom half.", "all",
+  C(("region", {"sel": {"title": "Clock"}, "where": "top"}), ("region", {"sel": {"type": "life"}, "where": "bottom"}),
+    ("row", {"n": 2, "sel": {"type": "life"}}), ("count", {"n": 3, "no_overlap": True})),
+  [op_open("a", title="Clock", rect=(0, 0, 158, 22)), op_open("b", "life", rect=(0, 25, 78, 22)),
+   op_open("c", "life", rect=(80, 25, 78, 22))])
+G("hard", "Lay out all five open windows so none of them overlap.", "count", {"n": 5, "no_overlap": True},
+  [{"op": "tile"}],
+  [op_open("a", title="A", rect=(0, 0, 60, 20)), op_open("b", "life", rect=(5, 3, 60, 20)),
+   op_open("c", "cube", rect=(10, 6, 60, 20)), op_open("d", "orbit", rect=(15, 9, 60, 20)),
+   op_open("e", "gradient", rect=(20, 12, 60, 20))])
+G("hard", "Write a three line poem about snow in a text editor titled Snow, and put a gradient window above it.", "all",
+  C(("text", {"contains": "snow", "sel": {"title": "Snow"}, "min_lines": 3, "max_lines": 3}),
+    ("above", {"a": {"type": "gradient"}, "b": {"title": "Snow"}}), ("count", {"n": 2, "no_overlap": True})),
+  [op_open("g", "gradient", rect=(0, 0, 80, 20)), op_open("a", title="Snow", rect=(0, 22, 80, 15)),
+   op_text("a", "snow on the sill\nsnow in the street\nquiet everywhere")])
+G("hard", "Rewrite the list in the Fruit window in reverse order, one item per line.", "text",
+  {"equals": "cherry\nbanana\napple", "sel": {"title": "Fruit"}},
+  [op_text("s", "cherry\nbanana\napple", "replace")],
+  [op_open("s", title="Fruit", rect=(10, 5, 50, 12)), op_text("s", "apple\nbanana\ncherry")])
+G("hard", "Open a text editor 40 wide and 10 tall in the bottom-right corner of the desktop.", "all",
+  C(("size", {"sel": {"type": "text_editor"}, "w": 40, "h": 10}),
+    ("region", {"sel": {"type": "text_editor"}, "where": "right"}),
+    ("region", {"sel": {"type": "text_editor"}, "where": "bottom"})),
+  [op_open("a", rect=(118, 38, 40, 10))])
+G("hard", "Reorder the windows Red, Green and Blue so they read Red, Green, Blue from left to right in a row.", "all",
+  C(("row", {"n": 3}), ("left_of", {"a": {"title": "Red"}, "b": {"title": "Green"}}),
+    ("left_of", {"a": {"title": "Green"}, "b": {"title": "Blue"}})),
+  [op_move("r", 0, 2), op_move("g", 52, 2), op_move("b", 104, 2)],
+  [op_open("b", title="Blue", rect=(0, 2, 50, 15)), op_open("r", title="Red", rect=(52, 2, 50, 15)),
+   op_open("g", title="Green", rect=(104, 2, 50, 15))])
+G("hard", "Write WIB in big letters in a text editor titled Left and WOB in big letters in one titled Right, "
+  "with Left to the left of Right and no overlap.", "all",
+  C(("figlet", {"text": "WIB", "sel": {"title": "Left"}}), ("figlet", {"text": "WOB", "sel": {"title": "Right"}}),
+    ("left_of", {"a": {"title": "Left"}, "b": {"title": "Right"}}), ("count", {"n": 2, "no_overlap": True})),
+  [op_open("a", title="Left", rect=(0, 0, 75, 15)), op_fig("a", "WIB"),
+   op_open("b", title="Right", rect=(80, 0, 75, 15)), op_fig("b", "WOB")])
+G("hard", "Copy the text of the Source window into the Copy window, replacing what Copy holds.", "all",
+  C(("text", {"equals": "seven blue herons", "sel": {"title": "Copy"}}),
+    ("text", {"equals": "seven blue herons", "sel": {"title": "Source"}})),
+  [op_text("b", "seven blue herons", "replace")],
+  [op_open("a", title="Source", rect=(0, 0, 60, 12)), op_text("a", "seven blue herons"),
+   op_open("b", title="Copy", rect=(70, 0, 60, 12)), op_text("b", "old words")])
+G("hard", "Open an orbit window in the left half and a cube window in the right half, each at least 60 wide.", "all",
+  C(("region", {"sel": {"type": "orbit"}, "where": "left"}), ("region", {"sel": {"type": "cube"}, "where": "right"}),
+    ("size", {"sel": {"type": "orbit"}, "min_w": 60}), ("size", {"sel": {"type": "cube"}, "min_w": 60}),
+    ("count", {"n": 2})),
+  [op_open("a", "orbit", rect=(0, 0, 70, 30)), op_open("b", "cube", rect=(82, 0, 70, 30))])
+
 Path(__file__).with_name("goals.jsonl").write_text("".join(json.dumps(g) + "\n" for g in goals))
 from collections import Counter  # noqa: E402
 print(len(goals), dict(Counter(g["category"] for g in goals)))
