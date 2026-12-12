@@ -102,6 +102,18 @@ def _fit_line(sizes: list[tuple[int, int]], gap: int, limit: int, axis: int, flo
     return [(each, s[1]) if axis == 0 else (s[0], each) for s in sizes]
 
 
+def _hit(a: dict, b: dict) -> bool:
+    return a["x"] < b["x"] + b["w"] and b["x"] < a["x"] + a["w"] and a["y"] < b["y"] + b["h"] and b["y"] < a["y"] + a["h"]
+
+
+def _shown(rects: list[dict], i: int) -> float:
+    """Fraction of rects[i]'s cells not covered by the rects after it (opened later, so in front)."""
+    r, front = rects[i], rects[i + 1:]
+    shown = sum(1 for y in range(r["y"], r["y"] + r["h"]) for x in range(r["x"], r["x"] + r["w"])
+                if not any(f["x"] <= x < f["x"] + f["w"] and f["y"] <= y < f["y"] + f["h"] for f in front))
+    return shown / max(r["w"] * r["h"], 1)
+
+
 def arrange(sizes: list[tuple[int, int]], layout: str, gap: int, align: str, W: int, H: int,
             cols: int = 0) -> list[dict] | str:
     """Flex-like packing at own sizes, group centred. row and column first shrink their windows to share one
@@ -172,16 +184,53 @@ def arrange(sizes: list[tuple[int, int]], layout: str, gap: int, align: str, W: 
             return f"moodboard windows {', '.join(big)} do not fit the {W}x{H} desktop"
         hw, hh = sizes[0]
         cx, cy = W // 2, H // 2
-        out[0] = {"x": cx - hw // 2, "y": cy - hh // 2, "w": hw, "h": hh}
         rest = idx[1:]
-        for j, i in enumerate(rest):
-            w, h = sizes[i]
-            a = -math.pi / 2 + (2 * math.pi * j / max(1, len(rest))) + 0.4 * (j % 2)
-            rx, ry = hw / 2 + w * 0.2, hh / 2 + h * 0.2
-            x = int(cx + rx * math.cos(a) - w / 2)
-            y = int(cy + ry * math.sin(a) - h / 2)
-            out[i] = {"x": max(0, min(x, W - w)), "y": max(0, min(y, H - h)), "w": w, "h": h}
-        return out
+
+        def ring(f: float) -> list[dict]:
+            o = [None] * len(sizes)
+            o[0] = {"x": cx - hw // 2, "y": cy - hh // 2, "w": hw, "h": hh}
+            for j, i in enumerate(rest):
+                w, h = sizes[i]
+                a = -math.pi / 2 + (2 * math.pi * j / max(1, len(rest))) + 0.4 * (j % 2)
+                rx, ry = hw / 2 + w * f, hh / 2 + h * f
+                x = int(cx + rx * math.cos(a) - w / 2)
+                y = int(cy + ry * math.sin(a) - h / 2)
+                o[i] = {"x": max(0, min(x, W - w)), "y": max(0, min(y, H - h)), "w": w, "h": h}
+            return o
+
+        # compose opens the centre window last, so it sits in front of the ring; spread the ring until
+        # every window keeps at least 60% of its cells uncovered, while each still overlaps another
+        best, best_vis = None, -1.0
+        for f in (0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0):
+            o = ring(f)
+            z = o[1:] + o[:1]
+            vis = min(_shown(z, i) for i in range(len(z)))
+            touching = all(any(_hit(o[i], o[j]) for j in range(len(o)) if j != i) for i in range(len(o)))
+            if vis >= 0.6 and touching:
+                return o
+            if vis > best_vis:
+                best, best_vis = o, vis
+        # a large centre window leaves no room for a ring: lay the windows out as a staggered row instead,
+        # in opening order, each overlapping the one before by a fraction q of the narrower width
+        zi = idx[1:] + idx[:1]
+        for q in (0.3, 0.2, 0.1):
+            o, x = [None] * len(sizes), 0
+            for j, i in enumerate(zi):
+                w, h = sizes[i]
+                if j:
+                    x -= int(q * min(w, sizes[zi[j - 1]][0]))
+                y = (H - h) // 2 + (-1 if j % 2 else 1) * min((H - h) // 2, h // 4)
+                o[i] = {"x": x, "y": y, "w": w, "h": h}
+                x += w
+            if x > W:
+                continue
+            for r in o:
+                r["x"] += (W - x) // 2
+            z = [o[i] for i in zi]
+            vis = min(_shown(z, i) for i in range(len(z)))
+            if vis >= 0.6 and vis > best_vis:
+                return o
+        return best
     else:
         return f"layout must be one of {LAYOUTS}"
     tw, th = _pack_rows(rows, sizes, gap, align, 0, 0, W, H, out)
@@ -230,12 +279,12 @@ The desktop is {w} cells wide and {h} cells tall. x runs 0..{w} left to right, y
 - When the goal names a position for one window (left, right, top half, corner, centre), open the window, then call place_window with the matching slot.
 - When the goal asks for several windows side by side, in a row, stacked or in a grid: open every window first, then call arrange_windows once with all their ids and layout row, column or grid (for an R by C grid pass columns C). To cascade windows use layout cascade. Do not place them one by one.
 - Words that relate two windows mean a layout with the ids in reading order: "B beside A" or "B on the right of A" is row [A, B]; "B under A" or "B below A" is column [A, B]; "B above A" is column [B, A].
-- When the goal asks for text, a poem or a list, call write_text on a text_editor window with lines set to the list of lines, all in one call. Write as many lines as the goal asks for.
+- When the goal asks for text, a poem or a list, call write_text on a text_editor window with lines set to the list of lines, all in one call. Write as many lines as the goal asks for, and use the topic word of the goal (for example sea in a poem about the sea) in the text itself.
 - When the goal asks for big letters, a title card or figlet, open a text_editor and call write_figlet on it. Pass font when the goal names one (for example slant).
 - When the goal asks for a theme or light/dark mode, call set_theme or set_theme_mode first.
 - When a tool returns an error, read it and fix the call. Do not repeat the same call.
 
-- For pictures from the primer library: call find_primers with the topic words of the request, then call compose_primers once with the best names, most important first, and the layout that suits the topic (hero for one main subject, pyramid for something above others, row or grid for a gathering, moodboard only when the goal asks for an overlapping collage; overlap 5, 10 or 15 only when the goal asks for layering). It fits them into the free part of the desktop. If it reports dropped or failed primers, say so in finish_task's summary. Never use place_window on primers.
+- For pictures from the primer library: call find_primers with the topic words of the request, then call compose_primers once with the best names, most important first, and the layout that suits the topic (hero for one main subject, pyramid for something above others, row or grid for a gathering, moodboard only when the goal asks for an overlapping collage; overlap 5, 10 or 15 only when the goal asks for layering). It fits them into the free part of the desktop. If it reports dropped or failed primers, say so in finish_task's summary. When the goal names one primer and a number ("three X primers"), repeat that exact name that many times in names; never substitute a similar primer. Never use place_window on primers.
 
 # COMPLETION
 finish_task is refused while any of these fails; the refusal says which:
@@ -778,7 +827,10 @@ def compose(api: httpx.Client, st: dict, args: dict, owned: set[str], approved: 
         return _res(False, error="no layout fits the free area", unknown=unknown, too_large=too_large, free=box)
     k, lay, rects = plan
     placed, failed = {}, {}
-    for n, r in zip(names[:k], rects):
+    pairs = list(zip(names[:k], rects))
+    if lay == "moodboard":
+        pairs = pairs[1:] + pairs[:1]  # the centre window opens last, in front (see arrange)
+    for n, r in pairs:
         wid, got, err = open_primer_window(api, cat[n]["path"], r)
         if not wid:
             failed[n] = err
