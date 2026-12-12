@@ -192,10 +192,19 @@
   Desk.prototype.setRect = function (w, r) {
     w.rect = { x: r.x, y: r.y, w: Math.max(4, r.w), h: Math.max(3, r.h) };
     this.emit('rect ' + w.id + ' ' + w.rect.x + ' ' + w.rect.y + ' ' + w.rect.w + ' ' + w.rect.h);
-    if (w.type !== 'text_editor') this.draw(w);
+    if (w.type !== 'text_editor' || w.gen) this.draw(w);
+  };
+  // A lens gives a window its own drawing function: gen.draw(innerW, innerH) -> text; gen.anim redraws it on tick.
+  Desk.prototype.bind = function (id, gen) {
+    var w = this.byId(id); if (!w) return;
+    w.gen = gen;
+    if (gen.ink && this.inks) this.emit('ink ' + id + ' ' + gen.ink);
+    if (gen.title) { w.title = gen.title; this.emit('title ' + id + ' |' + gen.title); }
+    this.draw(w);
   };
   Desk.prototype.body = function (w) {
     var iw = Math.max(1, w.rect.w - 2), ih = Math.max(1, w.rect.h - 2), t = (Date.now() - this.t0) / 1000;
+    if (w.gen) return w.gen.draw(iw, ih);
     if (w.type === 'text_editor') return w.content;
     return GEN[w.type](w.st, iw, ih, t);
   };
@@ -206,7 +215,7 @@
   };
   Desk.prototype.tick = function () {
     var self = this, any = false;
-    this.wins.forEach(function (w) { if (ANIMATED[w.type]) { self.draw(w); any = true; } });
+    this.wins.forEach(function (w) { if (w.gen ? w.gen.anim : ANIMATED[w.type]) { self.draw(w); any = true; } });
     if (any) return this.flush();
   };
 

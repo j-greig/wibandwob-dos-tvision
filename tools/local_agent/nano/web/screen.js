@@ -8,6 +8,9 @@
 
   var SHADE = { '█': 1, '▓': 0.75, '▒': 0.5, '░': 0.25 };   // block shades as fills: no seams between cells
 
+  function hex(c) { c = c.replace('#', ''); return [parseInt(c.substr(0, 2), 16), parseInt(c.substr(2, 2), 16), parseInt(c.substr(4, 2), 16)]; }
+  function mix(a, b, f) { var p = hex(a), q = hex(b); return 'rgb(' + p.map(function (v, i) { return Math.round(v * f + q[i] * (1 - f)); }).join(',') + ')'; }
+
   function Screen(canvas, welcome) {
     this.cv = canvas; this.ctx = canvas.getContext('2d'); this.wins = []; this.dirty = true;
     if (welcome) this.wins.push({ name: 'welcome', x: 2, y: 1, w: 62, h: 10, title: 'welcome', lines: welcome.split('\n') });
@@ -43,6 +46,7 @@
     else if (cmd === 'raise') { this.wins.splice(i, 1); this.wins.unshift(win); }
     else if (cmd === 'title') win.title = tail;
     else if (cmd === 'text') win.lines = tail.split('/');
+    else if (cmd === 'ink') win.ink = head[2];
     else return 'unknown: ' + cmd;
     return '';
   };
@@ -62,7 +66,7 @@
       if (x < 0 || y < 0 || x >= cols || y >= rows) return;
       g.fillStyle = paper; g.fillRect(x * cw, y * ch, cw + 0.5, ch + 0.5);
       var shade = SHADE[c];
-      if (shade) { g.globalAlpha = shade; g.fillStyle = ink; g.fillRect(x * cw, y * ch, cw + 0.5, ch + 0.5); g.globalAlpha = 1; }
+      if (shade) { g.fillStyle = mix(ink, paper, shade); g.fillRect(x * cw, y * ch, cw + 0.5, ch + 0.5); }
       else if (c && c !== ' ') { g.fillStyle = ink; g.fillText(c, x * cw, y * ch + 1); }
     }
     function str(x, y, s, ink, paper) { for (var i = 0; i < s.length; i++) cell(x + i, y, s[i], ink, paper); }
@@ -89,7 +93,7 @@
       str(ox + Math.floor((ww - t.length) / 2), oy, t, fr, C.win);
       for (y = 0; y < hh - 2 && y < w.lines.length; y++) {
         var ln = w.lines[y] || '';
-        for (x = 0; x < ww - 2 && x < ln.length; x++) cell(ox + 1 + x, oy + 1 + y, ln[x], C.text, C.win);
+        for (x = 0; x < ww - 2 && x < ln.length; x++) cell(ox + 1 + x, oy + 1 + y, ln[x], w.ink || C.text, C.win);
       }
     }
     // the bars last: a shadow may reach the status line

@@ -35,6 +35,10 @@ h2{font-size:14px;margin:0 0 8px;color:var(--cyan);font-weight:600}
 #log code{display:block;color:var(--ink);font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:4px}
 #log .meta{color:var(--dim);font-size:12px}
 #blocks{display:grid;gap:6px}
+#lenses{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px;margin-top:10px}
+.lens{font:inherit;color:var(--ink);background:var(--deep);border:1px solid var(--dim);padding:8px 10px;cursor:pointer;text-align:left;display:grid;gap:2px}
+.lens b{color:var(--yel);font-weight:600}.lens i{color:var(--cyan);font-style:normal;font-size:12px}.lens span{color:var(--dim);font-size:12px;line-height:1.35}
+.lens[aria-pressed=true],.chip[aria-pressed=true]{border-color:var(--yel);background:#000}
 .blk{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;text-align:left;padding:8px 10px}
 .blk b{color:var(--yel);font-weight:600}.blk span{color:var(--dim);font-size:12px}
 .blk .bar{grid-column:1/-1;height:4px;background:#000}.blk .bar i{display:block;height:100%;background:var(--cyan)}
@@ -47,7 +51,7 @@ h2{font-size:14px;margin:0 0 8px;color:var(--cyan);font-weight:600}
 <header>
   <h1>WibWob-DOS · nano</h1>
   <p>a 288 KB model, trained from scratch, writes the commands; the desktop runs them</p>
-  <nav><button id="tabType" aria-pressed="true">Type</button><button id="tabBlock" aria-pressed="false">Block</button></nav>
+  <nav><button id="tabType" aria-pressed="true">Type</button><button id="tabBlock" aria-pressed="false">Block</button><button id="tabLens" aria-pressed="false">Lenses</button></nav>
 </header>
 <div id="deskwrap"><iframe id="desk" title="WibWob-DOS desktop" hidden></iframe><canvas id="screen" hidden></canvas></div>
 <template id="welcome"> type a request in the box below, or pick one:
@@ -66,6 +70,12 @@ h2{font-size:14px;margin:0 0 8px;color:var(--cyan);font-weight:600}
       <div id="blocks"></div>
       <p class="note">Each block becomes a few sentences: busy blocks open more windows, the most-called contracts name them, the most-called methods are written in big letters, contract-heavy blocks draw pictures, and a block over 60% full is left messy (cascaded). The block hash picks fonts and pictures. Blocks were fetched from a public node when the page was built.</p>
     </div>
+    <div id="paneLens" hidden>
+      <h2>One block, ten readings</h2>
+      <div class="chips" id="rblocks"></div>
+      <div id="lenses"></div>
+      <p class="note">The model opens and names the windows from plain sentences (see the log). The block decides what lives inside them. "Play all" shows each lens for 12 seconds. Score makes sound.</p>
+    </div>
     <div id="status">loading the model and the desktop…</div>
   </section>
   <section>
@@ -77,9 +87,11 @@ h2{font-size:14px;margin:0 0 8px;color:var(--cyan);font-weight:600}
 <script src="weights.js"></script>
 <script src="fonts.js"></script>
 <script src="blocks.js"></script>
+<script src="rich.js"></script>
 <script src="nano.js"></script>
 <script src="desk.js"></script>
 <script src="screen.js"></script>
+<script src="lenses.js"></script>
 <script>
 {
   const $ = id => document.getElementById(id);
@@ -101,6 +113,7 @@ h2{font-size:14px;margin:0 0 8px;color:var(--cyan);font-weight:600}
     const cv = $('screen'); cv.hidden = false;
     const scr = new NanoScreen(cv, $('welcome').textContent);
     desk = new NanoDesk.Desk(lines => Promise.resolve(lines.map(l => scr.run(l))), () => Promise.resolve(scr.info()));
+    desk.inks = true;
     ready = true;
   }
 
@@ -182,13 +195,67 @@ h2{font-size:14px;margin:0 0 8px;color:var(--cyan);font-weight:600}
     playing = false; setStatus();
   });
 
-  function tab(which) {
-    $('tabType').setAttribute('aria-pressed', which === 'type'); $('tabBlock').setAttribute('aria-pressed', which === 'block');
-    $('paneType').hidden = which !== 'type'; $('paneBlock').hidden = which !== 'block';
+  // ---------------- Lenses tab ----------------
+  const rich = window.RICH || [], LZ = window.NanoLenses;
+  let rb = rich.length - 1, token = 0;
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  function drawPickers(active) {
+    $('rblocks').innerHTML = rich.map((b, i) => `<button class="chip" data-i="${i}" aria-pressed="${i === rb}">block ${b.number} · ${b.txs.length} txs</button>`).join('') +
+      '<button class="chip" id="playAll">Play all ten</button>';
+    $('lenses').innerHTML = LZ.list.map(l => `<button class="lens" data-id="${l.id}" aria-pressed="${l.id === active}"><b>${esc(l.name)}</b><i>after ${esc(l.by)}</i><span>${esc(l.blurb)}</span></button>`).join('');
   }
+  async function playLens(lens) {
+    if (!model || !ready || !rich.length) return;
+    const my = ++token, P = LZ.prep(rich[rb]);
+    drawPickers(lens.id);
+    while (busy) await sleep(30);
+    await run('close all windows', lens.name + ', after ' + lens.by + ' · block ' + rich[rb].number);
+    await desk.sync();
+    const d = { W: desk.cols, H: desk.rows - 2 }, opened = [];
+    for (const st of lens.steps(P, d)) {
+      if (my !== token) return;
+      if (st.say) {
+        const before = new Set(desk.wins.map(w => w.id));
+        await run(st.say);
+        desk.wins.filter(w => !before.has(w.id)).map(w => w.id).sort((a, b) => +a.slice(1) - +b.slice(1)).forEach(id => opened.push(id));
+        await sleep(250);
+      } else {
+        while (busy) await sleep(30);
+        busy = true;
+        try {
+          (st.rects || []).forEach((r, i) => { const w = desk.byId(opened[i]); if (w) desk.setRect(w, r); });
+          (st.bind || []).forEach((g, i) => { if (g && opened[i]) desk.bind(opened[i], g); });
+          if (st.front !== undefined && opened[st.front]) desk.toFront(opened[st.front]);
+          await desk.flush();
+        } finally { busy = false; }
+      }
+    }
+    setStatus(lens.name + ': ' + lens.blurb);
+  }
+  $('lenses').addEventListener('click', e => {
+    const el = e.target.closest('.lens'); if (!el) return;
+    try { LZ.audio = LZ.audio || new (window.AudioContext || window.webkitAudioContext)(); LZ.audio.resume(); } catch (err) {}
+    playLens(LZ.list.find(l => l.id === el.dataset.id));
+  });
+  $('rblocks').addEventListener('click', async e => {
+    const el = e.target.closest('.chip'); if (!el) return;
+    if (el.id === 'playAll') {
+      const my = token + 1;
+      for (const l of LZ.list) { await playLens(l); if (token > my + LZ.list.indexOf(l)) return; await sleep(12000); if (token !== my + LZ.list.indexOf(l)) return; }
+      return;
+    }
+    rb = +el.dataset.i; drawPickers();
+  });
+  if (rich.length) drawPickers();
+
+  function tab(which) {
+    $('tabType').setAttribute('aria-pressed', which === 'type'); $('tabBlock').setAttribute('aria-pressed', which === 'block'); $('tabLens').setAttribute('aria-pressed', which === 'lens');
+    $('paneType').hidden = which !== 'type'; $('paneBlock').hidden = which !== 'block'; $('paneLens').hidden = which !== 'lens';
+  }
+  $('tabLens').addEventListener('click', () => tab('lens'));
   $('tabType').addEventListener('click', () => tab('type'));
   $('tabBlock').addEventListener('click', () => tab('block'));
-  window.nanoDemo = { run, sentences, desk: () => desk };
+  window.nanoDemo = { run, sentences, desk: () => desk, lens: id => playLens(LZ.list.find(l => l.id === id)) };
 }
 </script>
 </body>
