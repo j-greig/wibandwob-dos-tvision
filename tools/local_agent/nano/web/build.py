@@ -1,4 +1,4 @@
-"""Assemble the browser demo into one folder: python3 tools/local_agent/nano/web/build.py OUT_DIR [MODEL] [--canvas]
+"""Assemble the browser demo into one folder: python3 tools/local_agent/nano/web/build.py OUT_DIR [MODEL] [--canvas] [--public]
 
 OUT_DIR gets index.html, the scripts, weights.js (the model, base64), fonts.js (figlet fonts from pyfiglet, if
 installed or on PYTHONPATH) and film.html: a copy of tfilm/base/film.html (the on-chain film engine) with an
@@ -52,6 +52,8 @@ def main():
     (out / "fonts.js").write_text(fonts_js())
     sys.path.insert(0, str(HERE.parent))
     import art  # Wib&Wob primers + jgs pieces for `picture`/`primer`
+    if "--public" in sys.argv:   # leave out the house larder primers (internal); app primers + jgs only
+        art.LARDER = Path("/nonexistent")
     art.write_js(out / "art.js")
     if canvas:
         (out / "film.html").unlink(missing_ok=True)
