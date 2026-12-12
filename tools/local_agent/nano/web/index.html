@@ -71,7 +71,7 @@ h2{font-size:14px;margin:0 0 8px;color:var(--cyan);font-weight:600}
       <p class="note">Each block becomes a few sentences: busy blocks open more windows, the most-called contracts name them, the most-called methods are written in big letters, contract-heavy blocks draw pictures, and a block over 60% full is left messy (cascaded). The block hash picks fonts and pictures. Blocks were fetched from a public node when the page was built.</p>
     </div>
     <div id="paneLens" hidden>
-      <h2>One block, ten readings</h2>
+      <h2>One block, many readings</h2>
       <div class="chips" id="rblocks"></div>
       <div id="lenses"></div>
       <p class="note">The model opens and names the windows from plain sentences (see the log). The block decides what lives inside them. "Play all" shows each lens for 12 seconds. Score makes sound.</p>
@@ -120,7 +120,7 @@ h2{font-size:14px;margin:0 0 8px;color:var(--cyan);font-weight:600}
   }
 
   const bytes = Uint8Array.from(atob(window.NANO_B64), c => c.charCodeAt(0));
-  Nano.load(bytes.buffer).then(m => { model = m; setStatus(); }).catch(e => { $('status').textContent = 'model failed to load: ' + e.message; });
+  Nano.load(bytes.buffer).then(m => { model = m; if (window.NanoLenses) NanoLenses.model = m; setStatus(); }).catch(e => { $('status').textContent = 'model failed to load: ' + e.message; });
 
   function setStatus(t) {
     $('status').textContent = t || (model && ready ? 'ready: ' + (bytes.length / 1024).toFixed(0) + ' KB model, running in this page' : 'loading the model and the desktop…');
