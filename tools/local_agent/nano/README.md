@@ -1,4 +1,4 @@
-# nano: a WibWob-DOS model under 300 KB
+# nano: a WibWob-DOS model that fits on a floppy
 
 A request in English becomes a short command program, and a fixed executor runs that program against the
 desktop API. The model never does geometry. It names windows, words and arrangements, and `dsl.py` works out
@@ -18,6 +18,30 @@ uv run tools/local_agent/nano/run.py -i --api http://127.0.0.1:8089         # on
 ```
 
 Inference needs only numpy: `runtime.py` reads the int8 file and runs about 15-20 ms per request on a laptop CPU.
+
+## Results (2026-12-12)
+
+All scores are end to end on a live headless desk: request, program, executor, then `eval/checks.py`.
+"Eval" is the 107 non-primer goals as written. "Hand" is the 76 hand rewordings in `paraphrases.jsonl`.
+"4B" is 447 rewordings written by Qwen3.5-4B (primer and hard goals left out); those are test-only and
+never trained on, but the generator's noise was shaped after reading some of their failures, so they are
+not fully blind.
+
+| model | file | ms/request (CPU) | eval | hand | 4B |
+|---|---|---|---|---|---|
+| Qwen3.5-4B tool-calling agent (teacher, harness) | ~2.5 GB | seconds | 95% (holdout) | | |
+| **nano-big** (d128, 3+3 layers, 1.17M params, HF L4 33 min) | 1.17 MB | 38 | **92%** | **95%** | **83%** |
+| **nano v4 = `nano.bin`** (d64, 3+2 layers, ~280k params, CPU 100 min) | 288 KB | 17 | 89% | 87% | 80% |
+| nano v3 (no typing noise) | 292 KB | 17 | 84% | 79% | 59% |
+| nano v2 | 291 KB | 16 | 77% | 75% | 60% |
+| Tiny-2.1 char model grown to 8 layers | 754 KB | | 81% | 78% | 63% |
+| Tiny-2.1 char model fine-tuned, 4 layers | 395 KB | 71 | 71% | 63% | 47% |
+| Tiny-2.1 char model fine-tuned, 3 layers | 295 KB | | 72% | 58% | 46% |
+
+Both nano files fit a 1.44 MB floppy; v4 also meets the 300 KB target. The weak spots are the `hard`
+goals (several steps with reading of existing windows) and `multi` requests.
+nano-big's file is not in the repo; it is in Dropbox under `wibwob-brain/planning/wwdos-local-agent/nano/`.
+Train it with `--n 600000 --steps 30000 --bs 256 --lr 1.5e-3 --d 128 --ff 256 --enc 3 --dec 3`.
 
 ## Files
 
