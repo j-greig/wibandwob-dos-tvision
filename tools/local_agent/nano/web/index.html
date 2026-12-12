@@ -21,7 +21,15 @@ button{font:inherit;cursor:pointer}
 nav button{background:none;border:0;color:var(--ink);padding:0 9px;min-height:var(--row)}
 nav button[aria-pressed=true]{background:var(--green);color:var(--white)}
 .app{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:8px;padding:6px 8px;align-items:start}
-#deskwrap{background:#000;aspect-ratio:16/9;width:min(100%,calc((100vh - 58px)*16/9));margin-inline:auto}
+#left{position:relative;min-width:0}
+#deskwrap{background:#000;aspect-ratio:16/9;width:min(100%,calc((100vh - 58px - 156px)*16/9));margin-inline:auto}
+#left.notime #deskwrap{width:min(100%,calc((100vh - 58px)*16/9))}
+#timewrap{position:relative;height:150px;margin-top:6px;background:#000}
+#left.notime #timewrap{height:var(--row);background:none}
+#left.notime #timeline{display:none}
+#left.fulltime #timewrap{position:absolute;inset:0;height:auto;margin:0;z-index:1}
+#timeline{cursor:pointer}
+#timeMode{position:absolute;right:0;top:0;z-index:2;background:var(--grey);color:var(--ink);border:0;padding:0 8px;min-height:var(--row)}
 iframe,canvas{display:block;width:100%;height:100%;border:0}
 main{display:grid;gap:14px;max-height:calc(100vh - 58px);overflow:auto;padding:8px 6px 4px 0;align-content:start}
 main>section{background:var(--grey);color:var(--ink);border:3px double var(--white);padding:4px 8px 8px;box-shadow:6px 5px 0 #000050}
@@ -69,10 +77,11 @@ main>section:last-child h2{background:var(--bg)}
 <header>
   <h1>WibWob-DOS · nano</h1>
   <p>a 288 KB model, trained from scratch, writes the commands; the desktop runs them</p>
-  <nav><button id="tabType" aria-pressed="true">Type</button><button id="tabBlock" aria-pressed="false">Block</button><button id="tabLens" aria-pressed="false">Lenses</button><button id="zoomOut" aria-label="Smaller type" hidden>A−</button><button id="zoomIn" aria-label="Larger type" hidden>A+</button></nav>
+  <nav><button id="tabType" aria-pressed="true">Type</button><button id="tabBlock" aria-pressed="false">Block</button><button id="tabLens" aria-pressed="false">Lenses</button><button id="voice" aria-pressed="false" hidden>Voice</button><button id="zoomOut" aria-label="Smaller type" hidden>A−</button><button id="zoomIn" aria-label="Larger type" hidden>A+</button></nav>
 </header>
 <div class="app">
-<div id="deskwrap"><iframe id="desk" title="WibWob-DOS desktop" hidden></iframe><canvas id="screen" hidden></canvas></div>
+<div id="left"><div id="deskwrap"><iframe id="desk" title="WibWob-DOS desktop" hidden></iframe><canvas id="screen" hidden></canvas></div>
+<div id="timewrap" hidden><canvas id="timeline" aria-label="Earlier blocks, standing in a row back in time"></canvas><button id="timeMode">Time: strip</button></div></div>
 <template id="welcome"> type a request in the box below, or pick one:
    open a cube window and a life window side by side
    write HELLO in big letters in a text editor
@@ -116,12 +125,14 @@ main>section:last-child h2{background:var(--bg)}
 <script src="desk.js"></script>
 <script src="screen.js"></script>
 <script src="lenses.js"></script>
+<script src="timeline.js"></script>
+<script src="voice.js"></script>
 <script>
 {
   const $ = id => document.getElementById(id);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const frame = $('desk');
-  let model = null, desk = null, ready = false, busy = false, seq = 0;
+  let model = null, desk = null, ready = false, busy = false, seq = 0, tl = null, shown = '';
   const waiting = new Map();
 
   addEventListener('message', e => {
@@ -142,6 +153,20 @@ main>section:last-child h2{background:var(--bg)}
     $('zoomOut').addEventListener('click', () => scr.zoom((scr.cellPx || 4) - 1));
     $('zoomIn').addEventListener('click', () => scr.zoom((scr.cellPx || 4) + 1));
     ready = true;
+    // the time view: every block's desk stays standing behind the live one (timeline.js)
+    $('timewrap').hidden = false;
+    tl = new NanoTimeline($('timeline'), cv);
+    const MODES = [['', 'Time: strip'], ['fulltime', 'Time: full'], ['notime', 'Time: off']];
+    let tm = 0;
+    const setMode = k => { tm = k % MODES.length; $('left').className = MODES[tm][0]; $('timeMode').textContent = MODES[tm][1]; };
+    $('timeMode').addEventListener('click', () => setMode(tm + 1));
+    tl.onpick = () => { if (tm === 0) { setMode(1); return false; } };
+  }
+  // a new block is about to clear the desk: keep a picture of it in the time view
+  function turn(label) { if (tl) { if (shown && desk.wins.length) tl.push(shown); shown = label; tl.label = label; } }
+  if (window.NanoVoice && NanoVoice.can) {
+    $('voice').hidden = false;
+    $('voice').addEventListener('click', () => { const v = NanoVoice.set(!NanoVoice.on()); $('voice').setAttribute('aria-pressed', v); if (v) NanoVoice.say('wib'); });
   }
 
   const bytes = Uint8Array.from(atob(window.NANO_B64), c => c.charCodeAt(0));
@@ -166,6 +191,7 @@ main>section:last-child h2{background:var(--bg)}
     let res;
     try { res = await desk.run(prog); } finally { busy = false; }
     logItem(req, prog, res, ms, extra);
+    if (window.NanoVoice && NanoVoice.on()) NanoVoice.bigWords(prog).slice(0, 2).forEach(w => NanoVoice.say(w));   // Wib and Wob say the big words
     return res;
   }
 
@@ -242,6 +268,7 @@ main>section:last-child h2{background:var(--bg)}
     const el = e.target.closest('.blk'); if (!el || playing) return;
     const b = blocks.find(x => x.number === +el.dataset.n); playing = true;
     const ss = sentences(b);
+    turn('block ' + b.number);
     setStatus('playing block ' + b.number + ': ' + ss.length + ' sentences');
     for (let i = 0; i < ss.length; i++) { await run(ss[i], i === 0 ? 'block ' + b.number + ' · ' + b.txs + ' txs · hash ' + b.hash.slice(0, 10) + '…' : ''); await new Promise(r => setTimeout(r, 700)); }
     await blockArt(b);
@@ -288,6 +315,7 @@ main>section:last-child h2{background:var(--bg)}
     const my = ++token, P = LZ.prep(rich[rb]);
     drawPickers(lens.id);
     while (busy) await sleep(30);
+    turn('block ' + rich[rb].number);
     await run('close all windows', lens.name + ', after ' + lens.by + ' · block ' + rich[rb].number);
     await desk.sync();
     const d = { W: desk.cols, H: desk.rows - 2 }, opened = [];
@@ -354,7 +382,7 @@ main>section:last-child h2{background:var(--bg)}
     tab('lens'); curLens = 'seance'; following = true; drawPickers();
     (async () => { while (!(model && ready)) await sleep(100); if (following) follow(); })();
   }
-  window.nanoDemo = { run, sentences, desk: () => desk, lens: id => playLens(LZ.list.find(l => l.id === id)) };
+  window.nanoDemo = { timeline: () => tl, run, sentences, desk: () => desk, lens: id => playLens(LZ.list.find(l => l.id === id)) };
 }
 </script>
 </body>
