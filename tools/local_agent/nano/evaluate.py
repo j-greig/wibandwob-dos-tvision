@@ -38,8 +38,9 @@ def main() -> int:
     ap.add_argument("--model", required=True)
     ap.add_argument("--api", default="http://127.0.0.1:8191")
     ap.add_argument("--set", default="both", choices=["eval", "para", "both"])
+    ap.add_argument("--para", default=str(HERE / "paraphrases.jsonl"), help="JSONL of {base, goal} rewordings")
+    ap.add_argument("--skip", default="", help="comma-separated id prefixes to leave out (e.g. hard-)")
     ap.add_argument("--out", default="")
-    ap.add_argument("--para", default=str(HERE / "paraphrases.jsonl"), help="jsonl rows with base and goal")
     ap.add_argument("-v", action="store_true")
     a = ap.parse_args()
     predict = load_predictor(a.model)
@@ -52,9 +53,10 @@ def main() -> int:
         for l in Path(a.para).read_text().splitlines():
             if l.strip():
                 p = json.loads(l)
-                if p["base"] not in goals or goals[p["base"]]["category"] == "primer":
-                    continue
-                items.append(("para", p["base"], p["goal"], goals[p["base"]]))
+                if p["base"] in goals and goals[p["base"]]["category"] != "primer":
+                    items.append(("para", p["base"], p["goal"], goals[p["base"]]))
+    if a.skip:
+        items = [it for it in items if not it[1].startswith(tuple(a.skip.split(",")))]
     stats = defaultdict(lambda: [0, 0])
     rows = []
     t_model = 0.0

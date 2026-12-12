@@ -94,6 +94,9 @@ def main():
     ap.add_argument("--dec", type=int, default=2)
     ap.add_argument("--in-vocab", type=int, default=700)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--heads", type=int, default=4)
+    ap.add_argument("--eval-every", type=int, default=500)
+    ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     ap.add_argument("--out", default="/tmp/nano/nano.pt")
     a = ap.parse_args()
     torch.manual_seed(a.seed)
@@ -105,7 +108,8 @@ def main():
     max_in = max(len(s) for s, _ in pairs) + 8
     max_out = max(len(p) for _, p in pairs) + 12
     print(f"{len(pairs)} pairs in {time.time() - t0:.0f}s; vin {len(vin)} vout {len(vout)} max_in {max_in} max_out {max_out}", flush=True)
-    model = Nano(len(vin), len(vout), d=a.d, ff=a.ff, enc_layers=a.enc, dec_layers=a.dec, max_in=max_in, max_out=max_out)
+    model = Nano(len(vin), len(vout), d=a.d, heads=a.heads, ff=a.ff, enc_layers=a.enc, dec_layers=a.dec,
+                 max_in=max_in, max_out=max_out).to(a.device)
     nparam = sum(p.numel() for p in model.parameters())
     print(f"{nparam} parameters ({nparam / 1024:.0f} KB at int8)", flush=True)
     opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=0.01)
@@ -115,19 +119,20 @@ def main():
     model.train()
     for step in range(1, a.steps + 1):
         batch = r.sample(pairs, a.bs)
-        src, ssh, pad, tgt, cp, valid = tensorize(batch, vin, vout, max_in, max_out)
+        src, ssh, pad, tgt, cp, valid = (x.to(a.device) for x in tensorize(batch, vin, vout, max_in, max_out))
         mem = model.encode(src, ssh, pad)
         loss = loss_fn(model.logits(mem, pad, tgt, cp), valid)
         opt.zero_grad(); loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         opt.step(); sched.step()
-        if step % 500 == 0 or step == a.steps:
-            model.eval()
+        if step % a.eval_every == 0 or step == a.steps:
+            model.eval().cpu()
             em = sum(generate(model, vin, vout, s, dsl=DSL_SET) == p for s, p in val[:200]) / 200
-            model.train()
+            model.train().to(a.device)
             print(f"step {step} loss {loss.item():.4f} val exact {em:.3f} ({time.time() - t0:.0f}s)", flush=True)
-            save(model, vin, vout, a.out)
-    save(model, vin, vout, a.out)
+            save(model.cpu(), vin, vout, a.out)
+            model.to(a.device)
+    save(model.cpu(), vin, vout, a.out)
 
 
 if __name__ == "__main__":
