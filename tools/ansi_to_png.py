@@ -15,6 +15,7 @@ Cells are 8x16 (Unifont). Handles SGR 0/1/7/22/27/39/49, 30-37/90-97/40-47/100-1
 from __future__ import annotations
 
 import argparse
+from functools import lru_cache
 import re
 import subprocess
 import sys
@@ -25,6 +26,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 FONT_CANDIDATES = [
+    Path(__file__).resolve().parents[1] / 'unkernel/web/cell.ttf',
     Path.home() / "Repos/wibandwob-heartbeat/.claude/skills/tweet/scripts/fonts/unifont-mono.ttf",
     Path.home() / "Repos/wibandwob-heartbeat/fonts/UnifontExMono.ttf",
     Path("/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"),   # Linux, cloud sessions
@@ -131,6 +133,16 @@ def parse(text: str):
 def render(rows, out: Path, cell=(8, 16)):
     font_path = next((p for p in FONT_CANDIDATES if p.exists()), None)
     font = ImageFont.truetype(str(font_path), 16) if font_path else ImageFont.load_default()
+    # The compact atlas covers the desk. Keep a system fallback for arbitrary
+    # shell output, including text outside the shipped primer collection.
+    fallback_path = next((p for p in FONT_CANDIDATES[1:] if p.exists()), None)
+    fallback = ImageFont.truetype(str(fallback_path), 16) if fallback_path else None
+    @lru_cache(maxsize=2048)
+    def face_for(ch):
+        if fallback and not font.getmask(ch).getbbox():
+            return fallback
+        return font
+
     cols = max((len(r) for r in rows), default=1)
     W, H = cols * cell[0], len(rows) * cell[1]
     img = Image.new("RGB", (W, H), DEF_BG)
@@ -143,7 +155,7 @@ def render(rows, out: Path, cell=(8, 16)):
             x0, y0 = x * cell[0], y * cell[1]
             d.rectangle([x0, y0, x0 + cell[0] * w - 1, y0 + cell[1] - 1], fill=b)
             if ch != " ":
-                d.text((x0, y0), ch, font=font, fill=f)
+                d.text((x0, y0), ch, font=face_for(ch), fill=f)
     img.save(out)
     return W, H
 

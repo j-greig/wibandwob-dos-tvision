@@ -94,3 +94,12 @@ over vsock port 7138 at boot; `/init` sets `ANTHROPIC_API_KEY` for the desktop (
 
 The server binds 127.0.0.1; set `HOST` to change it. The guest's files live in RAM: copy a saved workspace out
 before reloading the page.
+
+## Terminal font
+
+The default 16 px size uses an 8×16 grid. The browser waits for WibWob Cell before fitting the
+terminal. Rex PNGs use the same font. It is built from the desktop's GNU Unifont 16.0.04 atlas
+under the [SIL Open Font License](web/OFL.txt). Wide Japanese characters occupy two cells.
+Symbols such as ⚆ fit one cell even when the source bitmap spans two.
+
+Regenerate after changing `kernel/pages/atlas.js` with `uv run unkernel/make_font.py`.

@@ -18,7 +18,7 @@ const roots = [
 ];
 const types = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript",
-  ".css": "text/css", ".wasm": "application/wasm", ".gz": "application/octet-stream",
+  ".ttf": "font/ttf", ".css": "text/css", ".wasm": "application/wasm", ".gz": "application/octet-stream",
 };
 
 // The control relay (this server only): POST /ctl sends its body to the page that is open, which
