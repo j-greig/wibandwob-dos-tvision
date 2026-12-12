@@ -166,6 +166,11 @@ class Executor:
             raise ProgramError(f"no window matches {' '.join(toks[i:j])}")
         return ids[0], j
 
+    def need_editor(self, wid: str) -> None:
+        w = next((x for x in self.wins() if x["id"] == wid), None)
+        if not w or w["type"] != "text_editor":
+            raise ProgramError(f"{wid} is not a text editor")
+
     # geometry
     def region_rect(self, region: str) -> Rect:
         W, H = self.area()
@@ -234,11 +239,13 @@ class Executor:
             self.vars[t[1]] = ids[0]
         elif op in ("write", "replace"):
             wid, j = self.one(t, 1)
+            self.need_editor(wid)
             s, _ = read_string(t, j)
             self.api.post(f"/windows/{wid}/send_text", json={"content": detok(s),
                           "mode": "append" if op == "write" else "replace"}).raise_for_status()
         elif op == "figlet":
             wid, j = self.one(t, 1)
+            self.need_editor(wid)
             s, j = read_string(t, j)
             font = t[j] if j < len(t) else "standard"
             self.api.post(f"/windows/{wid}/send_figlet", json={"text": s, "font": font}).raise_for_status()
@@ -350,14 +357,16 @@ def grammar():
     """Coroutine: `pred = g.send(token)`; each pred says which next tokens keep the program valid.
     Prime with next(g). Programs it accepts always parse in Executor (variables are opened before use)."""
     defined: list[str] = []
+    editors: set[str] = set()  # variables known to hold a text editor (find binds an unknown type)
 
-    def sel():
-        t = yield (lambda x: x in defined or x == "[")
+    def sel(text_only=False):
+        ok_vars = editors if text_only else defined
+        t = yield (lambda x: x in ok_vars or x == "[")
         if t != "[":
             return
-        k = yield _is(*SEL_KINDS)
+        k = yield (_is("type", "title", "only", "front", "text") if text_only else _is(*SEL_KINDS))
         if k == "type":
-            yield _is(*TYPES)
+            yield (_is("text_editor") if text_only else _is(*TYPES))
         elif k == "title":
             yield from string()
         elif k in ("narrower", "wider"):
@@ -387,9 +396,11 @@ def grammar():
             v = VARS[len(defined)] if len(defined) < len(VARS) else None
             yield _is(v)
             if op == "open":
-                yield _is(*TYPES)
+                typ = yield _is(*TYPES)
                 t = yield _is("title", ";", END)
                 defined.append(v)
+                if typ == "text_editor":
+                    editors.add(v)
                 if t == "title":
                     yield from string()
                 else:
@@ -400,14 +411,17 @@ def grammar():
             else:
                 yield from sel()
                 defined.append(v)
+                editors.add(v)
         elif op in ("write", "replace"):
-            yield from sel(); yield from string()
+            yield from sel(True); yield from string()
         elif op == "figlet":
-            yield from sel(); yield from string(); yield _is(*FONTS)
-        elif op in ("reverse", "close", "keep", "focus"):
+            yield from sel(True); yield from string(); yield _is(*FONTS)
+        elif op == "reverse":
+            yield from sel(True)
+        elif op in ("close", "keep", "focus"):
             yield from sel()
         elif op == "copy":
-            yield from sel(); yield from sel()
+            yield from sel(True); yield from sel(True)
         elif op in ("tile", "cascade"):
             pass
         elif op in ("fill", "put"):
