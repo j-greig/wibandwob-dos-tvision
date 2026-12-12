@@ -9,7 +9,8 @@
         d.png("/tmp/shot.png")                        # the screen as a PNG (tools/ansi_to_png.py)
         print(d.status())                             # the desk's OSC 7501 records, as the terminal holds them
 
-    python3 tools/rexdesk.py up NAME [--backend rex|tmux|pty] [--cols N --rows N] [-- CMD...]
+    python3 tools/rexdesk.py up NAME [--backend rex|tmux] [--resume] [--cols N --rows N] [-- CMD...]
+    python3 tools/rexdesk.py trust                  print a Rex trust rule for this checkout
     python3 tools/rexdesk.py ipc NAME CMD [k=v ...]
     python3 tools/rexdesk.py look NAME [-o out.png]   screen text, PNG and status
     python3 tools/rexdesk.py down NAME
@@ -49,13 +50,26 @@ DEFAULT_BIN = next((p for p in (os.environ.get("WWDOS_BIN"),
                    os.path.join(ROOT, "build", "app", "wwdos"))
 
 
+# Rex saves --env in the terminal record. Only persist desk launch preferences,
+# never a caller's entire environment, API keys or the terminal resume token.
+REX_PREFERENCES = ("WIBWOB_INSTANCE", "WWDOS_HOME", "WWDOS_RESTORE", "WWDOS_BOOT",
+                   "WWDOS_SLEEP_MS", "WWDOS_MIDI", "WWDOS_SOUND_OUT", "WWDOS_TR808_AUDIO",
+                   "WWDOS_THEME", "WWDOS_STATUS_OSC", "WWDOS_TOUCH_PAN")
+
+
+def trust_rule(binary=DEFAULT_BIN):
+    exe = json.dumps(os.path.realpath(binary), ensure_ascii=False)
+    cwd = json.dumps(os.path.realpath(ROOT), ensure_ascii=False)
+    return f'rex.set("resume.trust.wwdos", {{ command = {{ {exe} }}, dir = {cwd} }})'
+
+
 def rex_bin() -> str | None:
     return shutil.which("rex") or (os.path.expanduser("~/.local/bin/rex")
                                   if os.path.exists(os.path.expanduser("~/.local/bin/rex")) else None)
 
 
 def rex(*args: str, check: bool = True, input: str | None = None) -> str:
-    r = subprocess.run([rex_bin() or "rex", *args], capture_output=True, text=True, input=input)
+    r = subprocess.run([rex_bin() or "rex", *args], capture_output=True, text=True, input=input or "")
     if check and r.returncode != 0:
         raise RuntimeError(f"rex {' '.join(args)}: {r.stderr.strip() or r.stdout.strip()}")
     return r.stdout
@@ -132,7 +146,12 @@ class Desk:
         if os.path.exists(self.sock):
             os.unlink(self.sock)
         if self.backend == "rex":
-            rex("new", self.session, "--window", "desk", "--", "sh", "-c", self._shell_cmd())
+            prefs = []
+            if not self.cmd:
+                for key in REX_PREFERENCES:
+                    if key in self.env:
+                        prefs.extend(["--env", f"{key}={self.env[key]}"])
+            rex("new", self.session, "--window", "desk", *prefs, "--", "sh", "-c", self._shell_cmd())
             self.block = self._first_block()
             rex("block", "call", "-s", self.session, "-b", self.block, "resize",
                 json.dumps({"columns": self.cols, "rows": self.rows}), check=False)
@@ -286,6 +305,9 @@ class Desk:
 # ---------------------------------------------------------------- CLI
 
 def main(argv: list[str]) -> int:
+    if argv == ["trust"]:
+        print(trust_rule())
+        return 0
     if len(argv) < 2 or argv[0] not in ("up", "ipc", "look", "down", "status"):
         print(__doc__)
         return 2
@@ -296,8 +318,10 @@ def main(argv: list[str]) -> int:
         rest = rest[:rest.index("--")]
     it = iter(rest)
     args = []
+    resume = False
     for a in it:
         if a == "--backend": backend = next(it)
+        elif a == "--resume" and verb == "up": resume = True
         elif a == "--cols": cols = int(next(it))
         elif a == "--rows": rows = int(next(it))
         elif a == "-o": out = next(it)
@@ -311,7 +335,13 @@ def main(argv: list[str]) -> int:
             if os.path.exists(state):
                 os.unlink(state)
             return 0
-        d = Desk(name, cols=cols, rows=rows, backend=backend, cmd=cmd).start()
+        d = Desk(name, cols=cols, rows=rows, backend=backend, cmd=cmd)
+        if resume:
+            if d.backend != "rex" or cmd:
+                print("--resume requires a Rex desk", file=sys.stderr)
+                return 2
+            d.env["WWDOS_RESTORE"] = "1"
+        d.start()
         open(state, "w").write(d.backend)
         print(json.dumps({"name": name, "backend": d.backend, "socket": d.sock,
                           "session": d.session if d.backend == "rex" else name}))

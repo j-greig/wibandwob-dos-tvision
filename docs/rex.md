@@ -48,11 +48,33 @@ rex.set("resume.trust.wwdos", {
 })
 ```
 
-Run `rex config check` to list the rule. From inside the desk's tab,
-`rex block call -b "$REX_BLOCK" program_resume_records` should show `"trusted":true`. Rex passes
-no environment, so a resumed desk starts with default `WWDOS_*` settings. It shows the BOOT window
-and restores the windows saved at the close. Primers reopen from the original file, with
-their frame, shadow and bounds. If the file is gone, `get_self` lists the reason under `restored`.
+Generate the rule for the current checkout with `python3 tools/rexdesk.py trust`. Review it
+before placing it in your config. The harness never edits your trust settings. Run
+`rex config check` to list the rule. From inside the desk's tab,
+`rex block call -b "$REX_BLOCK" program_resume_records </dev/null` should show `"trusted":true`.
+
+```sh
+python3 tools/rexdesk.py up studio --backend rex --resume
+python3 tools/rexdesk.py ipc studio open_primer path=modules/example-primers/primers/wibwob-faces.txt title=Twins x=1 y=1 w=34 h=20
+python3 tools/rexdesk.py look studio -o /tmp/studio.png
+```
+
+Rex 1.0.1 retains settings passed to `rex new --env`. Variables assigned inside a shell
+command disappear on restart. The harness persists the desk's instance, home, boot, sleep,
+sound, MIDI, theme, touch and status preferences. `--resume` also enables window restore.
+Primers reopen from the original file with their frame, shadow and bounds. If the file is
+gone, `get_self` lists the reason under `restored`. Rex may choose a new terminal size.
+
+Use `python3 tests/rex/test_server_resume.py` to verify a full restart without disturbing
+a live server. It creates a private Unix socket, state directory and disposable trust rule,
+then checks the new process ID, OSC status, screen and desk socket.
+
+## Resident relay
+
+`rex do tools/rex/wibwob_relay.lua --all repo="$PWD" sock=/tmp/wibwob_studio.sock`
+forwards status from every session. It reads outstanding questions when it attaches, then
+follows new events. A root clear removes the question. A child clear leaves the root alone.
+Query the current state with `python3 tools/rexdesk.py ipc studio rex_world`.
 
 ## Tunnels
 
