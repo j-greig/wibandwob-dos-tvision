@@ -16,6 +16,8 @@
     if (loading) return loading;
     mode = 'loading';
     loading = new Promise(function (ok, no) {
+      // The threaded engine needs SharedArrayBuffer, which a page has only when cross-origin isolated.
+      if (!window.crossOriginIsolated) return no(new Error('page is not cross-origin isolated'));
       try { worker = new Worker(DIR + 'evvworker.js'); } catch (e) { return no(e); }
       var t = setTimeout(function () { no(new Error('engine took too long')); }, 30000);
       worker.onerror = function (e) { clearTimeout(t); no(new Error(e.message || 'worker failed')); };
