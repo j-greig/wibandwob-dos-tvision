@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import random
 import sys
 import time
@@ -98,12 +99,23 @@ def main():
     ap.add_argument("--eval-every", type=int, default=500)
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     ap.add_argument("--out", default="/tmp/nano/nano.pt")
+    ap.add_argument("--extra", help="jsonl of {goal, program} pairs (e.g. training rewordings) mixed into the data")
+    ap.add_argument("--extra-rep", type=int, default=20, help="times each --extra row is repeated")
+    ap.add_argument("--exclude", help="jsonl whose goals are dropped from --extra (keep test rows out)")
     a = ap.parse_args()
     torch.manual_seed(a.seed)
     torch.set_num_threads(max(1, torch.get_num_threads()))
     t0 = time.time()
     pairs = build(a.n, a.seed)
     val = build(500, a.seed + 999)
+    if a.extra:
+        drop = set()
+        if a.exclude:
+            drop = {json.loads(l)["goal"].strip().lower() for l in open(a.exclude) if l.strip()}
+        rows = [json.loads(l) for l in open(a.extra) if l.strip()]
+        rows = [x for x in rows if x["goal"].strip().lower() not in drop]
+        pairs += [(tokenize(x["goal"]), x["program"].split()) for x in rows] * a.extra_rep
+        print(f"+ {len(rows)} extra rows x{a.extra_rep}", flush=True)
     vin, vout = vocabs(pairs, a.in_vocab, 30)
     max_in = max(len(s) for s, _ in pairs) + 8
     max_out = max(len(p) for _, p in pairs) + 12
