@@ -187,12 +187,12 @@ class Executor:
         e = picker.pick(text, used)
         self._art_used = used | {e["id"]}
         r = self.free_slot(e["w"] + 2, e["h"] + 2)
-        if e["kind"] == "primer":
+        if e.get("app"):
             res = self.api.post("/menu/command", json={"command": "open_primer", "args": {
                 "path": e["name"] + ".txt", "x": str(r.x), "y": str(r.y), "w": str(r.w), "h": str(r.h), "want_id": "1"}})
             res.raise_for_status()
             return json.loads(res.json()["result"])["id"]
-        res = self.api.post("/windows", json={"type": "text_editor", "title": e["title"] + " (jgs)",
+        res = self.api.post("/windows", json={"type": "text_editor", "title": e["title"] + (" (jgs)" if e["kind"] == "jgs" else ""),
                                               "rect": {"x": r.x, "y": r.y, "w": r.w, "h": r.h}})
         res.raise_for_status()
         wid = res.json()["id"]

@@ -62,8 +62,11 @@ Train it with `--n 600000 --steps 30000 --bs 256 --lr 1.5e-3 --d 128 --ff 256 --
 
 `picture $a " fish "` opens an artwork that matches the words; `primer $a " cat "` picks from the primers only, and a
 primer's exact name (`primer $a " cat - classic - small "`) opens that one. `" any "` picks at random. `art.py` builds
-the catalogue: the 104 primers in `modules/wibwob-2026/primers` (words from `primer-tags.json`) and about 1280 pieces
-by Joan G. Stark (jgs) of at most 64x24 cells, words from their titles. `SYN` in `art.py` maps block and request words
+the catalogue: the 104 primers in `modules/wibwob-2026/primers` (words from `primer-tags.json`), 129 more Wib&Wob house
+primers from the larder (`~/Repos/wibandwob/studio/larder/primers`, words from each record's tldr, tags and class),
+and about 1280 pieces by Joan G. Stark (jgs) of at most 64x24 cells, words from their titles and categories.
+`art_words.json` freezes the words the request generator uses (`gen.art_words`), so training runs on a machine
+without the larder or the jgs set; delete it and run `gen.art_words()` to rebuild it after the catalogue changes. `SYN` in `art.py` maps block and request words
 to catalogue words (transfer -> mail box, swap -> fish, approve -> owl, pepe -> frog). `uv run art.py pick swap`
 shows a pick; `uv run art.py js OUT.js` writes the catalogue for the web pages (`web/pictures.js` is the same picker).
 

@@ -24,6 +24,7 @@ REPO = HERE.parents[2]
 PRIMERS = REPO / "modules/wibwob-2026/primers"
 PRIMER_TAGS = REPO / "modules/wibwob-2026/primer-tags.json"
 JGS = Path.home() / "Repos/symbient-skills/skills/joan-stark-ascii-art"
+LARDER = Path.home() / "Repos/wibandwob/studio/larder/primers"   # described house primers (tldr, tags, class)
 MAX_W, MAX_H = 64, 24          # jgs pieces larger than this stay out (desk windows are about 60x16)
 PRIMER_MAX_W, PRIMER_MAX_H = 90, 32
 
@@ -92,6 +93,27 @@ def _first_frame(text: str) -> str:
     return "\n".join(ln.rstrip() for ln in lines)
 
 
+def _larder_primers() -> list[dict]:
+    """House primers from the larder (credit "Wib&Wob house primer"): {id, words, art}. Words from id, tldr, tags, class."""
+    out = []
+    for f in sorted(LARDER.glob("_*/*.md")) if LARDER.exists() else []:
+        t = f.read_text(errors="replace")
+        m = re.match(r"---\n(.*?)\n---\n", t, re.S)
+        g = re.search(r"```grid\n(.*?)\n```", t, re.S)
+        if not m or not g or "credit: Wib&Wob house primer" not in m.group(1):
+            continue
+        head = m.group(1)
+        rid = re.search(r"^id: (.+)$", head, re.M).group(1).strip()
+        tldr = (re.search(r"^tldr: (.+)$", head, re.M) or [None, ""])[1]
+        tags = re.findall(r"^- (.+)$", head.split("\ntags:", 1)[-1].split("\nvisibility:", 1)[0], re.M)
+        cls = (re.search(r"^class: (.+)$", head, re.M) or [None, ""])[1]
+        ws = words_of(rid) + [w for x in tags for w in words_of(x)] + words_of(cls) + words_of(tldr)
+        art = g.group(1).rstrip()
+        if art.strip():
+            out.append({"id": rid, "words": [w for w in dict.fromkeys(ws) if w not in STOP], "art": art})
+    return out
+
+
 def catalogue(with_art: bool = True) -> list[dict]:
     """Every piece: {id, kind, name, title, words, w, h, art?, src?}. Primers first."""
     tags = json.loads(PRIMER_TAGS.read_text()) if PRIMER_TAGS.exists() else {}
@@ -104,7 +126,21 @@ def catalogue(with_art: bool = True) -> list[dict]:
             continue
         t = tags.get(f.stem, {})
         ws = list(dict.fromkeys(words_of(f.stem) + [x for tg in t.get("tags", []) for x in words_of(tg)]))
-        e = {"id": f.stem, "kind": "primer", "name": f.stem, "title": f.stem, "words": ws, "w": w, "h": h}
+        e = {"id": f.stem, "kind": "primer", "name": f.stem, "title": f.stem, "words": ws, "w": w, "h": h, "app": True}
+        if with_art:
+            e["art"] = art
+        out.append(e)
+    by_id = {e["id"]: e for e in out}
+    for rec in _larder_primers():
+        e = by_id.get(rec["id"])
+        if e:  # the app has it: add the larder's description words
+            e["words"] = list(dict.fromkeys(e["words"] + rec["words"]))
+            continue
+        art, lines = rec["art"], rec["art"].split("\n")
+        w, h = max((len(ln) for ln in lines), default=1), len(lines)
+        if w > PRIMER_MAX_W or h > PRIMER_MAX_H:
+            continue
+        e = {"id": rec["id"], "kind": "primer", "name": rec["id"], "title": rec["id"], "words": rec["words"], "w": w, "h": h}
         if with_art:
             e["art"] = art
         out.append(e)
@@ -118,7 +154,7 @@ def catalogue(with_art: bool = True) -> list[dict]:
         title = re.sub(r"&\w+;", " ", x["title"]).strip(" -")
         if not re.fullmatch(r"[A-Za-z][A-Za-z '\-]{1,30}", title):
             continue
-        ws = list(dict.fromkeys(words_of(title) + [w for tg in x["tags"] for w in words_of(tg)]))
+        ws = list(dict.fromkeys(words_of(title) + [w for tg in x["tags"] for w in words_of(tg)] + words_of(x.get("category") or "")))
         if not ws:
             continue
         path = JGS / "examples" / x["filename"]
