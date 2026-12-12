@@ -9,7 +9,9 @@ the model has to copy them from the request instead of remembering them.
 """
 from __future__ import annotations
 
+import json
 import random
+from pathlib import Path
 import re
 
 # ---------------- vocab ----------------
@@ -801,6 +803,11 @@ def art_words():
     """(subjects, primer names): words that name pieces in the catalogue, and the primer file names."""
     global _ART
     if _ART is None:
+        frozen = Path(__file__).with_name("art_words.json")
+        if frozen.exists():  # written by `art.py words`; lets training run where the jgs set is absent (HF Jobs)
+            d = json.loads(frozen.read_text())
+            _ART = (d["subjects"], d["primers"])
+            return _ART
         import art
         from collections import Counter
         cat = art.catalogue(with_art=False)
