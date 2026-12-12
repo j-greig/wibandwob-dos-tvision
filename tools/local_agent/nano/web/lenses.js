@@ -305,37 +305,52 @@
     return { anim: true, ink: '#ffff55', draw: function () { return '\n' + all.slice(0, Math.floor(T() * 22)) + (Math.floor(T() * 2) % 2 ? '█' : ''); } };
   }
 
-  // ---------- 11. Wib & Wob talk the block through, in the tiny model's own voice ----------
-  // The model was trained to write template poems about thirty everyday things (rain, rivers, fog...). Wob maps each
-  // transaction to one of those and asks for a poem: the model answers cleanly. Wib passes the transaction's raw words
-  // (method name, token) as the topic: the model has never seen them and babbles in the same voice. Nothing is scripted
-  // except the fact line; on turns the block hash picks, the speaker's letters are scrambled.
+  // ---------- 11. Wib&Wob (and sometimes Scramble) talk the block through, every line written by the tiny model ----------
+  // The model knows thirty everyday topics (rain, rivers, fog...) and writes clean template poems about them; words it
+  // has never seen (method names, tokens) make it babble in the same voice; a transaction number makes it count or
+  // write window commands. Wob (precision) asks for a poem about the image his table picks for the transaction. Wib
+  // (chaos) hands over the raw words and babbles, or takes Wob's line and puts the transaction's own word where the
+  // topic was. Scramble, on turns the block hash picks, reads out what the model writes for "tx N method", scrambled.
+  // Only the grey header line is not the model's.
   var IMAGE = { transfer: 'rivers', send: 'birds', approve: 'silence', swap: 'the wind', mint: 'spring', burn: 'fire', deposit: 'home',
-    withdraw: 'winter', execute: 'time', bridge: 'the sea', claim: 'dawn', stake: 'trees', multicall: 'the city', cancel: 'fog', handle: 'clouds' };
+    withdraw: 'winter', execute: 'time', bridge: 'the sea', claim: 'dawn', stake: 'trees', multicall: 'the city', cancel: 'fog', handle: 'clouds',
+    receive: 'the moon', commit: 'stars', fill: 'rain', exit: 'night', unwrap: 'flowers', wrap: 'snow', buy: 'coffee', sell: 'autumn', settle: 'mountains' };
+  var KIND = ['a two line poem', 'a haiku', 'a short poem', 'a verse', 'a few lines', 'a three line poem'];
+  var WOB = '༼つ⚆‿◕‿◕༽つ ', WIB = '༼つ◕‿◕‿⚆༽つ ', CAT = '/ᐠ｡ﻌ｡ᐟ\\   ';
   function said(prog) { var m = /"\s(.*?)\s"/.exec(prog || ''); return m ? m[1].split(' / ').map(function (s) { return s.trim(); }).filter(Boolean) : []; }
   function scramble(s, seed) {
     return s.split(' ').map(function (w, i) { var a = w.split(''); for (var k = a.length - 1; k > 0; k--) { var j = pos(seed + i * 7 + k, k + 1, 9); var t = a[k]; a[k] = a[j]; a[j] = t; } return a.join(''); }).join(' ');
   }
+  function clip(s, n) { var w = s.split(' '); return w.length > n ? w.slice(0, n).join(' ') + ' …' : s; }
   function talkGen(P, L) {
-    var T = clock(), WOB = 'つ⚆‿◕‿◕༽つ ', WIB = 'つ◕‿◕‿⚆༽つ ', IND = '           ', lines = [], seenM = {}, picks = [];
-    P.tx.forEach(function (t) { var k = t.m || 'send'; if (!seenM[k] && picks.length < 12) { seenM[k] = 1; picks.push(t); } });
+    var T = clock(), lines = [], seenM = {}, picks = [], memo = {};
+    function ask(q) { if (!(q in memo)) memo[q] = L.model ? L.model.program(q) : ''; return memo[q]; }
+    P.tx.forEach(function (t) { var k = t.m || 'send'; if (!seenM[k] && picks.length < 16) { seenM[k] = 1; picks.push(t); } });
     var turn = 0;
     function next() {
-      var t = picks[turn % picks.length], m = t.m || 'send', ws = words(m), key = ws[0] || 'send', img = IMAGE[key] || 'stars', sc = P.bytes[turn % 32] % 4 === 0;
-      var fact = 'tx ' + t.i + ': ' + P.label(t.f) + (t.m ? ' calls ' + m + ' on ' : ' sends ' + t.eth + ' ETH to ') + P.label(t.to) + (t.ok ? '' : ', and it fails');
-      var wob = L.model ? said(L.model.program('write a two line poem about ' + img + ' in a text editor')) : [];
-      var topic = (ws.join(' ') || 'send') + (P.named(t.to) ? ' ' + P.label(t.to) : '');
-      var wib = L.model ? said(L.model.program('write a two line poem about ' + topic + ' in a text editor')) : [];
-      var wl = wob[turn % Math.max(1, wob.length)] || '...', bl = (wib.join(' ') || '...').split(' ').slice(0, 11).join(' ');
-      lines.push(WOB + fact); lines.push(IND + (sc && turn % 2 ? scramble(wl, turn) : wl));
-      lines.push(WIB + (sc && turn % 2 === 0 ? scramble(bl, turn) : bl) + (wib.length ? '' : ''));
-      lines.push('');
+      var t = picks[turn % picks.length], m = t.m || 'send', ws = words(m), key = ws[0] || 'send', b = P.bytes[(turn * 3) % 32];
+      var img = !t.ok ? 'fog' : t.eth >= 1 ? 'the sea' : IMAGE[key] || ['stars', 'clouds', 'dreams', 'time'][b % 4];
+      var raw = ws.join(' ') || (/^0x/.test(m) ? m : 'ether'), topicWord = img.replace(/^the /, '');
+      lines.push({ c: 'h', s: 'tx ' + t.i + '  ' + P.label(t.f) + (t.m ? ' → ' + m + ' @ ' + P.label(t.to) : ' → ' + t.eth + ' ETH → ' + P.label(t.to)) + (t.ok ? '' : '  ✗ failed') });
+      var wob = said(ask('write ' + KIND[b % KIND.length] + ' about ' + img + ' in a text editor'));
+      var wl = wob[turn % Math.max(1, wob.length)] || '...';
+      lines.push({ c: 'o', s: WOB + (b % 7 === 1 ? scramble(wl, turn) : wl) });
+      var bl;
+      if (b % 3 !== 0 && wl.indexOf(topicWord) >= 0) bl = wl.split(topicWord).join(raw);   // echo: the raw word in Wob's line
+      else bl = clip(said(ask('write ' + KIND[(b >> 3) % 3] + ' about ' + raw + ' in a text editor')).join(' '), 10);
+      if (!bl) bl = wl.indexOf(topicWord) >= 0 ? wl.split(topicWord).join(raw) : raw + ' ' + wl;
+      lines.push({ c: 'i', s: WIB + (b % 5 === 2 ? scramble(bl, turn + 1) : bl) });
+      if (b % 4 === 3) {
+        var p = ask('write tx ' + t.i + ' ' + raw + ' in a text editor'), cat = said(p).join(' ') || p.replace(/^open \$a text_editor ; /, '');
+        lines.push({ c: 'c', s: CAT + scramble(clip(cat, 9), turn + 2) });
+      }
+      lines.push({ c: '', s: '' });
       turn++;
     }
     return { anim: true, draw: function (w, h) {
-      while (turn < Math.min(picks.length * 2, 1 + Math.floor(T() / 3.5))) next();
-      var total = lines.join('\n'), shown = Math.floor(T() * 45), vis = [], used = 0;
-      for (var i = 0; i < lines.length && used < shown; i++) { vis.push(lines[i].slice(0, shown - used)); used += lines[i].length + 1; }
+      while (turn < Math.min(picks.length, 1 + Math.floor(T() / 3))) next();
+      var shown = Math.floor(T() * 40), vis = [], used = 0;
+      for (var i = 0; i < lines.length && used < shown; i++) { vis.push(lines[i].s.slice(0, shown - used)); used += lines[i].s.length + 1; }
       return vis.slice(-Math.max(1, h)).map(function (l) { return ' ' + l.slice(0, w - 1); }).join('\n');
     } };
   }
@@ -378,7 +393,7 @@
     { id: 'burroughs', name: 'Cut-up', by: 'William Burroughs', blurb: 'A poem typed out from the block\'s own words: method names, token symbols, and anything people wrote into their transactions.',
       steps: function (P, d) { var w1 = Math.min(d.W, 64), h1 = Math.min(d.H, 16); return [{ say: 'open a text editor called Cutup' }, { say: 'open a gradient window' },
         { bind: [cutupGen(P), null], rects: [{ x: Math.floor((d.W - w1) / 2), y: Math.floor((d.H - h1) / 2), w: w1, h: h1 }, { x: 0, y: 0, w: d.W, h: d.H }], front: 0 }]; } }
-    , { id: 'talk', name: 'Conversation', by: 'Wib & Wob', blurb: 'Wob turns each transaction into an image the tiny model knows and it answers clearly. Wib feeds it the raw words and it babbles. Some turns come out scrambled.',
+    , { id: 'talk', name: 'Conversation', by: 'Wib&Wob', blurb: 'Every line is the tiny model\'s. Wob asks it for a poem about the image each transaction suggests; Wib hands it the raw method names and it babbles, or Wib puts them into Wob\'s line. Scramble cuts in on some turns, scrambled.',
       steps: function (P, d) { return [{ say: 'open a text editor called Chat' }, { say: FACTS }, { bind: [talkGen(P, L), facts(P)], rects: withFacts(d) }]; } }
   ];
   root.NanoLenses = L;
