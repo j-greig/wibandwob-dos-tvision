@@ -1,0 +1,50 @@
+{
+  "page": "dist-web/nano-desk.html",
+  "models": [
+    0,
+    1
+  ],
+  "shots": [
+    {
+      "id": "plan",
+      "request": "open a text editor titled Plan with the lines one and two, and a cube beside it",
+      "note": "The model copies Plan, one and two out of the request; the executor puts the two windows side by side."
+    },
+    {
+      "id": "week",
+      "request": "write monday to friday one per line in a text editor named week"
+    },
+    {
+      "id": "column",
+      "request": "open three gradient windows stacked in one column, none overlapping"
+    },
+    {
+      "id": "grid",
+      "request": "make a 2 by 3 grid of six gradient windows, none overlapping",
+      "note": "Two rows of three: `|` in `layout` starts a new row."
+    },
+    {
+      "id": "hello",
+      "request": "open text editor, type HELLO big FIGlet",
+      "note": "`figlet` writes big letters made of characters."
+    },
+    {
+      "id": "alive",
+      "request": "open a life window and a text editor, write 'alive' in the editor, then make the life window active"
+    },
+    {
+      "id": "keep",
+      "setup": [
+        "open a text editor titled Keep",
+        "open a cube window and a gradient window"
+      ],
+      "request": "close every window except Keep and make it fill the screen",
+      "note": "The desk had three more windows before this request (made by the setup requests in `shots.json`). The program names no window it opened: selectors find windows already on the desk."
+    },
+    {
+      "id": "leftright",
+      "request": "open Left with alpha and Right with beta",
+      "note": "Wrong, both models. A request with two separate parts is the weak spot: each opens only Left, and nano-big even copies the word Right into it as text."
+    }
+  ]
+}

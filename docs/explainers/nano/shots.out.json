@@ -1,0 +1,146 @@
+{
+  "plan": {
+    "request": "open a text editor titled Plan with the lines one and two, and a cube beside it",
+    "note": "",
+    "models": {
+      "0": {
+        "name": "nano (288 KB)",
+        "program": "open $a text_editor title \" Plan \" ; open $b cube ; write $a \" one / two \" ; layout $a $b",
+        "ms": 97,
+        "png": "plan-m0.png"
+      },
+      "1": {
+        "name": "nano-big (1172 KB)",
+        "program": "open $a text_editor title \" Plan \" ; open $b cube ; write $a \" one / two \" ; layout $a $b",
+        "ms": 415,
+        "png": "plan-m0.png"
+      }
+    }
+  },
+  "week": {
+    "request": "write monday to friday one per line in a text editor named week",
+    "note": "",
+    "models": {
+      "0": {
+        "name": "nano (288 KB)",
+        "program": "open $a text_editor title \" week \" ; write $a \" monday / tuesday / wednesday / thursday / friday \"",
+        "ms": 64,
+        "png": "week-m0.png"
+      },
+      "1": {
+        "name": "nano-big (1172 KB)",
+        "program": "open $a text_editor title \" week \" ; write $a \" monday / tuesday / wednesday / thursday / friday \"",
+        "ms": 348,
+        "png": "week-m0.png"
+      }
+    }
+  },
+  "column": {
+    "request": "open three gradient windows stacked in one column, none overlapping",
+    "note": "",
+    "models": {
+      "0": {
+        "name": "nano (288 KB)",
+        "program": "open $a gradient ; open $b gradient ; open $c gradient ; layout $a | $b | $c",
+        "ms": 86,
+        "png": "column-m0.png"
+      },
+      "1": {
+        "name": "nano-big (1172 KB)",
+        "program": "open $a gradient ; open $b gradient ; open $c gradient ; layout $a | $b | $c",
+        "ms": 394,
+        "png": "column-m0.png"
+      }
+    }
+  },
+  "grid": {
+    "request": "make a 2 by 3 grid of six gradient windows, none overlapping",
+    "note": "",
+    "models": {
+      "0": {
+        "name": "nano (288 KB)",
+        "program": "open $a gradient ; open $b gradient ; open $c gradient ; open $d gradient ; open $e gradient ; open $f gradient ; layout $a $b $c | $d $e $f",
+        "ms": 125,
+        "png": "grid-m0.png"
+      },
+      "1": {
+        "name": "nano-big (1172 KB)",
+        "program": "open $a gradient ; open $b gradient ; open $c gradient ; open $d gradient ; open $e gradient ; open $f gradient ; layout $a $b $c | $d $e $f",
+        "ms": 812,
+        "png": "grid-m0.png"
+      }
+    }
+  },
+  "hello": {
+    "request": "open text editor, type HELLO big FIGlet",
+    "note": "`figlet` writes big letters made of characters.",
+    "models": {
+      "0": {
+        "name": "nano (288 KB)",
+        "program": "open $a text_editor ; figlet $a \" HELLO \" standard",
+        "ms": 28,
+        "png": "hello-m0.png"
+      },
+      "1": {
+        "name": "nano-big (1172 KB)",
+        "program": "open $a text_editor ; figlet $a \" HELLO \" standard",
+        "ms": 92,
+        "png": "hello-m0.png"
+      }
+    }
+  },
+  "alive": {
+    "request": "open a life window and a text editor, write 'alive' in the editor, then make the life window active",
+    "note": "",
+    "models": {
+      "0": {
+        "name": "nano (288 KB)",
+        "program": "open $a life ; open $b text_editor ; write $b \" alive \" ; focus $a",
+        "ms": 74,
+        "png": "alive-m0.png"
+      },
+      "1": {
+        "name": "nano-big (1172 KB)",
+        "program": "open $a life ; open $b text_editor ; write $b \" alive \" ; focus $a",
+        "ms": 236,
+        "png": "alive-m0.png"
+      }
+    }
+  },
+  "keep": {
+    "request": "close every window except Keep and make it fill the screen",
+    "note": "",
+    "models": {
+      "0": {
+        "name": "nano (288 KB)",
+        "program": "keep [ title \" Keep \" ] ; fill [ title \" Keep \" ] full",
+        "ms": 42,
+        "png": "keep-m0.png"
+      },
+      "1": {
+        "name": "nano-big (1172 KB)",
+        "program": "keep [ title \" Keep \" ] ; fill [ title \" Keep \" ] full",
+        "ms": 251,
+        "png": "keep-m0.png"
+      }
+    }
+  },
+  "leftright": {
+    "request": "open Left with alpha and Right with beta",
+    "note": "",
+    "models": {
+      "0": {
+        "name": "nano (288 KB)",
+        "program": "open $a text_editor title \" Left \" ; write $a \" alpha / beta \"",
+        "ms": 48,
+        "png": "leftright-m0.png"
+      },
+      "1": {
+        "name": "nano-big (1172 KB)",
+        "program": "open $a text_editor title \" Left \" ; write $a \" alpha / Right \"",
+        "ms": 371,
+        "png": "leftright-m1.png"
+      }
+    }
+  }
+}
