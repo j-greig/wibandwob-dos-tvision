@@ -86,7 +86,7 @@ def _pack_cols(cols, sizes, gap, x0, y0, bw, bh, out):
         y = y0 + (bh - ch) // 2
         for i in c:
             w, h = sizes[i]
-            out[i] = {"x": x + (cw - w) // 2, "y": y, "w": w, "h": h}
+            out[i] = {"x": x, "y": y, "w": w, "h": h}  # a column shares its left edge
             y += h + gap
         x += cw + gap
     return sum(cws) + gap * (len(cols) - 1), max(chs)
@@ -734,6 +734,15 @@ def find_primers(api: httpx.Client, query: str, W: int, H: int, limit: int = 12)
     description or alt text, 0.5 for a prefix match of 5+ letters. Each word that has fitting art gets its
     best primer into the result first; the rest are filled by rank. topics says, per word, whether art is
     shown, matched but cut by the limit, matched but larger than the desktop, or absent."""
+    cat = primer_catalogue(api)
+    joined = "-".join(re.findall(r"[a-z0-9]+", query.lower()))
+    exact = [n for n in cat if re.search(rf"(^|-){re.escape(n)}(-|$)", joined)]
+    if exact:  # the query names primers outright: return just those, so a count asks for repeats of them
+        tags = primer_tags()
+        return {"query": query, "desktop": f"{W}x{H}",
+                "primers": [{"name": n, "w": primer_dims(cat[n])[0], "h": primer_dims(cat[n])[1],
+                             "alt": tags.get(n, {}).get("alt", ""), "matches": "exact name"} for n in exact],
+                "note": "exact primer name; for N of them, repeat this name N times in compose_primers names"}
     words = [w for w in re.findall(r"[a-z]+", query.lower()) if len(w) > 2 and w not in STOP]
     stems = {w: w[:-1] if w.endswith("s") and len(w) > 3 else w for w in words}
     tags = primer_tags()
