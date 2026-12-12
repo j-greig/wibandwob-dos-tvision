@@ -143,6 +143,9 @@ class Executor {
   }
   async run(toks) { for (const st of splitStatements(toks)) { await this.step(st); this.log.push(st.join(" ")); } }
   async step(t) {
+    // "write CAT in big letters" with no editor open: open one for it instead of failing
+    if (/^(write|replace|figlet)$/.test(t[0]) && t.slice(1, 5).join(" ") === "[ type text_editor ]" &&
+        !(await this.select(t, 1))[0].length) await this.step(["open", "$h", "text_editor"]);
     const op = t[0];
     if (op === "open") {
       const v = t[1], typ = t[2], args = { type: typ }, rest = t.slice(3);
