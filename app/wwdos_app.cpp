@@ -857,8 +857,6 @@ public:
             return;
         }
         TStatusLine::draw();
-        // Below 80 columns (a phone) the keys come first: the indicators go
-        // only where they leave the items whole (rightmost first).
         drawApiIndicator();
         drawLlmIndicator();
         drawLife();
@@ -867,9 +865,7 @@ public:
 
 private:
     // The first column after the status items, as TStatusLine::draw lays them out.
-    // From 80 columns up the indicators keep their places, as they always have.
     int itemsEnd() const {
-        if (size.x >= 80) return 0;
         int x = 0;
         for (TStatusItem* p = items; p; p = p->next)
             if (p->text) x += cstrlen(p->text) + 2;
@@ -898,7 +894,7 @@ private:
         if (s.empty()) return;
         int len = (int)strwidth(s.c_str());
         int xPos = size.x - len - 22;
-        if (xPos < 1 || xPos < itemsEnd()) return;
+        if (xPos < 1 || xPos - 1 < itemsEnd()) return;
         TDrawBuffer b;
         TAttrPair c = getColor(0x0301);
         b.moveChar(0, ' ', c, len + 2);
