@@ -1,0 +1,7 @@
+{
+  "page": "dist-web/nano-desk.html",
+  "models": [0],
+  "shots": [
+    {"id": "first", "request": "open a cube window and a gradient window side by side", "note": ""}
+  ]
+}
