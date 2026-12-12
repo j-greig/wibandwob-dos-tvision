@@ -138,6 +138,49 @@
     return Object.keys(m).map(function (k) { return [k, m[k]]; }).sort(function (a, b) { return b[1] - a[1]; });
   }
 
+
+  // ---------- monitors: what each box's transaction did, and which monitor a block picks ----------
+  var KINDS = { xf: 'transfer', sw: 'swap', ap: 'approve', mi: 'mint/deposit', bu: 'burn/withdraw', sd: 'ETH send', fl: 'failed', ot: 'other' };
+  function txm(t) { return (Array.isArray(t) ? t[5] : t.method) || ''; }
+  function kindOf(t) {
+    if (!t) return 'ot';
+    if (Array.isArray(t) && t[6] === 0) return 'fl';
+    var m = txm(t).toLowerCase();
+    if (!m) return (Array.isArray(t) ? t[2] : t.value) > 0 ? 'sd' : 'ot';
+    if (/swap|trade|exactinput|exactoutput/.test(m)) return 'sw';
+    if (/approve|permit/.test(m)) return 'ap';
+    if (/transfer/.test(m)) return 'xf';
+    if (/mint|deposit|stake|supply|claim/.test(m)) return 'mi';
+    if (/burn|withdraw|redeem|unstake/.test(m)) return 'bu';
+    return 'ot';
+  }
+  // Auto: how full the block is picks the monitor
+  var MONITORS = ['dos', 'mono', 'amber', 'green', 'ega'];
+  var AUTO = [[0.35, 'mono'], [0.55, 'green'], [0.75, 'dos'], [0.88, 'amber'], [9, 'ega']];
+  function autoMonitor(b) { var f = b.full || 0; for (var i = 0; i < AUTO.length; i++) if (f < AUTO[i][0]) return AUTO[i][1]; return 'ega'; }
+  function autoRule() { return 'Auto: gas <35% Mono · <55% Green · <75% DOS · <88% Amber · else EGA'; }
+  // one transaction per box: the first unused tx whose method (or token, or text) gave the box its word
+  function assignTxs(b, rows) {
+    var txs = b.txs || [], used = new Set(), tips = txs.map(function (t) { return Array.isArray(t) ? t[4] : (t.tip || 0); }).sort(function (a, c) { return a - c; });
+    var med = tips.length ? tips[Math.floor(tips.length / 2)] : 0, ents = b.ents || [];
+    function fits(t, w) {
+      if (split(txm(t)).indexOf(w) >= 0) return true;
+      if (!Array.isArray(t)) return false;
+      return [t[0], t[1]].some(function (i) { return ents[i] && ents[i][2] && String(ents[i][0]).toLowerCase() === w; });
+    }
+    var next = 0;
+    rows.forEach(function (row) {
+      var ti = -1, i;
+      if (row.word) for (i = 0; i < txs.length; i++) if (!used.has(i) && fits(txs[i], row.word)) { ti = i; break; }
+      if (ti < 0) { while (next < txs.length && used.has(next)) next++; if (next < txs.length) ti = next; }
+      if (ti >= 0) used.add(ti);
+      var t = txs[ti];
+      row.ti = ti; row.kind = row.holds && /^panel/.test(row.holds) ? 'pn' : kindOf(t);
+      row.hi = !!t && (Array.isArray(t) ? t[4] : (t.tip || 0)) > med;
+    });
+  }
+  function tones(r) { var o = {}; r.rows.forEach(function (row) { o[row.no] = row.kind + (row.hi ? ' hi' : ''); }); o[r.steps] = 'rf'; return o; }
+
   // ---------- lattice ----------
   function layout(rnd) {
     var hs;
@@ -320,19 +363,21 @@
       if (p2) { S.place(p2.e.L, OX + c2 * PW + 2 + rnd.int(0, Math.max(0, PW - 4 - p2.e.w)), roof2 - p2.e.h, 6, p2.e.kind); used.add(p2.e.id); rows.push({ no: null, roof: c2, word: a2.word, prog: a2.prog, holds: label(p2.e), matched: p2.matched, e: p2.e }); }
     }
     S.cur = 0;
+    assignTxs(b, rows);
     'wib&wob'.split('').forEach(function (ch, i) { S.put(W - 9 + i, H - 2, ch, 99, 'sg'); });
-    return { S: S, W: W, H: H, rows: rows, sign: signRow, hs: hs, asks: asks, steps: boxes.length + 1 };
+    return { monitor: autoMonitor(b), S: S, W: W, H: H, rows: rows, sign: signRow, hs: hs, asks: asks, steps: boxes.length + 1 };
   }
   function label(e) { return e.kind === 'jgs' ? e.title + ' (jgs)' : e.name; }
 
   // HTML for the sheet: runs of one class become one span. With `upto`, cells drawn by a later step are left blank
   // (the reveal: one box at a time) and cells of step `upto` itself get the class `nw` so the page can fade them in.
-  function html(S, upto) {
+  function html(S, upto, tone) {
     var out = [], all = upto == null;
     for (var y = 0; y < S.ch.length; y++) {
       var line = '', cur = null, buf = '';
       for (var x = 0; x < S.ch[y].length; x++) {
         var g = S.g[y][x], hid = !all && g > upto, c = hid ? '' : S.cls[y][x];
+        if (c && tone && tone[g] && (c === 'jgs' || c === 'primer' || c === 'pn')) c += ' k' + tone[g];
         if (c && !all && g === upto) c += ' nw';
         if (c !== cur) { if (buf) line += cur ? '<span class="' + cur + '">' + esc(buf) + '</span>' : esc(buf); buf = ''; cur = c; }
         buf += hid ? ' ' : S.ch[y][x];
@@ -408,5 +453,5 @@
       pk(pool) + ' ' + pk(syms) + ' ' + pk(pool) + ' ' + pk(syms), 'and ' + P.eth.toFixed(1) + ' ether, moved'];
   }
 
-  root.NanoCabinet = { build: build, html: html, text: text, talk: talk, cutup: cutup, W: W, H: H };
+  root.NanoCabinet = { tones: tones, autoMonitor: autoMonitor, autoRule: autoRule, KINDS: KINDS, MONITORS: MONITORS, build: build, html: html, text: text, talk: talk, cutup: cutup, W: W, H: H };
 })(typeof window !== 'undefined' ? window : this);

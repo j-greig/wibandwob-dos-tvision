@@ -23,9 +23,32 @@ main { flex: 1; min-height: 0; display: flex; }
 #time .tv.now .lbl { color: var(--yellow); }
 #stage { flex: 1; min-width: 0; overflow: auto; display: flex; align-items: flex-start; justify-content: center; padding: 8px; background: #000; }
 #sheet { margin: 0; line-height: 1; white-space: pre; color: var(--grey); }
-pre .wb { color: #3a3a5a; } pre .wf { color: #6a6a9a; } pre .no { color: var(--yellow); }
-pre .jgs { color: #d8d8d8; } pre .primer { color: var(--cyan); } pre .fg { color: var(--yellow); }
-pre .pn { color: #55ff55; } pre .sg { color: var(--white); }
+/* monitors: each a fixed palette; --l0..--l3 are its brightness steps, --k* the ink of each transaction kind */
+.mon-dos { --desk: #0000aa; --l0: #000000; --l1: #aaaaaa; --l2: #aaaaaa; --l3: #ffffff; --kxf: #55ffff; --ksw: #ffff55; --kap: #aaaaaa; --kmi: #ffffff; --kbu: #aaaaaa; --ksd: #ffffff; --kfl: #aaaaaa; --kot: #aaaaaa; --kpn: #ffffff; --krf: #ffffff; --acc: #ffff55; --txt: #ffffff; --bar: #aaaaaa; --barfg: #000; --side: #0000aa; --link: #55ffff; }
+.mon-mono { --desk: #000; --l0: #555555; --l1: #555555; --l2: #aaaaaa; --l3: #ffffff; --kxf: #aaaaaa; --ksw: #ffffff; --kap: #555555; --kmi: #ffffff; --kbu: #555555; --ksd: #aaaaaa; --kfl: #555555; --kot: #555555; --kpn: #aaaaaa; --krf: #ffffff; --acc: #ffffff; --txt: #aaaaaa; --bar: #aaaaaa; --barfg: #000; --side: #000; --link: #ffffff; }
+.mon-amber { --desk: #000; --l0: #3d2600; --l1: #7a4c00; --l2: #c88400; --l3: #ffb000; --kxf: #c88400; --ksw: #ffb000; --kap: #7a4c00; --kmi: #ffb000; --kbu: #7a4c00; --ksd: #c88400; --kfl: #7a4c00; --kot: #7a4c00; --kpn: #c88400; --krf: #ffb000; --acc: #ffb000; --txt: #c88400; --bar: #c88400; --barfg: #000; --side: #000; --link: #ffb000; }
+.mon-green { --desk: #000; --l0: #003a00; --l1: #006600; --l2: #00aa00; --l3: #55ff55; --kxf: #00aa00; --ksw: #55ff55; --kap: #006600; --kmi: #55ff55; --kbu: #006600; --ksd: #00aa00; --kfl: #006600; --kot: #006600; --kpn: #00aa00; --krf: #55ff55; --acc: #55ff55; --txt: #00aa00; --bar: #00aa00; --barfg: #000; --side: #000; --link: #55ff55; }
+.mon-ega { --desk: #000; --l0: #0000aa; --l1: #555555; --l2: #aaaaaa; --l3: #ffffff; --kxf: #00aaaa; --kxf-hi: #55ffff; --ksw: #aa00aa; --ksw-hi: #ff55ff; --kap: #aa5500; --kap-hi: #ffff55; --kmi: #00aa00; --kmi-hi: #55ff55; --kbu: #aa0000; --kbu-hi: #ff5555; --kfl: #aa0000; --kfl-hi: #ff5555; --ksd: #aaaaaa; --ksd-hi: #ffffff; --kot: #555555; --kot-hi: #aaaaaa; --kpn: #55ff55; --krf: #ffff55; --acc: #ffff55; --txt: #ffffff; --bar: #aaaaaa; --barfg: #000; --side: #0000aa; --link: #55ffff; }
+pre[class*="mon-"] { background: var(--desk); color: var(--l2); }
+.f0 .wb { color: var(--l0); } .f0 .wf { color: var(--l1); } .f1 .wb { color: var(--l1); } .f1 .wf { color: var(--l2); } .f2 .wb { color: var(--l2); } .f2 .wf { color: var(--l3); }
+pre .no, pre .fg { color: var(--acc); } pre .sg { color: var(--l3); } pre .jgs, pre .primer { color: var(--l2); }
+.kxf { color: var(--kxf); } .ksw { color: var(--ksw); } .kap { color: var(--kap); } .kmi { color: var(--kmi); } .kbu { color: var(--kbu); } .ksd { color: var(--ksd); } .kfl { color: var(--kfl); } .kot { color: var(--kot); } .kpn { color: var(--kpn); } .krf { color: var(--krf); }
+.kxf.hi { color: var(--kxf-hi, var(--kxf)); } .ksw.hi { color: var(--ksw-hi, var(--ksw)); } .kap.hi { color: var(--kap-hi, var(--kap)); } .kmi.hi { color: var(--kmi-hi, var(--kmi)); } .kbu.hi { color: var(--kbu-hi, var(--kbu)); } .ksd.hi { color: var(--ksd-hi, var(--ksd)); } .kfl.hi { color: var(--kfl-hi, var(--kfl)); } .kot.hi { color: var(--kot-hi, var(--kot)); }
+pre.mon-amber { text-shadow: 0 0 3px rgba(255, 176, 0, 0.35); }
+body[class*="mon-"] #stage { background: var(--desk); }
+body[class*="mon-"] aside { background: var(--side); color: var(--txt); }
+body[class*="mon-"] aside .pnl { --pnl-bar-bg: var(--bar); --pnl-bar-fg: var(--barfg); }
+body[class*="mon-"] #ethlink { color: var(--link); background: transparent; }
+body[class*="mon-"] #time .lbl { color: var(--txt); } body[class*="mon-"] #time .tv.now .lbl { color: var(--acc); }
+/* single-hue monitors: the sidebar talks in the monitor's own inks */
+:is(.mon-mono, .mon-amber, .mon-green) :is(#feed .wib, #cut .wib) { color: var(--l3); }
+:is(.mon-mono, .mon-amber, .mon-green) :is(#feed .wob, #cut .wob, #boxes .p, #ethlink) { color: var(--l2); }
+:is(.mon-mono, .mon-amber, .mon-green) :is(#feed .tx, #feed .cat, #boxes .d) { color: var(--l1); }
+:is(.mon-mono, .mon-amber, .mon-green) :is(#feed .hd, #boxes .m) { color: var(--l3); }
+:is(.mon-mono, .mon-amber, .mon-green) #cut .now { background: var(--l0); }
+:is(.mon-mono, .mon-amber, .mon-green) button.b { background: var(--l2); } :is(.mon-mono, .mon-amber, .mon-green) button.b[aria-pressed="true"] { background: var(--l3); }
+body.mon-amber aside { text-shadow: 0 0 3px rgba(255, 176, 0, 0.3); }
+#legend { margin-top: 2px; } #legend span { margin-right: 1ch; white-space: nowrap; }
 #sheet .nw { animation: nw 0.6s ease-out; }
 @keyframes nw { from { opacity: 0; } }
 aside { width: 300px; flex: none; min-height: 0; background: var(--blue); color: var(--white); display: flex; flex-direction: column; border-left: 1px solid #000; }
@@ -107,6 +130,7 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
 </div>
 <header id="menu">
   <span class="name">≡ WibWob-DOS · cabinet</span>
+  <button class="b" id="monitor" title="cycle the monitor: Auto picks one from how full the block is">Auto</button>
   <button class="b" id="voice" aria-pressed="false" title="Wib&amp;Wob read aloud">Voice</button>
   <button class="b" id="speak" title="which panel the voices read">speak: cut-up</button>
   <button id="hide" type="button" aria-label="Hide panels" title="hide the panels">⇥</button>
@@ -206,6 +230,29 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
   $('withvoice').onclick = function () { enter(true); };
   $('silent').onclick = function () { enter(false); };
 
+  // ---------- monitor ----------
+  var MON_NAMES = { auto: 'Auto', dos: 'DOS', mono: 'Mono', amber: 'Amber', green: 'Green', ega: 'EGA' }, MON_CYCLE = ['auto', 'dos', 'mono', 'amber', 'green', 'ega'];
+  var mon = 'auto'; try { mon = localStorage.getItem('cabinet.monitor') || 'auto'; } catch (e) {}
+  if (!MON_NAMES[mon]) mon = 'auto';
+  function monOf(b, r) { return mon === 'auto' ? (r || get(b)).monitor : mon; }
+  function fullStep(b) { var f = b.full || 0; return f < 0.5 ? 0 : f < 0.85 ? 1 : 2; }
+  function legend(b, r, mn) {
+    var K = NanoCabinet.KINDS, seen = {}; r.rows.forEach(function (x) { if (x.kind && K[x.kind]) seen[x.kind] = 1; });
+    var h = '<div id="legend">monitor ' + MON_NAMES[mn] + (mon === 'auto' ? ' (' + Math.round((b.full || 0) * 100) + '% gas)<br>' + esc(NanoCabinet.autoRule()) : '') + '<br>';
+    h += Object.keys(K).filter(function (k) { return seen[k]; }).map(function (k) { return '<span class="k' + k + (mn === 'ega' ? ' hi' : '') + '">■ ' + K[k] + '</span>'; }).join('');
+    if (mn === 'ega') h += '<br>bright = tip above the block median';
+    return h + '<br>wires ' + ['dim: gas under 50%', 'normal: gas 50–85%', 'bright: gas over 85%'][fullStep(b)] + '</div>';
+  }
+  $('monitor').textContent = 'Monitor: ' + MON_NAMES[mon];
+  $('monitor').onclick = function () {
+    mon = MON_CYCLE[(MON_CYCLE.indexOf(mon) + 1) % MON_CYCLE.length];
+    try { localStorage.setItem('cabinet.monitor', mon); } catch (e) {}
+    this.textContent = 'Monitor: ' + MON_NAMES[mon];
+    var b = blocks[at], r = b && get(b); if (!r) return;
+    clearInterval(reveal); reveal = null; $('sheet').innerHTML = NanoCabinet.html(r.S, null, NanoCabinet.tones(r));
+    show();
+  };
+
   // ---------- stage ----------
   function fit() {
     var st = $('stage'), sh = $('sheet');
@@ -218,11 +265,11 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
   function startReveal(r) {
     clearInterval(reveal);
     var k = 0, sh = $('sheet');
-    sh.innerHTML = NanoCabinet.html(r.S, 0);
+    sh.innerHTML = NanoCabinet.html(r.S, 0, NanoCabinet.tones(r));
     reveal = setInterval(function () {
       k++;
-      if (k > r.steps) { clearInterval(reveal); reveal = null; sh.innerHTML = NanoCabinet.html(r.S); return; }
-      sh.innerHTML = NanoCabinet.html(r.S, k);
+      if (k > r.steps) { clearInterval(reveal); reveal = null; sh.innerHTML = NanoCabinet.html(r.S, null, NanoCabinet.tones(r)); return; }
+      sh.innerHTML = NanoCabinet.html(r.S, k, NanoCabinet.tones(r));
       if (k === r.steps && r.sign) say(r.sign.word, 'wib');
     }, Math.max(180, Math.min(450, 7000 / r.steps)));
   }
@@ -230,12 +277,15 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
     var b = blocks[at]; if (!b) return;
     var r = get(b), fresh = shown !== b.number;
     shown = b.number;
+    var mn = monOf(b, r);
+    document.body.className = document.body.className.replace(/\s*mon-\w+|\s*f\d/g, '') + ' mon-' + mn;
+    $('sheet').className = 'mon-' + mn + ' f' + fullStep(b);
     if (fresh) startReveal(r);
     var n = b.txs ? b.txs.length : 0;
     $('ethlink').href = 'https://etherscan.io/block/' + b.number;
     $('ethlink').textContent = 'block ' + b.number + ' on etherscan ↗';
     $('blk').innerHTML = 'No. ' + b.number + (b.live ? ' · live' : ' · recorded') + '<br>' + n + ' txs · ' + Math.round((b.full || 0) * 100) + '% gas · ' +
-      (b.baseFeeGwei || 0).toFixed(3) + ' gwei<br>hash ' + esc(String(b.hash).slice(0, 18)) + '…';
+      (b.baseFeeGwei || 0).toFixed(3) + ' gwei<br>hash ' + esc(String(b.hash).slice(0, 18)) + '…' + legend(b, r, mn);
     $('boxes').innerHTML = r.rows.map(function (x) {
       var no = x.no ? (x.no < 10 ? '0' : '') + x.no : 'roof';
       var h = '<div>' + no + ' ' + esc(x.holds || 'empty') + '</div>';
@@ -293,14 +343,14 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
   // ---------- time column: the last blocks as tiny sheets, newest at top ----------
   function timeline() {
     var nav = $('time'), list = blocks.slice(-KEEP).reverse();
-    var key = list.map(function (b) { return b.number; }).join(',');
+    var key = mon + ':' + list.map(function (b) { return b.number; }).join(',');
     if (nav.dataset.key !== key) {
       nav.dataset.key = key; nav.innerHTML = '';
       list.forEach(function (b, age) {
         var t = document.createElement('button'), pre = document.createElement('pre'), lbl = document.createElement('span');
         t.className = 'tv' + (age === 0 ? ' now' : ''); t.dataset.n = b.number; t.type = 'button';
         t.style.opacity = Math.max(0.3, 1 - age * 0.08).toFixed(2);
-        pre.innerHTML = NanoCabinet.html(get(b).S); pre.setAttribute('aria-hidden', 'true');
+        var gb = get(b); pre.innerHTML = NanoCabinet.html(gb.S, null, NanoCabinet.tones(gb)); pre.className = 'mon-' + monOf(b, gb) + ' f' + fullStep(b); pre.setAttribute('aria-hidden', 'true');
         lbl.className = 'lbl'; lbl.textContent = (age === 0 ? 'now · ' : '') + b.number;
         t.title = age === 0 ? 'the newest block, and follow' : 'show block ' + b.number;
         t.appendChild(pre); t.appendChild(lbl);
