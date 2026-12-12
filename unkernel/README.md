@@ -128,3 +128,30 @@ This is a local packaging and playback test for an NFT viewer. The output is abo
 far larger than the minimal film player. It needs a browser with WebAssembly JSPI and
 permission to execute scripts. No contract, chain storage or public viewer is changed by
 this build. The generated file stays out of Git.
+
+## Composing the opening desk
+
+The standalone page chooses the first layout that fits at launch. A wide screen gets
+[Chorus](layouts/chorus.ctl), a phone gets [Duet](layouts/duet.ctl). The viewer can still
+move and close the windows. Resizing keeps their changes. Reload to recompose, or append
+`?boot=1` to see the usual boot screen.
+
+To make your own edition, copy a layout, edit one line per primer and pack again. A new
+composition using existing art needs no Linux rebuild. From `unkernel/` run
+
+```sh
+npm run standalone -- layouts/jelly.ctl layouts/chorus.ctl layouts/duet.ctl
+uv run smoke.py --png /tmp/scene.png
+```
+
+The check prints the chosen layout and writes desktop and phone PNGs. Read both. Use
+`x,y` for the top left and `w,h` for outer dimensions in cells. Leave two cells for the
+frame, plus a column for a static primer's scroll bar. The final window gets focus.
+Each file contains `cmd:open_primer` lines with URL-encoded values. Bare filenames resolve
+against the two public primer collections when packing. Bad paths and missing bounds
+fail with the source line. The packer centers the layout as a group.
+
+For an agent driving a page, wait for `window.wwdosReady`. Read `window.wwdosScene` and
+`JSON.parse(await window.wwdos("cmd:get_state"))` before placing anything. A terminal's
+contents and OSC status are available through the same IPC commands as the native desk.
+A reload starts a fresh machine, so keep the composition in the layout file.

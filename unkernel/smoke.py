@@ -21,17 +21,25 @@ def command(page, name, **args):
 
 
 def exercise(page, output):
-    page.wait_for_function("window.wwdos && window.bootMs", timeout=15000)
+    page.wait_for_function("window.wwdosReady && window.bootMs", timeout=15000)
     page.wait_for_function("term.buffer.active.getLine(0)?.translateToString(true).includes('File')")
     assert page.evaluate('document.fonts.check(\'16px "WibWob Cell"\')')
     size = json.loads(command(page, "get_canvas_size"))
-    page.keyboard.press("Enter")
+    scene = page.evaluate("window.wwdosScene")
+    state = json.loads(command(page, "get_state"))
+    if scene:
+        assert state["windows"]
+        for win in state["windows"]:
+            assert win["type"] == "frame_player"
+            assert 0 <= win["x"] <= size["width"] - win["w"]
+            assert 0 <= win["y"] <= size["height"] - 1 - win["h"]
+        page.wait_for_function("() => new Promise(resolve => term.write('', () => resolve(true)))")
+        if output:
+            page.screenshot(path=output)
     command(page, "open_primer", path="/wwdos/modules/example-primers/primers/wibwob-faces.txt",
             title="Symbients", x=1, y=1, w=34, h=20)
     page.wait_for_function("""() => Array.from({length: term.rows}, (_, i) =>
         term.buffer.active.getLine(i)?.translateToString()).join('').includes('THE SYMBIENTS')""")
-    if output:
-        page.screenshot(path=output)
     tid = json.loads(command(page, "open_terminal", title="Guest", x=2, y=2, w=40, h=12))["id"]
     command(page, "terminal_write", window_id=tid, text="uname -m\n")
     deadline = time.monotonic() + 6
@@ -39,7 +47,7 @@ def exercise(page, output):
         if time.monotonic() > deadline:
             raise TimeoutError("No aarch64 shell in the desktop")
         page.wait_for_timeout(100)
-    return dict(canvas=size, firstOutputMs=page.evaluate("window.bootMs"), pty="aarch64")
+    return dict(canvas=size, scene=scene, firstOutputMs=page.evaluate("window.bootMs"), pty="aarch64")
 
 
 def main():
@@ -58,7 +66,7 @@ def main():
         report = [exercise(page, args.png)]
         page.set_viewport_size({"width": 368, "height": 480})
         page.reload()
-        report.append(exercise(page, None))
+        report.append(exercise(page, args.png.with_suffix(".phone.png") if args.png else None))
         browser.close()
     assert not errors and not requests, (errors, requests)
     print(json.dumps({"bytes": args.html.stat().st_size, "boots": report, "network": requests}))

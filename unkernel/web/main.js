@@ -1,6 +1,7 @@
 // The WibWob-DOS machine in a browser tab: a Linux kernel (unkernel.wasm) whose whole
 // user space is wwdos.cpio.gz, shown on an xterm.js terminal. No server takes part
 // after the files are loaded.
+import { openScene } from "./scene.js";
 import { checkSupport, createKernel, wispBackend } from "/unkernel/web.mjs";
 
 const image = globalThis.wwdosImage;
@@ -56,6 +57,42 @@ function askKey() {
   });
 }
 
+async function sendCommand(vm, line) {
+  const conn = await vm.vsock.connect(7137);
+  try {
+    await conn.writable.getWriter().write(line.trim() + "\n");
+    let text = "";
+    const decoder = new TextDecoder();
+    for await (const chunk of conn.readable) text += decoder.decode(chunk, { stream: true });
+    return (text + decoder.decode()).trim();
+  } finally {
+    conn.close();
+  }
+}
+
+function connectRelay(vm) {
+  const screenText = () => Array.from({ length: term.rows }, (_, i) =>
+    term.buffer.active.getLine(i)?.translateToString(true) ?? "").join("\n");
+  // On localhost, serve.mjs relays commands to this page: POST /ctl there, answered here.
+  const relayOpen = () => {
+    const relay = new EventSource("/ctl/events");
+    relay.onmessage = async (event) => {
+      const { id, cmd, keys, screen } = JSON.parse(event.data);
+      let body;
+      try {
+        if (keys) { vm.write(keys); body = "ok"; }
+        else if (screen) body = screenText();
+        else body = await window.wwdos(cmd);
+      } catch (err) {
+        body = "err " + (err && err.message ? err.message : err);
+      }
+      fetch("/ctl/reply?id=" + id, { method: "POST", body });
+    };
+    relay.onerror = () => { if (relay.readyState === EventSource.CLOSED) setTimeout(relayOpen, 3000); };
+  };
+  relayOpen();
+}
+
 async function boot() {
   const support = await checkSupport();
   if (!support.ok) {
@@ -70,22 +107,20 @@ async function boot() {
     initrd = new Uint8Array(await response.arrayBuffer());
   }
 
-  // The network: a Wisp proxy carries the guest's TCP. serve.mjs runs one at /wisp/ (the default on
-  // localhost); ?wisp=wss://host/ names another, ?net=0 boots without a network.
   const local = !image && ["localhost", "127.0.0.1"].includes(location.hostname);
-  const wispUrl = image || params.get("net") === "0" ? null : params.get("wisp") || (local ? `ws://${location.host}/wisp/` : null);
-
-  // The API key for the desktop's model calls: asked for once, kept in this browser's storage, and handed to
-  // /init as ANTHROPIC_API_KEY at boot. ?key=1 asks again, ?key=0 boots without one.
+  const wispUrl = image || params.get("net") === "0" ? null :
+    params.get("wisp") || (local ? `ws://${location.host}/wisp/` : null);
   const apiKey = image ? null : await askKey();
-
+  const shell = params.get("shell") === "1";
+  const showArt = image && !shell && params.get("boot") !== "1";
   const vm = await createKernel({
     kernel: image?.kernel,
     initrd,
     vsock: true, // the control bridge in /init (window.wwdos)
     net: wispUrl ? wispBackend(wispUrl) : undefined,
-    // wwdos.shell=1 (?shell=1) boots to a shell on the console instead of the desktop.
-    cmdline: "console=hvc0 rdinit=/init quiet loglevel=1" + (params.get("shell") === "1" ? " wwdos.shell=1" : "") +
+    cmdline: "console=hvc0 rdinit=/init quiet loglevel=1" +
+      (shell ? " wwdos.shell=1" : "") +
+      (showArt ? " WWDOS_BOOT=0 WWDOS_THEME=ega" : "") +
       (apiKey ? " wwdos.env=1" : ""),
     memoryMiB: Number(params.get("mem") || 256),
   });
@@ -107,10 +142,10 @@ async function boot() {
   window.term = term;
   vm.resize(term.cols, term.rows);
 
-  let first = true;
+  const { promise: firstOutput, resolve: onFirst } = Promise.withResolvers();
   vm.onOutput((bytes) => {
-    if (first) {
-      first = false;
+    if (window.bootMs === undefined) {
+      onFirst();
       note.hidden = true;
       window.bootMs = Math.round(performance.now() - t0);
       console.log(`WibWob-DOS on screen after ${window.bootMs} ms`);
@@ -123,38 +158,11 @@ async function boot() {
   addEventListener("resize", () => fit.fit());
   term.focus();
 
-  // window.wwdos("cmd:open_primer path=being-jelly.txt x=4 y=2 w=40 h=20"): one command line to the
-  // desktop's command socket, through the bridge in /init (vsock port 7137); resolves to the answer.
-  window.wwdos = async (line) => {
-    const conn = await vm.vsock.connect(7137);
-    const writer = conn.writable.getWriter();
-    await writer.write(line.trim() + "\n");
-    let text = "";
-    const decoder = new TextDecoder();
-    for await (const chunk of conn.readable) text += decoder.decode(chunk, { stream: true });
-    conn.close();
-    return text.trim();
-  };
-  const screenText = () => Array.from({ length: term.rows }, (_, i) =>
-    term.buffer.active.getLine(i)?.translateToString(true) ?? "").join("\n");
-  // On localhost, serve.mjs relays commands to this page: POST /ctl there, answered here.
-  const relayOpen = () => {
-    const relay = new EventSource("/ctl/events");
-    relay.onmessage = async (event) => {
-      const { id, cmd, keys, screen } = JSON.parse(event.data);
-      let body;
-      try {
-        if (keys) { vm.write(keys); body = "ok"; }
-        else if (screen) body = screenText();
-        else body = await window.wwdos(cmd);
-      } catch (err) {
-        body = "err " + (err && err.message ? err.message : err);
-      }
-      fetch("/ctl/reply?id=" + id, { method: "POST", body });
-    };
-    relay.onerror = () => { if (relay.readyState === EventSource.CLOSED) setTimeout(relayOpen, 3000); };
-  };
-  if (local) relayOpen();
+  window.wwdos = line => sendCommand(vm, line);
+  if (showArt) await firstOutput;
+  if (showArt) window.wwdosScene = await openScene(window.wwdos, image.layouts);
+  window.wwdosReady = !shell;
+  if (local) connectRelay(vm);
 
   const { kind, reason } = await vm.exited;
   term.reset();
