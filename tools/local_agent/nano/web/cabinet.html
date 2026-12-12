@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WibWob-DOS cabinet</title>
+<meta name="claude:search" content="An ASCII cabinet of wire cube shelves drawn for each Ethereum block. A tiny in-page model reads the block's transactions and picks a drawing, primer or FIGlet word for every box. A Turbo Vision style sidebar lists each box and steps through blocks or follows mainnet live.">
+
+<style>
+:root { --t: 11px; --blue: #0000aa; --cyan: #55ffff; --grey: #aaaaaa; --white: #ffffff; --yellow: #ffff55; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #000; color: var(--grey); font: var(--t)/1.35 ui-monospace, Menlo, Consolas, monospace; }
+body { display: flex; }
+#stage { flex: 1; overflow: auto; display: flex; align-items: flex-start; justify-content: center; padding: 8px; }
+#sheet { margin: 0; line-height: 1; white-space: pre; color: var(--grey); }
+#sheet .wb { color: #3a3a5a; } #sheet .wf { color: #6a6a9a; } #sheet .no { color: var(--yellow); }
+#sheet .jgs { color: #d8d8d8; } #sheet .primer { color: var(--cyan); } #sheet .fg { color: var(--yellow); }
+#sheet .pn { color: #55ff55; } #sheet .sg { color: var(--white); }
+aside { width: 270px; flex: none; background: var(--blue); color: var(--white); display: flex; flex-direction: column; border-left: 1px solid #000; }
+aside h1 { margin: 0; padding: 3px 8px; font-size: var(--t); background: var(--grey); color: #000; font-weight: normal; }
+.win { margin: 6px; border: 3px double var(--white); padding: 4px 6px; }
+.win > .t { margin: -12px 0 4px; text-align: center; } .win > .t span { background: var(--blue); padding: 0 4px; }
+.ctl { display: flex; gap: 4px; flex-wrap: wrap; }
+button { font: inherit; background: #00aa00; color: #000; border: 0; padding: 1px 8px; box-shadow: 2px 2px 0 #000; cursor: pointer; }
+button[aria-pressed="true"] { background: var(--cyan); }
+#boxes { flex: 1; overflow: auto; min-height: 0; }
+#boxes div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#boxes .p { color: var(--cyan); } #boxes .m { color: var(--yellow); } #boxes .d { color: var(--grey); }
+#status { color: var(--yellow); }
+a { color: var(--cyan); }
+</style>
+</head>
+<body>
+<div id="stage"><pre id="sheet" aria-label="cabinet sheet">loading the model…</pre></div>
+<aside>
+  <h1>≡ WibWob-DOS · cabinet</h1>
+  <div class="win"><div class="t"><span>block</span></div>
+    <div id="blk">-</div>
+    <div class="ctl" style="margin-top:4px">
+      <button id="prev" title="older recorded block">◄</button>
+      <button id="next" title="newer recorded block">►</button>
+      <button id="follow" aria-pressed="true" title="build a cabinet from each new Ethereum block">Following</button>
+    </div>
+    <div id="status"></div>
+  </div>
+  <div class="win" style="flex:1;display:flex;flex-direction:column;min-height:0"><div class="t"><span>boxes · model</span></div>
+    <div id="boxes"></div>
+  </div>
+  <div class="win"><div class="t"><span>about</span></div>
+    <div>Wire cubes after Everywhen. The block hash cuts the lattice; each box's word comes from the block and the nano
+    WibWob-DOS model writes the program that picks its drawing.</div>
+    <div style="margin-top:4px">Drawings: Wib&amp;Wob primers and Joan G. Stark (jgs) clipart, signatures kept. Wib&amp;Wob · wibandwob.com</div>
+  </div>
+</aside>
+<script src="nano.js"></script>
+<script src="weights.js"></script>
+<script src="art.js"></script>
+<script src="fonts.js"></script>
+<script src="rich.js"></script>
+<script src="live.js"></script>
+<script src="cabinet.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var blocks = (window.RICH || []).slice(), at = blocks.length - 1, model = null, following = true, live = false, timer = null;
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+  function fit() {
+    var st = $('stage'), sh = $('sheet');
+    var fs = Math.min((st.clientHeight - 16) / NanoCabinet.H, (st.clientWidth - 16) / (NanoCabinet.W * 0.6));
+    sh.style.fontSize = Math.max(4, Math.floor(fs * 10) / 10) + 'px';
+  }
+  function show() {
+    var b = blocks[at]; if (!b) return;
+    var r = NanoCabinet.build(b, model);
+    $('sheet').innerHTML = NanoCabinet.html(r.S);
+    var n = b.txs ? b.txs.length : 0;
+    $('blk').innerHTML = 'No. ' + b.number + (b.live ? ' · live' : ' · recorded') + '<br>' + n + ' txs · ' + Math.round((b.full || 0) * 100) + '% gas · ' +
+      (b.baseFeeGwei || 0).toFixed(3) + ' gwei<br>hash ' + esc(String(b.hash).slice(0, 18)) + '…';
+    $('boxes').innerHTML = r.rows.map(function (x) {
+      var no = x.no ? (x.no < 10 ? '0' : '') + x.no : 'roof';
+      var h = '<div>' + no + ' ' + esc(x.holds || 'empty') + '</div>';
+      if (x.prog) h += '<div class="p">   ' + esc(x.prog) + (x.matched === false ? ' <span class="d">(nearest fit)</span>' : '') + '</div>';
+      return h;
+    }).join('') + (r.sign ? '<div class="m">roof sign ' + esc(r.sign.word) + ' (' + esc(r.sign.font) + ')</div>' : '');
+    fit();
+  }
+  function poll() {
+    clearTimeout(timer);
+    if (!following) return;
+    var last = blocks.length ? blocks[blocks.length - 1].number : 0;
+    var p = window.NanoLive ? NanoLive.latest(live ? last : 0) : Promise.reject(new Error('no live.js'));
+    p.then(function (b) {
+      live = true;
+      if (b && (!blocks.length || b.number > last)) { b.live = true; blocks.push(b); if (blocks.length > 40) blocks.shift(); at = blocks.length - 1; show(); }
+      $('status').textContent = 'following mainnet · next look in 12 s';
+    }).catch(function () {
+      at = (at + 1) % blocks.length; show();   // offline (a published artifact without network): replay the recorded blocks
+      $('status').textContent = 'no network: replaying recorded blocks';
+    }).then(function () { timer = setTimeout(poll, 12000); });
+  }
+  $('prev').onclick = function () { following = false; $('follow').setAttribute('aria-pressed', 'false'); at = Math.max(0, at - 1); show(); };
+  $('next').onclick = function () { following = false; $('follow').setAttribute('aria-pressed', 'false'); at = Math.min(blocks.length - 1, at + 1); show(); };
+  $('follow').onclick = function () { following = !following; this.setAttribute('aria-pressed', String(following)); if (following) poll(); else clearTimeout(timer); };
+  window.addEventListener('resize', fit);
+  var bytes = Uint8Array.from(atob(window.NANO_B64), function (c) { return c.charCodeAt(0); });
+  Nano.load(bytes.buffer).then(function (m) { model = m; show(); poll(); })
+    .catch(function (e) { $('status').textContent = 'model failed to load: ' + e.message; show(); poll(); });
+})();
+</script>
+</body>
+</html>
