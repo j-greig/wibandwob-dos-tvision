@@ -124,14 +124,20 @@ class Model(nn.Module):
         return self.nf(x) @ self.emb.weight.t()
 
 
-def from_start(path: Path, layers: int | None) -> Model:
+def from_start(path: Path, layers: int | None, hid: int | None = None) -> Model:
     ck = torch.load(path, map_location="cpu")
     cfg = dict(ck["cfg"])
     cfg.pop("CTX", None)
     old_ctx = ck["sd"]["pos.weight"].shape[0]
     keep = layers or cfg["L"]
-    m = Model(Cfg(**{**cfg, "L": keep}))
     sd = {k: v for k, v in ck["sd"].items() if not k.startswith("blocks.") or int(k.split(".")[1]) < keep}
+    if hid and hid < cfg["HID"]:  # keep the MLP units with the largest in*out weight norms
+        for i in range(keep):
+            f1, f2 = sd[f"blocks.{i}.f1.weight"], sd[f"blocks.{i}.f2.weight"]
+            top = (f1.norm(dim=1) * f2.norm(dim=0)).topk(hid).indices.sort().values
+            sd[f"blocks.{i}.f1.weight"], sd[f"blocks.{i}.f2.weight"] = f1[top].clone(), f2[:, top].clone()
+        cfg["HID"] = hid
+    m = Model(Cfg(**{**cfg, "L": keep}))
     pos = sd.pop("pos.weight")
     if old_ctx >= CTX:
         new = pos[:CTX].clone()
@@ -266,10 +272,11 @@ def loss_fn(model, x, m):
     return (lo * w).sum() / w.sum()
 
 
-def train(minutes: float, out: str, start: str | None, layers: int | None, lr: float, bs: int, seed: int) -> Model:
+def train(minutes: float, out: str, start: str | None, layers: int | None, lr: float, bs: int, seed: int,
+          hid: int | None = None) -> Model:
     torch.manual_seed(seed)
     r = random.Random(seed)
-    model = from_start(Path(start or START), layers) if not (start or "").endswith("scratch") else Model(Cfg(L=layers or 4))
+    model = from_start(Path(start or START), layers, hid) if not (start or "").endswith("scratch") else Model(Cfg(L=layers or 4))
     print("params", sum(p.numel() for p in model.parameters()), flush=True)
     opt = torch.optim.AdamW(model.parameters(), lr=lr, betas=(0.9, 0.98), weight_decay=0.01)
     t0, step, ema = time.time(), 0, None
@@ -320,6 +327,7 @@ def main() -> int:
         ap.add_argument("out")
         ap.add_argument("--from", dest="start")
         ap.add_argument("--layers", type=int)
+        ap.add_argument("--hid", type=int, help="prune MLP width to this many units")
         ap.add_argument("--lr", type=float, default=1e-3)
         ap.add_argument("--bs", type=int, default=64)
         ap.add_argument("--seed", type=int, default=0)
@@ -330,7 +338,7 @@ def main() -> int:
                 d = json.loads(ln)
                 if d.get("program"):
                     EXTRA.append((d["goal"], d["program"]))
-        m = train(a.minutes, a.out, a.start, a.layers, a.lr, a.bs, a.seed)
+        m = train(a.minutes, a.out, a.start, a.layers, a.lr, a.bs, a.seed, a.hid)
         print("bytes", export(m, a.out.replace(".pt", ".bin")))
     elif cmd == "export":
         print("bytes", export(load(rest[0]), rest[1]))
