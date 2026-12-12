@@ -138,24 +138,84 @@
         notes.push('memory: box ' + bb.row.no + ' holds the hash' + (parts.length > 1 ? ' and state root' : '') + ' as bits; ' + nd + ' of ' + mem.length + ' differ from the parent and flip');
       }
     }
-    // play.core background: the block's commonest method family picks the program, fullness sets how many cells it
-    // draws (4x4 ordered dither), the hash bytes seed its constants; only on blank cells of boxes 2+ shelf cells big
+    // play.core background. Boxes with a drawing: the block's commonest method family picks the program, the hash
+    // bytes seed it, and half the block's fullness sets how many blank cells it draws (4x4 ordered dither); cells
+    // touching the drawing stay clear, so one blank cell rings its outline. Boxes 2+ shelf cells big only.
+    // Pattern boxes (cabinet.js: the transaction has no name): every blank cell, the program and seed from that
+    // transaction's calldata, any box size.
     var bg = null, PL = root.NanoPlay;
     if (PL && C.kindOf && mode !== 'memory') {
       var kc = {}; (b.txs || []).forEach(function (t) { var k = C.kindOf(t); if (k !== 'fl') kc[k] = (kc[k] || 0) + 1; });
       var fam = Object.keys(kc).sort(function (p, q) { return kc[q] - kc[p]; })[0] || 'ot', prog = PL.P[PL.BY_KIND[fam]];
-      var seed = hexBytes(b.hash).slice(0, 4), cells = [];
+      var PROGS = Object.keys(PL.P), seed = hexBytes(b.hash).slice(0, 4), cells = [], progs = [prog], seeds = [seed], npat = 0, nthin = 0;
       r.rows.forEach(function (x) {
         if (!x.box) return;
-        var bw = x.box[1] - x.box[0], bh = x.box[3] - x.box[2];
+        var bw = x.box[1] - x.box[0], bh = x.box[3] - x.box[2], pi = 0, xx, yy;
+        if (x.pat) {
+          progs.push(PL.P[PROGS[x.pat.seed[0] % PROGS.length]]); seeds.push(x.pat.seed); pi = progs.length - 1; npat++;
+          for (yy = x.box[2] + 1; yy < x.box[3]; yy++) for (xx = x.box[0] + 1; xx < x.box[1]; xx++)
+            if (blank(xx, yy)) cells.push([xx, yy, xx - x.box[0], yy - x.box[2], bw, bh, pi]);
+          return;
+        }
         if (Math.round(bw / 27) * Math.round(bh / 15) < 2) return;
-        for (var yy = x.box[2] + 1; yy < x.box[3]; yy++) for (var xx = x.box[0] + 1; xx < x.box[1]; xx++)
-          if (blank(xx, yy) && BAYER[(yy & 3) * 4 + (xx & 3)] < (b.full || 0) * 16) cells.push([xx, yy, xx - x.box[0], yy - x.box[2], bw, bh]);
+        var inside = function (u, v) { return u > x.box[0] && u < x.box[1] && v > x.box[2] && v < x.box[3]; };
+        var clear = function (u, v) { for (var j = -1; j <= 1; j++) for (var i = -1; i <= 1; i++) if (inside(u + i, v + j) && !blank(u + i, v + j)) return false; return true; };
+        for (yy = x.box[2] + 1; yy < x.box[3]; yy++) for (xx = x.box[0] + 1; xx < x.box[1]; xx++)
+          if (blank(xx, yy) && BAYER[(yy & 3) * 4 + (xx & 3)] < (b.full || 0) * 5 && clear(xx, yy)) { cells.push([xx, yy, xx - x.box[0], yy - x.box[2], bw, bh, 0]); nthin++; }
       });
       if (cells.length) {
-        bg = { prog: prog, cells: cells, seed: seed, frame: 0, at: -1, map: {} };
-        notes.push('background: ' + prog.title + ' from play.core, for the commonest method family (' + (C.KINDS[fam] || fam) + ', ' + kc[fam] + ' txs); ' + Math.round((b.full || 0) * 100) + '% full draws ' + Math.round((b.full || 0) * 100) + '% of the empty cells; hash bytes set its constants');
+        bg = { progs: progs, seeds: seeds, cells: cells, frame: 0, at: -1, map: {} };
+        if (nthin) notes.push('background: ' + prog.title + ' from play.core, for the commonest method family (' + (C.KINDS[fam] || fam) + ', ' + kc[fam] + ' txs); ' + Math.round((b.full || 0) * 31) + '% of the blank cells behind drawings (5/16 of the block\'s fullness), never touching a drawing');
+        if (npat) notes.push('pattern boxes: ' + npat + ' transaction' + (npat > 1 ? 's' : '') + ' without a name (unknown selector, raw calldata or contract creation) fill' + (npat > 1 ? '' : 's') + ' a whole box; its calldata bytes pick the program and seed it');
       }
+    }
+    // Frames. Each line the overlay draws on a box's front frame has a cause in that box's transaction:
+    //   the three boxes whose txs used the most gas run a 3-cell light round the frame, faster for more gas;
+    //   a failed tx's frame is broken (every third cell blank) and flickers once when the block opens;
+    //   the builder's box brightens for a quarter second on each second of the slot clock;
+    //   the box whose tx the voice is reading is lit (life.speak(ti)).
+    // Under reduced motion nothing moves: the broken frames and the lit box stay, the light and the beat do not run.
+    var frames = [];
+    r.rows.forEach(function (x) {
+      if (!x.box || !x.no) return;
+      var bx = x.box, P = [], i, t = (b.txs || [])[x.ti];
+      for (i = bx[0]; i <= bx[1]; i++) P.push([i, bx[2]]);
+      for (i = bx[2] + 1; i <= bx[3]; i++) P.push([bx[1], i]);
+      for (i = bx[1] - 1; i >= bx[0]; i--) P.push([i, bx[3]]);
+      for (i = bx[3] - 1; i > bx[2]; i--) P.push([bx[0], i]);
+      P = P.filter(function (p) { var c = S.cls[p[1]] && S.cls[p[1]][p[0]]; return c === 'wf'; });
+      frames.push({ row: x, P: P, gas: Array.isArray(t) ? t[3] || 0 : 0, failed: Array.isArray(t) && t[6] === 0, builder: x.role === 'builder' });
+    });
+    var march = frames.filter(function (f) { return f.gas > 0 && !f.failed; }).sort(function (p, q) { return q.gas - p.gas; }).slice(0, 3);
+    march.forEach(function (f) { f.speed = Math.min(6, 1 + Math.log10(1 + f.gas) * 1.4); });   // cells per second: 21k gas ≈ 2, 1M ≈ 5
+    var broken = frames.filter(function (f) { return f.failed; }), builder = frames.filter(function (f) { return f.builder; })[0];
+    if (march.length) notes.push('running lights: boxes ' + march.map(function (f) { return f.row.no + ' (' + f.gas + 'k gas)'; }).join(', ') + ', the most gas used; speed follows gas');
+    if (broken.length) notes.push('broken frames: box ' + broken.map(function (f) { return f.row.no; }).join(', ') + ', failed transactions');
+    if (builder) notes.push('box ' + builder.row.no + ' beats once a second: the builder, on the slot clock');
+    self.lit = null;
+    self.speak = function (ti) { self.lit = ti == null ? null : ti; };
+
+    // Names experiment: every address gets three syllables from its first three bytes (16 consonants x 4 vowels).
+    var nameOf = C.nameOf, names = mode === 'names' && nameOf;
+    if (names) {
+      r.rows.forEach(function (x) {
+        var t = (b.txs || [])[x.ti]; if (!x.lab || !Array.isArray(t)) return;
+        var tag = ' ' + (x.tag ? x.tag.no : '') + ' ' + nameOf(b.addrs[t[0]]) + (x.tag && x.tag.method ? ' · ' + x.tag.method : '') + ' ';
+        tag = tag.slice(0, Math.max(0, x.lab[2] - 1));
+        tag.split('').forEach(function (ch, i) { cell(x.lab[0] + i, x.lab[1], ch, 'nm'); });
+      });
+      notes.push('names: each tag shows the sender as three syllables from its address bytes; the voices say the names instead of hex');
+    }
+    // Whispers experiment: the event names a tx emitted (openchain's event lookup) along the top of its box.
+    if (mode === 'whispers' && b.whisp) {
+      var nw = 0;
+      r.rows.forEach(function (x) {
+        var w = b.whisp[x.ti]; if (!x.box || !w) return;
+        var room = x.box[1] - x.box[0] - 4; if (room < 6) return;
+        var s2 = ' ' + w + ' '; if (s2.length > room) s2 = s2.slice(0, room - 2) + '… ';
+        s2.split('').forEach(function (ch, i) { cell(x.box[0] + 2 + i, x.box[2], ch, 'ws'); }); nw++;
+      });
+      notes.push('whispers: ' + nw + ' boxes show the events their tx emitted, named by openchain' + (b.frags ? '; quoted text is printable ASCII found in the calldata' : ''));
     }
     this.notes = notes;
 
@@ -165,14 +225,26 @@
       var el = (now - t0) / 1000;
       if (bg && (bg.at < 0 || (!still && now - bg.at >= 125 && !(typeof document !== "undefined" && document.hidden)))) {   // 8 fps
         bg.at = now; bg.frame++; bg.map = {};
-        var k = { time: still ? 0 : now - t0, frame: bg.frame, aspect: 0.5 }, pat = bg.prog.pattern;
+        var k = { time: still ? 0 : now - t0, frame: bg.frame, aspect: 0.5 };
         bg.cells.forEach(function (c) {
           k.cols = c[4]; k.rows = c[5];
-          var ch = pat[bg.prog.main({ x: c[2], y: c[3] }, k, bg.seed)];
-          if (ch && ch !== ' ') bg.map[c[1] * W + c[0]] = [ch, 'bg'];
+          var pr = bg.progs[c[6]], ch = pr.pattern[pr.main({ x: c[2], y: c[3] }, k, bg.seeds[c[6]])];
+          if (ch && ch !== ' ') bg.map[c[1] * W + c[0]] = [ch, c[6] ? 'bp' : 'bg'];
         });
       }
       var out = Object.assign({}, bg ? bg.map : null, base);
+      // frames
+      broken.forEach(function (f) {
+        var off = !still && el < 0.6 && Math.floor(el / 0.1) % 2 === 1;   // the one flicker: three blinks in 0.6 s
+        f.P.forEach(function (p, i) { out[p[1] * W + p[0]] = [i % 3 === 2 || off ? ' ' : S.ch[p[1]][p[0]], 'fx']; });
+      });
+      if (!still) march.forEach(function (f) {
+        var n = f.P.length; if (!n) return;
+        var hd = Math.floor(el * f.speed) % n;
+        for (var j = 0; j < 3; j++) { var p = f.P[(hd - j + n) % n]; out[p[1] * W + p[0]] = [S.ch[p[1]][p[0]], j ? 'fm' : 'fh']; }
+      });
+      if (builder && !still && (Date.now() % 1000) < 250) builder.P.forEach(function (p) { out[p[1] * W + p[0]] = [S.ch[p[1]][p[0]], 'fb']; });
+      if (self.lit != null) frames.forEach(function (f) { if (f.row.ti === self.lit) f.P.forEach(function (p) { out[p[1] * W + p[0]] = [S.ch[p[1]][p[0]], 'fs']; }); });
       // the slot clock
       var sec = Math.max(0, Math.floor(Date.now() / 1000 - b.time)), n = Math.min(12, sec);
       ('slot ' + '▮'.repeat(n) + '▯'.repeat(12 - n) + ' ' + (sec > 99 ? '99+' : sec) + ' s').split('').forEach(function (ch, i) { out[clockY * W + clockX + i] = [ch, i >= 5 && i < 5 + n ? 'cf' : 'ce']; });
@@ -193,7 +265,7 @@
       paint(out);
       if (still) return;
       if (typeof document !== 'undefined' && document.hidden) { self.tick = setTimeout(function () { render(performance.now()); }, 500); return; }
-      if (bg && !fl.length) self.tick = setTimeout(function () { render(performance.now()); }, 125);
+      if ((bg || march.length || builder || broken.length) && !fl.length) self.tick = setTimeout(function () { render(performance.now()); }, 125);
       else if (fl.length || (mem && el < 2)) self.raf = requestAnimationFrame(function (t) { setTimeout(function () { render(performance.now()); }, 33); });
       else self.tick = setTimeout(function () { render(performance.now()); }, 1000);
     }

@@ -270,6 +270,7 @@
       o.hash = b.txh ? b.txh[row.ti] : '';
       o.eth = Array.isArray(t) && t[2] ? ethStr(t[2]) + ' ETH' : '';
       o.method = txm(t) || (o.eth ? '' : 'call');
+      if (row.pat) { o.method = row.pat.why; o.eth = 'pattern from ' + row.pat.from; }
     }
     return o;
   }
@@ -277,7 +278,7 @@
     var parts = [o.no].concat(o.hash ? [shortHash(o.hash)] : [], o.method ? [o.method] : [], o.eth ? [o.eth] : []), out = '';
     for (var i = 0; i < parts.length; i++) {
       var sep = out ? (i > 1 ? ' · ' : ' ') : '', left = room - 2 - out.length - sep.length, w = parts[i];
-      if (w.length > left) { if (i === 2 && left >= 5) out += sep + w.slice(0, left - 1) + '…'; break; }
+      if (w.length > left) { if (i >= 2 && left >= 5) out += sep + w.slice(0, left - 1) + '…'; break; }
       out += sep + w;
     }
     return ' ' + out + ' ';
@@ -330,6 +331,42 @@
       for (var i = 0; i < sc[2]; i++) S.put(p.x + sc[1] + i, p.y + sc[0] + j, l[i] || ' ', p.z, 'pn');
     }
     return sc[4];
+  }
+  // A transaction that cannot be named gets a pattern box instead of a drawing: an unknown 4-byte selector (openchain
+  // has no name for it), calldata too short to hold one, or a contract creation. Returns null for a named transaction.
+  function hexSeed(h) { h = String(h || '').replace(/^0x/, ''); var o = []; for (var i = 0; i < 8; i += 2) o.push(parseInt(h.substr(i, 2), 16) || 0); return o; }
+  function unnamed(b, t, ti) {
+    if (!Array.isArray(t)) return null;
+    var to = b.addrs ? b.addrs[t[1]] : '', sel = t[9] != null ? t[9] : (/^0x[0-9a-f]+$/i.test(t[5] || '') ? t[5] : ''), n = t[7] != null ? t[7] : null, why;
+    if (to === '0xcreate') why = 'contract creation';
+    else if (sel) why = 'unnamed call ' + sel;
+    else if (n != null && n > 0 && n < 4) why = 'raw calldata';
+    else return null;
+    var seed = t[8] ? hexSeed(t[8]) : hexSeed(sel ? sel : b.txh ? b.txh[ti] : b.hash);
+    return { why: why, n: n, seed: seed, from: t[8] ? (n === 0 ? 'its empty calldata' : 'its ' + n + ' bytes') : sel ? 'its selector' : 'its hash' };
+  }
+  // How many boxes go to pattern: the block's share of unnamed txs times the drawn boxes, rounded, at least one when
+  // the block has any, at most three. Boxes whose drawing missed its tx (nearest fit) go first, then the smallest.
+  function dealUnnamed(b, rows) {
+    var txs = b.txs || [], un = [], used = new Set();
+    txs.forEach(function (t, i) { if (unnamed(b, t, i)) un.push(i); });
+    rows.forEach(function (row) { if (row.ti >= 0) used.add(row.ti); });
+    var drawn = rows.filter(function (row) { return row.no && !row.role && !/^panel/.test(row.holds || ''); });
+    var have = drawn.filter(function (row) { return unnamed(b, txs[row.ti], row.ti); }).length;
+    var want = un.length ? Math.min(3, Math.max(1, Math.round(drawn.length * un.length / txs.length))) : 0;
+    var free = un.filter(function (i) { return !used.has(i); });
+    drawn.filter(function (row) { return !unnamed(b, txs[row.ti], row.ti); })
+      .sort(function (p, q) { return (p.matched === false ? 0 : 1) - (q.matched === false ? 0 : 1) || (p.box[1] - p.box[0]) * (p.box[3] - p.box[2]) - (q.box[1] - q.box[0]) * (q.box[3] - q.box[2]); })
+      .forEach(function (row) { if (have >= want || !free.length) return; row.ti = free.shift(); row.kind = kindOf(txs[row.ti]); row.hi = false; have++; });
+  }
+  function patternBox(S, b, row) {
+    var t = (b.txs || [])[row.ti], u = unnamed(b, t, row.ti); if (!u) return;
+    var bx = row.box;
+    for (var y = bx[2] + 1; y < bx[3]; y++) for (var x = bx[0] + 1; x < bx[1]; x++)
+      if (S.g[y][x] === row.step && !/^w[fb]$|^no$/.test(S.cls[y][x])) { S.ch[y][x] = ' '; S.cls[y][x] = ''; S.z[y][x] = -1; }
+    S.cur = row.step; cube(S, row.cube[0], row.cube[1], row.cube[2], row.cube[3], row.no); S.cur = 0;
+    row.places = []; row.e = null; row.matched = null;
+    row.pat = u; row.holds = 'pattern: ' + u.why + ', seeded from ' + u.from + ' (no drawing: the transaction has no name)';
   }
   // after the transactions are dealt out: write tags, screens and creature captions with each box's own facts
   function chainFacts(S, b, rows, asks) {
@@ -395,7 +432,7 @@
       S.cur = n;
       var r = cube(S, c, l, w, h, n), x0 = r[0], x1 = r[1], yt = r[2], yb = r[3];
       var iw = x1 - x0 - 3, ih = yb - yt - 2, lx = x0 + 2, floor = yb - 1, z = 5 + l * 0.01 + c * 0.001;
-      var row = { no: n, shape: shape, step: n, lab: r[4], places: [], box: [x0, x1, yt, yb] };
+      var row = { no: n, shape: shape, step: n, lab: r[4], places: [], box: [x0, x1, yt, yb], cube: [c, l, w, h] };
       if (k in beings) {
         var bg = beings[k], ad = b.addrs[bg.ent], CL = creature(ad), cd = dims(CL);
         var cap = bg.role === 'builder' ? 'block builder' : 'sent ' + bg.count + ' txs';
@@ -487,6 +524,8 @@
     }
     S.cur = 0;
     assignTxs(b, rows);
+    dealUnnamed(b, rows);
+    rows.forEach(function (row) { if (row.no && !row.role && !/^panel/.test(row.holds || '')) patternBox(S, b, row); });
     chainFacts(S, b, rows, asks);
     'wib&wob'.split('').forEach(function (ch, i) { S.put(W - 9 + i, H - 2, ch, 99, 'sg'); });
     return { monitor: autoMonitor(b), S: S, W: W, H: H, rows: rows, sign: signRow, hs: hs, asks: asks, steps: boxes.length + 1 };
@@ -517,12 +556,20 @@
   // ---------- the sidebar's words: Wib&Wob talk the block through, and a cut-up of its own words ----------
   // Same method as talkGen and cutupGen in lenses.js: every Wib, Wob and Scramble line is what the nano model writes;
   // only the grey `tx` header line is not the model's. Returns plain lines; the page shows them one by one.
+  // A pronounceable name from an address: its first three bytes, each one syllable (16 consonants x 4 vowels).
+  var CONS = 'bdfghklmnprstvwz', VOW = 'aeio';
+  function nameOf(addr) {
+    var h = String(addr || '').replace(/^0x/, ''); if (h.length < 6 || /[^0-9a-f]/i.test(h.slice(0, 6))) return String(addr || '?');
+    var o = []; for (var i = 0; i < 6; i += 2) { var v = parseInt(h.substr(i, 2), 16); o.push(CONS[v >> 4] + VOW[v & 3]); }
+    return o.join('-');
+  }
+  var opts = { names: false };
   function digest(b) {
     var tx = (b.txs || []).map(function (t, i) { return { i: i, f: t[0], to: t[1], eth: t[2] || 0, m: t[5] || '', ok: t[6] !== false && t[6] !== 0 }; });
     var meth = {}; tx.forEach(function (t) { var k = t.m || 'send'; meth[k] = (meth[k] || 0) + 1; });
     var bytes = []; for (var i = 2; i < 66; i += 2) bytes.push(parseInt(String(b.hash).substr(i, 2), 16) || 0);
     return { b: b, tx: tx, bytes: bytes, meth: Object.keys(meth).map(function (k) { return [k, meth[k]]; }).sort(function (a, c) { return c[1] - a[1]; }),
-      label: function (i) { return b.ents && b.ents[i] ? b.ents[i][0] : '?'; },
+      label: function (i) { var e = b.ents && b.ents[i]; if (!e) return '?'; return opts.names && !e[2] && b.addrs && b.addrs[i] && b.addrs[i] !== '0xcreate' ? nameOf(b.addrs[i]) : e[0]; },
       eth: tx.reduce(function (s, t) { return s + t.eth; }, 0), failed: tx.filter(function (t) { return !t.ok; }).length };
   }
   function mwords(m) { return String(m).replace(/^0x.*/, '').replace(/_.*/, '').split(/(?=[A-Z])/).map(function (s) { return s.toLowerCase(); }).filter(function (s) { return s.length > 1; }); }
@@ -547,6 +594,7 @@
       var m = t.m || 'send', ws = mwords(m), key = ws[0] || 'send', bt = P.bytes[(turn * 3) % 32];
       var img = !t.ok ? 'fog' : t.eth >= 1 ? 'the sea' : IMAGE[key] || SPARE[hpos(t.i, SPARE.length, 11)];
       var raw = ws.join(' ') || (/^0x/.test(m) ? m : 'ether'), topic = img.replace(/^the /, '');
+      var at = out.length;
       out.push({ who: 'tx', s: 'tx ' + t.i + '  ' + P.label(t.f) + (t.m ? ' → ' + m + ' @ ' + P.label(t.to) : ' → ' + t.eth + ' ETH → ' + P.label(t.to)) + (t.ok ? '' : '  ✗ failed') });
       var wob = said(ask('write ' + KIND[bt % KIND.length] + ' about ' + img + ' in a text editor'));
       var wl = wob[turn % Math.max(1, wob.length)] || '...';
@@ -556,9 +604,10 @@
       else bl = clip(said(ask('write ' + KIND[(bt >> 3) % 3] + ' about ' + raw + ' in a text editor')).join(' '), 10);
       if (!bl) bl = wl.indexOf(topic) >= 0 ? wl.split(topic).join(raw) : raw + ' ' + wl;
       out.push({ who: 'wib', s: bt % 5 === 2 ? scramble(bl, turn + 1) : bl });
+      for (var q = at; q < out.length; q++) out[q].ti = t.i;
       if (bt % 4 === 3) {
         var p = ask('write tx ' + t.i + ' ' + raw + ' in a text editor'), cat = said(p).join(' ') || String(p).replace(/^open \$a text_editor ; /, '');
-        out.push({ who: 'cat', s: scramble(clip(cat, 9), turn + 2) });
+        out.push({ who: 'cat', s: scramble(clip(cat, 9), turn + 2), ti: t.i });
       }
     });
     out.forEach(function (l) { l.face = FACE[l.who] || ''; });
@@ -567,6 +616,7 @@
   function cutup(b) {
     var P = digest(b), pool = [], syms = (b.ents || []).filter(function (e) { return e[2]; }).map(function (e) { return e[0]; });
     P.meth.forEach(function (m) { mwords(m[0]).forEach(function (x) { pool.push(x); }); });
+    (b.whispWords || []).forEach(function (x) { pool.push(x); pool.push(x); });   // Whispers: event names join the pool twice
     (b.texts || []).forEach(function (s) { s.split(/[^A-Za-z]+/).forEach(function (x) { if (x.length > 2) pool.push(x.toLowerCase()); }); });
     if (!pool.length) pool = ['send'];
     if (!syms.length) syms = ['ETH'];
@@ -577,5 +627,5 @@
       pk(pool) + ' ' + pk(syms) + ' ' + pk(pool) + ' ' + pk(syms), 'and ' + P.eth.toFixed(1) + ' ether, moved'];
   }
 
-  root.NanoCabinet = { layout: layout, rng: rng, GEO: { NC: NC, NS: NS, PW: PW, PH: PH, DX: DX, OX: OX, BASE: BASE }, kindOf: kindOf, creature: creature, SCREENS: SCREENS, shortHash: shortHash, tones: tones, autoMonitor: autoMonitor, autoRule: autoRule, KINDS: KINDS, MONITORS: MONITORS, build: build, html: html, text: text, talk: talk, cutup: cutup, W: W, H: H };
+  root.NanoCabinet = { layout: layout, rng: rng, GEO: { NC: NC, NS: NS, PW: PW, PH: PH, DX: DX, OX: OX, BASE: BASE }, kindOf: kindOf, unnamed: unnamed, nameOf: nameOf, opts: opts, creature: creature, SCREENS: SCREENS, shortHash: shortHash, tones: tones, autoMonitor: autoMonitor, autoRule: autoRule, KINDS: KINDS, MONITORS: MONITORS, build: build, html: html, text: text, talk: talk, cutup: cutup, W: W, H: H };
 })(typeof window !== 'undefined' ? window : this);

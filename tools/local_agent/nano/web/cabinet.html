@@ -70,6 +70,9 @@ body.mon-amber aside { text-shadow: 0 0 3px rgba(255, 176, 0, 0.3); }
 #life .ph { background: var(--l3); color: var(--desk); } #life .pt { color: var(--l3); }
 #life .cf { color: var(--l3); } #life .ce { color: var(--l1); }
 #life .xs { color: var(--l3); } #life .gh { color: var(--l1); background: none; } #life .gn { color: var(--l2); background: none; }
+#life .bp { color: var(--l2); }   /* a pattern box: the whole box is the pattern, one step brighter than the thin background */
+#life .fh { color: var(--l3); background: var(--l1); } #life .fm { color: var(--l3); } #life .fx { color: var(--l1); }
+#life .fb { color: var(--l3); } #life .fs { color: var(--desk); background: var(--l3); } #life .nm { color: var(--l3); } #life .ws { color: var(--l2); }
 #life .mh { color: var(--l3); } #life .ms { color: var(--l1); } #life .md { color: var(--l3); } #life .mm { color: var(--l0); }
 #sheet.xray span.jgs, #sheet.xray span.primer, #sheet.xray span.pn, #sheet.xray span.fg { color: var(--l0); }
 #sheet.xray .wf, #sheet.xray .no { color: var(--l3); } #sheet.xray .wb { color: var(--l2); }
@@ -111,6 +114,8 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
   #stage { flex: none; height: 62vh; padding: 4px; }
   #time { width: auto; border-right: 0; border-top: 1px solid #222; border-bottom: 1px solid #222; display: flex; flex-direction: row; overflow-x: auto; overflow-y: hidden; padding: 0; }
   #time .tv { width: var(--tw); flex: none; border-left: 0; border-bottom: 2px solid transparent; }
+  #time { --tw: 78px; }   /* the strip of past blocks: about 55% of its desktop height, so the sheet keeps the room */
+  #time .tv { padding: 3px 6px 4px; } #time .lbl { font-size: 9px; overflow: hidden; text-overflow: ellipsis; }
   #time .tv[aria-current="true"] { border-bottom-color: var(--yellow); }
   aside { width: auto; border-left: 0; }
   #pfeed:not(.pnl-closed), #pfeed > .pnl-body { flex: none; } #pfeed .pnl-body { height: 40vh; }
@@ -160,7 +165,7 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
   <span id="views" role="group" aria-label="view"><button class="b" data-v="now" aria-pressed="true" title="the current block, following the chain">Now</button><button class="b" data-v="hour" aria-pressed="false" title="the last hour: every block">Hour</button><button class="b" data-v="day" aria-pressed="false" title="the last day: one block every 5 minutes">Day</button><button class="b" data-v="month" aria-pressed="false" title="the last month: one block every 2.5 hours">Month</button></span>
   <span class="name">≡ WibWob-DOS · cabinet</span>
   <button class="b" id="monitor" title="cycle the monitor: Auto picks one from how full the block is">Auto</button>
-  <button class="b" id="exp" title="experiment: X-ray, Regulars, Memory">Experiment: off</button>
+  <button class="b" id="exp" title="experiment: X-ray, Regulars, Memory, Whispers, Names">Experiment: off</button>
   <button class="b" id="voice" aria-pressed="false" title="Wib&amp;Wob read aloud">Voice</button>
   <button class="b" id="speak" title="which panels the voices read: both, the cut-up or the feed">speak: both</button>
   <button id="hide" type="button" aria-label="Hide panels" title="hide the panels">⇥</button>
@@ -345,13 +350,30 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
   };
 
   // ---------- the living computer (life.js) ----------
-  var EXP = ['off', 'xray', 'regulars', 'memory'], EXP_NAMES = { off: 'off', xray: 'X-ray', regulars: 'Regulars', memory: 'Memory' };
+  var EXP = ['off', 'xray', 'regulars', 'memory', 'whispers', 'names'], EXP_NAMES = { off: 'off', xray: 'X-ray', regulars: 'Regulars', memory: 'Memory', whispers: 'Whispers', names: 'Names' };
   var exp = 'off'; try { exp = localStorage.getItem('cabinet.exp') || 'off'; } catch (e) {}
   if (EXP.indexOf(exp) < 0) exp = 'off';
   var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
   var life = window.NanoLife ? new NanoLife.Life($('life')) : null;
+  // Whispers: each tx's events by name (openchain's event lookup through live.js, cached there) and any printable
+  // text in its calldata. Recorded blocks have no topics; live ones fetch once per block.
+  function whispers(b) {
+    if (b.whisp !== undefined || !b.topics || !window.NanoLive || !NanoLive.events) return Promise.resolve();
+    b.whisp = null;
+    return NanoLive.events(b).then(function (nm) {
+      var w = {}, words = {};
+      (b.txs || []).forEach(function (t, i) {
+        var ev = (t[10] || []).map(function (e) { var n = nm[b.topics[e[0]]] || ''; if (n) words[n.toLowerCase()] = 1; return n ? n + (e[1] > 1 ? ' ×' + e[1] : '') : ''; }).filter(Boolean);
+        if (t[11]) ev.push('"' + t[11] + '"');
+        if (ev.length) w[i] = ev.join(' · ');
+      });
+      b.whisp = w; b.whispWords = Object.keys(words);
+    }, function () {});
+  }
   function startLife() {
     var b = blocks[at]; if (!life || !b) return;
+    NanoCabinet.opts.names = exp === 'names';
+    if (exp === 'whispers' && b.whisp === undefined) whispers(b).then(function () { if (blocks[at] === b && exp === 'whispers') startLife(); });
     var r = get(b);
     life.start(r, b, blocks.filter(function (x) { return x.number < b.number; }), exp, still);
     var ln = $('lifenotes'); if (ln) ln.innerHTML = (life.notes || []).map(function (s) { return esc(s); }).join('<br>');
@@ -402,7 +424,7 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
     $('ethlink').textContent = 'block ' + b.number + ' on etherscan ↗';
     $('blk').innerHTML = 'No. ' + b.number + (b.live ? ' · live' : ' · recorded') + '<br>' + n + ' txs · ' + Math.round((b.full || 0) * 100) + '% gas · ' +
       (b.baseFeeGwei || 0).toFixed(3) + ' gwei<br>hash ' + esc(String(b.hash).slice(0, 18)) + '…' + legend(b, r, mn);
-    $('boxes').innerHTML = r.rows.map(function (x) {
+    $('boxes').innerHTML = '<div class="d">a box gets a drawing when its tx has a name (a known method or a named token); an unknown selector, raw calldata or a contract creation gets a whole play.core pattern seeded from its calldata</div>' + r.rows.map(function (x) {
       var t = x.tag || { no: x.no ? (x.no < 10 ? '0' : '') + x.no : 'roof' };
       var h = '<div class="tg">' + t.no + (t.hash ? ' <a href="https://etherscan.io/tx/' + esc(t.hash) + '" target="_blank" rel="noopener">' + esc(NanoCabinet.shortHash(t.hash)) + '</a>' : ' <span class="d">no tx</span>') +
         (t.method ? ' · ' + esc(t.method) : '') + (t.eth ? ' · ' + esc(t.eth) : '') + '</div>';
@@ -432,8 +454,8 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
       box.appendChild(d);
       var body = box.parentNode; body.scrollTop = body.scrollHeight;
       var spoken = l.who !== 'tx' && speakWhat !== 'cut' && feedTurn(b) ? speakLine(l.s, l.who, 'feed', b.number) : null;
-      if (spoken) { spoke.feed++; d.classList.add('now'); }
-      Promise.all([wait(l.who === 'tx' ? 700 : 1600), spoken]).then(function () { d.classList.remove('now'); next(); });
+      if (spoken) { spoke.feed++; d.classList.add('now'); if (life && life.speak && l.ti != null) life.speak(l.ti); }
+      Promise.all([wait(l.who === 'tx' ? 700 : 1600), spoken]).then(function () { d.classList.remove('now'); if (spoken && life && life.speak) life.speak(null); next(); });
     })();
   }
   // The cut-up's lines alternate Wib, Wob, Wib... on screen and aloud; the line being spoken is lit.

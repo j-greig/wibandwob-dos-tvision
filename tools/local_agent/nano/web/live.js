@@ -37,7 +37,7 @@
       .then(function (s) { return (syms[addr] = s || ''); });
   }
   function build(b, receipts) {
-    var rc = {}, base = parseInt(b.baseFeePerGas || '0x0', 16), ents = [], idx = {}, called = {}, txs = [], xfers = [], texts = [], want = {};
+    var rc = {}, base = parseInt(b.baseFeePerGas || '0x0', 16), ents = [], idx = {}, called = {}, txs = [], xfers = [], texts = [], want = {}, topics = [], tidx = {};
     (receipts || []).forEach(function (r) { rc[r.transactionHash] = r; });
     function ent(a) { a = (a || '0x0').toLowerCase(); if (!(a in idx)) { idx[a] = ents.length; ents.push([a, 0]); } return idx[a]; }
     var txh = [], miner = ent(b.miner);
@@ -50,7 +50,14 @@
       var f = ent(t.from), to = ent(t.to || '0xcreate');
       if (m) { ents[to][1] = 1; called[to] = (called[to] || 0) + 1; }
       var tip = Math.max(0, parseInt(r.effectiveGasPrice || t.gasPrice || '0x0', 16) - base) / 1e9;
-      txs.push([f, to, Math.round(parseInt(t.value, 16) / 1e14) / 1e4, Math.floor(parseInt(r.gasUsed || '0x0', 16) / 1000), Math.round(tip * 1000) / 1000, m, (r.status || '0x1') === '0x1' ? 1 : 0]);
+      // fields 7-11: calldata length in bytes, a 4-byte seed folded from the calldata (FNV-1a), the full selector,
+      // event topic0s as [index into topics, count], and printable runs of 5+ ASCII bytes inside the calldata
+      var cd = hexBytes(inp), h = 0x811c9dc5, ev = {};
+      cd.forEach(function (v) { h = Math.imul(h ^ v, 16777619) >>> 0; });
+      var frag = txt ? '' : (String.fromCharCode.apply(null, cd.slice(4, 4096)).match(/[A-Za-z][\x20-\x7e]{4,}/g) || []).filter(function (x) { return (x.match(/[A-Za-z]/g) || []).length >= 4; }).slice(0, 2).join(' / ').slice(0, 40);
+      (r.logs || []).forEach(function (lg) { var k = (lg.topics || [])[0]; if (k) { if (!(k in tidx)) { tidx[k] = topics.length; topics.push(k); } ev[tidx[k]] = (ev[tidx[k]] || 0) + 1; } });
+      txs.push([f, to, Math.round(parseInt(t.value, 16) / 1e14) / 1e4, Math.floor(parseInt(r.gasUsed || '0x0', 16) / 1000), Math.round(tip * 1000) / 1000, m, (r.status || '0x1') === '0x1' ? 1 : 0,
+        cd.length, ('0000000' + h.toString(16)).slice(-8), m, Object.keys(ev).map(function (k) { return [+k, ev[k]]; }), frag]);
       (r.logs || []).forEach(function (lg) {
         var tp = lg.topics || [];
         if (tp.length === 3 && tp[0] === TRANSFER && xfers.length < 400) {
@@ -68,9 +75,9 @@
       }, function () {}));
     }
     return Promise.all(lookups).then(function () {
-      txs.forEach(function (t) { if (t[5]) t[5] = names[t[5]] || t[5].slice(0, 6); });
+      txs.forEach(function (t) { if (t[5]) { var nm = names[t[5]]; t[9] = nm ? '' : t[5]; t[5] = nm || t[5].slice(0, 6); } });
       return { number: parseInt(b.number, 16), hash: b.hash, time: parseInt(b.timestamp, 16), full: Math.round(parseInt(b.gasUsed, 16) / parseInt(b.gasLimit, 16) * 1000) / 1000,
-        baseFeeGwei: Math.round(base / 1e6) / 1e3, txs: txs, xfers: xfers, texts: texts.slice(0, 10), live: true, txh: txh, miner: miner, extra: extraText(b.extraData), parent: b.parentHash, stateRoot: b.stateRoot,
+        baseFeeGwei: Math.round(base / 1e6) / 1e3, txs: txs, xfers: xfers, texts: texts.slice(0, 10), live: true, txh: txh, miner: miner, extra: extraText(b.extraData), parent: b.parentHash, stateRoot: b.stateRoot, topics: topics,
         addrs: ents.map(function (e) { return e[0]; }),
         ents: ents.map(function (e) { return [e.length > 2 ? e[2] : e[0].slice(0, 6) + '…' + e[0].slice(-2), e[1], e.length > 2 ? 1 : 0]; }) };
     });
@@ -96,5 +103,18 @@
       .then(function (r) { if (!r.ok) throw new Error('rpc ' + r.status); return r.json(); })
       .then(function (js) { var o = []; (Array.isArray(js) ? js : [js]).forEach(function (j) { o[j.id] = j.result === undefined ? null : j.result; }); return o; });
   }
-  root.NanoLive = { latest: latest, byNumber: byNumber, batch: batch, rpc: rpc };
+  // event names for a block's topic0s (the Whispers experiment): openchain's event lookup, one request per 40
+  // unknown topics, every answer kept in `evnames` for the page's life. Resolves to {topic: 'Swap', ...}.
+  var EVT = 'https://api.openchain.xyz/signature-database/v1/lookup?filter=true&event=', evnames = {};
+  function events(b) {
+    var want = (b.topics || []).filter(function (k) { return !(k in evnames); }), jobs = [];
+    for (var i = 0; i < want.length; i += 40) (function (part) {
+      jobs.push(fetch(EVT + part.join(',')).then(function (r) { return r.json(); }).then(function (j) {
+        var ev = (j.result || {}).event || {};
+        part.forEach(function (k) { evnames[k] = ev[k] && ev[k][0] ? ev[k][0].name.split('(')[0] : ''; });
+      }, function () {}));
+    })(want.slice(i, i + 40));
+    return Promise.all(jobs).then(function () { var o = {}; (b.topics || []).forEach(function (k) { o[k] = evnames[k] || ''; }); return o; });
+  }
+  root.NanoLive = { events: events, latest: latest, byNumber: byNumber, batch: batch, rpc: rpc };
 })(typeof window !== 'undefined' ? window : globalThis);

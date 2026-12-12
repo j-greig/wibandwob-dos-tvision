@@ -71,9 +71,46 @@ main>section:last-child h2{background:var(--bg)}
 [hidden]{display:none!important}
 /* phones: bigger targets, and iOS zooms the page on inputs under 16px */
 @media(max-width:900px){:root{--t:13px;--row:40px}.app{grid-template-columns:minmax(0,1fr)}main{max-height:none}.go,.chip{min-height:36px}.blk,.lens{padding:8px 6px}input{font-size:16px}#status{white-space:normal;min-height:0}}
+/* start dialog: a Turbo Vision dialog (EGA 7 panel, black ink, white double frame); voice starts from the click */
+#enter { position: fixed; inset: 0; z-index: 50; background: #0000aa; display: flex; align-items: center; justify-content: center; }
+#enter[hidden] { display: none; }
+#enter .dlg { width: 92vw; height: 92vh; background: #aaaaaa; color: #000; box-shadow: 2ch 1lh 0 #000; box-sizing: border-box; padding: 1lh 2ch; display: flex; }
+#enter .frm { flex: 1; position: relative; border: 3px double #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1lh; padding: 1lh 2ch; }
+#enter .ttl { position: absolute; top: -0.7lh; line-height: 1.35; left: 50%; transform: translateX(-50%); background: #aaaaaa; color: #fff; padding: 0 1ch; z-index: 1; white-space: nowrap; }
+#enter pre { margin: 0; line-height: 1.1; white-space: pre; color: #000; font: inherit; }
+#enter p { margin: 0; text-align: center; }
+#enter .btns { display: flex; gap: 4ch; flex-wrap: wrap; justify-content: center; }
+#enter button { font: inherit; color: #000; background: #fff; border: 0; border-radius: 0; padding: 0.5lh 1ch; box-shadow: 1ch 0.5lh 0 #000; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+#enter button:active { transform: translate(1ch, 0.5lh); box-shadow: none; }
+#enter button:focus-visible { outline: none; }
+#enter button .m { visibility: hidden; } #enter button:focus .m { visibility: visible; }
+#enter .hint { white-space: pre; position: absolute; bottom: 0.5lh; left: 0; right: 0; text-align: center; color: #000; }
+@media (max-width: 760px) { #enter .dlg { width: 100vw; height: 100vh; box-shadow: none; padding: 1lh 1ch; } }
 </style>
 </head>
 <body>
+<div id="enter" role="dialog" aria-modal="true" aria-labelledby="enterttl" hidden>
+  <div class="dlg"><div class="frm">
+    <span class="ttl" id="enterttl">WibWob-DOS · nano</span>
+    <pre id="enterart" aria-label="WibWob-DOS"> _      ___ __  ____   _      __     __ 
+| | /| / (_) / / __/__| | /| / /__  / / 
+| |/ |/ / / _ \&gt; _/_ _/ |/ |/ / _ \/ _ \
+|__/|__/_/____/_____/ |__/|__/ᐠ｡ﻌ｡ᐟ\___/
+
+             ╭─╮ ╭─╮╭─╮ ╭─╮
+             │◕└─┘◕││◕└─┘◕│
+             │  ◡  ││  ◡  │
+             └─────┘└─────┘
+                │      │
+                │      │
+               ╱│╲    ╱│╲
+              ╱ │ ╲  ╱ │ ╲
+             ╱  │  ╲╱  │  ╲</pre>
+    <p>A 288 KB model writes the commands; Wib&amp;Wob read the cut-up aloud, line by line.</p>
+    <div class="btns"><button id="withvoice" type="button"><span class="m">»</span>[ Enter with voice ]<span class="m">«</span></button><button id="silent" type="button"><span class="m">»</span>[ Enter silent ]<span class="m">«</span></button></div>
+    <div class="hint">Enter = voice   Esc = silent</div>
+  </div></div>
+</div>
 <header>
   <h1>WibWob-DOS · nano</h1>
   <p>a 288 KB model, trained from scratch, writes the commands; the desktop runs them</p>
@@ -174,6 +211,21 @@ main>section:last-child h2{background:var(--bg)}
     $('voice').textContent = 'Voice: off';
     $('voice').addEventListener('click', e => { e.stopPropagation(); setVoice(!NanoVoice.on()); });
   }
+
+  // ---------- start dialog: shown on each load unless the visitor chose silent before ----------
+  function enter(withVoice) {
+    $('enter').hidden = true;
+    try { localStorage.setItem('nano.enter', withVoice ? 'voice' : 'silent'); } catch (e) {}
+    if (withVoice && window.NanoVoice && NanoVoice.can && !NanoVoice.on()) $('voice').click();   // inside the click: the AudioContext may start
+  }
+  var skip = false; try { skip = localStorage.getItem('nano.enter') === 'silent'; } catch (e) {}
+  if (!skip) {
+    $('enter').hidden = false;
+    $('withvoice').focus();
+    document.addEventListener('keydown', function (e) { if (!$('enter').hidden && e.key === 'Escape') { e.preventDefault(); enter(false); } });
+  }
+  $('withvoice').onclick = function () { enter(true); };
+  $('silent').onclick = function () { enter(false); };
 
   const bytes = Uint8Array.from(atob(window.NANO_B64), c => c.charCodeAt(0));
   Nano.load(bytes.buffer).then(m => { model = m; if (window.NanoLenses) NanoLenses.model = m; setStatus(); }).catch(e => { $('status').textContent = 'model failed to load: ' + e.message; });
