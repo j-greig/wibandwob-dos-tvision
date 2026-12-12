@@ -5,6 +5,8 @@ installed or on PYTHONPATH) and film.html: a copy of tfilm/base/film.html (the o
 empty desk and the postMessage bridge. Open OUT_DIR/index.html over http (python3 -m http.server).
 With --canvas there is no film.html: screen.js draws a stand-in desk from the same commands (a page that
 cannot ship the engine).
+For the claude.ai artifact "WibWob-DOS nano": uv run --with pyfiglet build.py --public --canvas OUT_DIR (no film.html
+there; without pyfiglet fonts.js is empty and big letters fall back to plain text).
 """
 from __future__ import annotations
 
