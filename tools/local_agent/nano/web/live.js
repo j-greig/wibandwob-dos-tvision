@@ -82,5 +82,19 @@
       return rpc('eth_getBlockReceipts', [b.number]).then(function (rcp) { return build(b, rcp); });
     });
   }
-  root.NanoLive = { latest: latest };
+  // one block in full by number (the wall opens a past block in the Now view)
+  function byNumber(n) {
+    var h = '0x' + n.toString(16);
+    return rpc('eth_getBlockByNumber', [h, true]).then(function (b) {
+      if (!b || !b.transactions) throw new Error('no block ' + n);
+      return rpc('eth_getBlockReceipts', [h]).then(function (rcp) { return build(b, rcp); });
+    });
+  }
+  // a JSON-RPC batch: calls is [[method, params], ...]; answers come back in the same order (null for an error)
+  function batch(calls) {
+    return fetch(RPC, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(calls.map(function (c, i) { return { jsonrpc: '2.0', id: i, method: c[0], params: c[1] }; })) })
+      .then(function (r) { if (!r.ok) throw new Error('rpc ' + r.status); return r.json(); })
+      .then(function (js) { var o = []; (Array.isArray(js) ? js : [js]).forEach(function (j) { o[j.id] = j.result === undefined ? null : j.result; }); return o; });
+  }
+  root.NanoLive = { latest: latest, byNumber: byNumber, batch: batch, rpc: rpc };
 })(typeof window !== 'undefined' ? window : globalThis);

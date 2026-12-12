@@ -12,6 +12,18 @@
 html, body { margin: 0; height: 100%; background: #000; color: var(--grey); font: var(--t)/1.35 ui-monospace, Menlo, Consolas, monospace; }
 body { display: flex; flex-direction: column; }
 #menu { flex: none; display: flex; align-items: center; gap: 1ch; padding: 0 1ch; background: var(--grey); color: #000; }
+#views { display: flex; gap: 2px; flex: none; }
+#views button.b { padding: 1px 6px; }
+body.walling #time, body.walling #stage, body.walling aside { display: none; }
+#wall { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: #000; color: #aaaaaa; padding: 6px 8px; }
+#wall[hidden] { display: none; }
+#wall .wcap { flex: none; padding-bottom: 6px; }
+#wall .wcap a { color: #55ffff; }
+#wall .wbox { flex: 1; min-height: 0; position: relative; overflow: auto; }
+#wall .wcv { display: block; image-rendering: pixelated; cursor: pointer; outline: none; }
+#wall .wsel { position: absolute; pointer-events: none; outline: 1px solid #ffff55; }
+#wall .wtip { position: absolute; pointer-events: none; background: #aaaaaa; color: #000; padding: 0 1ch; white-space: nowrap; box-shadow: 2px 2px 0 #000; z-index: 2; }
+#back { margin: 6px; }
 #menu .name { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 main { flex: 1; min-height: 0; display: flex; }
 #time { width: var(--tw); flex: none; overflow-y: auto; overflow-x: hidden; background: #000; border-right: 1px solid #222; padding: 6px 0; }
@@ -145,6 +157,7 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
   </div></div>
 </div>
 <header id="menu">
+  <span id="views" role="group" aria-label="view"><button class="b" data-v="now" aria-pressed="true" title="the current block, following the chain">Now</button><button class="b" data-v="hour" aria-pressed="false" title="the last hour: every block">Hour</button><button class="b" data-v="day" aria-pressed="false" title="the last day: one block every 5 minutes">Day</button><button class="b" data-v="month" aria-pressed="false" title="the last month: one block every 2.5 hours">Month</button></span>
   <span class="name">≡ WibWob-DOS · cabinet</span>
   <button class="b" id="monitor" title="cycle the monitor: Auto picks one from how full the block is">Auto</button>
   <button class="b" id="exp" title="experiment: X-ray, Regulars, Memory">Experiment: off</button>
@@ -156,7 +169,9 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
 <main>
 <nav id="time" aria-label="past blocks, newest at top"></nav>
 <div id="stage"><div id="sheetbox"><pre id="sheet" aria-label="cabinet sheet">loading the model…</pre><pre id="life" aria-hidden="true"></pre></div></div>
+<section id="wall" hidden aria-label="wall of tiny cabinets"></section>
 <aside>
+  <button class="b" id="back" hidden title="return to the wall you came from">◂ back to wall</button>
   <a id="ethlink" href="https://etherscan.io/" target="_blank" rel="noopener">block -</a>
   <section data-panel="block" id="pblock">
     <div id="blk">-</div>
@@ -190,6 +205,7 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
 <script src="live.js"></script>
 <script src="evvvoice.js"></script>
 <script src="cabinet.js"></script>
+<script src="wall.js"></script>
 <script src="playcore.js"></script>
 <script src="life.js"></script>
 <script>
@@ -489,6 +505,31 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
   $('prev').onclick = function () { following = false; clearTimeout(timer); $('follow').setAttribute('aria-pressed', 'false'); at = Math.max(0, at - 1); show(); };
   $('next').onclick = function () { following = false; clearTimeout(timer); $('follow').setAttribute('aria-pressed', 'false'); at = Math.min(blocks.length - 1, at + 1); show(); };
   $('follow').onclick = function () { following = !following; this.setAttribute('aria-pressed', String(following)); if (following) poll(); else clearTimeout(timer); };
+  // ---------- views: Now, or a wall of tiny cabinets (wall.js) for the last hour, day or month ----------
+  var view = 'now', wallView = null, wall = null;
+  function setView(v) {
+    view = v;
+    document.querySelectorAll('#views button').forEach(function (x) { x.setAttribute('aria-pressed', String(x.dataset.v === v)); });
+    document.body.classList.toggle('walling', v !== 'now');
+    $('wall').hidden = v === 'now';
+    if (v === 'now') { if (wall) wall.close(); $('back').hidden = !wallView; fit(); return; }
+    wallView = v; $('back').hidden = true;
+    if (!wall) wall = new NanoWall($('wall'), { onpick: openBlock });
+    wall.open(v);
+  }
+  function openBlock(n) {
+    var have = blocks.findIndex(function (x) { return x.number === n; });
+    setView('now'); following = false; clearTimeout(timer); $('follow').setAttribute('aria-pressed', 'false');
+    if (have >= 0) { at = have; show(); return; }
+    $('status').textContent = 'fetching block ' + n + '…';
+    NanoLive.byNumber(n).then(function (b) {
+      var i = blocks.findIndex(function (x) { return x.number > n; }); if (i < 0) i = blocks.length;
+      blocks.splice(i, 0, b); at = i; show();
+      $('status').textContent = 'block ' + n + ' from the wall · Follow returns to the newest';
+    }).catch(function (e) { $('status').textContent = 'could not fetch block ' + n + ': ' + e.message; });
+  }
+  document.querySelectorAll('#views button').forEach(function (x) { x.onclick = function () { setView(x.dataset.v); }; });
+  $('back').onclick = function () { if (wallView) setView(wallView); };
   window.addEventListener('resize', fit);
   var bytes = Uint8Array.from(atob(window.NANO_B64), function (c) { return c.charCodeAt(0); });
   Nano.load(bytes.buffer).then(function (m) { model = m; show(); poll(); })

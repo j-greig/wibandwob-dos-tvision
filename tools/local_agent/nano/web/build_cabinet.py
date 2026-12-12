@@ -37,7 +37,7 @@ def main():
     out = Path(args[0]); out.mkdir(parents=True, exist_ok=True)
     model = Path(args[1]) if len(args) > 1 else HERE.parent / "nano.bin"
     shutil.copy(HERE / "cabinet.html", out / "index.html")
-    for f in ["cabinet.js", "panel.js", "panel.css", "nano.js", "live.js", "evvvoice.js", "life.js", "playcore.js", "playcore-LICENSE.txt"]:
+    for f in ["cabinet.js", "wall.js", "panel.js", "panel.css", "nano.js", "live.js", "evvvoice.js", "life.js", "playcore.js", "playcore-LICENSE.txt"]:
         shutil.copy(HERE / f, out / f)
     head, data = (HERE / "rich.js").read_text().split("window.RICH = ", 1)
     (out / "rich.js").write_text(head + "window.RICH = " + json.dumps(json.loads(data.strip().rstrip(";"))[-6:],
