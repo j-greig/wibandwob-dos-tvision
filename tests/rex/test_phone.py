@@ -57,6 +57,19 @@ class Phone(unittest.TestCase):
                 self.assertIn("Help", screen[0])
                 self.assertNotIn("LLM", screen[-1])
 
+    @unittest.skipUnless(rex_bin(), "requires Rex capture")
+    def test_status_row(self):
+        for cols in (80, 85, 120):
+            with self.subTest(cols=cols), Desk(f"keys{os.getpid()}{cols}", backend="rex", cols=cols) as d:
+                d.ipc("pan_to", x=5, y=1)
+                time.sleep(.25)
+                row = d.capture().splitlines()[-1]
+                self.assertIn("Alt-F3 Close", row)
+                self.assertIn("F8 Scramble", row)
+                if cols == 120:
+                    self.assertIn("PAN 5,1", row)
+                    self.assertIn("API", row)
+
     def test_backends(self):
         for b in backends():
             with self.subTest(backend=b):
