@@ -312,6 +312,7 @@
   // except the fact line; on turns the block hash picks, the speaker's letters are scrambled.
   var IMAGE = { transfer: 'rivers', send: 'birds', approve: 'silence', swap: 'the wind', mint: 'spring', burn: 'fire', deposit: 'home',
     withdraw: 'winter', execute: 'time', bridge: 'the sea', claim: 'dawn', stake: 'trees', multicall: 'the city', cancel: 'fog', handle: 'clouds' };
+  var SPARE = ['stars', 'rain', 'snow', 'the moon', 'autumn', 'cats', 'night', 'the sun', 'summer', 'coffee', 'mountains', 'love', 'flowers', 'the forest', 'dreams'];
   function said(prog) { var m = /"\s(.*?)\s"/.exec(prog || ''); return m ? m[1].split(' / ').map(function (s) { return s.trim(); }).filter(Boolean) : []; }
   function scramble(s, seed) {
     return s.split(' ').map(function (w, i) { var a = w.split(''); for (var k = a.length - 1; k > 0; k--) { var j = pos(seed + i * 7 + k, k + 1, 9); var t = a[k]; a[k] = a[j]; a[j] = t; } return a.join(''); }).join(' ');
@@ -321,7 +322,7 @@
     P.tx.forEach(function (t) { var k = t.m || 'send'; if (!seenM[k] && picks.length < 12) { seenM[k] = 1; picks.push(t); } });
     var turn = 0;
     function next() {
-      var t = picks[turn % picks.length], m = t.m || 'send', ws = words(m), key = ws[0] || 'send', img = IMAGE[key] || 'stars', sc = P.bytes[turn % 32] % 4 === 0;
+      var t = picks[turn % picks.length], m = t.m || 'send', ws = words(m), key = ws[0] || 'send', img = IMAGE[key] || SPARE[pos(t.i, SPARE.length, 11)], sc = P.bytes[turn % 32] % 4 === 0;
       var fact = 'tx ' + t.i + ': ' + P.label(t.f) + (t.m ? ' calls ' + m + ' on ' : ' sends ' + t.eth + ' ETH to ') + P.label(t.to) + (t.ok ? '' : ', and it fails');
       var wob = L.model ? said(L.model.program('write a two line poem about ' + img + ' in a text editor')) : [];
       var topic = (ws.join(' ') || 'send') + (P.named(t.to) ? ' ' + P.label(t.to) : '');
@@ -330,14 +331,57 @@
       lines.push(WOB + fact); lines.push(IND + (sc && turn % 2 ? scramble(wl, turn) : wl));
       lines.push(WIB + (sc && turn % 2 === 0 ? scramble(bl, turn) : bl) + (wib.length ? '' : ''));
       lines.push('');
+      if (!seenI[img]) { seenI[img] = 1; spoken.push(img); }
       turn++;
     }
-    return { anim: true, draw: function (w, h) {
+    // A long line wraps under its own text, so the feed can be a narrow column beside the pictures.
+    function wrap(l, w) {
+      if (l.length <= w) return [l];
+      var out = [], cur = '', pad = l.indexOf(IND) === 0 ? IND.slice(0, 4) : '    ';
+      l.split(' ').forEach(function (word) {
+        if (cur && (cur + ' ' + word).length > w) { out.push(cur); cur = pad + word; }
+        else cur = cur ? cur + ' ' + word : word;
+      });
+      if (cur) out.push(cur);
+      return out;
+    }
+    var seenI = {}, spoken = [];
+    return { anim: true, spoken: spoken, over: function () { return turn >= picks.length; }, draw: function (w, h) {
       while (turn < Math.min(picks.length * 2, 1 + Math.floor(T() / 3.5))) next();
-      var total = lines.join('\n'), shown = Math.floor(T() * 45), vis = [], used = 0;
-      for (var i = 0; i < lines.length && used < shown; i++) { vis.push(lines[i].slice(0, shown - used)); used += lines[i].length + 1; }
-      return vis.slice(-Math.max(1, h)).map(function (l) { return ' ' + l.slice(0, w - 1); }).join('\n');
+      var shown = Math.floor(T() * 45), vis = [], used = 0;
+      for (var i = 0; i < lines.length && used < shown; i++) {
+        wrap(lines[i].slice(0, shown - used).replace(IND, '    '), w - 2).forEach(function (x) { vis.push(x); });
+        used += lines[i].length + 1;
+      }
+      return vis.slice(-Math.max(1, h)).map(function (l) { return ' ' + l; }).join('\n');
     } };
+  }
+  // Each picture word the talk reaches gets a window of its own, opened by the model, in a loose cluster to the right
+  // of the feed. L.art[word] (text) replaces the big letters when an artwork for that word is loaded.
+  var INKS = ['#55ffff', '#ffff55', '#ff55ff', '#55ff55', '#ffffff', '#ff5555', '#5555ff'];
+  function talkSteps(P, d) {
+    var gen = talkGen(P, L), cw = Math.max(34, Math.min(62, Math.floor(d.W * 0.27)));
+    if (d.W < 70) cw = Math.floor(d.W / 2);
+    var x0 = cw, RW = d.W - cw, ncol = Math.max(1, Math.floor(RW / 46)), cellW = Math.floor(RW / ncol), nrow = Math.max(1, Math.min(Math.floor(d.H / 9), Math.ceil(10 / ncol))), rowH = Math.floor(d.H / nrow);
+    return [{ say: 'open a text editor called Chat' }, { bind: [gen], rects: [{ x: 0, y: 0, w: cw, h: d.H }] },
+      { live: async function (c) {
+        var done = 0;
+        while (c.alive() && !(gen.over() && done >= gen.spoken.length)) {
+          if (done >= gen.spoken.length) { await c.sleep(250); continue; }
+          var word = gen.spoken[done].split(' ').pop(), cap = word[0].toUpperCase() + word.slice(1), art = L.art && L.art[word];
+          var hw = word.split('').reduce(function (n, ch) { return n * 31 + ch.charCodeAt(0) | 0; }, 7) >>> 0;
+          var ids = await c.say(art ? 'open a text editor called ' + cap : 'write ' + word.toUpperCase() + ' in big letters in a text editor titled ' + cap);
+          if (ids[0] && c.alive()) {
+            var size = { w: Math.min(c.size(ids[0]).w, word.length * 9 + 6), h: Math.min(c.size(ids[0]).h, 9) }, lap = Math.floor(done / (ncol * nrow));
+            if (art) { var al = art.split('\n'); size = { w: Math.min(RW, 2 + Math.max.apply(null, al.map(function (s) { return s.length; }))), h: Math.min(d.H, 2 + al.length) }; }
+            var ww = Math.min(size.w, RW), hh = Math.min(size.h, d.H), col = done % ncol, row = Math.floor(done / ncol) % nrow;
+            var x = x0 + col * cellW + pos(hw, Math.max(1, cellW - ww + 6), 3) + lap * 5, y = row * rowH + pos(hw, Math.max(1, rowH - hh), 5) + lap * 4;
+            c.place(ids[0], { x: Math.max(x0, Math.min(d.W - ww, x)), y: Math.max(0, Math.min(d.H - hh, y)), w: ww, h: hh },
+              art ? { ink: INKS[done % INKS.length], draw: function () { return art; } } : null, INKS[done % INKS.length]);
+          }
+          done++;
+        }
+      } }];
   }
 
   // ---------- the lenses ----------
@@ -378,8 +422,8 @@
     { id: 'burroughs', name: 'Cut-up', by: 'William Burroughs', blurb: 'A poem typed out from the block\'s own words: method names, token symbols, and anything people wrote into their transactions.',
       steps: function (P, d) { var w1 = Math.min(d.W, 64), h1 = Math.min(d.H, 16); return [{ say: 'open a text editor called Cutup' }, { say: 'open a gradient window' },
         { bind: [cutupGen(P), null], rects: [{ x: Math.floor((d.W - w1) / 2), y: Math.floor((d.H - h1) / 2), w: w1, h: h1 }, { x: 0, y: 0, w: d.W, h: d.H }], front: 0 }]; } }
-    , { id: 'talk', name: 'Conversation', by: 'Wib & Wob', blurb: 'Wob turns each transaction into an image the tiny model knows and it answers clearly. Wib feeds it the raw words and it babbles. Some turns come out scrambled.',
-      steps: function (P, d) { return [{ say: 'open a text editor called Chat' }, { say: FACTS }, { bind: [talkGen(P, L), facts(P)], rects: withFacts(d) }]; } }
+    , { id: 'talk', name: 'Conversation', by: 'Wib & Wob', blurb: 'Wob turns each transaction into an image the tiny model knows and it answers clearly. Wib feeds it the raw words and it babbles. Each image they reach opens a window of its own.',
+      steps: talkSteps }
   ];
   root.NanoLenses = L;
 })(typeof window !== 'undefined' ? window : this);

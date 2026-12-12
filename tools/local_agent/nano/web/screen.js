@@ -23,11 +23,14 @@
   Screen.prototype.measure = function () {
     var r = this.cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
     this.cw = 8; this.ch = 16;
-    this.cols = Math.max(40, Math.floor(r.width / this.cw)); this.rows = Math.max(12, Math.floor(r.height / this.ch));
-    this.cv.width = Math.round(r.width * dpr); this.cv.height = Math.round(r.height * dpr);
-    this.ctx.setTransform(dpr * r.width / (this.cols * this.cw), 0, 0, dpr * r.height / (this.rows * this.ch), 0, 0);
+    var px = this.cellPx || 4;   // CSS pixels per cell across; a cell is twice as tall
+    this.cols = Math.max(40, Math.floor(r.width / px)); this.rows = Math.max(12, Math.floor(r.height / (px * 2)));
+    var dev = Math.max(2, Math.round(px * dpr));   // whole device pixels per cell, so shaded cells meet without seams
+    this.cv.width = this.cols * dev; this.cv.height = this.rows * dev * 2;
+    this.ctx.setTransform(dev / this.cw, 0, 0, dev * 2 / this.ch, 0, 0);
     this.dirty = true;
   };
+  Screen.prototype.zoom = function (px) { this.cellPx = Math.max(3, Math.min(10, px)); this.measure(); return this.cellPx; };
   Screen.prototype.find = function (n) { for (var i = 0; i < this.wins.length; i++) if (this.wins[i].name === n) return i; return -1; };
   Screen.prototype.run = function (line) {
     var bar = line.indexOf('|'), head = (bar < 0 ? line : line.slice(0, bar)).trim().split(/\s+/), tail = bar < 0 ? '' : line.slice(bar + 1);
@@ -64,9 +67,9 @@
     g.font = this.font;
     function cell(x, y, c, ink, paper) {
       if (x < 0 || y < 0 || x >= cols || y >= rows) return;
-      g.fillStyle = paper; g.fillRect(x * cw, y * ch, cw + 0.5, ch + 0.5);
+      g.fillStyle = paper; g.fillRect(x * cw, y * ch, cw, ch);
       var shade = SHADE[c];
-      if (shade) { g.fillStyle = mix(ink, paper, shade); g.fillRect(x * cw, y * ch, cw + 0.5, ch + 0.5); }
+      if (shade) { g.fillStyle = mix(ink, paper, shade); g.fillRect(x * cw, y * ch, cw, ch); }
       else if (c && c !== ' ') { g.fillStyle = ink; g.fillText(c, x * cw, y * ch + 1); }
     }
     function str(x, y, s, ink, paper) { for (var i = 0; i < s.length; i++) cell(x + i, y, s[i], ink, paper); }
