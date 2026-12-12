@@ -65,32 +65,31 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
   #pfeed:not(.pnl-closed), #pfeed > .pnl-body { flex: none; } #pfeed .pnl-body { height: 40vh; }
 }
 
-/* start dialog: voice on from a click (browsers allow sound only after one) */
-#enter { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,0.82); display: flex; align-items: center; justify-content: center; }
+/* start dialog: a Turbo Vision dialog (EGA 7 panel, black ink, white double frame); voice starts from the click */
+#enter { position: fixed; inset: 0; z-index: 50; background: #0000aa; display: flex; align-items: center; justify-content: center; }
 #enter[hidden] { display: none; }
-#enter .dlg { width: 80vw; height: 80vh; background: #000; color: var(--white); border: 3px double var(--grey); box-shadow: 1ch 1ch 0 #111;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh; padding: 2vh 2vw; overflow: hidden; }
-#enter .dlg { position: relative; padding-top: 4vh; } #enter .bar { position: absolute; top: 0; left: 0; right: 0; text-align: center; background: var(--grey); color: #000; }
-#enter pre { margin: 0; line-height: 1; white-space: pre; color: var(--grey); }
-#enter pre .lg { color: var(--white); }
-#enter .faces { font-size: clamp(14px, 2.4vw, 30px); white-space: nowrap; }
-#enter .faces .wib { color: var(--yellow); } #enter .faces .wob { color: var(--cyan); }
-#enter p { margin: 0; font-size: clamp(13px, 1.6vw, 22px); text-align: center; }
-#enter .btns { display: flex; gap: 3vw; flex-wrap: wrap; justify-content: center; }
-#enter button { font: inherit; font-size: clamp(16px, 2vw, 28px); padding: 0.4em 1.4em; border: 0; box-shadow: 0.4em 0.4em 0 #333; cursor: pointer; }
-#enter #withvoice { background: #00aa00; color: #000; } #enter #silent { background: var(--grey); color: #000; }
-#enter button:focus-visible { outline: 2px solid var(--yellow); outline-offset: 3px; }
-@media (max-width: 760px) { #enter .dlg { width: 100vw; height: 100vh; border: 0; box-shadow: none; } }
+#enter .dlg { width: 92vw; height: 92vh; background: #aaaaaa; color: #000; box-shadow: 2ch 1lh 0 #000; box-sizing: border-box; padding: 1lh 2ch; display: flex; }
+#enter .frm { flex: 1; position: relative; border: 3px double #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1lh; padding: 1lh 2ch; }
+#enter .ttl { position: absolute; top: -0.7lh; line-height: 1.35; left: 50%; transform: translateX(-50%); background: #aaaaaa; color: #fff; padding: 0 1ch; z-index: 1; white-space: nowrap; }
+#enter pre { margin: 0; line-height: 1.1; white-space: pre; color: #000; font: inherit; }
+#enter p { margin: 0; text-align: center; }
+#enter .btns { display: flex; gap: 4ch; flex-wrap: wrap; justify-content: center; }
+#enter button { font: inherit; color: #000; background: #fff; border: 0; border-radius: 0; padding: 0 1ch; box-shadow: 1ch 0.5lh 0 #000; cursor: pointer; }
+#enter button:active { transform: translate(1ch, 0.5lh); box-shadow: none; }
+#enter button:focus-visible { outline: none; }
+#enter button .m { visibility: hidden; } #enter button:focus .m { visibility: visible; }
+#enter .hint { white-space: pre; position: absolute; bottom: 0.5lh; left: 0; right: 0; text-align: center; color: #000; }
+@media (max-width: 760px) { #enter .dlg { width: 100vw; height: 100vh; box-shadow: none; padding: 1lh 1ch; } }
 </style>
 </head>
 <body>
-<div id="enter" role="dialog" aria-modal="true" aria-labelledby="enterbar" hidden>
-  <div class="dlg">
-    <div class="bar" id="enterbar">═ WibWob-DOS · cabinet ═</div>
-    <pre id="enterart" aria-label="WibWob-DOS"><span class="lg"> _      ___ __  ____   _      __     __ 
+<div id="enter" role="dialog" aria-modal="true" aria-labelledby="enterttl" hidden>
+  <div class="dlg"><div class="frm">
+    <span class="ttl" id="enterttl">WibWob-DOS · cabinet</span>
+    <pre id="enterart" aria-label="WibWob-DOS"> _      ___ __  ____   _      __     __ 
 | | /| / (_) / / __/__| | /| / /__  / / 
 | |/ |/ / / _ \&gt; _/_ _/ |/ |/ / _ \/ _ \
-|__/|__/_/____/_____/ |__/|__/ᐠ｡ﻌ｡ᐟ\___/</span>
+|__/|__/_/____/_____/ |__/|__/ᐠ｡ﻌ｡ᐟ\___/
 
              ╭─╮ ╭─╮╭─╮ ╭─╮
              │◕└─┘◕││◕└─┘◕│
@@ -101,10 +100,10 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
                ╱│╲    ╱│╲
               ╱ │ ╲  ╱ │ ╲
              ╱  │  ╲╱  │  ╲</pre>
-    <div class="faces"><span class="wib">༼つ◕‿◕‿⚆༽つ</span>&nbsp;&nbsp;&nbsp;<span class="wob">༼つ⚆‿◕‿◕༽つ</span></div>
     <p>Wib&amp;Wob read each Ethereum block aloud, line by line.</p>
-    <div class="btns"><button id="withvoice" type="button">Enter with voice</button><button id="silent" type="button">Enter silent</button></div>
-  </div>
+    <div class="btns"><button id="withvoice" type="button"><span class="m">»</span>[ Enter with voice ]<span class="m">«</span></button><button id="silent" type="button"><span class="m">»</span>[ Enter silent ]<span class="m">«</span></button></div>
+    <div class="hint">Enter = voice   Esc = silent</div>
+  </div></div>
 </div>
 <header id="menu">
   <span class="name">≡ WibWob-DOS · cabinet</span>
@@ -198,13 +197,9 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
     if (withVoice && !voiceOn) $('voice').onclick.call($('voice'));   // inside the click: the AudioContext may start
     (withVoice ? $('voice') : $('silent')).blur();
   }
-  function enterFit() {
-    var d = document.querySelector('#enter .dlg'), a = $('enterart');
-    a.style.fontSize = Math.max(6, Math.min(d.clientWidth * 0.86 / (40 * 0.6), d.clientHeight * 0.42 / 14)) + 'px';
-  }
   var skip = false; try { skip = localStorage.getItem('cabinet.enter') === 'silent'; } catch (e) {}
   if (!skip) {
-    $('enter').hidden = false; enterFit(); addEventListener('resize', function () { if (!$('enter').hidden) enterFit(); });
+    $('enter').hidden = false;
     $('withvoice').focus();
     document.addEventListener('keydown', function (e) { if (!$('enter').hidden && e.key === 'Escape') { e.preventDefault(); enter(false); } });
   }
