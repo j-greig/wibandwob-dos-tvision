@@ -297,7 +297,8 @@ Check positions and content against the goal yourself before finish_task; they a
 {speech}
 # EXAMPLES
 Goal "three windows in a row": open_window type gradient; open_window type life; open_window type orbit; arrange_windows with the three ids, layout row; read_screen; finish_task.
-Goal "title card HI with a cube on the right": open_window type text_editor title HI; write_figlet text HI; place_window left; open_window type cube; place_window right; read_screen; finish_task."""
+Goal "title card HI with a cube on the right": open_window type text_editor title HI; write_figlet text HI; place_window left; open_window type cube; place_window right; read_screen; finish_task.
+Goal "three figure-wib-and-wob-walking primers in a row": compose_primers names [figure-wib-and-wob-walking, figure-wib-and-wob-walking, figure-wib-and-wob-walking] layout row; read_screen; finish_task."""
 
 SPEECH = """
 # SPEECH
@@ -811,14 +812,22 @@ def compose(api: httpx.Client, st: dict, args: dict, owned: set[str], approved: 
     # overlap: a negative gap of pct% of the smallest window dimension, so no shared edge overlaps more than pct%
     g = -max(1, pct * min(min(w, h) for w, h in sizes) // 100) if pct else gap
     plan = None
-    for k in range(len(names), 0, -1):  # fewest drops first, then layout preference
-        for lay in order:
+    # fewest drops first, then layout preference; a moodboard asked for stays a moodboard, dropping
+    # primers until it fits, before any other layout is tried
+    passes = ([["moodboard"]] if first == "moodboard" else []) + [order]
+    for k, lays in ((k, lays) for lays in passes for k in range(len(names), 0, -1)):
+        for lay in lays:
             rects = arrange(sizes[:k], lay, g, "centre", box["w"], box["h"])
             if isinstance(rects, str):
                 continue
             rects = [{**r, "x": r["x"] + box["x"], "y": r["y"] + box["y"]} for r in rects]
             if lay != "moodboard" and not pct and overlaps(list(enumerate(rects))):
                 continue
+            if lay == "moodboard" or pct:
+                # every layered primer keeps at least half its cells uncovered; drop primers until it does
+                z = rects[1:] + rects[:1] if lay == "moodboard" else rects
+                if min(_shown(z, i) for i in range(len(z))) < 0.5:
+                    continue
             plan = (k, lay, rects)
             break
         if plan:
