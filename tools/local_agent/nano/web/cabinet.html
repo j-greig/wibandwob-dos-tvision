@@ -4,76 +4,182 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WibWob-DOS cabinet</title>
-<meta name="claude:search" content="An ASCII cabinet of wire cube shelves drawn for each Ethereum block. A tiny in-page model reads the block's transactions and picks a drawing, primer or FIGlet word for every box. A Turbo Vision style sidebar lists each box and steps through blocks or follows mainnet live.">
-
+<meta name="claude:search" content="An ASCII cabinet of wire cube shelves drawn for each Ethereum block. A tiny in-page model reads the block's transactions and picks a drawing, primer or FIGlet word for every box, and Wib&Wob talk the block through in a feed. A left column keeps tiny shelves of past blocks; the sidebar holds the feed, a cut-up poem, the box list and the credits.">
+<link rel="stylesheet" href="panel.css">
 <style>
-:root { --t: 11px; --blue: #0000aa; --cyan: #55ffff; --grey: #aaaaaa; --white: #ffffff; --yellow: #ffff55; }
+:root { --t: 11px; --blue: #0000aa; --cyan: #55ffff; --grey: #aaaaaa; --white: #ffffff; --yellow: #ffff55; --tw: 150px; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: #000; color: var(--grey); font: var(--t)/1.35 ui-monospace, Menlo, Consolas, monospace; }
-body { display: flex; }
-#stage { flex: 1; overflow: auto; display: flex; align-items: flex-start; justify-content: center; padding: 8px; }
+body { display: flex; flex-direction: column; }
+#menu { flex: none; display: flex; align-items: center; gap: 1ch; padding: 0 1ch; background: var(--grey); color: #000; }
+#menu .name { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+main { flex: 1; min-height: 0; display: flex; }
+#time { width: var(--tw); flex: none; overflow-y: auto; overflow-x: hidden; background: #000; border-right: 1px solid #222; padding: 6px 0; }
+#time .tv { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 4px 6px 6px; cursor: pointer; border-left: 2px solid transparent; }
+#time .tv:hover { background: #0a0a0a; } #time .tv:focus-visible { outline: 1px dotted var(--cyan); outline-offset: -2px; }
+#time .tv[aria-current="true"] { border-left-color: var(--yellow); background: #0d0d0d; }
+#time .tv pre { margin: 0; line-height: 1; white-space: pre; overflow: hidden; color: var(--grey); }
+#time .lbl { display: block; margin-top: 2px; color: var(--grey); white-space: nowrap; }
+#time .tv.now .lbl { color: var(--yellow); }
+#stage { flex: 1; min-width: 0; overflow: auto; display: flex; align-items: flex-start; justify-content: center; padding: 8px; background: #000; }
 #sheet { margin: 0; line-height: 1; white-space: pre; color: var(--grey); }
-#sheet .wb { color: #3a3a5a; } #sheet .wf { color: #6a6a9a; } #sheet .no { color: var(--yellow); }
-#sheet .jgs { color: #d8d8d8; } #sheet .primer { color: var(--cyan); } #sheet .fg { color: var(--yellow); }
-#sheet .pn { color: #55ff55; } #sheet .sg { color: var(--white); }
-aside { width: 270px; flex: none; background: var(--blue); color: var(--white); display: flex; flex-direction: column; border-left: 1px solid #000; }
-aside h1 { margin: 0; padding: 3px 8px; font-size: var(--t); background: var(--grey); color: #000; font-weight: normal; }
-.win { margin: 6px; border: 3px double var(--white); padding: 4px 6px; }
-.win > .t { margin: -12px 0 4px; text-align: center; } .win > .t span { background: var(--blue); padding: 0 4px; }
-.ctl { display: flex; gap: 4px; flex-wrap: wrap; }
-button { font: inherit; background: #00aa00; color: #000; border: 0; padding: 1px 8px; box-shadow: 2px 2px 0 #000; cursor: pointer; }
-button[aria-pressed="true"] { background: var(--cyan); }
-#boxes { flex: 1; overflow: auto; min-height: 0; }
+pre .wb { color: #3a3a5a; } pre .wf { color: #6a6a9a; } pre .no { color: var(--yellow); }
+pre .jgs { color: #d8d8d8; } pre .primer { color: var(--cyan); } pre .fg { color: var(--yellow); }
+pre .pn { color: #55ff55; } pre .sg { color: var(--white); }
+#sheet .nw { animation: nw 0.6s ease-out; }
+@keyframes nw { from { opacity: 0; } }
+aside { width: 300px; flex: none; min-height: 0; background: var(--blue); color: var(--white); display: flex; flex-direction: column; border-left: 1px solid #000; }
+aside .pnl { --pnl-bar-bg: var(--grey); --pnl-bar-fg: #000; --pnl-line: #000; }
+#ethlink { display: block; padding: 3px 1ch; color: var(--cyan); background: #000088; white-space: nowrap; }
+.ctl { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+button.b { font: inherit; background: #00aa00; color: #000; border: 0; padding: 1px 8px; box-shadow: 2px 2px 0 #000; cursor: pointer; }
+button.b[aria-pressed="true"] { background: var(--cyan); }
+#menu button.b { box-shadow: none; margin: 1px 0; }
+#status { color: var(--yellow); }
+#feed div { padding-left: 13ch; text-indent: -13ch; animation: nw 0.5s ease-out; }
+#feed .tx { color: var(--grey); margin-top: 0.6em; }
+#feed .wob { color: var(--cyan); } #feed .wib { color: var(--yellow); } #feed .cat { color: #ff55ff; }
+#feed .hd { color: var(--white); margin-top: 0.8em; text-indent: 0; padding-left: 0; }
+#feed .face { display: inline-block; width: 13ch; text-indent: 0; white-space: nowrap; }
+#cut { margin: 0; white-space: pre-wrap; font: inherit; }
+#cut div { min-height: 1.2em; } #cut .wib { color: var(--yellow); } #cut .wob { color: var(--cyan); }
+#cut .face { display: inline-block; width: 13ch; white-space: nowrap; }
+#cut .now { background: #1a1a5a; outline: 1px solid currentColor; }
+#pboxes .pnl-body { max-height: 30vh; }
 #boxes div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #boxes .p { color: var(--cyan); } #boxes .m { color: var(--yellow); } #boxes .d { color: var(--grey); }
-#status { color: var(--yellow); }
+#voice-credit:empty { display: none; }
+#pabout .pnl-body div + div { margin-top: 4px; }
 a { color: var(--cyan); }
+#hide { all: unset; cursor: pointer; padding: 0 0.5ch; } #hide:focus-visible, #showtab:focus-visible { outline: 1px dotted #000; }
+#showtab { all: unset; position: fixed; right: 0; top: 40%; z-index: 5; cursor: pointer; padding: 6px 3px; background: var(--grey); color: #000; display: none; }
+body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showtab { display: block; }
+@media (max-width: 760px) {
+  html, body { height: auto; }
+  main { flex-direction: column; }
+  #stage { flex: none; height: 62vh; padding: 4px; }
+  #time { width: auto; border-right: 0; border-top: 1px solid #222; border-bottom: 1px solid #222; display: flex; flex-direction: row; overflow-x: auto; overflow-y: hidden; padding: 0; }
+  #time .tv { width: var(--tw); flex: none; border-left: 0; border-bottom: 2px solid transparent; }
+  #time .tv[aria-current="true"] { border-bottom-color: var(--yellow); }
+  aside { width: auto; border-left: 0; }
+  #pfeed:not(.pnl-closed), #pfeed > .pnl-body { flex: none; } #pfeed .pnl-body { height: 40vh; }
+}
 </style>
 </head>
 <body>
+<header id="menu">
+  <span class="name">≡ WibWob-DOS · cabinet</span>
+  <button class="b" id="voice" aria-pressed="false" title="Wib&amp;Wob read aloud">Voice</button>
+  <button class="b" id="speak" title="which panel the voices read">speak: cut-up</button>
+  <button id="hide" type="button" aria-label="Hide panels" title="hide the panels">⇥</button>
+</header>
+<button id="showtab" type="button" aria-label="Show panels" title="show the panels">≡</button>
+<main>
+<nav id="time" aria-label="past blocks, newest at top"></nav>
 <div id="stage"><pre id="sheet" aria-label="cabinet sheet">loading the model…</pre></div>
 <aside>
-  <h1>≡ WibWob-DOS · cabinet</h1>
-  <div class="win"><div class="t"><span>block</span></div>
+  <a id="ethlink" href="https://etherscan.io/" target="_blank" rel="noopener">block -</a>
+  <section data-panel="block" id="pblock">
     <div id="blk">-</div>
-    <div class="ctl" style="margin-top:4px">
-      <button id="prev" title="older recorded block">◄</button>
-      <button id="next" title="newer recorded block">►</button>
-      <button id="follow" aria-pressed="true" title="build a cabinet from each new Ethereum block">Following</button>
+    <div class="ctl">
+      <button class="b" id="prev" title="older recorded block">◄</button>
+      <button class="b" id="next" title="newer recorded block">►</button>
+      <button class="b" id="follow" aria-pressed="true" title="build a cabinet from each new Ethereum block">Following</button>
     </div>
     <div id="status"></div>
-  </div>
-  <div class="win" style="flex:1;display:flex;flex-direction:column;min-height:0"><div class="t"><span>boxes · model</span></div>
-    <div id="boxes"></div>
-  </div>
-  <div class="win"><div class="t"><span>about</span></div>
+  </section>
+  <section data-panel="feed · Wib&amp;Wob" id="pfeed" data-grow><div id="feed" aria-live="polite"></div></section>
+  <section data-panel="cut-up" id="pcut"><pre id="cut"></pre></section>
+  <section data-panel="boxes · model" id="pboxes"><div id="boxes"></div></section>
+  <section data-panel="about" id="pabout" data-closed>
     <div>Wire cubes after Everywhen. The block hash cuts the lattice; each box's word comes from the block and the nano
-    WibWob-DOS model writes the program that picks its drawing.</div>
-    <div style="margin-top:4px">Drawings: Wib&amp;Wob primers and Joan G. Stark (jgs) clipart, signatures kept. Wib&amp;Wob · wibandwob.com</div>
-  </div>
+    WibWob-DOS model writes the program that picks its drawing. Wib&amp;Wob's lines in the feed are the same model's.</div>
+    <div>Drawings: Wib&amp;Wob primers and Joan G. Stark (jgs) clipart, signatures kept. Wib&amp;Wob · wibandwob.com</div>
+    <div id="voice-credit"></div>
+  </section>
 </aside>
+</main>
+<script src="panel.js"></script>
 <script src="nano.js"></script>
 <script src="weights.js"></script>
 <script src="art.js"></script>
 <script src="fonts.js"></script>
 <script src="rich.js"></script>
 <script src="live.js"></script>
+<script src="evvvoice.js"></script>
 <script src="cabinet.js"></script>
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
+  Panel.upgrade(document);
+  function panels(on) {
+    document.body.classList.toggle('nopanels', !on);
+    try { localStorage.setItem('cabinet.panels', on ? '1' : '0'); } catch (e) {}
+    if (window.NanoCabinet) setTimeout(function () { fit(); }, 0);
+  }
+  try { if (localStorage.getItem('cabinet.panels') === '0') document.body.classList.add('nopanels'); } catch (e) {}
+  $('hide').onclick = function () { panels(false); $('showtab').focus(); };
+  $('showtab').onclick = function () { panels(true); $('hide').focus(); };
   var blocks = (window.RICH || []).slice(), at = blocks.length - 1, model = null, following = true, live = false, timer = null;
+  var built = {}, shown = null, reveal = null, feedRun = 0, voiceOn = false, KEEP = 10;
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+  function get(b) { return built[b.number] || (built[b.number] = NanoCabinet.build(b, model)); }
+
+  // ---------- voice: CabinetVoice when the page has it, the browser's speech otherwise ----------
+  function fallbackSay(text, who) {
+    var synth = window.speechSynthesis; if (!synth) return null;
+    var u = new SpeechSynthesisUtterance(String(text).toLowerCase()), vs = synth.getVoices().filter(function (v) { return /^en/i.test(v.lang); });
+    var want = who === 'wob' ? /grandpa/i : /sandy/i, v = vs.filter(function (x) { return want.test(x.name); })[0];
+    if (v) u.voice = v; else { u.pitch = who === 'wob' ? 0.55 : 1.5; u.rate = who === 'wob' ? 0.8 : 0.95; if (vs[0]) u.voice = vs[0]; }
+    return new Promise(function (ok) { u.onend = u.onerror = ok; setTimeout(ok, 15000); synth.speak(u); });
+  }
+  function say(text, who) {
+    if (!voiceOn || !text) return null;
+    try { return window.CabinetVoice ? CabinetVoice.say(text, who) : fallbackSay(text, who); } catch (e) { return null; }
+  }
+  var speakWhat = 'cut';
+  try { if (localStorage.getItem('cabinet.speak') === 'feed') speakWhat = 'feed'; } catch (e) {}
+  $('speak').textContent = 'speak: ' + (speakWhat === 'cut' ? 'cut-up' : 'feed');
+  $('speak').onclick = function () {
+    speakWhat = speakWhat === 'cut' ? 'feed' : 'cut';
+    this.textContent = 'speak: ' + (speakWhat === 'cut' ? 'cut-up' : 'feed');
+    try { localStorage.setItem('cabinet.speak', speakWhat); } catch (e) {}
+    if (window.CabinetVoice && CabinetVoice.disable && voiceOn) { CabinetVoice.disable(); CabinetVoice.enable(); }
+  };
+  $('voice').onclick = function () {
+    voiceOn = !voiceOn; this.setAttribute('aria-pressed', String(voiceOn));
+    if (window.CabinetVoice) { try { if (voiceOn && CabinetVoice.enable) CabinetVoice.enable(); if (!voiceOn && CabinetVoice.disable) CabinetVoice.disable(); } catch (e) {} }
+    else if (!voiceOn && window.speechSynthesis) speechSynthesis.cancel();
+  };
+
+  // ---------- stage ----------
   function fit() {
     var st = $('stage'), sh = $('sheet');
     var fs = Math.min((st.clientHeight - 16) / NanoCabinet.H, (st.clientWidth - 16) / (NanoCabinet.W * 0.6));
-    sh.style.fontSize = Math.max(4, Math.floor(fs * 10) / 10) + 'px';
+    sh.style.fontSize = Math.max(3, Math.floor(fs * 10) / 10) + 'px';
+    var tw = (document.querySelector('#time .tv') || {}).clientWidth || 150;
+    document.querySelectorAll('#time pre').forEach(function (p) { p.style.fontSize = Math.floor((tw - 12) / (NanoCabinet.W * 0.6) * 100) / 100 + 'px'; });
+  }
+  // The boxes appear one at a time (step k draws box k; the last step is the roof); each new box's cells fade in.
+  function startReveal(r) {
+    clearInterval(reveal);
+    var k = 0, sh = $('sheet');
+    sh.innerHTML = NanoCabinet.html(r.S, 0);
+    reveal = setInterval(function () {
+      k++;
+      if (k > r.steps) { clearInterval(reveal); reveal = null; sh.innerHTML = NanoCabinet.html(r.S); return; }
+      sh.innerHTML = NanoCabinet.html(r.S, k);
+      if (k === r.steps && r.sign) say(r.sign.word, 'wib');
+    }, Math.max(180, Math.min(450, 7000 / r.steps)));
   }
   function show() {
     var b = blocks[at]; if (!b) return;
-    var r = NanoCabinet.build(b, model);
-    $('sheet').innerHTML = NanoCabinet.html(r.S);
+    var r = get(b), fresh = shown !== b.number;
+    shown = b.number;
+    if (fresh) startReveal(r);
     var n = b.txs ? b.txs.length : 0;
+    $('ethlink').href = 'https://etherscan.io/block/' + b.number;
+    $('ethlink').textContent = 'block ' + b.number + ' on etherscan ↗';
     $('blk').innerHTML = 'No. ' + b.number + (b.live ? ' · live' : ' · recorded') + '<br>' + n + ' txs · ' + Math.round((b.full || 0) * 100) + '% gas · ' +
       (b.baseFeeGwei || 0).toFixed(3) + ' gwei<br>hash ' + esc(String(b.hash).slice(0, 18)) + '…';
     $('boxes').innerHTML = r.rows.map(function (x) {
@@ -82,8 +188,79 @@ a { color: var(--cyan); }
       if (x.prog) h += '<div class="p">   ' + esc(x.prog) + (x.matched === false ? ' <span class="d">(nearest fit)</span>' : '') + '</div>';
       return h;
     }).join('') + (r.sign ? '<div class="m">roof sign ' + esc(r.sign.word) + ' (' + esc(r.sign.font) + ')</div>' : '');
+    if (fresh) { startFeed(b); startCut(b); }
+    timeline();
     fit();
   }
+
+  // ---------- feed and cut-up ----------
+  function wait(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
+  function startFeed(b) {
+    var run = ++feedRun, box = $('feed'), lines = NanoCabinet.talk(b, model), i = 0;
+    var hd = document.createElement('div'); hd.className = 'hd'; hd.textContent = '── block ' + b.number + ' ──';
+    box.appendChild(hd);   // the feed runs on across blocks; a new block stops the last one's talk
+    while (box.childNodes.length > 240) box.removeChild(box.firstChild);
+    (function next() {
+      if (run !== feedRun || i >= lines.length) return;
+      var l = lines[i++], d = document.createElement('div');
+      d.className = l.who;
+      if (l.face) { var f = document.createElement('span'); f.className = 'face'; f.textContent = l.face; d.appendChild(f); }
+      d.appendChild(document.createTextNode(l.s));
+      box.appendChild(d);
+      var body = box.parentNode; body.scrollTop = body.scrollHeight;
+      var spoken = speakWhat === 'feed' && (l.who === 'wib' || l.who === 'wob') ? say(l.s, l.who) : null;
+      Promise.all([wait(l.who === 'tx' ? 700 : 1600), spoken && spoken.then ? spoken : null]).then(next);
+    })();
+  }
+  // The cut-up's lines alternate Wib, Wob, Wib... on screen and, by default, aloud; the line being spoken is lit.
+  var cutRun = 0, FACE = { wib: '༼つ◕‿◕‿⚆༽つ', wob: '༼つ⚆‿◕‿◕༽つ' };
+  function startCut(b) {
+    var run = ++cutRun, el = $('cut'), lines = NanoCabinet.cutup(b), i = 0, turn = 0;
+    el.innerHTML = '';
+    (function next() {
+      if (run !== cutRun || i >= lines.length) return;
+      var s = lines[i++], d = document.createElement('div');
+      el.appendChild(d);
+      if (!s) return setTimeout(next, 300);
+      var who = turn++ % 2 ? 'wob' : 'wib', f = document.createElement('span'), t = document.createTextNode('');
+      d.className = who; f.className = 'face'; f.textContent = FACE[who]; d.appendChild(f); d.appendChild(t);
+      var k = 0, typer = setInterval(function () {
+        if (run !== cutRun) return clearInterval(typer);
+        k += 1; t.textContent = s.slice(0, k) + (k < s.length ? '█' : '');
+        if (k < s.length) return;
+        clearInterval(typer);
+        var spoken = speakWhat === 'cut' ? say(s, who) : null;
+        if (spoken && spoken.then) d.classList.add('now');
+        Promise.all([wait(spoken && spoken.then ? 300 : 700), spoken && spoken.then ? spoken : null]).then(function () { d.classList.remove('now'); next(); });
+      }, 45);
+    })();
+  }
+
+  // ---------- time column: the last blocks as tiny sheets, newest at top ----------
+  function timeline() {
+    var nav = $('time'), list = blocks.slice(-KEEP).reverse();
+    var key = list.map(function (b) { return b.number; }).join(',');
+    if (nav.dataset.key !== key) {
+      nav.dataset.key = key; nav.innerHTML = '';
+      list.forEach(function (b, age) {
+        var t = document.createElement('button'), pre = document.createElement('pre'), lbl = document.createElement('span');
+        t.className = 'tv' + (age === 0 ? ' now' : ''); t.dataset.n = b.number; t.type = 'button';
+        t.style.opacity = Math.max(0.3, 1 - age * 0.08).toFixed(2);
+        pre.innerHTML = NanoCabinet.html(get(b).S); pre.setAttribute('aria-hidden', 'true');
+        lbl.className = 'lbl'; lbl.textContent = (age === 0 ? 'now · ' : '') + b.number;
+        t.title = age === 0 ? 'the newest block, and follow' : 'show block ' + b.number;
+        t.appendChild(pre); t.appendChild(lbl);
+        t.onclick = function () {
+          var i = blocks.findIndex(function (x) { return x.number === b.number; });
+          if (i === blocks.length - 1) { at = i; following = true; $('follow').setAttribute('aria-pressed', 'true'); show(); poll(); }
+          else { following = false; $('follow').setAttribute('aria-pressed', 'false'); clearTimeout(timer); at = i; show(); }
+        };
+        nav.appendChild(t);
+      });
+    }
+    nav.querySelectorAll('.tv').forEach(function (t) { t.setAttribute('aria-current', String(+t.dataset.n === blocks[at].number)); });
+  }
+
   function poll() {
     clearTimeout(timer);
     if (!following) return;
@@ -91,15 +268,15 @@ a { color: var(--cyan); }
     var p = window.NanoLive ? NanoLive.latest(live ? last : 0) : Promise.reject(new Error('no live.js'));
     p.then(function (b) {
       live = true;
-      if (b && (!blocks.length || b.number > last)) { b.live = true; blocks.push(b); if (blocks.length > 40) blocks.shift(); at = blocks.length - 1; show(); }
+      if (b && (!blocks.length || b.number > last)) { b.live = true; blocks.push(b); if (blocks.length > 40) { delete built[blocks[0].number]; blocks.shift(); } at = blocks.length - 1; show(); }
       $('status').textContent = 'following mainnet · next look in 12 s';
     }).catch(function () {
       at = (at + 1) % blocks.length; show();   // offline (a published artifact without network): replay the recorded blocks
       $('status').textContent = 'no network: replaying recorded blocks';
-    }).then(function () { timer = setTimeout(poll, 12000); });
+    }).then(function () { if (following) timer = setTimeout(poll, 12000); });
   }
-  $('prev').onclick = function () { following = false; $('follow').setAttribute('aria-pressed', 'false'); at = Math.max(0, at - 1); show(); };
-  $('next').onclick = function () { following = false; $('follow').setAttribute('aria-pressed', 'false'); at = Math.min(blocks.length - 1, at + 1); show(); };
+  $('prev').onclick = function () { following = false; clearTimeout(timer); $('follow').setAttribute('aria-pressed', 'false'); at = Math.max(0, at - 1); show(); };
+  $('next').onclick = function () { following = false; clearTimeout(timer); $('follow').setAttribute('aria-pressed', 'false'); at = Math.min(blocks.length - 1, at + 1); show(); };
   $('follow').onclick = function () { following = !following; this.setAttribute('aria-pressed', String(following)); if (following) poll(); else clearTimeout(timer); };
   window.addEventListener('resize', fit);
   var bytes = Uint8Array.from(atob(window.NANO_B64), function (c) { return c.charCodeAt(0); });

@@ -167,12 +167,12 @@
 
   // ---------- canvas with depth ----------
   function Sheet() {
-    this.ch = []; this.z = []; this.cls = [];
-    for (var y = 0; y < H; y++) { this.ch.push(new Array(W).fill(' ')); this.z.push(new Array(W).fill(-1)); this.cls.push(new Array(W).fill('')); }
+    this.ch = []; this.z = []; this.cls = []; this.g = []; this.cur = 0;   // g: the step (box number) that drew each cell
+    for (var y = 0; y < H; y++) { this.ch.push(new Array(W).fill(' ')); this.z.push(new Array(W).fill(-1)); this.cls.push(new Array(W).fill('')); this.g.push(new Array(W).fill(0)); }
   }
   Sheet.prototype.put = function (x, y, c, z, cls) {
     if (x < 0 || y < 0 || x >= W || y >= H || z < this.z[y][x]) return;
-    this.ch[y][x] = c; this.z[y][x] = z; this.cls[y][x] = cls;
+    this.ch[y][x] = c; this.z[y][x] = z; this.cls[y][x] = cls; this.g[y][x] = this.cur;
   };
   // Lines drawn solid across each row (spaces between the first and last mark hide the wire behind).
   Sheet.prototype.place = function (L, x, y, z, cls) {
@@ -251,6 +251,7 @@
 
     boxes.forEach(function (bx, k) {
       var n = k + 1, c = bx[0], l = bx[1], w = bx[2], h = bx[3], shape = bx[4];
+      S.cur = n;
       var r = cube(S, c, l, w, h, n), x0 = r[0], x1 = r[1], yt = r[2], yb = r[3];
       var iw = x1 - x0 - 3, ih = yb - yt - 2, lx = x0 + 2, floor = yb - 1, z = 5 + l * 0.01 + c * 0.001;
       var row = { no: n, shape: shape };
@@ -293,6 +294,7 @@
     });
 
     // big figlet on the roof of the run of columns with the most open air: the block's top word, else a house word
+    S.cur = boxes.length + 1;   // the roof sign and roof drawings come last
     var top = BASE - NS * PH, runs = [];
     for (var a1 = 0; a1 < NC; a1++) for (var b1 = a1; b1 < NC; b1++) {
       var air = Math.min.apply(null, hs.slice(a1, b1 + 1).map(function (x) { return NS - x; }));
@@ -317,20 +319,23 @@
       var roof2 = BASE - hs[c2] * PH, a2 = ask(nextWord(), true), p2 = choose(rnd, a2.word, 'primer', PW - 4, Math.min(10, roof2 - top - 2), used, 0.1);
       if (p2) { S.place(p2.e.L, OX + c2 * PW + 2 + rnd.int(0, Math.max(0, PW - 4 - p2.e.w)), roof2 - p2.e.h, 6, p2.e.kind); used.add(p2.e.id); rows.push({ no: null, roof: c2, word: a2.word, prog: a2.prog, holds: label(p2.e), matched: p2.matched, e: p2.e }); }
     }
+    S.cur = 0;
     'wib&wob'.split('').forEach(function (ch, i) { S.put(W - 9 + i, H - 2, ch, 99, 'sg'); });
-    return { S: S, W: W, H: H, rows: rows, sign: signRow, hs: hs, asks: asks };
+    return { S: S, W: W, H: H, rows: rows, sign: signRow, hs: hs, asks: asks, steps: boxes.length + 1 };
   }
   function label(e) { return e.kind === 'jgs' ? e.title + ' (jgs)' : e.name; }
 
-  // HTML for the sheet: runs of one class become one span.
-  function html(S) {
-    var out = [];
+  // HTML for the sheet: runs of one class become one span. With `upto`, cells drawn by a later step are left blank
+  // (the reveal: one box at a time) and cells of step `upto` itself get the class `nw` so the page can fade them in.
+  function html(S, upto) {
+    var out = [], all = upto == null;
     for (var y = 0; y < S.ch.length; y++) {
       var line = '', cur = null, buf = '';
       for (var x = 0; x < S.ch[y].length; x++) {
-        var c = S.cls[y][x];
+        var g = S.g[y][x], hid = !all && g > upto, c = hid ? '' : S.cls[y][x];
+        if (c && !all && g === upto) c += ' nw';
         if (c !== cur) { if (buf) line += cur ? '<span class="' + cur + '">' + esc(buf) + '</span>' : esc(buf); buf = ''; cur = c; }
-        buf += S.ch[y][x];
+        buf += hid ? ' ' : S.ch[y][x];
       }
       if (buf) line += cur ? '<span class="' + cur + '">' + esc(buf.replace(/ +$/, '')) + '</span>' : esc(buf.replace(/ +$/, ''));
       out.push(line);
@@ -340,5 +345,68 @@
   function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
   function text(S) { return S.ch.map(function (r) { return r.join('').replace(/ +$/, ''); }).join('\n'); }
 
-  root.NanoCabinet = { build: build, html: html, text: text, W: W, H: H };
+  // ---------- the sidebar's words: Wib&Wob talk the block through, and a cut-up of its own words ----------
+  // Same method as talkGen and cutupGen in lenses.js: every Wib, Wob and Scramble line is what the nano model writes;
+  // only the grey `tx` header line is not the model's. Returns plain lines; the page shows them one by one.
+  function digest(b) {
+    var tx = (b.txs || []).map(function (t, i) { return { i: i, f: t[0], to: t[1], eth: t[2] || 0, m: t[5] || '', ok: t[6] !== false && t[6] !== 0 }; });
+    var meth = {}; tx.forEach(function (t) { var k = t.m || 'send'; meth[k] = (meth[k] || 0) + 1; });
+    var bytes = []; for (var i = 2; i < 66; i += 2) bytes.push(parseInt(String(b.hash).substr(i, 2), 16) || 0);
+    return { b: b, tx: tx, bytes: bytes, meth: Object.keys(meth).map(function (k) { return [k, meth[k]]; }).sort(function (a, c) { return c[1] - a[1]; }),
+      label: function (i) { return b.ents && b.ents[i] ? b.ents[i][0] : '?'; },
+      eth: tx.reduce(function (s, t) { return s + t.eth; }, 0), failed: tx.filter(function (t) { return !t.ok; }).length };
+  }
+  function mwords(m) { return String(m).replace(/^0x.*/, '').replace(/_.*/, '').split(/(?=[A-Z])/).map(function (s) { return s.toLowerCase(); }).filter(function (s) { return s.length > 1; }); }
+  function hpos(i, mod, salt) { return ((Math.imul(i + 1, 2654435761) ^ Math.imul((salt || 0) + 7, 40503)) >>> 0) % Math.max(1, mod); }
+  var IMAGE = { transfer: 'rivers', send: 'birds', approve: 'silence', swap: 'the wind', mint: 'spring', burn: 'fire', deposit: 'home',
+    withdraw: 'winter', execute: 'time', bridge: 'the sea', claim: 'dawn', stake: 'trees', multicall: 'the city', cancel: 'fog', handle: 'clouds',
+    receive: 'the moon', commit: 'stars', fill: 'rain', exit: 'night', unwrap: 'flowers', wrap: 'snow', buy: 'coffee', sell: 'autumn', settle: 'mountains' };
+  var KIND = ['a two line poem', 'a haiku', 'a short poem', 'a verse', 'a few lines', 'a three line poem'];
+  var SPARE = ['stars', 'clouds', 'dreams', 'time', 'cats', 'the sun', 'summer', 'love', 'the forest'];
+  var FACE = { wob: '༼つ⚆‿◕‿◕༽つ', wib: '༼つ◕‿◕‿⚆༽つ', cat: '/ᐠ｡ﻌ｡ᐟ\\' };
+  function said(prog) { var m = /"\s(.*?)\s"/.exec(prog || ''); return m ? m[1].split(' / ').map(function (s) { return s.trim(); }).filter(Boolean) : []; }
+  function scramble(s, seed) {
+    return s.split(' ').map(function (w, i) { var a = w.split(''); for (var k = a.length - 1; k > 0; k--) { var j = hpos(seed + i * 7 + k, k + 1, 9); var t = a[k]; a[k] = a[j]; a[j] = t; } return a.join(''); }).join(' ');
+  }
+  function clip(s, n) { var w = s.split(' '); return w.length > n ? w.slice(0, n).join(' ') + ' …' : s; }
+  // [{who: 'tx'|'wob'|'wib'|'cat', face, s}], up to 16 turns, one per distinct method
+  function talk(b, model) {
+    var P = digest(b), out = [], seen = {}, picks = [], memo = {};
+    function ask(q) { if (!(q in memo)) memo[q] = model ? model.program(q) : ''; return memo[q]; }
+    P.tx.forEach(function (t) { var k = t.m || 'send'; if (!seen[k] && picks.length < 16) { seen[k] = 1; picks.push(t); } });
+    picks.forEach(function (t, turn) {
+      var m = t.m || 'send', ws = mwords(m), key = ws[0] || 'send', bt = P.bytes[(turn * 3) % 32];
+      var img = !t.ok ? 'fog' : t.eth >= 1 ? 'the sea' : IMAGE[key] || SPARE[hpos(t.i, SPARE.length, 11)];
+      var raw = ws.join(' ') || (/^0x/.test(m) ? m : 'ether'), topic = img.replace(/^the /, '');
+      out.push({ who: 'tx', s: 'tx ' + t.i + '  ' + P.label(t.f) + (t.m ? ' → ' + m + ' @ ' + P.label(t.to) : ' → ' + t.eth + ' ETH → ' + P.label(t.to)) + (t.ok ? '' : '  ✗ failed') });
+      var wob = said(ask('write ' + KIND[bt % KIND.length] + ' about ' + img + ' in a text editor'));
+      var wl = wob[turn % Math.max(1, wob.length)] || '...';
+      out.push({ who: 'wob', s: bt % 7 === 1 ? scramble(wl, turn) : wl });
+      var bl;
+      if (bt % 3 !== 0 && wl.indexOf(topic) >= 0) bl = wl.split(topic).join(raw);
+      else bl = clip(said(ask('write ' + KIND[(bt >> 3) % 3] + ' about ' + raw + ' in a text editor')).join(' '), 10);
+      if (!bl) bl = wl.indexOf(topic) >= 0 ? wl.split(topic).join(raw) : raw + ' ' + wl;
+      out.push({ who: 'wib', s: bt % 5 === 2 ? scramble(bl, turn + 1) : bl });
+      if (bt % 4 === 3) {
+        var p = ask('write tx ' + t.i + ' ' + raw + ' in a text editor'), cat = said(p).join(' ') || String(p).replace(/^open \$a text_editor ; /, '');
+        out.push({ who: 'cat', s: scramble(clip(cat, 9), turn + 2) });
+      }
+    });
+    out.forEach(function (l) { l.face = FACE[l.who] || ''; });
+    return out;
+  }
+  function cutup(b) {
+    var P = digest(b), pool = [], syms = (b.ents || []).filter(function (e) { return e[2]; }).map(function (e) { return e[0]; });
+    P.meth.forEach(function (m) { mwords(m[0]).forEach(function (x) { pool.push(x); }); });
+    (b.texts || []).forEach(function (s) { s.split(/[^A-Za-z]+/).forEach(function (x) { if (x.length > 2) pool.push(x.toLowerCase()); }); });
+    if (!pool.length) pool = ['send'];
+    if (!syms.length) syms = ['ETH'];
+    var k = 0, pk = function (a) { return a[P.bytes[k++ % 32] % a.length]; }, m1 = P.meth.length ? P.meth[0] : ['send', 0];
+    return [pk(pool) + ' ' + pk(pool) + ' ' + pk(pool), pk(syms) + ' to no one', m1[1] + ' times ' + m1[0].toLowerCase(),
+      'the ' + pk(syms) + ' ' + pk(pool) + 's the ' + pk(syms), '', pk(pool) + ' / ' + pk(pool) + ' / ' + pk(pool),
+      P.failed ? P.failed + ' did not arrive' : 'everything arrived', Math.round((b.full || 0) * 100) + '% full of ' + pk(pool), '',
+      pk(pool) + ' ' + pk(syms) + ' ' + pk(pool) + ' ' + pk(syms), 'and ' + P.eth.toFixed(1) + ' ether, moved'];
+  }
+
+  root.NanoCabinet = { build: build, html: html, text: text, talk: talk, cutup: cutup, W: W, H: H };
 })(typeof window !== 'undefined' ? window : this);
