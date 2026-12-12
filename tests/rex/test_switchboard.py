@@ -37,6 +37,24 @@ class Switchboard(unittest.TestCase):
                 board.keys("q" if args else "\x1b")
                 expect("BOARD_FINISHED")
 
+    def test_desk_owns_relay(self):
+        with isolated_rex(), Desk(f"listen{os.getpid()}", backend="rex") as d:
+            rex("new", "garden", "--", "bash", "--norc")
+            rex("send", "-s", "garden",
+                f". '{ROOT}/tests/rex/st.sh'; st blocked kind=question app=seed 'msg=Plant?'\r")
+            wid = d.listen()
+            deadline = time.monotonic() + 8
+            while "Plant?" not in d.ipc("terminal_read", window_id=wid):
+                self.assertLess(time.monotonic(), deadline)
+                time.sleep(.1)
+            self.assertIn("Plant?", d.ipc("rex_world"))
+            d.ipc("close_window", id=wid)
+            self.assertFalse(any(w["id"] == wid for w in d.ipc_json("get_state")["windows"]))
+            rex("send", "-s", "garden", "st done app=seed 'msg=Planted!'\r")
+            time.sleep(.7)
+            self.assertIn("Planted!", rex("block", "call", "-s", "garden", "-b", "shell", "program_status"))
+            self.assertNotIn("Planted!", d.ipc("rex_world"))
+
     def test_terminal(self):
         self.exercise("--terminal")
 

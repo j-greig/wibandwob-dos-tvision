@@ -71,6 +71,13 @@ then checks the new process ID, OSC status, screen and desk socket.
 
 ## Resident relay
 
+For a single-command listening desk, use
+`python3 tools/rexdesk.py up studio --backend rex --listen`. This opens a terminal board and,
+when there is room, Scramble. It listens to **all sessions** on the connected Rex server.
+Press q in the board or close its window to stop listening. The relay is a live terminal
+process and must be started again after a restart. For a desk already running, use the
+standalone relay below.
+
 `rex do tools/rex/wibwob_relay.lua --all repo="$PWD" sock=/tmp/wibwob_studio.sock`
 forwards status from every session. It reads outstanding questions when it attaches, then
 follows new events. A root clear removes the question. A child clear leaves the root alone.

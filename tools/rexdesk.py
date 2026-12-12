@@ -9,7 +9,7 @@
         d.png("/tmp/shot.png")                        # the screen as a PNG (tools/ansi_to_png.py)
         print(d.status())                             # the desk's OSC 7501 records, as the terminal holds them
 
-    python3 tools/rexdesk.py up NAME [--backend rex|tmux] [--resume] [--cols N --rows N] [-- CMD...]
+    python3 tools/rexdesk.py up NAME [--backend rex|tmux] [--resume] [--listen] [--cols N --rows N] [-- CMD...]
     python3 tools/rexdesk.py trust                  print a Rex trust rule for this checkout
     python3 tools/rexdesk.py ipc NAME CMD [k=v ...]
     python3 tools/rexdesk.py look NAME [-o out.png]   screen text, PNG and status
@@ -182,6 +182,18 @@ class Desk:
             time.sleep(0.1)
         raise RuntimeError(f"desk {self.name} did not answer on {self.sock} ({self.backend}); see {self.log}")
 
+    def listen(self) -> str:
+        """Show Rex status in a terminal whose lifetime owns the relay."""
+        canvas = self.ipc_json("get_canvas_size")
+        width, height = canvas["width"], canvas["height"] - 1
+        if width >= 100 and height >= 20:
+            self.ipc("open_scramble")
+            width -= 40
+        command = shlex.join([os.path.join(ROOT, "tools/rex/switchboard.sh"), "--terminal", self.sock])
+        reply = self.ipc_json("open_terminal", title="Rex", x=0, y=0, w=min(92, width),
+                              h=min(26, height), exec="exec " + command)
+        return reply["id"]
+
     def _read_pty(self):
         while True:
             try:
@@ -318,10 +330,11 @@ def main(argv: list[str]) -> int:
         rest = rest[:rest.index("--")]
     it = iter(rest)
     args = []
-    resume = False
+    resume = listen = False
     for a in it:
         if a == "--backend": backend = next(it)
         elif a == "--resume" and verb == "up": resume = True
+        elif a == "--listen" and verb == "up": listen = True
         elif a == "--cols": cols = int(next(it))
         elif a == "--rows": rows = int(next(it))
         elif a == "-o": out = next(it)
@@ -336,12 +349,18 @@ def main(argv: list[str]) -> int:
                 os.unlink(state)
             return 0
         d = Desk(name, cols=cols, rows=rows, backend=backend, cmd=cmd)
+        if (resume or listen) and (d.backend != "rex" or cmd):
+            print("--resume and --listen require a Rex desk", file=sys.stderr)
+            return 2
         if resume:
-            if d.backend != "rex" or cmd:
-                print("--resume requires a Rex desk", file=sys.stderr)
-                return 2
             d.env["WWDOS_RESTORE"] = "1"
         d.start()
+        if listen:
+            try:
+                d.listen()
+            except Exception:
+                d.stop()
+                raise
         open(state, "w").write(d.backend)
         print(json.dumps({"name": name, "backend": d.backend, "socket": d.sock,
                           "session": d.session if d.backend == "rex" else name}))
