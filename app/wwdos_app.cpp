@@ -37,6 +37,19 @@
 #define Uses_TBackground
 #define Uses_TInputLine
 #define Uses_TLabel
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+// Page-driven API: the page pushes IPC lines (cmd:NAME k=v ...) onto Module.wwdosIpcIn; idle() runs
+// each through the socket's dispatcher and hands the reply to Module.wwdosIpcOut(line, reply).
+EM_JS_DEPS(wwdos_ipc, "$stringToNewUTF8");
+EM_JS(char*, wwdos_ipc_take, (), {
+    var q = Module.wwdosIpcIn; if (!q || !q.length) return 0; return stringToNewUTF8(q.shift());
+});
+EM_JS(void, wwdos_ipc_reply, (const char* line, const char* reply), {
+    if (Module.wwdosIpcOut) Module.wwdosIpcOut(UTF8ToString(line), UTF8ToString(reply));
+});
+#endif
+
 #include <tvision/tv.h>
 
 #include "test_pattern.h"
@@ -1168,6 +1181,7 @@ TWwdosApp::TWwdosApp() :
         sh.exec = [this](const std::string& n, const sound::KV& kv) { return exec_registry_command(*this, n, kv); };
         sound::setHost(sh);
     }
+    ipcServer = new ApiIpcServer(this);   // never started: the page drives it (idle)
     return;
 #endif
 
@@ -3268,6 +3282,14 @@ void TWwdosApp::idle()
 
     // Poll IPC server for incoming API commands
     if (ipcServer) ipcServer->poll();
+#ifdef __EMSCRIPTEN__
+    if (ipcServer)
+        while (char* l = wwdos_ipc_take()) {
+            std::string r = ipcServer->runLine(l);
+            wwdos_ipc_reply(l, r.c_str());
+            free(l);
+        }
+#endif
     // Poll Scramble async LLM calls (non-blocking)
     scrambleEngine.poll();
     // Residents inside the app answer the person's gestures (resident_hands.cpp).
@@ -5066,10 +5088,11 @@ std::string api_send_text(TWwdosApp& app, const std::string& id,
     // Find existing text editor windows
     fprintf(stderr, "[api_send_text] Searching for existing text editor...\n");
     TView* view = app.deskTop->first();
-    TTextEditorWindow* editorWindow = nullptr;
+    // A window id names the editor to write to; "auto"/"text_editor" (or an unknown id) take the front one.
+    TTextEditorWindow* editorWindow = autoSpawn ? nullptr : dynamic_cast<TTextEditorWindow*>(app.findWindowById(id));
 
     // Use nextView() to avoid infinite loop on circular linked list
-    for (TView* v = view; v; v = v->nextView()) {
+    for (TView* v = editorWindow ? nullptr : view; v; v = v->nextView()) {
         TTextEditorWindow* candidate = dynamic_cast<TTextEditorWindow*>(v);
         if (candidate) {
             editorWindow = candidate;

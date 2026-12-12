@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WibWob-DOS nano</title>
+<meta name="claude:search" content="A demo page where you type a request in plain English and a tiny 288 KB language model turns it into commands that open, arrange and fill windows in a DOS-style WibWob-DOS desktop running in the browser. A second tab turns real Ethereum blocks into desktops. It looks like an old blue DOS screen with a text-mode desktop.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* The page chrome is drawn like a Turbo Vision app: a grey menu bar, grey dialogs with double frames, green buttons
+   with a shadow, a cyan list, a blue log window and a status line. One text size (--t) for everything. */
+:root{color-scheme:dark;--t:11px;--bg:#0000a8;--grey:#a8a8a8;--ink:#000;--soft:#2a2a2a;--white:#f2f2f2;--cyan:#00a8a8;--hi:#55ffff;--yel:#ffff55;--green:#00a800;--red:#a80000;--row:22px}
+*{box-sizing:border-box;min-width:0;font-size:inherit}
+body{margin:0;background:var(--bg);color:var(--white);font:var(--t)/1.45 "IBM Plex Mono",Menlo,Consolas,monospace;overflow-x:clip;padding-bottom:var(--row)}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px;padding:0 8px;min-height:var(--row);background:var(--grey);color:var(--ink)}
+h1,h2{font-size:inherit;font-weight:600;margin:0}
+header p{margin:0;color:var(--soft)}
+nav{margin-left:auto;display:flex}
+button{font:inherit;cursor:pointer}
+nav button{background:none;border:0;color:var(--ink);padding:0 9px;min-height:var(--row)}
+nav button[aria-pressed=true]{background:var(--green);color:var(--white)}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:8px;padding:6px 8px;align-items:start}
+#left{position:relative;min-width:0}
+#deskwrap{background:#000;aspect-ratio:16/9;width:min(100%,calc((100vh - 58px - 156px)*16/9));margin-inline:auto}
+#left.notime #deskwrap{width:min(100%,calc((100vh - 58px)*16/9))}
+#timewrap{position:relative;height:150px;margin-top:6px;background:#000}
+#left.notime #timewrap{height:var(--row);background:none}
+#left.notime #timeline{display:none}
+#left.fulltime #timewrap{position:absolute;inset:0;height:auto;margin:0;z-index:1}
+#timeline{cursor:pointer}
+#timeMode{position:absolute;right:0;top:0;z-index:2;background:var(--grey);color:var(--ink);border:0;padding:0 8px;min-height:var(--row)}
+iframe,canvas{display:block;width:100%;height:100%;border:0}
+main{display:grid;gap:14px;max-height:calc(100vh - 58px);overflow:auto;padding:8px 6px 4px 0;align-content:start}
+main>section{background:var(--grey);color:var(--ink);border:3px double var(--white);padding:4px 8px 8px;box-shadow:6px 5px 0 #000050}
+h2{display:table;margin:-12px auto 4px;padding:0 6px;background:var(--grey);color:var(--white)}
+#paneBlock h2,#paneLens h2{margin-top:-12px}
+form{display:flex;gap:10px;margin-top:6px}
+input{flex:1;font:inherit;background:var(--bg);color:var(--white);border:0;padding:3px 6px;min-height:var(--row)}
+input::placeholder{color:#8c8cff}
+input:focus,button:focus-visible{outline:1px solid var(--yel);outline-offset:1px}
+.go,.chip{background:var(--green);color:var(--ink);border:0;padding:2px 8px;min-height:20px;box-shadow:4px 3px 0 #000;text-align:left}
+.go{color:var(--white);font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:7px 9px;margin:6px 4px 4px 0}
+.chip[aria-pressed=true]{color:var(--yel)}
+.chip:active,.go:active{transform:translate(4px,3px);box-shadow:none}
+/* block list and lens list: Turbo Vision list boxes */
+#blocks,#lenses{display:grid;background:var(--cyan);margin-top:6px}
+#lenses{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.blk,.lens{background:none;border:0;color:var(--ink);padding:1px 6px;text-align:left;display:grid}
+.blk{grid-template-columns:minmax(0,1fr) auto;gap:0 8px}
+.blk:hover,.lens:hover{background:#00c8c8}
+.blk b,.lens b{font-weight:600}
+.blk span,.lens i{color:#003838;font-style:normal}
+.blk .bar{grid-column:1/-1;height:2px;background:#006868}.blk .bar i{display:block;height:100%;background:var(--yel)}
+.lens span{display:none}
+.lens[aria-pressed=true]{grid-column:1/-1;background:var(--green);color:var(--white);padding:3px 6px}
+.lens[aria-pressed=true] i{color:var(--yel)}
+.lens[aria-pressed=true] span{display:block;color:var(--white)}
+.note{color:var(--soft);margin:6px 0 0}
+/* the log: a blue editor window */
+main>section:last-child{background:var(--bg);color:var(--white)}
+main>section:last-child h2{background:var(--bg)}
+#log{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+#log li{border-left:1px solid var(--hi);padding-left:6px}
+#log li.bad{border-color:#ff5555}
+#log .req{color:var(--yel)}
+#log code{display:block;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
+#log .meta{color:var(--hi)}
+#status{position:fixed;left:0;right:0;bottom:0;z-index:2;min-height:var(--row);padding:3px 8px;background:var(--grey);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[hidden]{display:none!important}
+/* phones: bigger targets, and iOS zooms the page on inputs under 16px */
+@media(max-width:900px){:root{--t:13px;--row:40px}.app{grid-template-columns:minmax(0,1fr)}main{max-height:none}.go,.chip{min-height:36px}.blk,.lens{padding:8px 6px}input{font-size:16px}#status{white-space:normal;min-height:0}}
+/* start dialog: a Turbo Vision dialog (EGA 7 panel, black ink, white double frame); voice starts from the click */
+#enter { position: fixed; inset: 0; z-index: 50; background: #0000aa; display: flex; align-items: center; justify-content: center; }
+#enter[hidden] { display: none; }
+#enter .dlg { width: 92vw; height: 92vh; background: #aaaaaa; color: #000; box-shadow: 2ch 1lh 0 #000; box-sizing: border-box; padding: 1lh 2ch; display: flex; }
+#enter .frm { flex: 1; position: relative; border: 3px double #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1lh; padding: 1lh 2ch; }
+#enter .ttl { position: absolute; top: -0.7lh; line-height: 1.35; left: 50%; transform: translateX(-50%); background: #aaaaaa; color: #fff; padding: 0 1ch; z-index: 1; white-space: nowrap; }
+#enter pre { margin: 0; line-height: 1.1; white-space: pre; color: #000; font: inherit; }
+#enter p { margin: 0; text-align: center; }
+#enter .btns { display: flex; gap: 4ch; flex-wrap: wrap; justify-content: center; }
+#enter button { font: inherit; color: #000; background: #fff; border: 0; border-radius: 0; padding: 0.5lh 1ch; box-shadow: 1ch 0.5lh 0 #000; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+#enter button:active { transform: translate(1ch, 0.5lh); box-shadow: none; }
+#enter button:focus-visible { outline: none; }
+#enter button .m { visibility: hidden; } #enter button:focus .m { visibility: visible; }
+#enter .hint { white-space: pre; position: absolute; bottom: 0.5lh; left: 0; right: 0; text-align: center; color: #000; }
+@media (max-width: 760px) { #enter .dlg { width: 100vw; height: 100vh; box-shadow: none; padding: 1lh 1ch; } }
+</style>
+</head>
+<body>
+<div id="enter" role="dialog" aria-modal="true" aria-labelledby="enterttl" hidden>
+  <div class="dlg"><div class="frm">
+    <span class="ttl" id="enterttl">WibWob-DOS · nano</span>
+    <pre id="enterart" aria-label="WibWob-DOS"> _      ___ __  ____   _      __     __ 
+| | /| / (_) / / __/__| | /| / /__  / / 
+| |/ |/ / / _ \&gt; _/_ _/ |/ |/ / _ \/ _ \
+|__/|__/_/____/_____/ |__/|__/ᐠ｡ﻌ｡ᐟ\___/
+
+             ╭─╮ ╭─╮╭─╮ ╭─╮
+             │◕└─┘◕││◕└─┘◕│
+             │  ◡  ││  ◡  │
+             └─────┘└─────┘
+                │      │
+                │      │
+               ╱│╲    ╱│╲
+              ╱ │ ╲  ╱ │ ╲
+             ╱  │  ╲╱  │  ╲</pre>
+    <p>A 288 KB model writes the commands; Wib&amp;Wob read the cut-up aloud, line by line.</p>
+    <div class="btns"><button id="withvoice" type="button"><span class="m">»</span>[ Enter with voice ]<span class="m">«</span></button><button id="silent" type="button"><span class="m">»</span>[ Enter silent ]<span class="m">«</span></button></div>
+    <div class="hint">Enter = voice   Esc = silent</div>
+  </div></div>
+</div>
+<header>
+  <h1>WibWob-DOS · nano</h1>
+  <p>a 288 KB model, trained from scratch, writes the commands; the desktop runs them</p>
+  <nav><button id="tabType" aria-pressed="true">Type</button><button id="tabBlock" aria-pressed="false">Block</button><button id="tabLens" aria-pressed="false">Lenses</button><button id="voice" aria-pressed="false" hidden>Voice</button><button id="zoomOut" aria-label="Smaller type" hidden>A−</button><button id="zoomIn" aria-label="Larger type" hidden>A+</button></nav>
+</header>
+<div class="app">
+<div id="left"><div id="deskwrap"><iframe id="desk" title="WibWob-DOS desktop" hidden></iframe><canvas id="screen" hidden></canvas></div>
+<div id="timewrap" hidden><canvas id="timeline" aria-label="Earlier blocks, standing in a row back in time"></canvas><button id="timeMode">Time: strip</button></div></div>
+<template id="welcome"> type a request in the box below, or pick one:
+   open a cube window and a life window side by side
+   write HELLO in big letters in a text editor
+
+ or press Block to turn an Ethereum block into a desk.</template>
+<main>
+  <section>
+    <div id="paneType">
+      <form id="f"><input id="q" autocomplete="off" placeholder="open a cube and a life window side by side" aria-label="Request"><button class="go">Run</button></form>
+      <div class="chips" id="chips"></div>
+    </div>
+    <div id="paneBlock" hidden>
+      <h2>Ethereum blocks</h2>
+      <div id="blocks"></div>
+      <p class="note">Each block becomes a few sentences: busy blocks open more windows, the most-called contracts name them, the most-called methods are written in big letters, contract-heavy blocks draw pictures, and a block over 60% full is left messy (cascaded). The block hash picks fonts and pictures. Blocks were fetched from a public node when the page was built.</p>
+    </div>
+    <div id="paneLens" hidden>
+      <h2>One block, many readings</h2>
+      <div class="chips" id="rblocks"></div>
+      <p class="note" id="follownote"></p>
+      <div id="lenses"></div>
+      <p class="note">The model opens and names the windows from plain sentences (see the log). The block decides what lives inside them. "Play all" shows each lens for 12 seconds. Score makes sound.</p>
+    </div>
+    <div id="status">loading the model and the desktop…</div>
+    <div class="note" id="voice-credit"></div>
+  </section>
+  <section>
+    <h2>What the model wrote</h2>
+    <ul id="log"></ul>
+  </section>
+</main>
+</div>
+<script src="config.js"></script>
+<script src="weights.js"></script>
+<script src="fonts.js"></script>
+<script src="blocks.js"></script>
+<script src="rich.js"></script>
+<script src="live.js"></script>
+<script src="art.js"></script>
+<script src="pictures.js"></script>
+<script src="nano.js"></script>
+<script src="desk.js"></script>
+<script src="screen.js"></script>
+<script src="lenses.js"></script>
+<script src="timeline.js"></script>
+<script src="evvvoice.js"></script>
+<script src="voice.js"></script>
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const frame = $('desk');
+  let model = null, desk = null, ready = false, busy = false, seq = 0, tl = null, shown = '';
+  const waiting = new Map();
+
+  addEventListener('message', e => {
+    const m = e.data || {};
+    if (m.nano === 'ready') { ready = true; setStatus(); }
+    else if ((m.nano === 'ran' || m.nano === 'info') && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); }
+  });
+  const ask = msg => new Promise(res => { const id = ++seq; waiting.set(id, res); frame.contentWindow.postMessage(Object.assign({ id }, msg), '*'); });
+  if (window.NANO_ENGINE === 'film') {
+    frame.hidden = false; frame.src = 'film.html';
+    desk = new NanoDesk.Desk(lines => ask({ nano: 'run', lines }).then(m => m.results), () => ask({ nano: 'info' }));
+  } else {   // no engine in this build: the desk is drawn by screen.js from the same commands
+    const cv = $('screen'); cv.hidden = false;
+    const scr = new NanoScreen(cv, $('welcome').textContent);
+    desk = new NanoDesk.Desk(lines => Promise.resolve(lines.map(l => scr.run(l))), () => Promise.resolve(scr.info()));
+    desk.inks = true;
+    $('zoomOut').hidden = $('zoomIn').hidden = false;
+    $('zoomOut').addEventListener('click', () => scr.zoom((scr.cellPx || 4) - 1));
+    $('zoomIn').addEventListener('click', () => scr.zoom((scr.cellPx || 4) + 1));
+    ready = true;
+    // the time view: every block's desk stays standing behind the live one (timeline.js)
+    $('timewrap').hidden = false;
+    tl = new NanoTimeline($('timeline'), cv);
+    const MODES = [['', 'Time: strip'], ['fulltime', 'Time: full'], ['notime', 'Time: off']];
+    let tm = 0;
+    const setMode = k => { tm = k % MODES.length; $('left').className = MODES[tm][0]; $('timeMode').textContent = MODES[tm][1]; };
+    $('timeMode').addEventListener('click', () => setMode(tm + 1));
+    tl.onpick = () => { if (tm === 0) { setMode(1); return false; } };
+  }
+  // a new block is about to clear the desk: keep a picture of it in the time view
+  function turn(label) { if (tl) { if (shown && desk.wins.length) tl.push(shown); shown = label; tl.label = label; } }
+  // Wib and Wob read the cut-up aloud. The voice starts only from the Voice button (browsers need a click before
+  // sound), so every visit starts with it off.
+  if (window.NanoVoice && NanoVoice.can) {
+    $('voice').hidden = false;
+    const setVoice = v => { v = NanoVoice.set(v); $('voice').setAttribute('aria-pressed', v); $('voice').textContent = v ? 'Voice: on' : 'Voice: off'; return v; };
+    $('voice').textContent = 'Voice: off';
+    $('voice').addEventListener('click', e => { e.stopPropagation(); setVoice(!NanoVoice.on()); });
+  }
+
+  // ---------- start dialog: shown on each load unless the visitor chose silent before ----------
+  function enter(withVoice) {
+    $('enter').hidden = true;
+    try { localStorage.setItem('nano.enter', withVoice ? 'voice' : 'silent'); } catch (e) {}
+    if (withVoice && window.NanoVoice && NanoVoice.can && !NanoVoice.on()) $('voice').click();   // inside the click: the AudioContext may start
+  }
+  var skip = false; try { skip = localStorage.getItem('nano.enter') === 'silent'; } catch (e) {}
+  if (!skip) {
+    $('enter').hidden = false;
+    $('withvoice').focus();
+    document.addEventListener('keydown', function (e) { if (!$('enter').hidden && e.key === 'Escape') { e.preventDefault(); enter(false); } });
+  }
+  $('withvoice').onclick = function () { enter(true); };
+  $('silent').onclick = function () { enter(false); };
+
+  const bytes = Uint8Array.from(atob(window.NANO_B64), c => c.charCodeAt(0));
+  Nano.load(bytes.buffer).then(m => { model = m; if (window.NanoLenses) NanoLenses.model = m; setStatus(); }).catch(e => { $('status').textContent = 'model failed to load: ' + e.message; });
+
+  function setStatus(t) {
+    $('status').textContent = t || (model && ready ? 'ready: ' + (bytes.length / 1024).toFixed(0) + ' KB model, running in this page' : 'loading the model and the desktop…');
+  }
+
+  function logItem(req, prog, res, ms, extra) {
+    const li = document.createElement('li');
+    if (!res.ok) li.className = 'bad';
+    li.innerHTML = (extra ? '<div class="meta">' + esc(extra) + '</div>' : '') + '<div class="req">' + esc(req) + '</div><code>' + esc(prog || '(nothing)') + '</code>' +
+      '<div class="meta">' + ms + ' ms · ' + (res.ok ? (res.why ? esc(res.why) : 'ran ' + res.done + ' step' + (res.done === 1 ? '' : 's')) : 'stopped: ' + esc(res.why)) + '</div>';
+    $('log').prepend(li);
+  }
+
+  async function run(req, extra) {
+    if (!model || !ready) return;
+    const t0 = performance.now(), prog = model.program(req), ms = Math.round(performance.now() - t0);
+    busy = true;
+    let res;
+    try { res = await desk.run(prog); } finally { busy = false; }
+    logItem(req, prog, res, ms, extra);
+    if (window.NanoVoice && NanoVoice.on()) NanoVoice.bigWords(prog).slice(0, 2).forEach(w => NanoVoice.say(w));   // Wib and Wob say the big words
+    return res;
+  }
+
+  setInterval(() => { if (ready && !busy && desk.wins.length) { busy = true; Promise.resolve(desk.tick()).finally(() => busy = false); } }, 160);
+
+  $('f').addEventListener('submit', e => { e.preventDefault(); const q = $('q').value.trim(); if (q) { run(q); $('q').select(); } });
+
+  const EX = ['open a cube window and a life window side by side', 'write HELLO in big letters in a text editor',
+    'open three gradient windows stacked in one column', 'open a text editor titled week with monday to friday one per line',
+    'open an orbit window on the left and a test pattern on the right', 'close every window except the cube',
+    'tile the windows', 'cascade the windows', 'open a 2 by 2 grid of life windows', 'close all windows'];
+  $('chips').innerHTML = EX.map(x => '<button class="chip">' + esc(x) + '</button>').join('');
+  $('chips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) { $('q').value = b.textContent; run(b.textContent); } });
+
+  // ---------------- Block tab ----------------
+  const blocks = window.BLOCKS || [];
+  function word(m) {   // transferFrom -> TRANSFER, fulfillBasicOrder_x -> FULFILL
+    const w = String(m).replace(/^0x.*/, '').split(/[_A-Z0-9]/)[0];
+    return w.length >= 3 ? w.toUpperCase().slice(0, 9) : '';
+  }
+  function sentences(b) {
+    const h = b.hash.slice(2), byte = i => parseInt(h.substr(i * 2, 2), 16);
+    const fonts = ['standard', 'small', 'slant', 'mini', 'smslant'], pics = ['life', 'cube', 'orbit', 'gradient'];
+    const out = ['close all windows'];
+    if (!b.txs) { out.push('open a text editor titled "EMPTY" and write "SILENCE" in big letters'); return out; }
+    const merged = {};
+    b.methods.forEach(([m, k]) => { const w = word(m); if (w) merged[w] = (merged[w] || 0) + k; });
+    const words = Object.entries(merged).sort((a, c) => c[1] - a[1]).map(x => x[0]);
+    const names = b.contracts.map(c => c[0]).filter(n => /^[A-Za-z][A-Za-z0-9 ]{1,14}$/.test(n));
+    const calls = b.methods.reduce((s, m) => s + m[1], 0) || 1;
+    const transferShare = (merged.TRANSFER || 0) / calls;
+    const nWords = b.txs < 150 ? 1 : b.txs < 250 ? 2 : 3;
+    for (let i = 0; i < nWords && i < words.length; i++) {
+      const t = names[i] || 'block';
+      out.push(`open a text editor titled "${t}" and write "${words[i]}" in big letters in the ${fonts[byte(i) % fonts.length]} font`);
+    }
+    const nPics = Math.max(transferShare > 0.5 ? 0 : 1, Math.round((1 - transferShare) * 3));
+    for (let i = 0; i < nPics; i++) out.push(`open a ${pics[byte(8 + i) % pics.length]} window`);
+    out.push(b.full > 0.6 ? 'cascade the windows' : 'tile the windows');
+    return out;
+  }
+  const when = t => new Date(t * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+  $('blocks').innerHTML = blocks.slice().reverse().map(b =>
+    `<button class="blk" data-n="${b.number}"><b>block ${b.number}</b><span>${b.txs} txs · ${Math.round(b.full * 100)}% full</span>` +
+    `<span>${esc(when(b.time))} · ${esc(b.contracts.slice(0, 3).map(c => c[0]).join(', '))}</span><span>${b.eth} ETH</span>` +
+    `<span class="bar"><i style="width:${Math.round(b.full * 100)}%"></i></span></button>`).join('');
+  // every method and token name in the block that has an artwork (a Wib&Wob primer or a jgs piece) opens one (pictures.js)
+  async function blockArt(b) {
+    if (!window.NanoArt || !b.txs) return;
+    const h = b.hash.slice(2).match(/../g).map(x => parseInt(x, 16));
+    const prog = NanoArt.plan(b.methods.map(m => m[0]).concat(b.contracts.map(c => c[0]), b.texts || []), Math.min(8, 4 + Math.round(b.txs / 60)), h);
+    if (!prog) return;
+    // the model writes the program from a sentence naming the block's words; the planner's own program is the fallback
+    const words = [...prog.matchAll(/" (\w+) "/g)].map(m => m[1]);
+    const req = 'show ' + words.map(w => 'a ' + w).join(', ').replace(/, ([^,]*)$/, ' and $1');
+    let mprog = model && ready ? model.program(req) : '';
+    if (!/\bpicture\b/.test(mprog)) mprog = prog;
+    busy = true; let res; const t0 = performance.now(), before = new Set(desk.wins.map(w => w.id));
+    try {
+      res = await desk.run(mprog);
+      // spread the drawings across the desk, in front, where the block's hash puts them
+      const fresh = desk.wins.filter(w => !before.has(w.id)), W = desk.cols, H = desk.rows - 2;
+      fresh.forEach((w, i) => {
+        const ww = Math.min(w.rect.w, W), hh = Math.min(w.rect.h, H);
+        const x = Math.round((i + 0.5) / fresh.length * W - ww / 2) + (h[i] % 9) - 4, y = h[8 + i] % Math.max(1, H - hh + 1);
+        desk.setRect(w, { x: Math.max(0, Math.min(W - ww, x)), y: y, w: ww, h: hh }); desk.toFront(w.id);
+      });
+      await desk.flush();
+    } finally { busy = false; }
+    logItem(req, mprog, res, Math.round(performance.now() - t0));
+  }
+  let playing = false;
+  $('blocks').addEventListener('click', async e => {
+    const el = e.target.closest('.blk'); if (!el || playing) return;
+    const b = blocks.find(x => x.number === +el.dataset.n); playing = true;
+    const ss = sentences(b);
+    turn('block ' + b.number);
+    setStatus('playing block ' + b.number + ': ' + ss.length + ' sentences');
+    for (let i = 0; i < ss.length; i++) { await run(ss[i], i === 0 ? 'block ' + b.number + ' · ' + b.txs + ' txs · hash ' + b.hash.slice(0, 10) + '…' : ''); await new Promise(r => setTimeout(r, 700)); }
+    await blockArt(b);
+    playing = false; setStatus();
+  });
+
+  // ---------------- Lenses tab ----------------
+  const rich = window.RICH || [], LZ = window.NanoLenses;
+  let rb = rich.length - 1, token = 0, curLens = '', following = false, rotating = false, followTok = 0;
+  // Follow: bring in each new block and replay the lens on it. Live from a public node where the page may use the
+  // network (live.js); a published artifact may not, so there it walks the recorded blocks round and round.
+  async function follow() {
+    const my = ++followTok;
+    while (following && my === followTok) {
+      let nb = null, live = true;
+      try { nb = await window.NanoLive.latest(Math.max.apply(null, rich.map(b => b.number))); } catch (e) { live = false; }
+      if (my !== followTok || !following) return;
+      if (live && !nb) { await sleep(3000); continue; }
+      if (live) { rich.push(nb); if (rich.length > 80) rich.shift(); rb = rich.length - 1; }
+      else rb = (rb + 1) % rich.length;
+      $('follownote').innerHTML = live ? 'Following Ethereum live from a public node: a new block about every 12 seconds.'
+        : 'Claude artifacts may not fetch from other sites, so this copy replays ' + rich.length + ' blocks recorded when it was published. The copy at <a href="https://wibwob-nano.pages.dev/">wibwob-nano.pages.dev</a> follows the chain live.';
+      let lens = LZ.list.find(l => l.id === curLens) || LZ.list[LZ.list.length - 1];
+      if (rotating) lens = LZ.list[(LZ.list.indexOf(lens) + 1) % LZ.list.length];
+      const t0 = Date.now(), tk = token + 1;
+      await playLens(lens);
+      while (following && my === followTok && token === tk && Date.now() - t0 < 12000) await sleep(200);
+    }
+  }
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  function drawPickers(active) {
+    if (active) curLens = active;
+    const from = Math.max(0, Math.min(rb - 2, rich.length - 6));
+    $('rblocks').innerHTML = rich.slice(from, from + 6).map((b, k) => `<button class="chip" data-i="${from + k}" aria-pressed="${from + k === rb}">block ${b.number} · ${b.txs.length} txs${b.live ? ' · live' : ''}</button>`).join('') +
+      `<button class="chip" id="follow" aria-pressed="${following}">${following ? 'Following' : 'Follow blocks'}</button>` +
+      `<button class="chip" id="rotate" aria-pressed="${rotating}">Change lens each block</button>` +
+      '<button class="chip" id="playAll">Play all</button>';
+    $('lenses').dataset.active = curLens;
+    active = curLens;
+    $('lenses').innerHTML = LZ.list.map(l => `<button class="lens" data-id="${l.id}" aria-pressed="${l.id === active}"><b>${esc(l.name)}</b><i>after ${esc(l.by)}</i><span>${esc(l.blurb)}</span></button>`).join('');
+  }
+  async function playLens(lens) {
+    if (!model || !ready || !rich.length) return;
+    const my = ++token, P = LZ.prep(rich[rb]);
+    drawPickers(lens.id);
+    while (busy) await sleep(30);
+    turn('block ' + rich[rb].number);
+    await run('close all windows', lens.name + ', after ' + lens.by + ' · block ' + rich[rb].number);
+    await desk.sync();
+    const d = { W: desk.cols, H: desk.rows - 2 }, opened = [];
+    for (const st of lens.steps(P, d)) {
+      if (my !== token) return;
+      if (st.say) {
+        const before = new Set(desk.wins.map(w => w.id));
+        await run(st.say);
+        desk.wins.filter(w => !before.has(w.id)).map(w => w.id).sort((a, b) => +a.slice(1) - +b.slice(1)).forEach(id => opened.push(id));
+        await sleep(250);
+      } else if (st.live) {
+        await st.live({
+          alive: () => my === token, sleep,
+          say: async text => { const before = new Set(desk.wins.map(w => w.id)); await run(text); return desk.wins.filter(w => !before.has(w.id)).map(w => w.id); },
+          size: id => { const w = desk.byId(id); return w ? { w: w.rect.w, h: w.rect.h } : { w: 30, h: 8 }; },
+          place: async (id, r, gen, ink) => {
+            while (busy) await sleep(30);
+            busy = true;
+            try { const w = desk.byId(id); if (!w) return; desk.setRect(w, r); if (gen) desk.bind(id, gen); else if (ink && desk.inks) desk.emit('ink ' + id + ' ' + ink); await desk.flush(); }
+            finally { busy = false; }
+          }
+        });
+      } else {
+        while (busy) await sleep(30);
+        busy = true;
+        try {
+          (st.rects || []).forEach((r, i) => { const w = desk.byId(opened[i]); if (w) desk.setRect(w, r); });
+          (st.bind || []).forEach((g, i) => { if (g && opened[i]) desk.bind(opened[i], g); });
+          if (st.front !== undefined && opened[st.front]) desk.toFront(opened[st.front]);
+          await desk.flush();
+        } finally { busy = false; }
+      }
+    }
+    setStatus(lens.name + ': ' + lens.blurb);
+  }
+  $('lenses').addEventListener('click', e => {
+    const el = e.target.closest('.lens'); if (!el) return;
+    try { LZ.audio = LZ.audio || new (window.AudioContext || window.webkitAudioContext)(); LZ.audio.resume(); } catch (err) {}
+    playLens(LZ.list.find(l => l.id === el.dataset.id));
+  });
+  $('rblocks').addEventListener('click', async e => {
+    const el = e.target.closest('.chip'); if (!el) return;
+    if (el.id === 'follow') { following = !following; drawPickers(); if (following) follow(); else followTok++; return; }
+    if (el.id === 'rotate') { rotating = !rotating; drawPickers(); return; }
+    following = false; followTok++;
+    if (el.id === 'playAll') {
+      const my = token + 1;
+      for (const l of LZ.list) { await playLens(l); if (token > my + LZ.list.indexOf(l)) return; await sleep(12000); if (token !== my + LZ.list.indexOf(l)) return; }
+      return;
+    }
+    rb = +el.dataset.i; drawPickers();
+  });
+  if (rich.length) drawPickers();
+
+  function tab(which) {
+    $('tabType').setAttribute('aria-pressed', which === 'type'); $('tabBlock').setAttribute('aria-pressed', which === 'block'); $('tabLens').setAttribute('aria-pressed', which === 'lens');
+    $('paneType').hidden = which !== 'type'; $('paneBlock').hidden = which !== 'block'; $('paneLens').hidden = which !== 'lens';
+  }
+  $('tabLens').addEventListener('click', () => tab('lens'));
+  $('tabType').addEventListener('click', () => tab('type'));
+  $('tabBlock').addEventListener('click', () => tab('block'));
+  // The page opens on the Lenses tab, following blocks through the All together lens, once the model is loaded.
+  if (rich.length && LZ.list.some(l => l.id === 'seance')) {
+    tab('lens'); curLens = 'seance'; following = true; drawPickers();
+    (async () => { while (!(model && ready)) await sleep(100); if (following) follow(); })();
+  }
+  window.nanoDemo = { timeline: () => tl, run, sentences, desk: () => desk, lens: id => playLens(LZ.list.find(l => l.id === id)) };
+}
+</script>
+</body>
+</html>

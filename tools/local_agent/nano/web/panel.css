@@ -1,0 +1,13 @@
+/* Collapsible panel (panel.js). Mono, one type size: it inherits the page's font. Colours come from these
+   custom properties, so a page sets them once on a parent. */
+.pnl { --pnl-bg: transparent; --pnl-fg: inherit; --pnl-bar-bg: #aaaaaa; --pnl-bar-fg: #000; --pnl-line: #555;
+  display: flex; flex-direction: column; min-height: 0; background: var(--pnl-bg); color: var(--pnl-fg);
+  border-bottom: 1px solid var(--pnl-line); }
+.pnl-grow:not(.pnl-closed) { flex: 1 1 0; }
+.pnl-bar { all: unset; box-sizing: border-box; display: flex; gap: 1ch; width: 100%; padding: 0 1ch; cursor: pointer;
+  font: inherit; background: var(--pnl-bar-bg); color: var(--pnl-bar-fg); white-space: nowrap; user-select: none; }
+.pnl-bar:focus-visible { outline: 1px dotted var(--pnl-bar-fg); outline-offset: -2px; }
+.pnl-title { overflow: hidden; text-overflow: ellipsis; }
+.pnl-body { padding: 0.5em 1ch; overflow: auto; min-height: 0; }
+.pnl-grow > .pnl-body { flex: 1 1 0; }
+.pnl-body[hidden] { display: none; }
