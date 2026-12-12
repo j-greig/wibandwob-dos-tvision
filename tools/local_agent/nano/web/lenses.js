@@ -357,7 +357,8 @@
     } };
   }
   // Each picture word the talk reaches gets a window of its own, opened by the model, in a loose cluster to the right
-  // of the feed. L.art[word] (text) replaces the big letters when an artwork for that word is loaded.
+  // of the feed. A word with an artwork (pictures.js: a primer, or a jgs piece with its signature and "(jgs)" title)
+  // shows the drawing; any other word is written in big letters.
   var INKS = ['#55ffff', '#ffff55', '#ff55ff', '#55ff55', '#ffffff', '#ff5555', '#5555ff'];
   function talkSteps(P, d) {
     var gen = talkGen(P, L), cw = Math.max(34, Math.min(62, Math.floor(d.W * 0.27)));
@@ -365,10 +366,11 @@
     var x0 = cw, RW = d.W - cw, ncol = Math.max(1, Math.floor(RW / 46)), cellW = Math.floor(RW / ncol), nrow = Math.max(1, Math.min(Math.floor(d.H / 9), Math.ceil(10 / ncol))), rowH = Math.floor(d.H / nrow);
     return [{ say: 'open a text editor called Chat' }, { bind: [gen], rects: [{ x: 0, y: 0, w: cw, h: d.H }] },
       { live: async function (c) {
-        var done = 0;
+        var done = 0, usedArt = new Set();
         while (c.alive() && !(gen.over() && done >= gen.spoken.length)) {
           if (done >= gen.spoken.length) { await c.sleep(250); continue; }
-          var word = gen.spoken[done].split(' ').pop(), cap = word[0].toUpperCase() + word.slice(1), art = L.art && L.art[word];
+          var word = gen.spoken[done].split(' ').pop(), cap = word[0].toUpperCase() + word.slice(1), pk = root.NanoArt && root.NanoArt.picker(false), piece = pk && pk.has(word) ? pk.pick(word, usedArt) : null, art = piece && piece.art;
+          if (piece) usedArt.add(piece.id);
           var hw = word.split('').reduce(function (n, ch) { return n * 31 + ch.charCodeAt(0) | 0; }, 7) >>> 0;
           var ids = await c.say(art ? 'open a text editor called ' + cap : 'write ' + word.toUpperCase() + ' in big letters in a text editor titled ' + cap);
           if (ids[0] && c.alive()) {
@@ -377,7 +379,7 @@
             var ww = Math.min(size.w, RW), hh = Math.min(size.h, d.H), col = done % ncol, row = Math.floor(done / ncol) % nrow;
             var x = x0 + col * cellW + pos(hw, Math.max(1, cellW - ww + 6), 3) + lap * 5, y = row * rowH + pos(hw, Math.max(1, rowH - hh), 5) + lap * 4;
             c.place(ids[0], { x: Math.max(x0, Math.min(d.W - ww, x)), y: Math.max(0, Math.min(d.H - hh, y)), w: ww, h: hh },
-              art ? { ink: INKS[done % INKS.length], draw: function () { return art; } } : null, INKS[done % INKS.length]);
+              art ? { ink: INKS[done % INKS.length], title: cap + (piece.kind === 'jgs' ? ': ' + piece.title + ' (jgs)' : ''), draw: (function (a) { return function () { return a; }; })(art) } : null, INKS[done % INKS.length]);
           }
           done++;
         }

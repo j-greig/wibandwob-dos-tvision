@@ -201,8 +201,18 @@ h2{font-size:14px;margin:0 0 8px;color:var(--cyan);font-weight:600}
     const h = b.hash.slice(2).match(/../g).map(x => parseInt(x, 16));
     const prog = NanoArt.plan(b.methods.map(m => m[0]).concat(b.contracts.map(c => c[0]), b.texts || []), Math.min(8, 4 + Math.round(b.txs / 60)), h);
     if (!prog) return;
-    busy = true; let res; const t0 = performance.now();
-    try { res = await desk.run(prog); } finally { busy = false; }
+    busy = true; let res; const t0 = performance.now(), before = new Set(desk.wins.map(w => w.id));
+    try {
+      res = await desk.run(prog);
+      // spread the drawings across the desk, in front, where the block's hash puts them
+      const fresh = desk.wins.filter(w => !before.has(w.id)), W = desk.cols, H = desk.rows - 2;
+      fresh.forEach((w, i) => {
+        const ww = Math.min(w.rect.w, W), hh = Math.min(w.rect.h, H);
+        const x = Math.round((i + 0.5) / fresh.length * W - ww / 2) + (h[i] % 9) - 4, y = h[8 + i] % Math.max(1, H - hh + 1);
+        desk.setRect(w, { x: Math.max(0, Math.min(W - ww, x)), y: y, w: ww, h: hh }); desk.toFront(w.id);
+      });
+      await desk.flush();
+    } finally { busy = false; }
     logItem('artworks from the block\'s words', prog, res, Math.round(performance.now() - t0));
   }
   let playing = false;
