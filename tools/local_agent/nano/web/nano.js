@@ -1,326 +1,293 @@
-// nano model runtime for the browser: a JavaScript port of runtime.py, tok.py, model.shape and the
-// grammar in dsl.py. Loads a NANO1 file (int8 matrices, float16 vectors) and turns a request into a program.
-// Must give the same programs as runtime.py; check with tools/local_agent/nano/web/check.mjs.
+// nano in JavaScript: the int8 model file, the word tokenizer, the program grammar and greedy constrained decoding.
+// A port of runtime.py, tok.py and dsl.grammar(); test_parity.js checks it against the Python runtime.
+// Works in a browser (window.Nano) and in Node (module.exports).
+(function (root) {
+  'use strict';
+  var TYPES = ['text_editor', 'life', 'cube', 'orbit', 'gradient', 'test_pattern', 'verse', 'paint'];
+  var REGIONS = ['left', 'right', 'top', 'bottom', 'topleft', 'topright', 'bottomleft', 'bottomright', 'center', 'full'];
+  var FONTS = ['standard', 'slant', 'small', 'big', 'banner', 'block', 'bubble', 'digital', 'lean', 'mini', 'script',
+    'shadow', 'smslant', 'doom', 'larry3d', 'starwars'];
+  var VARS = ['$a', '$b', '$c', '$d', '$e', '$f', '$g', '$h'];
+  var OPS = ['open', 'find', 'write', 'replace', 'figlet', 'reverse', 'copy', 'close', 'keep', 'focus', 'layout', 'tile',
+    'cascade', 'fill', 'put', 'size', 'move'];
+  var SEL_KINDS = ['type', 'title', 'front', 'only', 'all', 'text', 'narrower', 'wider'];
+  var END = '</s>';
 
-const TYPES = ["text_editor", "life", "cube", "orbit", "gradient", "test_pattern", "verse", "paint"];
-const REGIONS = ["left", "right", "top", "bottom", "topleft", "topright", "bottomleft", "bottomright", "center", "full"];
-const FONTS = ["standard", "slant", "small", "big", "banner", "block", "bubble", "digital", "lean", "mini", "script",
-  "shadow", "smslant", "doom", "larry3d", "starwars"];
-const VARS = [..."abcdefgh"].map((c) => "$" + c);
-const OPS = ["open", "find", "write", "replace", "figlet", "reverse", "copy", "close", "keep", "focus", "layout", "tile",
-  "cascade", "fill", "put", "size", "move"];
-const SEL_KINDS = ["type", "title", "front", "only", "all", "text", "narrower", "wider"];
-const END = "</s>";
+  function tokenize(s) { return String(s).match(/[A-Za-z_$]+|[0-9]+|[^\sA-Za-z0-9_$]/g) || []; }
 
-export function tokenize(s) {
-  return s.match(/[A-Za-z_$]+|[0-9]+|[^\sA-Za-z0-9_$]/g) || [];
-}
+  function isUpperWord(t) { return /[A-Za-z]/.test(t) && t === t.toUpperCase(); }
+  function shape(t) {
+    if (/^[0-9]+$/.test(t)) return 1;
+    if (t.length > 1 && isUpperWord(t)) return 2;
+    if (/^[A-Z]/.test(t)) return 3;
+    if (t === "'" || t === '"') return 4;
+    if (!/^[A-Za-z0-9]/.test(t)) return 5;
+    return 0;
+  }
 
-function shape(t) {
-  if (/^\d+$/.test(t)) return 1;
-  const cased = t.toUpperCase() !== t.toLowerCase();
-  if (cased && t === t.toUpperCase() && t.length > 1) return 2;
-  if (/^\p{Lu}/u.test(t)) return 3;
-  if (t === "'" || t === '"') return 4;
-  if (!/^[\p{L}\p{N}]/u.test(t)) return 5;
-  return 0;
-}
+  // ---------------- grammar (dsl.grammar) ----------------
+  function is() { var s = new Set(arguments); return function (t) { return s.has(t); }; }
+  var isDigit = function (t) { return /^[0-9]+$/.test(t); };
+  var never = function () { return false; };
 
-// ---------------- grammar (dsl.grammar) ----------------
-const is = (...ws) => { const s = new Set(ws); return (t) => s.has(t); };
-const isDigit = (x) => /^\d+$/.test(x);
-const never = () => false;
-
-function* grammar() {
-  const defined = [];
-  const editors = new Set();
-  function* string() {
-    yield is('"');
-    let n = 0;
-    while (true) {
-      const nn = n;
-      const t = yield (x) => (x !== '"' && x !== ";" && x !== END) || (x === '"' && nn > 0);
-      if (t === '"') return;
-      n++;
+  function* grammar() {
+    var defined = [], editors = new Set();
+    function* dead() { for (;;) yield never; }
+    function* string() {
+      yield is('"');
+      var n = 0;
+      for (;;) {
+        var t = yield (function (n) { return function (x) { return (x !== '"' && x !== ';' && x !== END) || (x === '"' && n > 0); }; })(n);
+        if (t === '"') return;
+        n++;
+      }
+    }
+    function* sel(textOnly) {
+      var t = yield function (x) { return (textOnly ? editors.has(x) : defined.indexOf(x) >= 0) || x === '['; };
+      if (t !== '[') return;
+      var k = yield (textOnly ? is('type', 'title', 'only', 'front', 'text') : is.apply(null, SEL_KINDS));
+      if (k === 'type') yield (textOnly ? is('text_editor') : is.apply(null, TYPES));
+      else if (k === 'title') yield* string();
+      else if (k === 'narrower' || k === 'wider') yield isDigit;
+      yield is(']');
+    }
+    function* item() {   // the rest of a bracketed layout item, after '['
+      var k = yield is.apply(null, SEL_KINDS);
+      if (k === 'type') yield is.apply(null, TYPES);
+      else if (k === 'title') yield* string();
+      else if (k === 'narrower' || k === 'wider') yield isDigit;
+      yield is(']');
+    }
+    function* num() { yield function (x) { return isDigit(x) || x === '='; }; }
+    var first = true;
+    for (;;) {
+      var op = yield (function (f) { return function (x) { return OPS.indexOf(x) >= 0 || (x === END && !f); }; })(first);
+      if (op === END) yield* dead();
+      first = false;
+      if (op === 'open' || op === 'find') {
+        var v = defined.length < VARS.length ? VARS[defined.length] : null;
+        yield is(v);
+        if (op === 'open') {
+          var typ = yield is.apply(null, TYPES);
+          var t = yield is('title', ';', END);
+          defined.push(v);
+          if (typ === 'text_editor') editors.add(v);
+          if (t === 'title') yield* string();
+          else { if (t === END) yield* dead(); continue; }
+        } else {
+          yield* sel(false);
+          defined.push(v); editors.add(v);
+        }
+      } else if (op === 'write' || op === 'replace') { yield* sel(true); yield* string(); }
+      else if (op === 'figlet') { yield* sel(true); yield* string(); yield is.apply(null, FONTS); }
+      else if (op === 'reverse') { yield* sel(true); }
+      else if (op === 'close' || op === 'keep' || op === 'focus') { yield* sel(false); }
+      else if (op === 'copy') { yield* sel(true); yield* sel(true); }
+      else if (op === 'tile' || op === 'cascade') { /* nothing */ }
+      else if (op === 'fill' || op === 'put') { yield* sel(false); yield is.apply(null, REGIONS); }
+      else if (op === 'size' || op === 'move') { yield* sel(false); yield* num(); yield* num(); }
+      else if (op === 'layout') {
+        var t2 = yield function (x) { return x === 'in' || defined.indexOf(x) >= 0 || x === '['; };
+        if (t2 === 'in') {
+          yield is('left', 'right', 'top', 'bottom');
+          t2 = yield function (x) { return defined.indexOf(x) >= 0 || x === '['; };
+        }
+        if (t2 === '[') yield* item();
+        var lastBar = false;
+        for (;;) {
+          var t3 = yield (function (lb) { return function (x) { return defined.indexOf(x) >= 0 || x === '[' || (!lb && (x === '|' || x === ';' || x === END)); }; })(lastBar);
+          if (t3 === ';' || t3 === END) { if (t3 === END) yield* dead(); break; }
+          if (t3 === '|') { lastBar = true; continue; }
+          lastBar = false;
+          if (t3 === '[') yield* item();
+        }
+        continue;
+      }
+      var e = yield is(';', END);
+      if (e === END) yield* dead();
     }
   }
-  function* sel(textOnly = false) {
-    const ok = textOnly ? editors : new Set(defined);
-    const t = yield (x) => ok.has(x) || x === "[";
-    if (t !== "[") return;
-    const k = yield (textOnly ? is("type", "title", "only", "front", "text") : is(...SEL_KINDS));
-    if (k === "type") yield (textOnly ? is("text_editor") : is(...TYPES));
-    else if (k === "title") yield* string();
-    else if (k === "narrower" || k === "wider") yield isDigit;
-    yield is("]");
+
+  function Constraint() { this.g = grammar(); this.pred = this.g.next().value; }
+  Constraint.prototype.ok = function (t) { return this.pred(t); };
+  Constraint.prototype.feed = function (t) { this.pred = this.g.next(t).value; };
+
+  // ---------------- model file ----------------
+  function f16(h) {
+    var s = (h & 0x8000) ? -1 : 1, e = (h >> 10) & 0x1f, m = h & 0x3ff;
+    if (e === 0) return s * Math.pow(2, -14) * (m / 1024);
+    if (e === 31) return m ? NaN : s * Infinity;
+    return s * Math.pow(2, e - 15) * (1 + m / 1024);
   }
-  function* num() { yield (x) => isDigit(x) || x === "="; }
-  function* bracket() {
-    const k = yield is(...SEL_KINDS);
-    if (k === "type") yield is(...TYPES);
-    else if (k === "title") yield* string();
-    else if (k === "narrower" || k === "wider") yield isDigit;
-    yield is("]");
+  async function inflate(bytes) {
+    if (typeof DecompressionStream !== 'undefined') {
+      var ds = new DecompressionStream('deflate');
+      var out = new Response(new Blob([bytes]).stream().pipeThrough(ds));
+      return new Uint8Array(await out.arrayBuffer());
+    }
+    return new Uint8Array(require('zlib').inflateSync(Buffer.from(bytes)));
   }
-  function* dead() { while (true) yield never; }
-  let first = true;
-  while (true) {
-    const f = first;
-    const op = yield (x) => OPS.includes(x) || (x === END && !f);
-    if (op === END) yield* dead();
-    first = false;
-    if (op === "open" || op === "find") {
-      const v = defined.length < VARS.length ? VARS[defined.length] : null;
-      yield is(v);
-      if (op === "open") {
-        const typ = yield is(...TYPES);
-        const t = yield is("title", ";", END);
-        defined.push(v);
-        if (typ === "text_editor") editors.add(v);
-        if (t === "title") yield* string();
-        else { if (t === END) yield* dead(); continue; }
+
+  async function load(buf) {
+    var u8 = new Uint8Array(buf);
+    if (String.fromCharCode.apply(null, u8.subarray(0, 5)) !== 'NANO1') throw new Error('not a nano file');
+    var n = new DataView(u8.buffer, u8.byteOffset).getUint32(5, true);
+    var h = JSON.parse(new TextDecoder().decode(await inflate(u8.subarray(9, 9 + n))));
+    var base = 9 + n, W = {};
+    for (var name in h.t) {
+      var e = h.t[name], raw = u8.subarray(base + e.off, base + e.off + e.len);
+      var dv = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+      if (e.kind === 'q8') {
+        var r = e.shape[0], c = e.shape[1], a = new Float32Array(r * c);
+        for (var i = 0; i < r; i++) {
+          var sc = f16(dv.getUint16(r * c + i * 2, true));
+          for (var j = 0; j < c; j++) a[i * c + j] = dv.getInt8(i * c + j) * sc;
+        }
+        W[name] = { r: r, c: c, a: a };
       } else {
-        yield* sel();
-        defined.push(v); editors.add(v);
+        var len = e.len / 2, v = new Float32Array(len);
+        for (var k = 0; k < len; k++) v[k] = f16(dv.getUint16(k * 2, true));
+        W[name] = { r: 1, c: len, a: v };
       }
-    } else if (op === "write" || op === "replace") { yield* sel(true); yield* string(); }
-    else if (op === "figlet") { yield* sel(true); yield* string(); yield is(...FONTS); }
-    else if (op === "reverse") yield* sel(true);
-    else if (op === "close" || op === "keep" || op === "focus") yield* sel();
-    else if (op === "copy") { yield* sel(true); yield* sel(true); }
-    else if (op === "tile" || op === "cascade") { /* no args */ }
-    else if (op === "fill" || op === "put") { yield* sel(); yield is(...REGIONS); }
-    else if (op === "size" || op === "move") { yield* sel(); yield* num(); yield* num(); }
-    else if (op === "layout") {
-      let t = yield (x) => x === "in" || defined.includes(x) || x === "[";
-      if (t === "in") {
-        yield is("left", "right", "top", "bottom");
-        t = yield (x) => defined.includes(x) || x === "[";
-      }
-      if (t === "[") yield* bracket();
-      let lastBar = false;
-      while (true) {
-        const lb = lastBar;
-        t = yield (x) => defined.includes(x) || x === "[" || (!lb && (x === "|" || x === ";" || x === END));
-        if (t === ";" || t === END) { if (t === END) yield* dead(); break; }
-        if (t === "|") { lastBar = true; continue; }
-        lastBar = false;
-        if (t === "[") yield* bracket();
-      }
-      continue;
     }
-    const t = yield is(";", END);
-    if (t === END) yield* dead();
+    return new Model(h, W);
   }
-}
 
-class Constraint {
-  constructor() { this.g = grammar(); this.pred = this.g.next().value; }
-  ok(tok) { return this.pred(tok); }
-  feed(tok) { this.pred = this.g.next(tok).value; }
-}
-
-// ---------------- weights ----------------
-function f16(h) {
-  const s = h & 0x8000 ? -1 : 1, e = (h >> 10) & 0x1f, m = h & 0x3ff;
-  if (e === 0) return s * m * 2 ** -24;
-  if (e === 31) return m ? NaN : s * Infinity;
-  return s * (1 + m / 1024) * 2 ** (e - 15);
-}
-
-async function inflate(bytes) {
-  const ds = new DecompressionStream("deflate");
-  const buf = await new Response(new Blob([bytes]).stream().pipeThrough(ds)).arrayBuffer();
-  return new TextDecoder().decode(buf);
-}
-
-// A matrix: Float32Array, rows x cols, row-major.
-class Mat { constructor(r, c, a) { this.r = r; this.c = c; this.a = a || new Float32Array(r * c); } }
-
-// x (n x k) times W^T where W is (m x k): result n x m. Optional bias (length m).
-function linear(x, W, b) {
-  const n = x.r, k = x.c, m = W.r, out = new Mat(n, m), xa = x.a, wa = W.a, oa = out.a;
-  for (let i = 0; i < n; i++) {
-    const xo = i * k;
-    for (let j = 0; j < m; j++) {
-      let s = b ? b[j] : 0;
-      const wo = j * k;
-      for (let t = 0; t < k; t++) s += xa[xo + t] * wa[wo + t];
-      oa[i * m + j] = s;
+  // ---------------- maths on rows (arrays of Float32Array) ----------------
+  function row(M, i) { return M.a.subarray(i * M.c, (i + 1) * M.c); }
+  function linRow(x, M, b, r0, r1) {           // y = x M[r0:r1]^T + b[r0:r1]
+    r0 = r0 || 0; r1 = r1 === undefined ? M.r : r1;
+    var y = new Float32Array(r1 - r0), c = M.c, a = M.a;
+    for (var o = r0; o < r1; o++) {
+      var s = b ? b.a[o] : 0, off = o * c;
+      for (var j = 0; j < c; j++) s += x[j] * a[off + j];
+      y[o - r0] = s;
     }
+    return y;
   }
-  return out;
-}
-
-function layerNorm(x, w, b) {
-  const out = new Mat(x.r, x.c), d = x.c;
-  for (let i = 0; i < x.r; i++) {
-    let mean = 0; for (let t = 0; t < d; t++) mean += x.a[i * d + t]; mean /= d;
-    let v = 0; for (let t = 0; t < d; t++) { const q = x.a[i * d + t] - mean; v += q * q; } v /= d;
-    const inv = 1 / Math.sqrt(v + 1e-5);
-    for (let t = 0; t < d; t++) out.a[i * d + t] = (x.a[i * d + t] - mean) * inv * w[t] + b[t];
+  function lin(X, M, b, r0, r1) { return X.map(function (x) { return linRow(x, M, b, r0, r1); }); }
+  function ln(x, w, b) {
+    var n = x.length, m = 0, v = 0, y = new Float32Array(n);
+    for (var i = 0; i < n; i++) m += x[i];
+    m /= n;
+    for (i = 0; i < n; i++) v += (x[i] - m) * (x[i] - m);
+    v /= n;
+    var d = Math.sqrt(v + 1e-5);
+    for (i = 0; i < n; i++) y[i] = (x[i] - m) / d * w.a[i] + b.a[i];
+    return y;
   }
-  return out;
-}
+  function add(a, b) { var y = new Float32Array(a.length); for (var i = 0; i < a.length; i++) y[i] = a[i] + b[i]; return y; }
 
-function addInPlace(x, y) { for (let i = 0; i < x.a.length; i++) x.a[i] += y.a[i]; return x; }
-
-function rows(W, r0, r1) { return new Mat(r1 - r0, W.c, W.a.subarray(r0 * W.c, r1 * W.c)); }
-
-export class Nano {
-  static async load(url) {
-    const data = new Uint8Array(await (await fetch(url)).arrayBuffer());
-    return Nano.fromBytes(data);
+  function Model(h, W) {
+    this.cfg = h.cfg; this.vin = h.vin; this.vout = h.vout; this.dsl = new Set(h.dsl); this.W = W;
+    this.sin = new Map(h.vin.map(function (w, i) { return [w, i]; }));
+    this.sout = new Map(h.vout.map(function (w, i) { return [w, i]; }));
+    this.d = h.cfg.d; this.heads = h.cfg.heads;
   }
-
-  static async fromBytes(data) {
-    const magic = new TextDecoder().decode(data.subarray(0, 5));
-    if (magic !== "NANO1") throw new Error("not a NANO1 file");
-    const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
-    const n = dv.getUint32(5, true);
-    const h = JSON.parse(await inflate(data.subarray(9, 9 + n)));
-    const base = 9 + n;
-    const nano = new Nano();
-    nano.cfg = h.cfg; nano.vin = h.vin; nano.vout = h.vout; nano.dsl = new Set(h.dsl);
-    nano.sin = new Map(h.vin.map((w, i) => [w, i]));
-    nano.sout = new Map(h.vout.map((w, i) => [w, i]));
-    nano.W = {};
-    for (const [name, e] of Object.entries(h.t)) {
-      const o = base + e.off;
-      if (e.kind === "q8") {
-        const [r, c] = e.shape, m = new Mat(r, c);
-        const q = new Int8Array(data.buffer, data.byteOffset + o, r * c);
-        for (let i = 0; i < r; i++) {
-          const s = f16(dv.getUint16(o + r * c + 2 * i, true));
-          for (let j = 0; j < c; j++) m.a[i * c + j] = q[i * c + j] * s;
+  Model.prototype.mha = function (p, Q, KV, causal) {
+    var W = this.W, d = this.d, H = this.heads, hd = d / H;
+    var iw = W[p + 'in_proj_weight'], ib = W[p + 'in_proj_bias'];
+    var q = lin(Q, iw, ib, 0, d), k = lin(KV, iw, ib, d, 2 * d), v = lin(KV, iw, ib, 2 * d, 3 * d);
+    var T = Q.length, S = KV.length, sq = Math.sqrt(hd), out = [];
+    for (var t = 0; t < T; t++) {
+      var o = new Float32Array(d);
+      for (var hh = 0; hh < H; hh++) {
+        var off = hh * hd, sc = new Float64Array(S), mx = -Infinity;
+        for (var s = 0; s < S; s++) {
+          var z = 0;
+          for (var j = 0; j < hd; j++) z += q[t][off + j] * k[s][off + j];
+          z /= sq;
+          if (causal && s > t) z = -1e9;
+          sc[s] = z; if (z > mx) mx = z;
         }
-        nano.W[name] = m;
-      } else {
-        const len = e.shape.reduce((a, b) => a * b, 1), a = new Float32Array(len);
-        for (let i = 0; i < len; i++) a[i] = f16(dv.getUint16(o + 2 * i, true));
-        nano.W[name] = e.shape.length === 2 ? new Mat(e.shape[0], e.shape[1], a) : a;
+        var sum = 0;
+        for (s = 0; s < S; s++) { sc[s] = Math.exp(sc[s] - mx); sum += sc[s]; }
+        for (s = 0; s < S; s++) { var a = sc[s] / sum; for (j = 0; j < hd; j++) o[off + j] += a * v[s][off + j]; }
       }
+      out.push(o);
     }
-    nano.d = h.cfg.d; nano.heads = h.cfg.heads;
-    nano.bytes = data.byteLength;
-    return nano;
-  }
-
-  mha(p, qIn, kvIn, causal) {
-    const W = this.W, d = this.d, H = this.heads, hd = d / H;
-    const ipw = W[p + "in_proj_weight"], ipb = W[p + "in_proj_bias"];
-    const q = linear(qIn, rows(ipw, 0, d), ipb.subarray(0, d));
-    const k = linear(kvIn, rows(ipw, d, 2 * d), ipb.subarray(d, 2 * d));
-    const v = linear(kvIn, rows(ipw, 2 * d, 3 * d), ipb.subarray(2 * d, 3 * d));
-    const Tq = q.r, Tk = k.r, o = new Mat(Tq, d), sc = new Float32Array(Tk), scale = 1 / Math.sqrt(hd);
-    for (let hh = 0; hh < H; hh++) {
-      const off = hh * hd;
-      for (let i = 0; i < Tq; i++) {
-        let mx = -Infinity;
-        for (let j = 0; j < Tk; j++) {
-          let s = 0;
-          for (let t = 0; t < hd; t++) s += q.a[i * d + off + t] * k.a[j * d + off + t];
-          s *= scale;
-          if (causal && j > i) s = -1e9;
-          sc[j] = s; if (s > mx) mx = s;
-        }
-        let sum = 0;
-        for (let j = 0; j < Tk; j++) { sc[j] = Math.exp(sc[j] - mx); sum += sc[j]; }
-        for (let t = 0; t < hd; t++) {
-          let acc = 0;
-          for (let j = 0; j < Tk; j++) acc += sc[j] * v.a[j * d + off + t];
-          o.a[i * d + off + t] = acc / sum;
-        }
-      }
-    }
-    return linear(o, W[p + "out_proj.weight"], W[p + "out_proj.bias"]);
-  }
-
-  ff(p, x) {
-    const W = this.W, h = linear(x, W[p + "linear1.weight"], W[p + "linear1.bias"]);
-    for (let i = 0; i < h.a.length; i++) if (h.a[i] < 0) h.a[i] = 0;
-    return linear(h, W[p + "linear2.weight"], W[p + "linear2.bias"]);
-  }
-
-  encode(toks) {
-    const W = this.W, d = this.d, x = new Mat(toks.length, d), unk = this.sin.get("<unk>");
-    toks.forEach((t, i) => {
-      const id = this.sin.has(t.toLowerCase()) ? this.sin.get(t.toLowerCase()) : unk, sh = shape(t);
-      for (let j = 0; j < d; j++)
-        x.a[i * d + j] = W["in_emb.weight"].a[id * d + j] + W["shape_emb.weight"].a[sh * d + j] + W["in_pos.weight"].a[i * d + j];
+    return lin(out, W[p + 'out_proj.weight'], W[p + 'out_proj.bias']);
+  };
+  Model.prototype.ff = function (p, X) {
+    var W = this.W;
+    return X.map(function (x) {
+      var hdn = linRow(x, W[p + 'linear1.weight'], W[p + 'linear1.bias']);
+      for (var i = 0; i < hdn.length; i++) if (hdn[i] < 0) hdn[i] = 0;
+      return linRow(hdn, W[p + 'linear2.weight'], W[p + 'linear2.bias']);
     });
-    let h = x;
-    for (let l = 0; l < this.cfg.enc_layers; l++) {
-      const p = `enc.layers.${l}.`;
-      let n = layerNorm(h, W[p + "norm1.weight"], W[p + "norm1.bias"]);
-      addInPlace(h, this.mha(p + "self_attn.", n, n));
-      n = layerNorm(h, W[p + "norm2.weight"], W[p + "norm2.bias"]);
-      addInPlace(h, this.ff(p, n));
+  };
+  Model.prototype.encode = function (toks) {
+    var W = this.W, self = this, unk = this.sin.get('<unk>');
+    var x = toks.map(function (t, i) {
+      var id = self.sin.has(t.toLowerCase()) ? self.sin.get(t.toLowerCase()) : unk;
+      return add(add(row(W['in_emb.weight'], id), row(W['shape_emb.weight'], shape(t))), row(W['in_pos.weight'], i));
+    });
+    for (var i = 0; i < this.cfg.enc_layers; i++) {
+      var p = 'enc.layers.' + i + '.';
+      var h = x.map(function (r) { return ln(r, W[p + 'norm1.weight'], W[p + 'norm1.bias']); });
+      var a = this.mha(p + 'self_attn.', h, h, false);
+      x = x.map(function (r, j) { return add(r, a[j]); });
+      var f = this.ff(p, x.map(function (r) { return ln(r, W[p + 'norm2.weight'], W[p + 'norm2.bias']); }));
+      x = x.map(function (r, j) { return add(r, f[j]); });
     }
-    return h;
+    return x;
+  };
+  function copyPos(toks, w, last) {
+    var pos = [];
+    toks.forEach(function (t, i) { if (t === w) pos.push(i); });
+    if (!pos.length) return -1;
+    for (var i = 0; i < pos.length; i++) if (pos[i] > last) return pos[i];
+    return pos[0];
   }
-
-  program(text, { maxLen = 110, constrain = true } = {}) {
-    const W = this.W, d = this.d;
-    const con = constrain ? new Constraint() : null;
-    const toks = tokenize(text).slice(0, this.cfg.max_in);
-    if (!toks.length) return "";
-    const mem = this.encode(toks);
-    const V = this.vout.length, unk = this.sout.get("<unk>");
-    const out = [], embs = [];
-    let prevId = this.sout.get("<s>"), prevCp = -1, lastCp = -1;
-    const steps = Math.min(maxLen, this.cfg.max_out - 1);
-    for (let step = 0; step < steps; step++) {
-      const e = new Float32Array(d);
-      if (prevCp >= 0) {
-        const ci = W["copy_in.weight"];
-        for (let j = 0; j < d; j++) { let s = 0; for (let t = 0; t < d; t++) s += mem.a[prevCp * d + t] * ci.a[j * d + t]; e[j] = s; }
-      } else e.set(W["out_emb.weight"].a.subarray(prevId * d, prevId * d + d));
-      for (let j = 0; j < d; j++) e[j] += W["out_pos.weight"].a[step * d + j];
-      embs.push(e);
-      const T = embs.length;
-      let x = new Mat(T, d); embs.forEach((r, i) => x.a.set(r, i * d));
-      for (let l = 0; l < this.cfg.dec_layers; l++) {
-        const p = `dec.layers.${l}.`;
-        let n = layerNorm(x, W[p + "norm1.weight"], W[p + "norm1.bias"]);
-        addInPlace(x, this.mha(p + "self_attn.", n, n, true));
-        n = layerNorm(x, W[p + "norm2.weight"], W[p + "norm2.bias"]);
-        addInPlace(x, this.mha(p + "multihead_attn.", n, mem));
-        n = layerNorm(x, W[p + "norm3.weight"], W[p + "norm3.bias"]);
-        addInPlace(x, this.ff(p, n));
+  Model.prototype.program = function (text, opts) {
+    opts = opts || {};
+    var W = this.W, d = this.d, V = this.vout.length, maxLen = opts.maxLen || 110;
+    var con = opts.constrain === false ? null : new Constraint();
+    var toks = tokenize(text).slice(0, this.cfg.max_in);
+    if (!toks.length) return '';
+    var mem = this.encode(toks), out = [], embs = [];
+    var prevId = this.sout.get('<s>'), prevCp = -1, lastCp = -1, unk = this.sout.get('<unk>');
+    var steps = Math.min(maxLen, this.cfg.max_out - 1);
+    for (var step = 0; step < steps; step++) {
+      var e = prevCp >= 0 ? linRow(mem[prevCp], W['copy_in.weight'], null) : row(W['out_emb.weight'], prevId);
+      embs.push(add(e, row(W['out_pos.weight'], step)));
+      var x = embs.slice();
+      for (var i = 0; i < this.cfg.dec_layers; i++) {
+        var p = 'dec.layers.' + i + '.';
+        var h = x.map(function (r) { return ln(r, W[p + 'norm1.weight'], W[p + 'norm1.bias']); });
+        var a = this.mha(p + 'self_attn.', h, h, true);
+        x = x.map(function (r, j) { return add(r, a[j]); });
+        h = x.map(function (r) { return ln(r, W[p + 'norm2.weight'], W[p + 'norm2.bias']); });
+        a = this.mha(p + 'multihead_attn.', h, mem, false);
+        x = x.map(function (r, j) { return add(r, a[j]); });
+        var f = this.ff(p, x.map(function (r) { return ln(r, W[p + 'norm3.weight'], W[p + 'norm3.bias']); }));
+        x = x.map(function (r, j) { return add(r, f[j]); });
       }
-      const last = new Mat(1, d, x.a.slice((T - 1) * d, T * d));
-      const hl = layerNorm(last, W["norm.weight"], W["norm.bias"]);
-      const gen = linear(hl, W["out_emb.weight"]).a;          // V
-      const pq = linear(hl, W["ptr_q.weight"]).a;              // d
-      const scores = new Float32Array(V + toks.length);
-      scores.set(gen);
-      for (let i = 0; i < toks.length; i++) {
-        let s = 0; for (let t = 0; t < d; t++) s += mem.a[i * d + t] * pq[t];
-        scores[V + i] = s / Math.sqrt(d);
-      }
+      var hl = ln(x[x.length - 1], W['norm.weight'], W['norm.bias']);
+      var gen = linRow(hl, W['out_emb.weight'], null);
+      var pq = linRow(hl, W['ptr_q.weight'], null), sd = Math.sqrt(d);
+      var scores = new Float64Array(V + toks.length);
+      for (i = 0; i < V; i++) scores[i] = gen[i];
+      for (i = 0; i < toks.length; i++) { var z = 0; for (var j = 0; j < d; j++) z += mem[i][j] * pq[j]; scores[V + i] = z / sd; }
       if (con) {
-        const cand = this.vout.concat(toks), mask = cand.map((w) => con.ok(w));
-        if (mask.some(Boolean)) for (let i = 0; i < scores.length; i++) if (!mask[i]) scores[i] = -1e9;
+        var mask = [], any = false;
+        for (i = 0; i < scores.length; i++) { var okk = con.ok(i < V ? this.vout[i] : toks[i - V]); mask.push(okk); any = any || okk; }
+        if (any) for (i = 0; i < scores.length; i++) if (!mask[i]) scores[i] = -1e9;
       }
-      let k = 0; for (let i = 1; i < scores.length; i++) if (scores[i] > scores[k]) k = i;
-      let w, src = -1;
+      var k = 0;
+      for (i = 1; i < scores.length; i++) if (scores[i] > scores[k]) k = i;
+      var w, src = -1;
       if (k < V) { w = this.vout[k]; if (w === END) break; }
       else { w = toks[k - V]; src = k - V; }
       if (con) con.feed(w);
       out.push(w);
       prevId = this.sout.has(w) ? this.sout.get(w) : unk;
-      if (this.dsl.has(w)) prevCp = -1;
-      else prevCp = src >= 0 ? src : copyPos(toks, w, lastCp);
+      prevCp = this.dsl.has(w) ? -1 : (src >= 0 ? src : copyPos(toks, w, lastCp));
       if (prevCp >= 0) lastCp = prevCp;
     }
-    return out.join(" ");
-  }
-}
+    return out.join(' ');
+  };
 
-function copyPos(toks, w, last) {
-  const pos = []; toks.forEach((t, i) => { if (t === w) pos.push(i); });
-  if (!pos.length) return -1;
-  const after = pos.filter((i) => i > last);
-  return after.length ? after[0] : pos[0];
-}
+  var api = { load: load, tokenize: tokenize, Constraint: Constraint, TYPES: TYPES, REGIONS: REGIONS, FONTS: FONTS, VARS: VARS };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Nano = api;
+})(typeof window !== 'undefined' ? window : this);

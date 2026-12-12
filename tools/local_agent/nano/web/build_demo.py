@@ -74,7 +74,7 @@ def main() -> int:
     shell = shell.replace(paste, paste + "\n    if (e.target && e.target.closest && e.target.closest('#demo')) return;")
     shell = shell.replace("<div id=\"boot\">", PANEL + "<div id=\"boot\">", 1)
 
-    nano = re.sub(r"^export ", "", (HERE / "nano.js").read_text(), flags=re.M)
+    nano = re.sub(r"^export ", "", (HERE / "nano_esm.js").read_text(), flags=re.M)
     models = {"nano": HERE.parent / "nano.bin"}
     if big:
         models["nano-big"] = big
