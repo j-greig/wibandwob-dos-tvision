@@ -391,7 +391,7 @@
       : [{ say: 'open a text editor called Chat' }, { bind: [gen], rects: [{ x: 0, y: 0, w: cw, h: d.H }] }];
     return open.concat([
       { live: async function (c) {
-        var done = 0, usedArt = new Set(), queue = [], ns = 0, nx = 0;
+        var done = 0, nmiss = 0, usedArt = new Set(), queue = [], ns = 0, nx = 0;
         while (c.alive()) {
           while (ns < gen.spoken.length) queue.push(gen.spoken[ns++]);
           while (nx < extra.length && T() > 2 + nx * 4) queue.push(extra[nx++]);
@@ -400,7 +400,9 @@
           if (piece) usedArt.add(piece.id);
           var hw = word.split('').reduce(function (n, ch2) { return n * 31 + ch2.charCodeAt(0) | 0; }, 7) >>> 0;
           // a word with an artwork goes to the model as "show me a <word>": its picture statement opens the window with the art
-          var ids = art ? await c.say('show me a ' + word) : [], byModel = ids.length > 0;
+          // a word without one: two times in three a random Wib&Wob primer or jgs piece, else the word in big letters
+          var miss = nmiss++ % 3, ask = art ? 'show me a ' + word : miss === 1 ? 'show a random primer' : miss === 2 ? 'show a random picture' : '';
+          var ids = ask ? await c.say(ask) : [], byModel = ids.length > 0;
           if (!byModel) ids = await c.say(art ? 'open a text editor called ' + cap : 'write ' + word.toUpperCase() + ' in big letters in a text editor titled ' + cap);
           if (byModel && ids[0] && c.alive()) {
             var ms = c.size(ids[0]), mw = Math.min(ms.w, RW), mh = Math.min(ms.h, d.H), mc = done % ncol, mr = Math.floor(done / ncol) % nrow, ml = Math.floor(done / (ncol * nrow));
