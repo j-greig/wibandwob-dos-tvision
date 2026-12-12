@@ -1,0 +1,550 @@
+"""Synthetic (goal, program) pairs for the nano model.
+
+Each sample draws a small scene (windows, words, an arrangement, or a change to windows already open),
+then writes it twice: as a program in the dsl.py language, and as an English request from many templates
+and synonyms. Titles, quoted text and numbers are drawn from word lists the eval goals do not depend on, so
+the model has to copy them from the request instead of remembering them.
+
+    python3 tools/local_agent/nano/gen.py --n 5 --seed 1     # print samples
+"""
+from __future__ import annotations
+
+import random
+import re
+
+# ---------------- vocab ----------------
+TYPE_NAMES = {
+    "text_editor": ["text editor", "editor", "text window", "notepad", "text editor window", "note window", "editor window"],
+    "life": ["life window", "game of life", "Game of Life window", "conway's game of life", "life simulation", "life"],
+    "cube": ["cube window", "spinning cube", "cube", "3d cube"],
+    "orbit": ["orbit window", "orbit", "orbits window", "orbit animation"],
+    "gradient": ["gradient window", "gradient", "colour gradient", "color gradient"],
+    "test_pattern": ["test pattern", "test pattern window", "test card", "test screen"],
+    "verse": ["verse window", "verse", "verse generator"],
+    "paint": ["paint window", "paint", "drawing canvas", "paint program", "sketch pad"],
+}
+TYPE_PLURAL = {"text_editor": ["text editors", "editors", "text windows", "notepads", "editor windows"],
+               "life": ["life windows", "Game of Life windows", "life simulations"],
+               "cube": ["cube windows", "cubes", "spinning cubes"], "orbit": ["orbit windows", "orbits"],
+               "gradient": ["gradient windows", "gradients"], "test_pattern": ["test patterns", "test cards"],
+               "verse": ["verse windows", "verses"], "paint": ["paint windows", "drawing canvases"]}
+TITLE_WORDS = ["Notes", "Plan", "Todo", "Ideas", "Draft", "Log", "Journal", "Inbox", "Clock", "Ledger", "Memo",
+               "Scratch", "Recipes", "Poems", "Tasks", "Shopping", "Diary", "Work", "Home", "Garden", "Music",
+               "Story", "Letters", "Budget", "Lyrics", "Quotes", "Agenda", "Report", "Index", "Keep", "Old", "New",
+               "First", "Second", "Third", "Alpha", "Beta", "Gamma", "Left", "Right", "Top", "Bottom", "Main",
+               "Source", "Copy", "Target", "Backup", "Archive", "Readme", "Help", "Summary", "Week",
+               "Fruit", "Colors", "Banner", "Sign", "Caption", "Title", "Credits", "Menu", "Board", "Chat", "Box",
+               "Mover", "Corner", "Wide", "Tall", "Petri", "Lab", "Desk", "Studio", "Atlas", "Orchard", "Comet",
+               "Harbor", "Lantern", "Meadow", "Pebble", "Quill", "Raven", "Saffron", "Tundra", "Velvet", "Willow",
+               "Zephyr", "Ember", "Fable", "Glacier", "Hollow", "Ivy", "Juniper", "Kettle", "Moss", "Nimbus", "A",
+               "B", "C", "D", "X", "Y", "Z", "One", "Two", "Three", "Four", "Red", "Green", "Blue", "Ant", "Bee",
+               "Cat", "Dog", "Owl", "Fox"]
+WORDS = ["hello", "world", "alive", "fresh", "done", "ready", "yes", "no", "maybe", "start", "stop", "go", "wait",
+         "apple", "banana", "cherry", "grape", "lemon", "mango", "milk", "eggs", "bread", "butter", "cheese", "rice",
+         "tea", "coffee", "sugar", "salt", "red", "green", "blue", "yellow", "purple", "orange", "black", "white",
+         "cat", "dog", "fish", "bird", "horse", "rabbit", "tiger", "moon", "sun", "star", "rain", "snow", "wind",
+         "cloud", "sea", "river", "tree", "leaf", "stone", "fire", "ice", "night", "day", "dawn", "dusk", "wib",
+         "wob", "dos", "alpha", "beta", "one", "two", "three", "four", "five", "buy stamps", "call mum",
+         "water the plants", "fix the bike", "pay rent", "walk the dog", "my drawing", "opening soon",
+         "ready when you are", "see you soon", "back in five", "keep me", "the end", "once upon a time",
+         "good morning", "good night", "it works", "all done", "seven blue herons", "the quick brown fox",
+         "hello there", "new file", "first line", "second line", "third line", "old words", "nothing here"]
+BIG_WORDS = ["HELLO", "WIB", "WOB", "DOS", "HI", "RAIN", "WELCOME", "GO", "NEW", "OPEN", "SALE", "HOME", "STOP", "YES",
+             "NO", "WOW", "ART", "CAT", "SUN", "MOON", "STAR", "JAZZ", "FUN", "BYE", "OK", "EXIT", "MENU", "PLAY",
+             "GAME", "LOVE", "COOL", "BOOM", "ZAP", "NEWS", "TODAY", "HELP", "BEST", "TEA", "Hi", "Yo", "Hey"]
+FONTS = {"standard": ["", "standard"], "slant": ["slant"], "small": ["small"], "big": ["big"], "banner": ["banner"],
+         "block": ["block"], "script": ["script"], "shadow": ["shadow"], "mini": ["mini"], "lean": ["lean"]}
+TOPICS = ["rain", "snow", "the moon", "the sea", "autumn", "cats", "night", "the sun", "spring", "winter",
+          "summer", "trees", "the wind", "stars", "rivers", "birds", "coffee", "mountains", "fog", "dawn", "love",
+          "time", "home", "the city", "flowers", "the forest", "dreams", "silence", "clouds", "fire"]
+POEM_LINES = ["soft {t} on the roof", "the {t} is quiet tonight", "I watch the {t} again", "{t} and nothing else",
+              "a small song of {t}", "{t} drifts over the street", "the world is full of {t}", "slow {t} at the window",
+              "morning keeps the {t}", "we wait for {t}", "{t} in the evening light", "every {t} goes home"]
+SEQS = {
+    "days": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+    "months": ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+               "November", "December"],
+    "numbers": [str(i) for i in range(1, 21)],
+    "letters": list("ABCDEFGHIJ"),
+}
+NUMW = {2: ["2", "two"], 3: ["3", "three"], 4: ["4", "four"], 5: ["5", "five"], 6: ["6", "six"]}
+REGION_NAMES = {
+    "left": ["the left half", "the left side", "the left half of the screen", "the left", "the left side of the screen"],
+    "right": ["the right half", "the right side", "the right half of the screen", "the right", "the right side of the screen"],
+    "top": ["the top half", "the top", "the top half of the screen", "the upper half"],
+    "bottom": ["the bottom half", "the bottom", "the bottom half of the screen", "the lower half"],
+    "topleft": ["the top left corner", "the top-left corner", "the upper left corner"],
+    "topright": ["the top right corner", "the top-right corner", "the upper right corner"],
+    "bottomleft": ["the bottom left corner", "the bottom-left corner", "the lower left corner"],
+    "bottomright": ["the bottom right corner", "the bottom-right corner", "the lower right corner"],
+    "center": ["the center", "the centre", "the middle", "the exact center", "the middle of the screen"],
+}
+OPEN_VERBS = ["open", "Open", "create", "make", "start", "show", "add", "launch", "bring up", "give me", "I want",
+              "put up", "spawn", "Please open", "can you open", "new"]
+
+
+def c(r, xs):
+    return r.choice(xs)
+
+
+def a_an(r, phrase: str) -> str:
+    return ("an " if phrase[0].lower() in "aeiou" else "a ") + phrase
+
+
+def q(r, text: str) -> str:
+    """Quote a piece of text the way people do in requests."""
+    return c(r, [f"'{text}'", f'"{text}"', text, f"'{text}'", f'"{text}"'])
+
+
+def ptoks(s: str) -> str:
+    """Program string for a text literal: words space-separated, punctuation split, newline -> /."""
+    from tok import tokenize
+    lines = s.split("\n")
+    return " / ".join(" ".join(tokenize(ln)) for ln in lines)
+
+
+# ---------------- scene builders ----------------
+class Prog:
+    def __init__(self):
+        self.st: list[str] = []
+        self.nv = 0
+
+    def var(self) -> str:
+        v = "$" + "abcdefgh"[self.nv]
+        self.nv += 1
+        return v
+
+    def add(self, s: str) -> None:
+        self.st.append(s)
+
+    def text(self) -> str:
+        return " ; ".join(self.st)
+
+
+def win_phrase(r, typ: str, title: str | None = None, article=True) -> str:
+    name = c(r, TYPE_NAMES[typ])
+    if title:
+        t = c(r, [f"{name} titled {title}", f"{name} called {title}", f"{name} named {title}",
+                  f"{title} {name}" if typ == "text_editor" else f"{name} titled {title}",
+                  f"{name} with the title {title}"])
+    else:
+        t = name
+    return a_an(r, t) if article else t
+
+
+def content_spec(r):
+    """Text to write in an editor: (english phrase, text with newlines)."""
+    k = r.random()
+    if k < 0.3:
+        w = c(r, WORDS)
+        return c(r, [f"type {q(r, w)}", f"write {q(r, w)}", f"with the text {q(r, w)}", f"saying {q(r, w)}",
+                     f"that says {q(r, w)}", f"holding {q(r, w)}", f"containing {q(r, w)}"]), w
+    if k < 0.5:
+        items = r.sample([w for w in WORDS if " " not in w], r.randint(2, 5))
+        lst = ", ".join(items[:-1]) + c(r, [" and ", ", and ", ", "]) + items[-1]
+        how = c(r, ["", " on separate lines", " one per line", " each on its own line"])
+        return c(r, [f"listing {lst}{how}", f"with a list: {lst}", f"write {lst}{how}",
+                     f"a list of {lst}{how}", f"with the lines {lst}"]), "\n".join(items)
+    if k < 0.7:
+        kind = c(r, list(SEQS))
+        seq = SEQS[kind]
+        i = r.randint(0, len(seq) - 3)
+        j = r.randint(i + 1, min(len(seq) - 1, i + 6))
+        how = c(r, ["", " one per line", ", one per line", " on separate lines", ", each on its own line"])
+        if kind == "numbers":
+            ph = c(r, [f"the numbers {seq[i]} to {seq[j]}{how}", f"count from {seq[i]} to {seq[j]}{how}",
+                       f"numbers {seq[i]} through {seq[j]}{how}"])
+        else:
+            ph = c(r, [f"the {kind} {seq[i]} to {seq[j]}{how}", f"{seq[i]} through {seq[j]}{how}",
+                       f"the {kind} from {seq[i]} to {seq[j]}{how}"])
+        return ph, "\n".join(seq[i:j + 1])
+    if k < 0.85:
+        topic = c(r, TOPICS)
+        n = r.choice([2, 3, 4])
+        t = topic.split()[-1]
+        lines = [ln.format(t=t) for ln in r.sample(POEM_LINES, n)]
+        if not any(t in ln for ln in lines):
+            lines[0] = f"{t} {lines[0]}"
+        nw = c(r, NUMW[n])
+        kind = c(r, ["poem", "short poem", "verse", "few lines"] + (["haiku"] if n == 3 else []))
+        ph = c(r, [f"write a {nw} line {kind} about {topic}", f"with a {kind} about {topic} on {nw} lines",
+                   f"a {nw}-line {kind} about {topic}", f"write a {kind} about {topic}, {nw} lines"])
+        if kind == "haiku" and r.random() < .5:
+            ph = f"write a haiku about {topic}"
+        return ph, "\n".join(lines)
+    a, b = r.sample([w for w in WORDS if " " not in w], 2)
+    return c(r, [f"type {a}, then on the next line {b}", f"put {a} on one line and {b} on the next",
+                 f"write {a} and {b} on two lines"]), f"{a}\n{b}"
+
+
+def g_open(r):
+    p = Prog()
+    n = r.choice([1, 1, 1, 2, 2, 3, 4])
+    specs = []
+    if n > 1 and r.random() < .35:
+        typ = c(r, list(TYPE_NAMES))
+        for _ in range(n):
+            v = p.var(); p.add(f"open {v} {typ}"); specs.append(v)
+        eng = f"{c(r, OPEN_VERBS)} {c(r, NUMW.get(n, [str(n)]))} {c(r, TYPE_PLURAL[typ])}"
+        return eng, p, specs
+    parts = []
+    for _ in range(n):
+        typ = c(r, list(TYPE_NAMES))
+        title = c(r, TITLE_WORDS) if r.random() < .3 else None
+        v = p.var()
+        p.add(f"open {v} {typ}" + (f' title " {title} "' if title else ""))
+        parts.append(win_phrase(r, typ, title))
+        specs.append(v)
+    lst = parts[0] if n == 1 else ", ".join(parts[:-1]) + c(r, [" and ", ", and ", " plus "]) + parts[-1]
+    if r.random() < .15 and n == 1:
+        return c(r, [lst, f"{lst} please", f"I need {lst}"]), p, specs
+    return f"{c(r, OPEN_VERBS)} {lst}", p, specs
+
+
+def g_text(r):
+    p = Prog()
+    v = p.var()
+    title = c(r, TITLE_WORDS) if r.random() < .4 else None
+    p.add(f"open {v} text_editor" + (f' title " {title} "' if title else ""))
+    ph, text = content_spec(r)
+    p.add(f'write {v} " {ptoks(text)} "')
+    w = win_phrase(r, "text_editor", title)
+    eng = c(r, [f"{c(r, OPEN_VERBS)} {w} and {ph}", f"{ph} in {w}", f"{ph} in a new {c(r, TYPE_NAMES['text_editor'])}",
+                f"in {w}, {ph}", f"{c(r, OPEN_VERBS)} {w} {ph}"])
+    if title and "new" in eng and title not in eng:
+        eng = f"{ph} in {w}"
+    return eng, p, [v]
+
+
+def g_figlet(r):
+    p = Prog()
+    v = p.var()
+    title = c(r, TITLE_WORDS) if r.random() < .3 else None
+    word = c(r, BIG_WORDS)
+    font = c(r, list(FONTS))
+    fph = c(r, FONTS[font])
+    p.add(f"open {v} text_editor" + (f' title " {title} "' if title else ""))
+    p.add(f'figlet {v} " {word} " {font}')
+    big = c(r, ["in big letters", "in big FIGlet letters", "as a figlet banner", "in giant letters",
+                "in large ascii letters", "as big ascii art", "in figlet"])
+    fs = f" in the {fph} font" if fph else ""
+    w = win_phrase(r, "text_editor", title)
+    eng = c(r, [f"{c(r, OPEN_VERBS)} {w} and write {word} {big}{fs}", f"write {word} {big}{fs} in {w}",
+                f"{word} {big}{fs} in {w}", f"in {w}, write {word} {big}{fs}"])
+    if r.random() < .25:
+        ph, text = content_spec(r)
+        p.add(f'write {v} " / {ptoks(text)} "')
+        eng += c(r, [" and below it, ", ", then underneath ", " and under it in plain text "]) + ph
+    return eng, p, [v]
+
+
+def arrange(r, p: Prog, vs: list[str]):
+    """English and program for laying out the windows in vs."""
+    n = len(vs)
+    k = r.random()
+    if n >= 2 and k < .3:
+        p.add("layout " + " ".join(vs))
+        return c(r, ["side by side", "in a row", "in a single row", "next to each other", "left to right",
+                     "side by side, not overlapping", "in one row, none overlapping", "in a horizontal row"])
+    if n >= 2 and k < .5:
+        p.add("layout " + " | ".join(vs))
+        return c(r, ["stacked in a column", "stacked vertically", "in one column", "on top of each other",
+                     "stacked, none overlapping", "in a vertical column"])
+    if n in (4, 6) and k < .65:
+        cols = 2 if n == 4 else c(r, [2, 3])
+        rows = n // cols
+        p.add("layout " + " | ".join(" ".join(vs[i * cols:(i + 1) * cols]) for i in range(rows)))
+        return c(r, [f"in a {rows} by {cols} grid", f"as a {rows}x{cols} grid", f"in a grid of {rows} rows and {cols} columns",
+                     f"in a {rows} by {cols} grid ({rows} rows, {cols} columns)"])
+    if n >= 2 and k < .75:
+        p.add(c(r, ["tile"]))
+        return c(r, ["tiled", "and tile them", "tiled so none overlap", "and tile them so they fill the screen"])
+    if n >= 2 and k < .82:
+        p.add("cascade")
+        return c(r, ["cascaded", "and cascade them", "in a cascade"])
+    reg = c(r, ["left", "right", "top", "bottom"])
+    if n == 1:
+        p.add(f"fill {vs[0]} {reg}")
+        return c(r, [f"on {c(r, REGION_NAMES[reg])}", f"filling {c(r, REGION_NAMES[reg])}", f"across {c(r, REGION_NAMES[reg])}"])
+    if r.random() < .5:
+        p.add(f"layout in {reg} " + " | ".join(vs))
+        return c(r, [f"stacked in a column on {c(r, REGION_NAMES[reg])}", f"in a column on {c(r, REGION_NAMES[reg])}"])
+    p.add(f"layout in {reg} " + " ".join(vs))
+    return c(r, [f"in a row on {c(r, REGION_NAMES[reg])}", f"side by side on {c(r, REGION_NAMES[reg])}"])
+
+
+def g_layout(r):
+    p = Prog()
+    n = r.choice([2, 2, 3, 3, 4, 4, 6])
+    same = r.random() < .5
+    vs, parts = [], []
+    typ0 = c(r, list(TYPE_NAMES))
+    for _ in range(n):
+        typ = typ0 if same else c(r, list(TYPE_NAMES))
+        v = p.var(); p.add(f"open {v} {typ}"); vs.append(v)
+        parts.append(win_phrase(r, typ))
+    how = arrange(r, p, vs)
+    if same:
+        what = f"{c(r, NUMW.get(n, [str(n)]))} {c(r, TYPE_PLURAL[typ0])}"
+    else:
+        what = ", ".join(parts[:-1]) + " and " + parts[-1]
+    return c(r, [f"{c(r, OPEN_VERBS)} {what} {how}", f"{what} {how}", f"make {what} {how}"]), p, vs
+
+
+def g_pair_place(r):
+    """Two (or three) windows placed by halves or relation: left/right, top/bottom, beside, under, above."""
+    p = Prog()
+    ts = [c(r, list(TYPE_NAMES)) for _ in range(2)]
+    titles = [c(r, TITLE_WORDS) if (t == "text_editor" and r.random() < .5) else None for t in ts]
+    vs = []
+    for t, ti in zip(ts, titles):
+        v = p.var(); p.add(f"open {v} {t}" + (f' title " {ti} "' if ti else "")); vs.append(v)
+    a, b = win_phrase(r, ts[0], titles[0]), win_phrase(r, ts[1], titles[1])
+    k = r.randint(0, 5)
+    if k == 0:
+        p.add(f"fill {vs[0]} left ; fill {vs[1]} right")
+        eng = c(r, [f"put {a} on {c(r, REGION_NAMES['left'])} and {b} on {c(r, REGION_NAMES['right'])}",
+                    f"{a} on the left, {b} on the right"])
+    elif k == 1:
+        p.add(f"fill {vs[0]} right ; fill {vs[1]} left")
+        eng = f"put {a} on {c(r, REGION_NAMES['right'])} and {b} on {c(r, REGION_NAMES['left'])}"
+    elif k == 2:
+        p.add(f"fill {vs[0]} top ; fill {vs[1]} bottom")
+        eng = c(r, [f"put {a} on {c(r, REGION_NAMES['top'])} and {b} on {c(r, REGION_NAMES['bottom'])}",
+                    f"{a} across the top and {b} across the bottom"])
+    elif k == 3:
+        p.add(f"layout {vs[0]} {vs[1]}")
+        eng = c(r, [f"{c(r, OPEN_VERBS)} {a} with {b} beside it on its right", f"{a} and {b} to its right",
+                    f"{a}, and {b} to the right of it", f"{a} with {b} next to it"])
+    elif k == 4:
+        p.add(f"layout {vs[0]} | {vs[1]}")
+        eng = c(r, [f"{c(r, OPEN_VERBS)} {a} and {b} under it", f"{a} with {b} below it",
+                    f"{a} on top and {b} below it", f"{a} and {b} underneath"])
+    else:
+        p.add(f"layout {vs[1]} | {vs[0]}")
+        eng = c(r, [f"{a} with {b} above it", f"{c(r, OPEN_VERBS)} {a} and put {b} above it", f"{a} and {b} on top of it"])
+    if titles[0] and r.random() < .5:
+        ph, text = content_spec(r)
+        p.st.insert(2, f'write {vs[0]} " {ptoks(text)} "')
+        eng = eng.replace(a, f"{a} {ph}", 1) if a in eng else eng
+        if ph not in eng:
+            p.st.pop(2)
+    return eng, p, vs
+
+
+def g_size(r):
+    p = Prog()
+    typ = c(r, list(TYPE_NAMES))
+    v = p.var(); p.add(f"open {v} {typ}")
+    w, h = r.randint(15, 100), r.randint(5, 40)
+    p.add(f"size {v} {w} {h}")
+    eng = c(r, [f"{c(r, OPEN_VERBS)} {win_phrase(r, typ)} {w} cells wide and {h} tall", f"{a_an(r, f'{w} by {h}')} {c(r, TYPE_NAMES[typ])}",
+                f"{c(r, OPEN_VERBS)} {win_phrase(r, typ)} sized {w} wide and {h} tall", f"{c(r, OPEN_VERBS)} {a_an(r, f'{w}x{h}')} {c(r, TYPE_NAMES[typ])}"])
+    k = r.random()
+    if k < .3:
+        x, y = r.randint(0, 100), r.randint(0, 30)
+        p.add(f"move {v} {x} {y}")
+        eng += c(r, [f" at x={x}, y={y}", f" at {x}, {y}", f" at position {x},{y}"])
+    elif k < .6:
+        reg = c(r, ["topleft", "topright", "bottomleft", "bottomright", "center"])
+        p.add(f"put {v} {reg}")
+        eng += c(r, [f" in {c(r, REGION_NAMES[reg])}", f" placed in {c(r, REGION_NAMES[reg])}"])
+    return eng, p, [v]
+
+
+def existing(r, n=None):
+    """A desktop that already has windows: setup ops for the eval runner and the words to name them."""
+    n = n or r.randint(1, 4)
+    wins = []
+    titles = r.sample(TITLE_WORDS, n)
+    for i in range(n):
+        typ = c(r, list(TYPE_NAMES))
+        wins.append({"type": typ, "title": titles[i] if typ == "text_editor" else None})
+    return wins
+
+
+def ref(r, w, wins):
+    """English and selector for one existing window."""
+    if w["title"] and (r.random() < .8 or sum(x["type"] == w["type"] for x in wins) > 1):
+        t = w["title"]
+        return c(r, [f"the window titled {t}", f"the {t} window", t, f"the window called {t}", f"{t}"]), f'[ title " {t} " ]'
+    if len(wins) == 1:
+        return c(r, ["the window", "the open window", "that window", "it", f"the {c(r, TYPE_NAMES[w['type']])}"]), "[ only ]"
+    return f"the {c(r, TYPE_NAMES[w['type']])}", f"[ type {w['type']} ]"
+
+
+def g_existing(r):
+    """Change windows that are already there (resize, move, focus, close, keep, edit)."""
+    p = Prog()
+    k = r.randint(0, 13)
+    wins = existing(r)
+    tw = [w for w in wins if w["title"]]
+    w = c(r, tw) if tw and r.random() < .7 else c(r, wins)
+    if sum(x["type"] == w["type"] for x in wins) > 1 and not w["title"]:
+        w = wins[0]
+        if not w["title"] and sum(x["type"] == w["type"] for x in wins) > 1:
+            k = 6
+    rp, sel = ref(r, w, wins)
+    if k == 0:
+        W, H = r.randint(15, 120), r.randint(5, 40)
+        p.add(f"size {sel} {W} {H}")
+        eng = c(r, [f"make {rp} {W} wide and {H} tall", f"resize {rp} to {W} by {H}", f"make {rp} exactly {W} by {H}"])
+    elif k == 1:
+        W = r.randint(15, 160)
+        p.add(f"size {sel} {W} =")
+        eng = c(r, [f"make {rp} {W} wide, keeping its height", f"make {rp} narrower: {W} wide", f"set the width of {rp} to {W}"])
+    elif k == 2:
+        x, y = r.randint(0, 120), r.randint(0, 40)
+        p.add(f"move {sel} {x} {y}")
+        eng = c(r, [f"move {rp} to x={x}, y={y}", f"move {rp} to {x}, {y} without resizing it", f"put {rp} at {x},{y}"])
+    elif k == 3:
+        reg = c(r, ["topleft", "topright", "bottomleft", "bottomright", "center"])
+        if reg == "topleft" and r.random() < .5:
+            p.add(f"move {sel} 0 0")
+        else:
+            p.add(f"put {sel} {reg}")
+        eng = c(r, [f"move {rp} to {c(r, REGION_NAMES[reg])}", f"move {rp} to {c(r, REGION_NAMES[reg])}, keeping its size",
+                    f"put {rp} in {c(r, REGION_NAMES[reg])}"])
+    elif k == 4:
+        reg = c(r, ["left", "right", "top", "bottom"])
+        p.add(f"fill {sel} {reg}")
+        eng = c(r, [f"move {rp} to {c(r, REGION_NAMES[reg])}", f"make {rp} fill {c(r, REGION_NAMES[reg])}", f"put {rp} on {c(r, REGION_NAMES[reg])}"])
+    elif k == 5:
+        p.add(f"focus {sel}")
+        eng = c(r, [f"bring {rp} to the front", f"focus {rp}", f"put {rp} in front", f"make {rp} the front window", f"raise {rp}"])
+    elif k == 6:
+        if r.random() < .5:
+            p.add("close [ all ]")
+            eng = c(r, ["close every window", "close all the windows", "close everything", "clear the desktop", "close all windows"])
+        else:
+            typ = w["type"]
+            p.add(f"close [ type {typ} ]")
+            eng = c(r, [f"close the {c(r, TYPE_PLURAL[typ])}", f"close all the {c(r, TYPE_PLURAL[typ])}", f"close only the {c(r, TYPE_PLURAL[typ])}",
+                        f"close every {c(r, TYPE_NAMES[typ])}"])
+    elif k == 7:
+        p.add(f"close {sel}")
+        eng = c(r, [f"close {rp}", f"close {rp} and leave the others", f"shut {rp}", f"get rid of {rp}"])
+    elif k == 8:
+        p.add(f"keep {sel}")
+        eng = c(r, [f"close all the windows except {rp}", f"close everything but {rp}", f"close every window except {rp}"])
+    elif k == 9:
+        p.add("close [ front ]")
+        eng = c(r, ["close the front window", "close the front window and nothing else", "close the window on top", "close the topmost window"])
+    elif k == 10:
+        n = r.choice([20, 30, 40, 50, 60])
+        p.add(f"close [ narrower {n} ]")
+        eng = c(r, [f"close every window that is narrower than {n} cells", f"close the windows narrower than {n}", f"close any window less than {n} wide"])
+    elif k == 11:
+        p.add("layout [ all ]")
+        eng = c(r, ["arrange them in one row, none overlapping", "put all the windows in a row", "line the windows up side by side",
+                    "arrange the open windows in a row"])
+    elif k == 12:
+        p.add(c(r, ["tile"]))
+        eng = c(r, ["tile all the windows", "tile the windows so none overlap", "lay out all the windows so none of them overlap", "tile everything"])
+    else:
+        p.add("cascade")
+        eng = c(r, ["cascade the windows", "cascade all the windows"])
+    if r.random() < .25 and not eng.startswith(("close every", "close all", "clear")):
+        intro = c(r, [f"{c(r, NUMW.get(len(wins), [str(len(wins))]))} windows are open. ", "There are some windows open. ", ""])
+        eng = intro + eng[0].upper() + eng[1:]
+    return eng, p, wins
+
+
+def g_edit(r):
+    """Edit text in an editor that is already open."""
+    p = Prog()
+    t = c(r, TITLE_WORDS)
+    wins = [{"type": "text_editor", "title": t}] + existing(r, r.randint(0, 2))
+    rp, sel = ref(r, wins[0], wins)
+    if len(wins) == 1 and r.random() < .4:
+        rp, sel = c(r, ["the text editor", "the open editor", "the editor", "the editor that is already open"]), "[ type text_editor ]"
+    k = r.randint(0, 5)
+    if k == 0:
+        w = c(r, WORDS)
+        p.add(f'replace {sel} " {ptoks(w)} "')
+        eng = c(r, [f"replace the contents of {rp} with {q(r, w)}", f"replace the text in {rp} with the word {w}",
+                    f"wipe {rp} and write {q(r, w)}"])
+    elif k == 1:
+        w = c(r, WORDS)
+        p.add(f'write {sel} " / {ptoks(w)} "')
+        eng = c(r, [f"add the line {q(r, w)} under the existing text in {rp}", f"append a line saying {q(r, w)} to {rp}",
+                    f"add {q(r, w)} on a new line in {rp}"])
+    elif k == 2:
+        p.add(f"reverse {sel}")
+        eng = c(r, [f"rewrite the list in {rp} in reverse order", f"reverse the order of the lines in {rp}", f"flip the list in {rp} upside down"])
+    elif k == 3:
+        other = c(r, [x for x in TITLE_WORDS if x != t])
+        p.add(f'copy {sel} [ title " {other} " ]')
+        eng = c(r, [f"copy the text of {rp} into the {other} window", f"copy the text from {rp} into {other}, replacing what it holds"])
+    elif k == 4:
+        word = c(r, BIG_WORDS)
+        p.add(f'figlet {sel} " {word} " standard')
+        eng = c(r, [f"write the big letters {word} in {rp}", f"write {word} in big letters in {rp}", f"add {word} as a figlet banner to {rp}"])
+    else:
+        s = c(r, WORDS) + " " + c(r, WORDS)
+        p.add(f'replace {sel} " {ptoks(s)} "')
+        eng = c(r, [f"fix the typo in {rp} so it reads: {s}", f"correct {rp} so that it reads: {s}", f"change {rp} to say {q(r, s)}"])
+    return eng, p, wins
+
+
+def g_combo(r):
+    """Two or three of the above joined: 'X, then Y'."""
+    gens = [g_open, g_text, g_figlet, g_layout, g_pair_place, g_size]
+    e1, p1, vs = c(r, gens)(r)
+    if r.random() < .5 and vs:
+        v = c(r, vs)
+        k = r.randint(0, 2)
+        if k == 0:
+            p1.add(f"close {v}")
+            return e1 + c(r, [", then close the first one", ", then close it"]) if v == "$a" else e1 + ", then close the first one", _fix_close(p1), vs
+        if k == 1:
+            p1.add(f"focus {v}")
+            return e1 + c(r, [", then bring the first one to the front", " and make the first window the front window"]), _fix_focus(p1), vs
+        p1.add("tile")
+        return e1 + c(r, [", then tile them", " and tile everything"]), p1, vs
+    wins = existing(r)
+    pre = c(r, ["close everything, then ", "close all the windows, then ", "clear the desktop and "])
+    p = Prog(); p.add("close [ all ]")
+    for s in p1.st:
+        p.add(s)
+    return pre + e1[0].lower() + e1[1:], p, wins
+
+
+def _fix_close(p):
+    p.st[-1] = "close $a"
+    return p
+
+
+def _fix_focus(p):
+    p.st[-1] = "focus $a"
+    return p
+
+
+GENS = [(g_open, 3), (g_text, 3), (g_figlet, 2), (g_layout, 3), (g_pair_place, 3), (g_size, 2), (g_existing, 4),
+        (g_edit, 2), (g_combo, 2)]
+
+
+def sample(r: random.Random) -> tuple[str, str]:
+    gen = r.choices([g for g, _ in GENS], weights=[w for _, w in GENS])[0]
+    eng, p, _ = gen(r)
+    eng = re.sub(r"\s+", " ", eng).strip()
+    if r.random() < .5:
+        eng = eng[0].upper() + eng[1:]
+    if r.random() < .4:
+        eng += "."
+    return eng, p.text()
+
+
+if __name__ == "__main__":
+    import argparse
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--n", type=int, default=10)
+    ap.add_argument("--seed", type=int, default=0)
+    a = ap.parse_args()
+    r = random.Random(a.seed)
+    for _ in range(a.n):
+        e, prog = sample(r)
+        print(e, "\n   ->", prog)
