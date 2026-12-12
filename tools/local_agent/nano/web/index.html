@@ -166,17 +166,13 @@ main>section:last-child h2{background:var(--bg)}
   }
   // a new block is about to clear the desk: keep a picture of it in the time view
   function turn(label) { if (tl) { if (shown && desk.wins.length) tl.push(shown); shown = label; tl.label = label; } }
-  // Wib and Wob read the cut-up aloud. The voice comes on with the first click anywhere on the page (browsers need a
-  // click before sound) unless the person turned it off with the Voice button before.
+  // Wib and Wob read the cut-up aloud. The voice starts only from the Voice button (browsers need a click before
+  // sound), so every visit starts with it off.
   if (window.NanoVoice && NanoVoice.can) {
     $('voice').hidden = false;
     const setVoice = v => { v = NanoVoice.set(v); $('voice').setAttribute('aria-pressed', v); $('voice').textContent = v ? 'Voice: on' : 'Voice: off'; return v; };
     $('voice').textContent = 'Voice: off';
     $('voice').addEventListener('click', e => { e.stopPropagation(); setVoice(!NanoVoice.on()); });
-    if (NanoVoice.wanted()) addEventListener('pointerdown', function first(e) {
-      removeEventListener('pointerdown', first, true);
-      if (e.target !== $('voice') && !NanoVoice.on()) setVoice(true);
-    }, true);
   }
 
   const bytes = Uint8Array.from(atob(window.NANO_B64), c => c.charCodeAt(0));
@@ -299,8 +295,8 @@ main>section:last-child h2{background:var(--bg)}
       if (live && !nb) { await sleep(3000); continue; }
       if (live) { rich.push(nb); if (rich.length > 80) rich.shift(); rb = rich.length - 1; }
       else rb = (rb + 1) % rich.length;
-      $('follownote').textContent = live ? 'Following Ethereum live from a public node: a new block about every 12 seconds.'
-        : 'This page cannot reach the network here, so it replays ' + rich.length + ' recorded blocks in order. The copy you run yourself follows the chain live.';
+      $('follownote').innerHTML = live ? 'Following Ethereum live from a public node: a new block about every 12 seconds.'
+        : 'Claude artifacts may not fetch from other sites, so this copy replays ' + rich.length + ' blocks recorded when it was published. The copy at <a href="https://wibwob-nano.pages.dev/">wibwob-nano.pages.dev</a> follows the chain live.';
       let lens = LZ.list.find(l => l.id === curLens) || LZ.list[LZ.list.length - 1];
       if (rotating) lens = LZ.list[(LZ.list.indexOf(lens) + 1) % LZ.list.length];
       const t0 = Date.now(), tk = token + 1;

@@ -1,8 +1,8 @@
 // Wib and Wob read the cut-up aloud, taking alternate lines as they are typed (root.NanoCut, from lenses.js), and the
 // line being spoken is marked with ►. With no cut-up on screen they say the big words a program writes.
 // EvvVoice (evvvoice.js) speaks: OpenEVV in a worker when the page is cross-origin isolated, the browser's own voices
-// otherwise (Sandy for Wib and Grandpa for Wob on a Mac). Browsers want a click before sound, so the voice comes on
-// with the person's first click on the page unless they turned it off before (localStorage nano.voice).
+// otherwise (Sandy for Wib and Grandpa for Wob on a Mac). The voice starts only from the Voice button, so every visit
+// starts with it off.
 (function (root) {
   'use strict';
   var EV = root.EvvVoice || null, synth = root.speechSynthesis, on = false, turn = 0;
@@ -55,7 +55,7 @@
     if (on) { var c = liveCut(); if (c) { drive.id = c.id; drive.i = 0; while (c.lines[drive.i + 1] && c.typed() >= c.lines[drive.i + 1].end) drive.i++; } }
     return on;
   }
-  function wanted() { try { return localStorage.getItem('nano.voice') !== 'off'; } catch (e) { return true; } }
+  function wanted() { try { return localStorage.getItem('nano.voice') === 'on'; } catch (e) { return true; } }
   root.NanoVoice = { can: !!(EV || synth), say: say, bigWords: bigWords, set: set, on: function () { return on; }, wanted: wanted,
     credit: EV && EV.credit || '' };
 })(typeof window !== 'undefined' ? window : this);

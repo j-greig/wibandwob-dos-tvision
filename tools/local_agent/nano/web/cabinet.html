@@ -483,7 +483,7 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
       $('status').textContent = 'following mainnet · next look in 12 s';
     }).catch(function () {
       at = (at + 1) % blocks.length; show();   // offline (a published artifact without network): replay the recorded blocks
-      $('status').textContent = 'no network: replaying recorded blocks';
+      $('status').innerHTML = 'no network here (Claude artifacts may not fetch from other sites): replaying recorded blocks · live at <a href="https://wibwob-cabinet.pages.dev/">wibwob-cabinet.pages.dev</a>';
     }).then(function () { if (following) timer = setTimeout(poll, 12000); });
   }
   $('prev').onclick = function () { following = false; clearTimeout(timer); $('follow').setAttribute('aria-pressed', 'false'); at = Math.max(0, at - 1); show(); };
