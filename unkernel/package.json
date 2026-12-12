@@ -6,7 +6,8 @@
   "scripts": {
     "build": "./build.sh",
     "boot": "unkernel --initrd ../build-unkernel/wwdos.cpio.gz --no-net --mem 256",
-    "serve": "node serve.mjs"
+    "serve": "node serve.mjs",
+    "standalone": "node pack.mjs"
   },
   "engines": {
     "node": ">=24"
@@ -16,5 +17,8 @@
     "@xterm/addon-fit": "0.10.0",
     "@xterm/xterm": "5.5.0",
     "unkernel": "0.2.0-261127-3b71fa5"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
   }
 }

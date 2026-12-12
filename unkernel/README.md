@@ -103,3 +103,28 @@ under the [SIL Open Font License](web/OFL.txt). Wide Japanese characters occupy 
 Symbols such as ⚆ fit one cell even when the source bitmap spans two.
 
 Regenerate after changing `kernel/pages/atlas.js` with `uv run unkernel/make_font.py`.
+
+## Standalone browser build
+
+From the repository root, build the regular guest once. On macOS use `unkernel/build-docker.sh`.
+With Node 24+ and Chrome installed, run
+
+```sh
+(cd unkernel && npm ci && npm run standalone)
+uv run unkernel/smoke.py --png /tmp/wwdos.png
+```
+
+Open `build-unkernel/wwdos.html` directly. The smoke check runs Chrome offline, exercises the
+desktop at wide and phone sizes, opens a primer and checks `uname -m` in a real guest terminal.
+It reports the time to the first guest output, excluding page parsing and decompression.
+Repeat packing the same inputs to compare the printed SHA-256 and component sizes.
+
+The page carries the single-CPU kernel, guest, font and terminal. The offline guest keeps
+BusyBox, UTF-8 data and primer art. It omits curl, CA roots and MP3 tapes. It never prompts for
+a key, reads stored credentials or connects to a Wisp proxy or the local control server.
+The ordinary networked build is unchanged. The in-page `window.wwdos` bridge still works.
+
+This is a local packaging and playback test for an NFT viewer. The output is about 13 MB,
+far larger than the minimal film player. It needs a browser with WebAssembly JSPI and
+permission to execute scripts. No contract, chain storage or public viewer is changed by
+this build. The generated file stays out of Git.
