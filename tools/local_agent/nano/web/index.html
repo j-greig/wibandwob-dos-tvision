@@ -203,9 +203,14 @@ h2{font-size:14px;margin:0 0 8px;color:var(--cyan);font-weight:600}
     const h = b.hash.slice(2).match(/../g).map(x => parseInt(x, 16));
     const prog = NanoArt.plan(b.methods.map(m => m[0]).concat(b.contracts.map(c => c[0]), b.texts || []), Math.min(8, 4 + Math.round(b.txs / 60)), h);
     if (!prog) return;
+    // the model writes the program from a sentence naming the block's words; the planner's own program is the fallback
+    const words = [...prog.matchAll(/" (\w+) "/g)].map(m => m[1]);
+    const req = 'show ' + words.map(w => 'a ' + w).join(', ').replace(/, ([^,]*)$/, ' and $1');
+    let mprog = model && ready ? model.program(req) : '';
+    if (!/\bpicture\b/.test(mprog)) mprog = prog;
     busy = true; let res; const t0 = performance.now(), before = new Set(desk.wins.map(w => w.id));
     try {
-      res = await desk.run(prog);
+      res = await desk.run(mprog);
       // spread the drawings across the desk, in front, where the block's hash puts them
       const fresh = desk.wins.filter(w => !before.has(w.id)), W = desk.cols, H = desk.rows - 2;
       fresh.forEach((w, i) => {
@@ -215,7 +220,7 @@ h2{font-size:14px;margin:0 0 8px;color:var(--cyan);font-weight:600}
       });
       await desk.flush();
     } finally { busy = false; }
-    logItem('artworks from the block\'s words', prog, res, Math.round(performance.now() - t0));
+    logItem(req, mprog, res, Math.round(performance.now() - t0));
   }
   let playing = false;
   $('blocks').addEventListener('click', async e => {

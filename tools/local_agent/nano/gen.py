@@ -804,7 +804,7 @@ def art_words():
     global _ART
     if _ART is None:
         frozen = Path(__file__).with_name("art_words.json")
-        if frozen.exists():  # written by `art.py words`; lets training run where the jgs set is absent (HF Jobs)
+        if frozen.exists():  # a frozen copy of this function's result, saved where the jgs set is present; lets training run where the jgs set is absent (HF Jobs)
             d = json.loads(frozen.read_text())
             _ART = (d["subjects"], d["primers"])
             return _ART

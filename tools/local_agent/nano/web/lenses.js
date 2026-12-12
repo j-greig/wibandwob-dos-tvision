@@ -399,8 +399,14 @@
           var word = queue[done].split(' ').pop(), cap = word[0].toUpperCase() + word.slice(1), piece = pk && pk.has(word) ? pk.pick(word, usedArt) : null, art = piece && piece.art;
           if (piece) usedArt.add(piece.id);
           var hw = word.split('').reduce(function (n, ch2) { return n * 31 + ch2.charCodeAt(0) | 0; }, 7) >>> 0;
-          var ids = await c.say(art ? 'open a text editor called ' + cap : 'write ' + word.toUpperCase() + ' in big letters in a text editor titled ' + cap);
-          if (ids[0] && c.alive()) {
+          // a word with an artwork goes to the model as "show me a <word>": its picture statement opens the window with the art
+          var ids = art ? await c.say('show me a ' + word) : [], byModel = ids.length > 0;
+          if (!byModel) ids = await c.say(art ? 'open a text editor called ' + cap : 'write ' + word.toUpperCase() + ' in big letters in a text editor titled ' + cap);
+          if (byModel && ids[0] && c.alive()) {
+            var ms = c.size(ids[0]), mw = Math.min(ms.w, RW), mh = Math.min(ms.h, d.H), mc = done % ncol, mr = Math.floor(done / ncol) % nrow, ml = Math.floor(done / (ncol * nrow));
+            c.place(ids[0], { x: Math.max(x0, Math.min(d.W - mw, x0 + mc * cellW + pos(hw, Math.max(1, cellW - mw + 6), 3) + ml * 5)),
+              y: Math.max(0, Math.min(d.H - mh, mr * rowH + pos(hw, Math.max(1, rowH - mh), 5) + ml * 4)), w: mw, h: mh }, null, INKS[done % INKS.length]);
+          } else if (ids[0] && c.alive()) {
             var size = { w: Math.min(c.size(ids[0]).w, word.length * 9 + 6), h: Math.min(c.size(ids[0]).h, 9) }, lap = Math.floor(done / (ncol * nrow));
             if (art) { var al = art.split('\n'); size = { w: Math.min(RW, 2 + Math.max.apply(null, al.map(function (s) { return s.length; }))), h: Math.min(d.H, 2 + al.length) }; }
             var ww = Math.min(size.w, RW), hh = Math.min(size.h, d.H), col = done % ncol, row = Math.floor(done / ncol) % nrow;

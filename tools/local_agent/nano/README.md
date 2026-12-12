@@ -23,20 +23,22 @@ Inference needs only numpy: `runtime.py` reads the int8 file and runs about 15-2
 
 All scores are end to end on a live headless desk: request, program, executor, then `eval/checks.py`.
 "Eval" is the 107 non-primer goals as written. "Hand" is the 76 hand rewordings in `paraphrases.jsonl`.
+"Pictures" is the 30 hand-written picture and primer requests in `pictures_eval.py` (owls, a frog and a skull, the floppy disk primer, mixed with ordinary window requests): the art statements must match in kind, subject and count.
 "4B" is 447 rewordings written by Qwen3.5-4B (primer and hard goals left out); those are test-only and
 never trained on, but the generator's noise was shaped after reading some of their failures, so they are
 not fully blind.
 
-| model | file | ms/request (CPU) | eval | hand | 4B |
-|---|---|---|---|---|---|
-| Qwen3.5-4B tool-calling agent (teacher, harness) | ~2.5 GB | seconds | 95% (holdout) | | |
-| **nano-big** (d128, 3+3 layers, 1.17M params, HF L4 33 min) | 1.17 MB | 38 | **92%** | **95%** | **83%** |
-| **nano v4 = `nano.bin`** (d64, 3+2 layers, ~280k params, CPU 100 min) | 288 KB | 17 | 89% | 87% | 80% |
-| nano v3 (no typing noise) | 292 KB | 17 | 84% | 79% | 59% |
-| nano v2 | 291 KB | 16 | 77% | 75% | 60% |
-| Tiny-2.1 char model grown to 8 layers | 754 KB | | 81% | 78% | 63% |
-| Tiny-2.1 char model fine-tuned, 4 layers | 395 KB | 71 | 71% | 63% | 47% |
-| Tiny-2.1 char model fine-tuned, 3 layers | 295 KB | | 72% | 58% | 46% |
+| model | file | ms/request (CPU) | eval | hand | 4B | pictures |
+|---|---|---|---|---|---|---|
+| Qwen3.5-4B tool-calling agent (teacher, harness) | ~2.5 GB | seconds | 95% (holdout) | | | |
+| **nano-big** (d128, 3+3 layers, 1.17M params, HF L4 33 min) | 1.17 MB | 38 | **92%** | **95%** | **83%** | |
+| **nano v5 = `nano.bin`** (v4 shape, adds `picture`/`primer`, HF L4 22 min) | 288 KB | 16 | 88% | 86% | 80% | **80%** |
+| nano v4 = `nano-v4.bin` (d64, 3+2 layers, ~280k params, CPU 100 min) | 287 KB | 17 | 89% | 87% | 80% | 0% |
+| nano v3 (no typing noise) | 292 KB | 17 | 84% | 79% | 59% | |
+| nano v2 | 291 KB | 16 | 77% | 75% | 60% | |
+| Tiny-2.1 char model grown to 8 layers | 754 KB | | 81% | 78% | 63% | |
+| Tiny-2.1 char model fine-tuned, 4 layers | 395 KB | 71 | 71% | 63% | 47% | |
+| Tiny-2.1 char model fine-tuned, 3 layers | 295 KB | | 72% | 58% | 46% | |
 
 Both nano files fit a 1.44 MB floppy; v4 also meets the 300 KB target. The weak spots are the `hard`
 goals (several steps with reading of existing windows) and `multi` requests.
@@ -97,6 +99,7 @@ opened before it is used.
 python3 tools/local_agent/nano/train.py --n 400000 --steps 20000 --out /tmp/nano/nano.pt   # CPU, about 100 min
 python3 tools/local_agent/nano/runtime.py export /tmp/nano/nano.pt tools/local_agent/nano/nano.bin
 python3 tools/local_agent/nano/evaluate.py --model tools/local_agent/nano/nano.bin --api http://127.0.0.1:8191 -v
+uv run --with numpy --with torch --with httpx tools/local_agent/nano/pictures_eval.py --model tools/local_agent/nano/nano.bin -v
 python3 tools/local_agent/nano/gold.py --api http://127.0.0.1:8191    # language upper bound: 107/107
 ```
 
