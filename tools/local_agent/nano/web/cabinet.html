@@ -54,6 +54,7 @@ body.mon-amber aside { text-shadow: 0 0 3px rgba(255, 176, 0, 0.3); }
 #sheetbox { position: relative; }
 #life { position: absolute; left: 0; top: 0; margin: 0; line-height: 1; white-space: pre; pointer-events: none; color: transparent; }
 #life span { background: var(--desk); }
+#life .bg { color: var(--l0); }
 #life .ph { background: var(--l3); color: var(--desk); } #life .pt { color: var(--l3); }
 #life .cf { color: var(--l3); } #life .ce { color: var(--l1); }
 #life .xs { color: var(--l3); } #life .gh { color: var(--l1); background: none; } #life .gn { color: var(--l2); background: none; }
@@ -173,6 +174,9 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
     <div>Wire cubes after Everywhen. The block hash cuts the lattice; each box's word comes from the block and the nano
     WibWob-DOS model writes the program that picks its drawing. Wib&amp;Wob's lines in the feed are the same model's.</div>
     <div>Drawings: Wib&amp;Wob primers and Joan G. Stark (jgs) clipart, signatures kept. Wib&amp;Wob · wibandwob.com</div>
+    <div>Background patterns: five programs from <a href="https://github.com/ertdfgcvb/play.core" target="_blank" rel="noopener">play.core</a>
+    by Andreas Gysin (Sin Sin, Mod Xor, Plasma, Spiral, 10 PRINT), Apache License 2.0
+    (<a href="playcore-LICENSE.txt" target="_blank">licence</a>), adapted to take the block hash as a seed.</div>
     <div id="voice-credit"></div>
   </section>
 </aside>
@@ -186,6 +190,7 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
 <script src="live.js"></script>
 <script src="evvvoice.js"></script>
 <script src="cabinet.js"></script>
+<script src="playcore.js"></script>
 <script src="life.js"></script>
 <script>
 (function () {

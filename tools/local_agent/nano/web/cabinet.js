@@ -577,5 +577,5 @@
       pk(pool) + ' ' + pk(syms) + ' ' + pk(pool) + ' ' + pk(syms), 'and ' + P.eth.toFixed(1) + ' ether, moved'];
   }
 
-  root.NanoCabinet = { creature: creature, SCREENS: SCREENS, shortHash: shortHash, tones: tones, autoMonitor: autoMonitor, autoRule: autoRule, KINDS: KINDS, MONITORS: MONITORS, build: build, html: html, text: text, talk: talk, cutup: cutup, W: W, H: H };
+  root.NanoCabinet = { kindOf: kindOf, creature: creature, SCREENS: SCREENS, shortHash: shortHash, tones: tones, autoMonitor: autoMonitor, autoRule: autoRule, KINDS: KINDS, MONITORS: MONITORS, build: build, html: html, text: text, talk: talk, cutup: cutup, W: W, H: H };
 })(typeof window !== 'undefined' ? window : this);

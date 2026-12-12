@@ -10,6 +10,7 @@
   'use strict';
   var C = root.NanoCabinet, SIG = '·∙•●○◦▪▫■□▲△▼▽◆◇', N_REG = 6;
 
+  var BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
   function hexBytes(h) { var s = String(h || '').replace(/^0x/, ''), out = []; for (var i = 0; i + 1 < s.length; i += 2) out.push(parseInt(s.substr(i, 2), 16)); return out; }
   function txOf(b, row) { return row && row.ti != null && row.ti >= 0 && b.txs ? b.txs[row.ti] : null; }
   function walletsOf(b, row) { var t = txOf(b, row); return t ? [t[0], t[1]].filter(function (e) { return e != null && e >= 0; }) : []; }
@@ -137,12 +138,41 @@
         notes.push('memory: box ' + bb.row.no + ' holds the hash' + (parts.length > 1 ? ' and state root' : '') + ' as bits; ' + nd + ' of ' + mem.length + ' differ from the parent and flip');
       }
     }
+    // play.core background: the block's commonest method family picks the program, fullness sets how many cells it
+    // draws (4x4 ordered dither), the hash bytes seed its constants; only on blank cells of boxes 2+ shelf cells big
+    var bg = null, PL = root.NanoPlay;
+    if (PL && C.kindOf && mode !== 'memory') {
+      var kc = {}; (b.txs || []).forEach(function (t) { var k = C.kindOf(t); if (k !== 'fl') kc[k] = (kc[k] || 0) + 1; });
+      var fam = Object.keys(kc).sort(function (p, q) { return kc[q] - kc[p]; })[0] || 'ot', prog = PL.P[PL.BY_KIND[fam]];
+      var seed = hexBytes(b.hash).slice(0, 4), cells = [];
+      r.rows.forEach(function (x) {
+        if (!x.box) return;
+        var bw = x.box[1] - x.box[0], bh = x.box[3] - x.box[2];
+        if (Math.round(bw / 27) * Math.round(bh / 15) < 2) return;
+        for (var yy = x.box[2] + 1; yy < x.box[3]; yy++) for (var xx = x.box[0] + 1; xx < x.box[1]; xx++)
+          if (blank(xx, yy) && BAYER[(yy & 3) * 4 + (xx & 3)] < (b.full || 0) * 16) cells.push([xx, yy, xx - x.box[0], yy - x.box[2], bw, bh]);
+      });
+      if (cells.length) {
+        bg = { prog: prog, cells: cells, seed: seed, frame: 0, at: -1, map: {} };
+        notes.push('background: ' + prog.title + ' from play.core, for the commonest method family (' + (C.KINDS[fam] || fam) + ', ' + kc[fam] + ' txs); ' + Math.round((b.full || 0) * 100) + '% full draws ' + Math.round((b.full || 0) * 100) + '% of the empty cells; hash bytes set its constants');
+      }
+    }
     this.notes = notes;
 
     var clockY = H - 2, clockX = 7, t0 = performance.now(), lastSec = -1;
     function render(now) {
       if (run !== self.run) return;
-      var out = Object.assign({}, base), el = (now - t0) / 1000;
+      var el = (now - t0) / 1000;
+      if (bg && (bg.at < 0 || (!still && now - bg.at >= 125 && !(typeof document !== "undefined" && document.hidden)))) {   // 8 fps
+        bg.at = now; bg.frame++; bg.map = {};
+        var k = { time: still ? 0 : now - t0, frame: bg.frame, aspect: 0.5 }, pat = bg.prog.pattern;
+        bg.cells.forEach(function (c) {
+          k.cols = c[4]; k.rows = c[5];
+          var ch = pat[bg.prog.main({ x: c[2], y: c[3] }, k, bg.seed)];
+          if (ch && ch !== ' ') bg.map[c[1] * W + c[0]] = [ch, 'bg'];
+        });
+      }
+      var out = Object.assign({}, bg ? bg.map : null, base);
       // the slot clock
       var sec = Math.max(0, Math.floor(Date.now() / 1000 - b.time)), n = Math.min(12, sec);
       ('slot ' + '▮'.repeat(n) + '▯'.repeat(12 - n) + ' ' + (sec > 99 ? '99+' : sec) + ' s').split('').forEach(function (ch, i) { out[clockY * W + clockX + i] = [ch, i >= 5 && i < 5 + n ? 'cf' : 'ce']; });
@@ -162,7 +192,9 @@
       }
       paint(out);
       if (still) return;
-      if (fl.length || (mem && el < 2)) self.raf = requestAnimationFrame(function (t) { setTimeout(function () { render(performance.now()); }, 33); });
+      if (typeof document !== 'undefined' && document.hidden) { self.tick = setTimeout(function () { render(performance.now()); }, 500); return; }
+      if (bg && !fl.length) self.tick = setTimeout(function () { render(performance.now()); }, 125);
+      else if (fl.length || (mem && el < 2)) self.raf = requestAnimationFrame(function (t) { setTimeout(function () { render(performance.now()); }, 33); });
       else self.tick = setTimeout(function () { render(performance.now()); }, 1000);
     }
     function paint(out) {
