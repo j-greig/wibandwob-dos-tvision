@@ -57,6 +57,15 @@ PANEL = """
 """ % PANEL_W
 
 
+def art_js() -> str:
+    """window.NANO_ART: Wib&Wob primers and jgs pieces with their words (art.py), for `picture`/`primer`."""
+    sys.path.insert(0, str(HERE.parent))
+    import art
+    with tempfile.NamedTemporaryFile("r", suffix=".js") as f:
+        art.write_js(pathlib.Path(f.name))
+        return pathlib.Path(f.name).read_text()
+
+
 def main() -> int:
     args = sys.argv[1:]
     big = pathlib.Path(args[args.index("--big") + 1]) if "--big" in args else None
@@ -84,6 +93,7 @@ def main() -> int:
         "<script>window.WWDEMO_FONTS = " + (HERE / "fonts.json").read_text() + ";</script>",
         "<script>" + js_models + "</script>",
         "<script>\n" + nano + "\n</script>",
+        "<script>\n" + art_js() + "\n" + (HERE / "pictures.js").read_text() + "\n</script>",
         "<script>\n" + (HERE / "demo.js").read_text() + "\n" + (HERE / "chain.js").read_text() + "\n</script>",
     ])
     shell = shell.replace("<!--INLINE_APP-->", "<!--INLINE_APP-->\n" + extra)

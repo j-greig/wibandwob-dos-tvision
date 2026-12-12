@@ -56,6 +56,25 @@ Train it with `--n 600000 --steps 30000 --bs 256 --lr 1.5e-3 --d 128 --ff 256 --
 | `runtime.py` | int8 export and the numpy runtime with grammar-constrained greedy decoding |
 | `evaluate.py` | request -> program -> executor -> `eval/checks.py` on a live desk |
 | `run.py` | command line for people |
+| `art.py` | the artwork catalogue (Wib&Wob primers and jgs pieces) and the word picker behind `picture`/`primer` |
+
+## Pictures
+
+`picture $a " fish "` opens an artwork that matches the words; `primer $a " cat "` picks from the primers only, and a
+primer's exact name (`primer $a " cat - classic - small "`) opens that one. `" any "` picks at random. `art.py` builds
+the catalogue: the 104 primers in `modules/wibwob-2026/primers` (words from `primer-tags.json`) and about 1280 pieces
+by Joan G. Stark (jgs) of at most 64x24 cells, words from their titles. `SYN` in `art.py` maps block and request words
+to catalogue words (transfer -> mail box, swap -> fish, approve -> owl, pepe -> frog). `uv run art.py pick swap`
+shows a pick; `uv run art.py js OUT.js` writes the catalogue for the web pages (`web/pictures.js` is the same picker).
+
+On the desktop a primer opens as a primer window; on the web pages every artwork opens as an editor holding the
+drawing. The Block tab of `web/index.html` and the block mode of `nano-desk.html` turn a block's method names,
+token names and messages into 4 to 8 `picture` statements (`NanoArt.plan`).
+
+The jgs pieces come from `~/Repos/symbient-skills/skills/joan-stark-ascii-art/` (a copy of the fork
+github.com/j-greig/jgs of github.com/oldcompcz/jgs). The upstream repository has no licence file; each piece keeps
+Joan G. Stark's `jgs` signature in the drawing and opens titled "<name> (jgs)". Pieces without the signature in the
+drawing still carry it in the title.
 
 ## Model
 

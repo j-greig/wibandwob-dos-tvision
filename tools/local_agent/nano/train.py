@@ -20,7 +20,7 @@ from gen import sample  # noqa: E402
 from model import BOS, EOS, PAD, UNK, Nano, Vocab, encode_src, generate, loss_fn, save  # noqa: E402
 from tok import tokenize  # noqa: E402
 
-DSL = ["open", "title", "write", "replace", "figlet", "reverse", "copy", "close", "keep", "focus", "layout", "in",
+DSL = ["open", "picture", "primer", "title", "write", "replace", "figlet", "reverse", "copy", "close", "keep", "focus", "layout", "in",
        "tile", "cascade", "fill", "put", "size", "move", "find", "[", "]", "type", "front", "only", "all", "text",
        "narrower", "wider", "|", ";", '"', "/", "=", "$a", "$b", "$c", "$d", "$e", "$f", "$g", "$h",
        "text_editor", "life", "cube", "orbit", "gradient", "test_pattern", "verse", "paint",

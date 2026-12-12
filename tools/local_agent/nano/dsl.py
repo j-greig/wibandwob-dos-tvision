@@ -31,6 +31,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+import json
+import sys
+from pathlib import Path
+
 import httpx
 
 TYPES = ["text_editor", "life", "cube", "orbit", "gradient", "test_pattern", "verse", "paint"]
@@ -171,6 +175,30 @@ class Executor:
         if not w or w["type"] != "text_editor":
             raise ProgramError(f"{wid} is not a text editor")
 
+    def open_art(self, text: str, primer_only: bool = False) -> str:
+        """Open the artwork that best fits the words: a primer window, or a text window holding a jgs piece."""
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import art
+        if not hasattr(Executor, "_pickers"):
+            cat = art.catalogue()
+            Executor._pickers = (art.Picker(cat), art.Picker([e for e in cat if e["kind"] == "primer"]))
+        picker = Executor._pickers[1 if primer_only else 0]
+        used = getattr(self, "_art_used", set())
+        e = picker.pick(text, used)
+        self._art_used = used | {e["id"]}
+        r = self.free_slot(e["w"] + 2, e["h"] + 2)
+        if e["kind"] == "primer":
+            res = self.api.post("/menu/command", json={"command": "open_primer", "args": {
+                "path": e["name"] + ".txt", "x": str(r.x), "y": str(r.y), "w": str(r.w), "h": str(r.h), "want_id": "1"}})
+            res.raise_for_status()
+            return json.loads(res.json()["result"])["id"]
+        res = self.api.post("/windows", json={"type": "text_editor", "title": e["title"] + " (jgs)",
+                                              "rect": {"x": r.x, "y": r.y, "w": r.w, "h": r.h}})
+        res.raise_for_status()
+        wid = res.json()["id"]
+        self.api.post(f"/windows/{wid}/send_text", json={"content": e["art"], "mode": "replace"}).raise_for_status()
+        return wid
+
     # geometry
     def region_rect(self, region: str) -> Rect:
         W, H = self.area()
@@ -232,6 +260,12 @@ class Executor:
             res = self.api.post("/windows", json=body)
             res.raise_for_status()
             self.vars[var] = res.json()["id"]
+        elif op in ("picture", "primer"):
+            var = t[1]
+            if var not in VARS:
+                raise ProgramError(f"bad {op} {t[:2]}")
+            s, _ = read_string(t, 2)
+            self.vars[var] = self.open_art(detok(s), primer_only=op == "primer")
         elif op == "find":
             ids, _ = self.select(t, 2)
             if not ids:
@@ -342,7 +376,7 @@ def run_program(api: httpx.Client, program: str | list[str]) -> tuple[bool, str]
 
 
 # ---------------- grammar for constrained decoding ----------------
-OPS = ["open", "find", "write", "replace", "figlet", "reverse", "copy", "close", "keep", "focus", "layout", "tile",
+OPS = ["open", "picture", "primer", "find", "write", "replace", "figlet", "reverse", "copy", "close", "keep", "focus", "layout", "tile",
        "cascade", "fill", "put", "size", "move"]
 SEL_KINDS = ["type", "title", "front", "only", "all", "text", "narrower", "wider"]
 END = "</s>"
@@ -392,7 +426,12 @@ def grammar():
             while True:
                 yield lambda x: False
         first = False
-        if op in ("open", "find"):
+        if op in ("picture", "primer"):
+            v = VARS[len(defined)] if len(defined) < len(VARS) else None
+            yield _is(v)
+            yield from string()
+            defined.append(v)
+        elif op in ("open", "find"):
             v = VARS[len(defined)] if len(defined) < len(VARS) else None
             yield _is(v)
             if op == "open":

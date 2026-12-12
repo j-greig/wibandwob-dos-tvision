@@ -7,6 +7,8 @@
 //   base fee                               -> HEAVY written large when gas is over 2 gwei
 //   words in transaction data (UTF-8 text) -> that word written large in an editor
 //   the most called contract method        -> its name written in an editor (4-byte table below)
+//   every method name, message word, contract creation, plain ETH send -> artworks (artPlan below): each word
+//     picks a Wib&Wob primer or a jgs piece through pictures.js, run as `picture` statements on the same desk
 
 const RPC = "https://ethereum-rpc.publicnode.com";
 const SPOKEN = ["cube", "gradient", "life", "orbit", "test pattern", "verse", "paint"];
@@ -45,7 +47,10 @@ function readBlock(blk) {
   const fullness = parseInt(blk.gasUsed, 16) / parseInt(blk.gasLimit, 16);
   const gwei = parseInt(blk.baseFeePerGas || "0x0", 16) / 1e9;
   const counts = {}, words = {};
+  let creates = 0, sends = 0;
   for (const t of txs) {
+    if (!t.to) creates++;
+    else if (!t.input || t.input === "0x") sends++;
     const sel = t.input && t.input.length >= 10 ? t.input.slice(2, 10) : "0x";
     const name = METHODS[sel];
     if (name) counts[name] = (counts[name] || 0) + 1;
@@ -55,7 +60,7 @@ function readBlock(blk) {
   // a word that turns up once is a message; ones repeated across many transactions are token names, ABI noise
   const said = Object.entries(words).filter(([w, n]) => n <= 2).map(([w]) => w);
   const h = blk.hash.slice(2).match(/../g).map((x) => parseInt(x, 16));
-  return { number: parseInt(blk.number, 16), txs: txs.length, fullness, gwei, top, said, h };
+  return { number: parseInt(blk.number, 16), txs: txs.length, fullness, gwei, top, said, h, creates, sends };
 }
 
 function requestsFor(b) {
@@ -71,6 +76,18 @@ function requestsFor(b) {
   return out;
 }
 
+// Words from the block that have a picture: method names split from camelCase (swapExactTokensForETH -> swap,
+// tokens, eth), message words, and what the block did (a contract made, plain sends, dear gas). Busiest first;
+// as many pictures as the block is busy, 3 to 8.
+function artPlan(b) {
+  if (!window.NanoArt || b.txs === 0) return "";
+  const texts = b.top.map(([m]) => m).concat(b.said);
+  if (b.creates) texts.push("factory");
+  if (b.sends) texts.push("letter");
+  if (b.gwei > 2) texts.push("fire");
+  return window.NanoArt.plan(texts, Math.min(8, 4 + Math.round(b.txs / 60)), b.h);
+}
+
 let following = null, lastBlock = -1;
 async function playBlock(tag) {
   const blk = await rpc("eth_getBlockByNumber", [tag, true]);
@@ -81,6 +98,12 @@ async function playBlock(tag) {
     (b.top.length ? `, most called ${b.top[0][0]} (${b.top[0][1]})` : "") +
     (b.said.length ? `, words: ${b.said.slice(0, 6).join(" ")}` : ""));
   for (const r of requestsFor(b)) await submit(r);
+  const art = artPlan(b);
+  if (art) {
+    logLine("prog", art);
+    const [ok, why] = await runProgram(art);
+    if (!ok) logLine("err", "! " + why);
+  }
 }
 
 function setupChain() {

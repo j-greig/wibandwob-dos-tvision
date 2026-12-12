@@ -793,8 +793,98 @@ def g_misc(r):
             f"{c(r, REGION_NAMES[reg])}"), p, ["$a", "$b"]
 
 
+# ---------------- pictures and primers ----------------
+_ART = None
+
+
+def art_words():
+    """(subjects, primer names): words that name pieces in the catalogue, and the primer file names."""
+    global _ART
+    if _ART is None:
+        import art
+        from collections import Counter
+        cat = art.catalogue(with_art=False)
+        cnt = Counter(w for e in cat for w in e["words"][:3] if w.isalpha() and len(w) > 2)
+        subj = sorted(w for w, k in cnt.items() if k >= 2 and not w.endswith("s"))
+        _ART = (subj, [e["name"] for e in cat if e["kind"] == "primer"])
+    return _ART
+
+
+PIC_NOUNS = ["picture", "ascii picture", "ascii art", "drawing", "artwork", "piece of ascii art", "image",
+             "ascii drawing", "art window", "picture window"]
+PIC_PLURAL = ["pictures", "ascii pictures", "artworks", "drawings", "images", "ascii drawings", "art windows",
+              "bits of ascii art", "pieces of art"]
+EXTRA_SUBJ = ["kitten", "puppy", "transfer", "swap", "token", "whale", "mint", "burn", "usdt", "eth", "pepe", "gas",
+              "bridge", "vault", "block", "robot", "ghost", "dragon", "coin", "rocket"]
+
+
+def subj(r):
+    s, _ = art_words()
+    return c(r, EXTRA_SUBJ) if r.random() < .12 else c(r, s)
+
+
+def g_picture(r):
+    p = Prog()
+    k = r.random()
+    _, primers = art_words()
+    if k < .22:  # one picture of a thing
+        x = subj(r); v = p.var(); p.add(f'picture {v} " {x} "')
+        eng = c(r, [f"show {a_an(r, x)}", f"draw {a_an(r, x)}", f"{c(r, OPEN_VERBS)} {a_an(r, c(r, PIC_NOUNS))} of {a_an(r, x)}",
+                    f"{c(r, ['a', 'an', 'some'])} {x} {c(r, PIC_NOUNS)}".replace("a a", "an a"),
+                    f"{c(r, OPEN_VERBS)} {a_an(r, x)} picture", f"ascii art of {a_an(r, x)}", f"put {a_an(r, x)} on the desk",
+                    f"I want to see {a_an(r, x)}", f"picture of {a_an(r, x)}"])
+        vs = [v]
+    elif k < .40:  # N random pictures or primers
+        n = r.choice([2, 3, 3, 4, 5, 5, 6, 8])
+        prim = r.random() < .5
+        vs = []
+        for _ in range(n):
+            v = p.var(); p.add(f'{"primer" if prim else "picture"} {v} " any "'); vs.append(v)
+        what = c(r, ["primers", "random primers", "primer windows", "different primers"]) if prim else \
+            c(r, PIC_PLURAL + ["random pictures", "random ascii art windows"])
+        eng = c(r, [f"{c(r, OPEN_VERBS)} {c(r, NUMW.get(n, [str(n)]))} {what}", f"{c(r, NUMW.get(n, [str(n)]))} {what}",
+                    f"{c(r, OPEN_VERBS)} {c(r, NUMW.get(n, [str(n)]))} {what} please"])
+    elif k < .58:  # N pictures of one thing
+        n = r.choice([2, 3, 3, 4, 5])
+        x = subj(r)
+        if r.random() < .3:
+            x += "s"
+        prim = r.random() < .35
+        vs = []
+        for _ in range(n):
+            v = p.var(); p.add(f'{"primer" if prim else "picture"} {v} " {x} "'); vs.append(v)
+        what = f"{x} {c(r, ['primers', 'primer windows'])}" if prim else \
+            c(r, [f"{x} {c(r, PIC_PLURAL)}", f"{c(r, PIC_PLURAL)} of {x}", f"{x}"])
+        eng = c(r, [f"{c(r, OPEN_VERBS)} {c(r, NUMW.get(n, [str(n)]))} {what}", f"{c(r, NUMW.get(n, [str(n)]))} {what}",
+                    f"make a collage of {c(r, NUMW.get(n, [str(n)]))} {what}"])
+    elif k < .78:  # a list of different things
+        n = r.choice([2, 2, 3, 3, 4, 5])
+        xs = [subj(r) for _ in range(n)]
+        vs = []
+        for x in xs:
+            v = p.var(); p.add(f'picture {v} " {x} "'); vs.append(v)
+        lst = ", ".join(a_an(r, x) for x in xs[:-1]) + c(r, [" and ", ", and "]) + a_an(r, xs[-1])
+        eng = c(r, [f"show {lst}", f"{c(r, OPEN_VERBS)} {c(r, PIC_PLURAL)} of {lst}", f"draw {lst}",
+                    f"{c(r, PIC_PLURAL)}: {', '.join(xs)}"])
+    else:  # primers by name
+        n = r.choice([1, 1, 2, 3, 3, 4])
+        names = r.sample(primers, n)
+        vs = []
+        for nm in names:
+            v = p.var(); p.add(f'primer {v} " {ptoks(nm)} "'); vs.append(v)
+        lst = names[0] if n == 1 else ", ".join(names[:-1]) + c(r, [" and ", ", and "]) + names[-1]
+        word = "primers" if n > 1 else "primer"
+        eng = c(r, [f"{c(r, OPEN_VERBS)} the {lst} {word}", f"{c(r, OPEN_VERBS)} {word} {lst}",
+                    f"{c(r, OPEN_VERBS)} these {word}: {lst}", f"{c(r, OPEN_VERBS)} {lst}"])
+        if n > 1 and r.random() < .3:
+            eng = f"Open exactly these {c(r, NUMW.get(n, [str(n)]))} primers: {lst}"
+    if len(vs) >= 2 and r.random() < .35:
+        eng = f"{eng} {arrange(r, p, vs)}"
+    return eng, p, vs
+
+
 GENS = [(g_open, 3), (g_text, 3), (g_figlet, 2), (g_layout, 3), (g_pair_place, 3), (g_size, 2), (g_existing, 4),
-        (g_edit, 2), (g_combo, 2), (g_scene, 6), (g_each, 2), (g_existing_multi, 3), (g_sentence, 1), (g_misc, 2)]
+        (g_edit, 2), (g_combo, 2), (g_scene, 6), (g_each, 2), (g_existing_multi, 3), (g_sentence, 1), (g_misc, 2), (g_picture, 5)]
 
 
 PREFIXES = ["please ", "can you ", "could you ", "could you please ", "hello, could you please ", "hi! ", "hey, ",
