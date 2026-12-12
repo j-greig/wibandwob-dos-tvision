@@ -124,13 +124,30 @@ class Model(nn.Module):
         return self.nf(x) @ self.emb.weight.t()
 
 
+def grow(sd: dict, L: int, new_L: int) -> dict:
+    """Deepen to new_L blocks: block i becomes block i*new_L//L, and each inserted block is a copy of the block
+    before it with its output projections (o, f2) zeroed, so the grown model starts as the same function."""
+    out = {k: v for k, v in sd.items() if not k.startswith("blocks.")}
+    for j in range(new_L):
+        src = min(j * L // new_L, L - 1)
+        fresh = j == 0 or (j - 1) * L // new_L != src
+        for k, v in sd.items():
+            if k.startswith(f"blocks.{src}."):
+                nk = f"blocks.{j}." + k.split(".", 2)[2]
+                out[nk] = v.clone() if fresh or not (nk.endswith(".o.weight") or nk.endswith(".f2.weight")) else torch.zeros_like(v)
+    return out
+
+
 def from_start(path: Path, layers: int | None, hid: int | None = None) -> Model:
     ck = torch.load(path, map_location="cpu")
     cfg = dict(ck["cfg"])
     cfg.pop("CTX", None)
     old_ctx = ck["sd"]["pos.weight"].shape[0]
     keep = layers or cfg["L"]
-    sd = {k: v for k, v in ck["sd"].items() if not k.startswith("blocks.") or int(k.split(".")[1]) < keep}
+    if keep > cfg["L"]:
+        sd = grow(ck["sd"], cfg["L"], keep)
+    else:
+        sd = {k: v for k, v in ck["sd"].items() if not k.startswith("blocks.") or int(k.split(".")[1]) < keep}
     if hid and hid < cfg["HID"]:  # keep the MLP units with the largest in*out weight norms
         for i in range(keep):
             f1, f2 = sd[f"blocks.{i}.f1.weight"], sd[f"blocks.{i}.f2.weight"]
