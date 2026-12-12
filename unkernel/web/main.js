@@ -6,9 +6,18 @@ import { checkSupport, createKernel, wispBackend } from "/unkernel/web.mjs";
 const note = document.getElementById("note");
 const params = new URLSearchParams(location.search);
 
+// Measure after loading the atlas font. Fitting with a fallback leaves the
+// wrong column count even after the right glyphs arrive.
+const cell = new FontFace("WibWob Cell", 'url("./cell.ttf")');
+try {
+  document.fonts.add(await cell.load());
+} catch (error) {
+  console.warn("WibWob Cell unavailable, using system monospace", error);
+}
 const term = new Terminal({
-  fontFamily: '"DejaVu Sans Mono", Menlo, Consolas, "Liberation Mono", monospace',
-  fontSize: Number(params.get("font") || 15),
+  fontFamily: '"WibWob Cell", "DejaVu Sans Mono", Menlo, Consolas, "Liberation Mono", monospace',
+  fontSize: Number(params.get("font") || 16),
+  fontWeightBold: "normal",
   cursorBlink: false,
   scrollback: 0,
   allowProposedApi: true,
