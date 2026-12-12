@@ -1,7 +1,7 @@
 // The cabinet wall: many blocks as tiny cabinets on one canvas, oldest top left to newest bottom right.
 // Each tiny cabinet is the block's real shelf lattice (NanoCabinet.layout seeded from the block hash, the same code
-// as the big sheet) drawn on the sheet's own cell grid, then shrunk so one canvas pixel holds 2 x 1 cells, or 2k x k when the wall is crowded (a pixel
-// is lit when any of its cells holds wire). Only what a block header gives is drawn: the lattice, the Auto monitor
+// as the big sheet) drawn on the sheet's own cell grid, then sized so the wall fills the stage (a tile pixel
+// shows the strongest wire among the cells it covers). Only what a block header gives is drawn: the lattice, the Auto monitor
 // colours from gas fullness, and the wire brightness from the base fee change against the parent block.
 // NanoWall(host, opts) builds the view; wall.open('hour'|'day'|'month') fetches headers and fills the wall.
 (function (root) {
@@ -64,7 +64,7 @@
     this.sel = host.querySelector('.wsel'); this.tip = host.querySelector('.wtip');
     this.view = null; this.ns = []; this.focus = -1; this.drawMs = 0; this.fetchMs = 0; this.gen = 0;
     var self = this;
-    new ResizeObserver(function () { if (self.view) self.fit(); }).observe(this.box);
+    var raf = 0; new ResizeObserver(function () { cancelAnimationFrame(raf); raf = requestAnimationFrame(function () { if (self.view) self.fit(); }); }).observe(this.box);
     this.cv.addEventListener('mousemove', function (e) { self.hover(self.at(e)); });
     this.cv.addEventListener('mouseleave', function () { self.hover(-1); });
     this.cv.addEventListener('click', function (e) { var i = self.at(e); if (i >= 0) self.pick(i); });
@@ -134,38 +134,48 @@
     var span = a && z ? ' · ' + new Date(a.t * 1000).toISOString().slice(0, 16).replace('T', ' ') + ' to ' + new Date(z.t * 1000).toISOString().slice(11, 16) + ' UTC' : '';
     this.cap.textContent = this.view[0].toUpperCase() + this.view.slice(1) + ': ' + V.n + ' cabinets, ' + V.say + ', blocks ' + this.ns[0] + ' to ' + this.ns[this.ns.length - 1] + span +
       ' · oldest top left, newest bottom right · ' + (have.length < this.ns.length ? (this.done ? have.length + '/' + this.ns.length + ' headers (the node refused the rest; choose the view again to retry)' : 'loading ' + have.length + '/' + this.ns.length) : 'headers in ' + (this.fetchMs / 1000).toFixed(1) + ' s') +
-      ' · drawn in ' + this.drawMs.toFixed(1) + ' ms · each pixel is ' + 2 * this.k + ' x ' + this.k + ' cells of the sheet; lattice, monitor and wire brightness only';
+      ' · drawn in ' + this.drawMs.toFixed(1) + ' ms · each tile is ' + this.tw + ' x ' + this.th + ' screen pixels for the sheet\'s ' + root.NanoCabinet.W + ' x ' + root.NanoCabinet.H + ' cells; lattice, monitor and wire brightness only';
   };
-  // the biggest tile that fits: 1 device pixel = 2 x 1 cells (k = 1), or k times that many cells when the wall is crowded
+  // The largest tile that fills the stage: try every column count, size the tile from the width and the sheet's own
+  // shape (a cell is 0.6 as wide as it is tall), shrink it when its rows would pass the bottom, keep the biggest.
+  // Each tile pixel shows the strongest wire among the sheet cells it covers, so lines stay crisp at any size.
   Wall.prototype.fit = function () {
-    var C = root.NanoCabinet, dpr = Math.max(1, Math.round(root.devicePixelRatio || 1)), aw = this.box.clientWidth * dpr, ah = this.box.clientHeight * dpr, n = this.ns.length || 1, g = 2 * dpr;
-    for (var k = 1; k <= 6; k++) {
-      var tw = Math.ceil(C.W / (2 * k)), th = Math.ceil(C.H / k), cols = Math.max(1, Math.floor((aw + g) / (tw + g))), rows = Math.ceil(n / cols);
-      if (rows * (th + g) - g <= ah || k === 6) break;
+    var C = root.NanoCabinet, dpr = root.devicePixelRatio || 1, n = this.ns.length || 1, g = Math.max(2, Math.round(2 * dpr));
+    var aw = Math.floor(this.box.clientWidth * dpr), ah = Math.floor(this.box.clientHeight * dpr), asp = C.H / (C.W * 0.6), best = null;
+    for (var cols = 1; cols <= n; cols++) {
+      var rows = Math.ceil(n / cols), tw = Math.floor((aw - (cols - 1) * g) / cols), th = Math.floor(tw * asp), hmax = Math.floor((ah - (rows - 1) * g) / rows);
+      if (th > hmax) { th = hmax; tw = Math.floor(th / asp); }
+      if (tw >= 6 && th >= 6 && (!best || tw * th > best.tw * best.th)) best = { cols: cols, rows: rows, tw: tw, th: th };
     }
-    // a roomier wall: spread spare width into bigger gaps rather than leaving it at the right
-    this.k = k; this.tw = tw; this.th = th; this.cols = cols; this.rows = rows; this.g = g; this.dpr = dpr;
-    this.cv.width = cols * (tw + g) - g; this.cv.height = rows * (th + g) - g;
+    if (!best) { cols = Math.max(1, Math.floor((aw + g) / (6 + g))); best = { cols: cols, rows: Math.ceil(n / cols), tw: 6, th: Math.round(6 * asp) }; }   // too small to fit: scroll
+    this.cols = best.cols; this.rows = best.rows; this.tw = best.tw; this.th = best.th; this.g = g; this.dpr = dpr;
+    this.xs = spans(C.W, this.tw); this.ys = spans(C.H, this.th);
+    this.cv.width = this.cols * (this.tw + g) - g; this.cv.height = this.rows * (this.th + g) - g;
     this.cv.style.width = this.cv.width / dpr + 'px'; this.cv.style.height = this.cv.height / dpr + 'px';
     this.paint();
+    if (this.view && VIEWS[this.view] && this.ns.length) this.caption(VIEWS[this.view]);
   };
+  function spans(cells, px) { var r = new Int32Array(px + 1); for (var i = 0; i <= px; i++) r[i] = Math.floor(i * cells / px); return r; }
   Wall.prototype.paint = function () {
-    var t0 = performance.now(), C = root.NanoCabinet, W = C.W, H = C.H, cv = this.cv, ctx = cv.getContext('2d');
-    if (!cv.width || !cv.height) return;
-    var img = ctx.createImageData(cv.width, cv.height), d = img.data, k = this.k, self = this;
+    var t0 = performance.now(), C = root.NanoCabinet, W = C.W, cv = this.cv, ctx = cv.getContext('2d');
+    if (!cv.width || !cv.height || !this.xs) return;
+    var img = ctx.createImageData(cv.width, cv.height), d = img.data, self = this, xs = this.xs, ys = this.ys;
     for (var p = 3; p < d.length; p += 4) d[p] = 255;   // black between tiles
     this.ns.forEach(function (n, i) {
-      var f = mem[n], ox = (i % self.cols) * (self.tw + self.g), oy = Math.floor(i / self.cols) * (self.th + self.g), x, y, ink, a, b, v, cx, cy;
+      var f = mem[n], ox = (i % self.cols) * (self.tw + self.g), oy = Math.floor(i / self.cols) * (self.th + self.g), x, y, v, cx, cy, x1, y1;
       if (!f) {   // not here yet: a dim placeholder outline
         for (x = 0; x < self.tw; x++) { set(ox + x, oy, [34, 34, 34]); set(ox + x, oy + self.th - 1, [34, 34, 34]); }
         for (y = 0; y < self.th; y++) { set(ox, oy + y, [34, 34, 34]); set(ox + self.tw - 1, oy + y, [34, 34, 34]); }
         return;
       }
       var m = cellMap(f.hash), c = inks(f);
-      for (y = 0; y < self.th; y++) for (x = 0; x < self.tw; x++) {
-        v = 0;
-        for (b = 0; b < k; b++) { cy = y * k + b; if (cy >= H) break; for (a = 0; a < 2 * k; a++) { cx = x * 2 * k + a; if (cx < W && m[cy * W + cx] > v) v = m[cy * W + cx]; } }
-        set(ox + x, oy + y, c[v]);
+      for (y = 0; y < self.th; y++) {
+        y1 = Math.max(ys[y + 1], ys[y] + 1);
+        for (x = 0; x < self.tw; x++) {
+          v = 0; x1 = Math.max(xs[x + 1], xs[x] + 1);
+          for (cy = ys[y]; cy < y1 && v < 2; cy++) for (cx = xs[x]; cx < x1; cx++) if (m[cy * W + cx] > v) v = m[cy * W + cx];
+          set(ox + x, oy + y, c[v]);
+        }
       }
     });
     function set(x, y, rgb) { var o = (y * cv.width + x) * 4; d[o] = rgb[0]; d[o + 1] = rgb[1]; d[o + 2] = rgb[2]; }

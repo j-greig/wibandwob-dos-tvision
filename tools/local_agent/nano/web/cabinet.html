@@ -19,8 +19,8 @@ body.walling #time, body.walling #stage, body.walling aside { display: none; }
 #wall[hidden] { display: none; }
 #wall .wcap { flex: none; padding-bottom: 6px; }
 #wall .wcap a { color: #55ffff; }
-#wall .wbox { flex: 1; min-height: 0; position: relative; overflow: auto; }
-#wall .wcv { display: block; image-rendering: pixelated; cursor: pointer; outline: none; }
+#wall .wbox { flex: 1; min-height: 0; position: relative; overflow: auto; display: flex; }
+#wall .wcv { display: block; margin: auto; flex: none; image-rendering: pixelated; cursor: pointer; outline: none; }
 #wall .wsel { position: absolute; pointer-events: none; outline: 1px solid #ffff55; }
 #wall .wtip { position: absolute; pointer-events: none; background: #aaaaaa; color: #000; padding: 0 1ch; white-space: nowrap; box-shadow: 2px 2px 0 #000; z-index: 2; }
 #back { margin: 6px; }
@@ -530,7 +530,7 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
   }
   document.querySelectorAll('#views button').forEach(function (x) { x.onclick = function () { setView(x.dataset.v); }; });
   $('back').onclick = function () { if (wallView) setView(wallView); };
-  window.addEventListener('resize', fit);
+  var fitRaf = 0; new ResizeObserver(function () { cancelAnimationFrame(fitRaf); fitRaf = requestAnimationFrame(function () { if (window.NanoCabinet && !document.body.classList.contains('walling')) fit(); }); }).observe($('stage'));
   var bytes = Uint8Array.from(atob(window.NANO_B64), function (c) { return c.charCodeAt(0); });
   Nano.load(bytes.buffer).then(function (m) { model = m; show(); poll(); })
     .catch(function (e) { $('status').textContent = 'model failed to load: ' + e.message; show(); poll(); });
