@@ -177,6 +177,7 @@ local function catchUp()
     end
   end
   writeBoard()
+  if board and rex.args.ready then writeFile("switch.ready", tostring(rex.args.ready)) end
 end
 
 rex.after(0.2, catchUp)

@@ -123,3 +123,15 @@ through the local camera (`tools/room/state_diff.py`, `TestDesyncedCameras`).
   tab. The question asked at the bottom reaches Rex's tab.
 - `tools/rex/switchboard.sh`: every Rex tab as a board, feed, meters and ticker.
 - `open_rex block=<label> session=<s>`: any Rex terminal as a desk window.
+
+## Switchboard
+
+`tools/rex/switchboard.sh` starts the relay and a live board. Pass a desk socket as the
+first argument to send the same events to its residents. The built-in terminal view needs
+only Python with curses and Rex. Use ↑/↓ to scroll and q to leave. Pass `--terminal` to
+choose this view even when Works is built.
+
+With the [private module mounted](../modules/README.md), build the optional Works view with
+`cmake -S modules-private/works -B build-works && cmake --build build-works --target works`.
+Its deck becomes the default. Esc closes it. Each launch uses a temporary directory unless
+you set `SWITCHBOARD_DIR` to retain the board data and relay log.
