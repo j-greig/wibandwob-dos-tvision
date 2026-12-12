@@ -301,19 +301,48 @@ def train(minutes: float, out: str, start: str | None, layers: int | None, lr: f
 
 
 # ---------------------------------------------------------------- inference
+def valid(prog: str) -> bool:
+    """True when the program parses under dsl's grammar (ops known, variables opened before use)."""
+    from dsl import END, Constraint, tokenize_program
+    con = Constraint()
+    for t in tokenize_program(prog) + [END]:
+        if not con.ok(t):
+            return False
+        if t != END:
+            con.feed(t)
+    return True
+
+
 @torch.no_grad()
+def decode_one(model: Model, text: str, temp: float = 0.0, gen: torch.Generator | None = None) -> str:
+    x = torch.tensor([encode(text.strip() + "\n")])
+    out = []
+    while x.shape[1] < model.c.CTX:
+        lo = model(x)[0, -1]
+        nxt = int(lo.argmax()) if temp <= 0 else int(torch.multinomial(F.softmax(lo / temp, -1), 1, generator=gen))
+        if nxt <= 1:
+            break
+        out.append(nxt)
+        x = torch.cat([x, torch.tensor([[nxt]])], 1)
+    return unpack(decode(out))
+
+
+TRIES = int(os.environ.get("T21_TRIES", "8"))
+
+
 def ask_many(model: Model, texts: list[str]) -> list[str]:
+    """Greedy first; while the program does not parse, sample again (up to TRIES), else keep greedy."""
     res = []
     for t in texts:
-        x = torch.tensor([encode(t.strip() + "\n")])
-        out = []
-        while x.shape[1] < model.c.CTX:
-            nxt = int(model(x)[0, -1].argmax())
-            if nxt <= 1:
+        best = decode_one(model, t)
+        g = torch.Generator().manual_seed(0)
+        for _ in range(TRIES - 1):
+            if valid(best):
                 break
-            out.append(nxt)
-            x = torch.cat([x, torch.tensor([[nxt]])], 1)
-        res.append(unpack(decode(out)))
+            cand = decode_one(model, t, 0.7, g)
+            if valid(cand):
+                best = cand
+        res.append(best)
     return res
 
 
