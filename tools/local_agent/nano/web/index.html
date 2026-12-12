@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WibWob-DOS nano</title>
+<meta name="claude:search" content="A demo page where you type a request in plain English and a tiny 288 KB language model turns it into commands that open, arrange and fill windows in a DOS-style WibWob-DOS desktop running in the browser. A second tab turns real Ethereum blocks into desktops. It looks like an old blue DOS screen with a text-mode desktop.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0000a8;--deep:#000070;--ink:#f2f2f2;--dim:#a8c4ff;--cyan:#55ffff;--yel:#ffff55;--red:#ff5555}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Mono",Menlo,Consolas,monospace;overflow-x:clip}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 20px;padding:12px 16px 8px}
+h1{font-size:22px;margin:0;font-weight:600;color:var(--yel)}
+header p{margin:0;color:var(--dim);font-size:13px}
+nav{margin-left:auto;display:flex;gap:6px}
+nav button,.go,.chip,.blk{font:inherit;color:var(--ink);background:var(--deep);border:1px solid var(--dim);padding:8px 14px;cursor:pointer;min-height:40px}
+nav button[aria-pressed=true]{background:var(--cyan);color:#000;border-color:var(--cyan)}
+#deskwrap{background:#000;height:min(62vh,640px);border-block:2px solid var(--cyan)}
+iframe,canvas{display:block;width:100%;height:100%;border:0}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;padding:14px 16px 28px;max-width:1400px}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}}
+form{display:flex;gap:8px}
+input{flex:1;font:16px "IBM Plex Mono",monospace;background:#000;color:var(--yel);border:1px solid var(--cyan);padding:10px 12px;min-height:44px}
+input:focus,button:focus-visible{outline:2px solid var(--yel);outline-offset:1px}
+.go{background:var(--cyan);color:#000;border-color:var(--cyan);font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{font-size:13px;padding:6px 10px;min-height:36px;text-align:left}
+h2{font-size:14px;margin:0 0 8px;color:var(--cyan);font-weight:600}
+#log{list-style:none;margin:0;padding:0;display:grid;gap:10px;max-height:46vh;overflow:auto}
+#log li{background:var(--deep);border-left:3px solid var(--cyan);padding:8px 10px}
+#log li.bad{border-color:var(--red)}
+#log .req{color:var(--yel)}
+#log code{display:block;color:var(--ink);font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:4px}
+#log .meta{color:var(--dim);font-size:12px}
+#blocks{display:grid;gap:6px}
+.blk{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;text-align:left;padding:8px 10px}
+.blk b{color:var(--yel);font-weight:600}.blk span{color:var(--dim);font-size:12px}
+.blk .bar{grid-column:1/-1;height:4px;background:#000}.blk .bar i{display:block;height:100%;background:var(--cyan)}
+.note{color:var(--dim);font-size:13px;margin:8px 0 0}
+[hidden]{display:none!important}
+#status{color:var(--dim);font-size:13px;min-height:20px;margin-top:8px}
+</style>
+</head>
+<body>
+<header>
+  <h1>WibWob-DOS · nano</h1>
+  <p>a 288 KB model, trained from scratch, writes the commands; the desktop runs them</p>
+  <nav><button id="tabType" aria-pressed="true">Type</button><button id="tabBlock" aria-pressed="false">Block</button></nav>
+</header>
+<div id="deskwrap"><iframe id="desk" title="WibWob-DOS desktop" hidden></iframe><canvas id="screen" hidden></canvas></div>
+<template id="welcome"> type a request in the box below, or pick one:
+   open a cube window and a life window side by side
+   write HELLO in big letters in a text editor
+
+ or press Block to turn an Ethereum block into a desk.</template>
+<main>
+  <section>
+    <div id="paneType">
+      <form id="f"><input id="q" autocomplete="off" placeholder="open a cube and a life window side by side" aria-label="Request"><button class="go">Run</button></form>
+      <div class="chips" id="chips"></div>
+    </div>
+    <div id="paneBlock" hidden>
+      <h2>Ethereum blocks</h2>
+      <div id="blocks"></div>
+      <p class="note">Each block becomes a few sentences: busy blocks open more windows, the most-called contracts name them, the most-called methods are written in big letters, contract-heavy blocks draw pictures, and a block over 60% full is left messy (cascaded). The block hash picks fonts and pictures. Blocks were fetched from a public node when the page was built.</p>
+    </div>
+    <div id="status">loading the model and the desktop…</div>
+  </section>
+  <section>
+    <h2>What the model wrote</h2>
+    <ul id="log"></ul>
+  </section>
+</main>
+<script src="config.js"></script>
+<script src="weights.js"></script>
+<script src="fonts.js"></script>
+<script src="blocks.js"></script>
+<script src="nano.js"></script>
+<script src="desk.js"></script>
+<script src="screen.js"></script>
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const frame = $('desk');
+  let model = null, desk = null, ready = false, busy = false, seq = 0;
+  const waiting = new Map();
+
+  addEventListener('message', e => {
+    const m = e.data || {};
+    if (m.nano === 'ready') { ready = true; setStatus(); }
+    else if ((m.nano === 'ran' || m.nano === 'info') && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); }
+  });
+  const ask = msg => new Promise(res => { const id = ++seq; waiting.set(id, res); frame.contentWindow.postMessage(Object.assign({ id }, msg), '*'); });
+  if (window.NANO_ENGINE === 'film') {
+    frame.hidden = false; frame.src = 'film.html';
+    desk = new NanoDesk.Desk(lines => ask({ nano: 'run', lines }).then(m => m.results), () => ask({ nano: 'info' }));
+  } else {   // no engine in this build: the desk is drawn by screen.js from the same commands
+    const cv = $('screen'); cv.hidden = false;
+    const scr = new NanoScreen(cv, $('welcome').textContent);
+    desk = new NanoDesk.Desk(lines => Promise.resolve(lines.map(l => scr.run(l))), () => Promise.resolve(scr.info()));
+    ready = true;
+  }
+
+  const bytes = Uint8Array.from(atob(window.NANO_B64), c => c.charCodeAt(0));
+  Nano.load(bytes.buffer).then(m => { model = m; setStatus(); }).catch(e => { $('status').textContent = 'model failed to load: ' + e.message; });
+
+  function setStatus(t) {
+    $('status').textContent = t || (model && ready ? 'ready: ' + (bytes.length / 1024).toFixed(0) + ' KB model, running in this page' : 'loading the model and the desktop…');
+  }
+
+  function logItem(req, prog, res, ms, extra) {
+    const li = document.createElement('li');
+    if (!res.ok) li.className = 'bad';
+    li.innerHTML = (extra ? '<div class="meta">' + esc(extra) + '</div>' : '') + '<div class="req">' + esc(req) + '</div><code>' + esc(prog || '(nothing)') + '</code>' +
+      '<div class="meta">' + ms + ' ms · ' + (res.ok ? (res.why ? esc(res.why) : 'ran ' + res.done + ' step' + (res.done === 1 ? '' : 's')) : 'stopped: ' + esc(res.why)) + '</div>';
+    $('log').prepend(li);
+  }
+
+  async function run(req, extra) {
+    if (!model || !ready) return;
+    const t0 = performance.now(), prog = model.program(req), ms = Math.round(performance.now() - t0);
+    busy = true;
+    let res;
+    try { res = await desk.run(prog); } finally { busy = false; }
+    logItem(req, prog, res, ms, extra);
+    return res;
+  }
+
+  setInterval(() => { if (ready && !busy && desk.wins.length) { busy = true; Promise.resolve(desk.tick()).finally(() => busy = false); } }, 160);
+
+  $('f').addEventListener('submit', e => { e.preventDefault(); const q = $('q').value.trim(); if (q) { run(q); $('q').select(); } });
+
+  const EX = ['open a cube window and a life window side by side', 'write HELLO in big letters in a text editor',
+    'open three gradient windows stacked in one column', 'open a text editor titled week with monday to friday one per line',
+    'open an orbit window on the left and a test pattern on the right', 'close every window except the cube',
+    'tile the windows', 'cascade the windows', 'open a 2 by 2 grid of life windows', 'close all windows'];
+  $('chips').innerHTML = EX.map(x => '<button class="chip">' + esc(x) + '</button>').join('');
+  $('chips').addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) { $('q').value = b.textContent; run(b.textContent); } });
+
+  // ---------------- Block tab ----------------
+  const blocks = window.BLOCKS || [];
+  function word(m) {   // transferFrom -> TRANSFER, fulfillBasicOrder_x -> FULFILL
+    const w = String(m).replace(/^0x.*/, '').split(/[_A-Z0-9]/)[0];
+    return w.length >= 3 ? w.toUpperCase().slice(0, 9) : '';
+  }
+  function sentences(b) {
+    const h = b.hash.slice(2), byte = i => parseInt(h.substr(i * 2, 2), 16);
+    const fonts = ['standard', 'small', 'slant', 'mini', 'smslant'], pics = ['life', 'cube', 'orbit', 'gradient'];
+    const out = ['close all windows'];
+    if (!b.txs) { out.push('open a text editor titled "EMPTY" and write "SILENCE" in big letters'); return out; }
+    const merged = {};
+    b.methods.forEach(([m, k]) => { const w = word(m); if (w) merged[w] = (merged[w] || 0) + k; });
+    const words = Object.entries(merged).sort((a, c) => c[1] - a[1]).map(x => x[0]);
+    const names = b.contracts.map(c => c[0]).filter(n => /^[A-Za-z][A-Za-z0-9 ]{1,14}$/.test(n));
+    const calls = b.methods.reduce((s, m) => s + m[1], 0) || 1;
+    const transferShare = (merged.TRANSFER || 0) / calls;
+    const nWords = b.txs < 150 ? 1 : b.txs < 250 ? 2 : 3;
+    for (let i = 0; i < nWords && i < words.length; i++) {
+      const t = names[i] || 'block';
+      out.push(`open a text editor titled "${t}" and write "${words[i]}" in big letters in the ${fonts[byte(i) % fonts.length]} font`);
+    }
+    const nPics = Math.max(transferShare > 0.5 ? 0 : 1, Math.round((1 - transferShare) * 3));
+    for (let i = 0; i < nPics; i++) out.push(`open a ${pics[byte(8 + i) % pics.length]} window`);
+    out.push(b.full > 0.6 ? 'cascade the windows' : 'tile the windows');
+    return out;
+  }
+  const when = t => new Date(t * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+  $('blocks').innerHTML = blocks.slice().reverse().map(b =>
+    `<button class="blk" data-n="${b.number}"><b>block ${b.number}</b><span>${b.txs} txs · ${Math.round(b.full * 100)}% full</span>` +
+    `<span>${esc(when(b.time))} · ${esc(b.contracts.slice(0, 3).map(c => c[0]).join(', '))}</span><span>${b.eth} ETH</span>` +
+    `<span class="bar"><i style="width:${Math.round(b.full * 100)}%"></i></span></button>`).join('');
+  let playing = false;
+  $('blocks').addEventListener('click', async e => {
+    const el = e.target.closest('.blk'); if (!el || playing) return;
+    const b = blocks.find(x => x.number === +el.dataset.n); playing = true;
+    const ss = sentences(b);
+    setStatus('playing block ' + b.number + ': ' + ss.length + ' sentences');
+    for (let i = 0; i < ss.length; i++) { await run(ss[i], i === 0 ? 'block ' + b.number + ' · ' + b.txs + ' txs · hash ' + b.hash.slice(0, 10) + '…' : ''); await new Promise(r => setTimeout(r, 700)); }
+    playing = false; setStatus();
+  });
+
+  function tab(which) {
+    $('tabType').setAttribute('aria-pressed', which === 'type'); $('tabBlock').setAttribute('aria-pressed', which === 'block');
+    $('paneType').hidden = which !== 'type'; $('paneBlock').hidden = which !== 'block';
+  }
+  $('tabType').addEventListener('click', () => tab('type'));
+  $('tabBlock').addEventListener('click', () => tab('block'));
+  window.nanoDemo = { run, sentences, desk: () => desk };
+}
+</script>
+</body>
+</html>

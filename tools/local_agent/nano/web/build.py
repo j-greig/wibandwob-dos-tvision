@@ -1,0 +1,69 @@
+"""Assemble the browser demo into one folder: python3 tools/local_agent/nano/web/build.py OUT_DIR [MODEL] [--canvas]
+
+OUT_DIR gets index.html, the scripts, weights.js (the model, base64), fonts.js (figlet fonts from pyfiglet, if
+installed or on PYTHONPATH) and film.html: a copy of tfilm/base/film.html (the on-chain film engine) with an
+empty desk and the postMessage bridge. Open OUT_DIR/index.html over http (python3 -m http.server).
+With --canvas there is no film.html: screen.js draws a stand-in desk from the same commands (a page that
+cannot ship the engine).
+"""
+from __future__ import annotations
+
+import base64
+import json
+import shutil
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[3]
+
+WELCOME = """ type a request in the box below:
+   open a cube window and a life window side by side
+   write HELLO in big letters in a text editor
+
+ or press Block to turn an Ethereum block into a desk.
+"""
+
+
+def fonts_js() -> str:
+    try:
+        from pyfiglet import FigletFont
+    except ImportError:
+        return "window.FIGFONTS = null;\n"
+    names = ["standard", "slant", "small", "big", "banner", "block", "bubble", "digital", "lean", "mini", "script",
+             "shadow", "smslant", "doom", "larry3d", "starwars"]
+    out = {}
+    for f in names:
+        ff = FigletFont(f)
+        out[f] = {"h": ff.height, "c": {chr(c): [r.replace(ff.hardBlank, " ") for r in ff.chars[c]]
+                                        for c in range(32, 127) if c in ff.chars}}
+    return "window.FIGFONTS = " + json.dumps(out, separators=(",", ":")) + ";\n"
+
+
+def main():
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    canvas = "--canvas" in sys.argv
+    out = Path(args[0]); out.mkdir(parents=True, exist_ok=True)
+    model = Path(args[1]) if len(args) > 1 else HERE.parent / "nano.bin"
+    (out / "config.js").write_text(f"window.NANO_ENGINE = '{'canvas' if canvas else 'film'}';\n")
+    for f in ["index.html", "nano.js", "desk.js", "screen.js", "blocks.js"]:
+        shutil.copy(HERE / f, out / f)
+    (out / "weights.js").write_text("window.NANO_B64 = '" + base64.b64encode(model.read_bytes()).decode() + "';\n")
+    (out / "fonts.js").write_text(fonts_js())
+    if canvas:
+        (out / "film.html").unlink(missing_ok=True)
+        print("\n".join(f"{p.name} {p.stat().st_size}" for p in sorted(out.iterdir())))
+        return
+    film = (REPO / "tfilm/base/film.html").read_text()
+    scene = {"files": {"hello.txt": WELCOME}, "scene": "2 1 62 10 /boot/hello.txt|welcome\n"}
+    head = "<script>window.wwdosScene = " + json.dumps(scene) + ";</script>\n"
+    i = film.index("<canvas")
+    film = film[:i] + head + film[i:]
+    j = film.rindex("</body>") if "</body>" in film else len(film)
+    film = film[:j] + "<script>\n" + (HERE / "bridge.js").read_text() + "</script>\n" + film[j:]
+    (out / "film.html").write_text(film)
+    print("\n".join(f"{p.name} {p.stat().st_size}" for p in sorted(out.iterdir())))
+
+
+if __name__ == "__main__":
+    main()
