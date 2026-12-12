@@ -135,3 +135,13 @@ With the [private module mounted](../modules/README.md), build the optional Work
 `cmake -S modules-private/works -B build-works && cmake --build build-works --target works`.
 Its deck becomes the default. Esc closes it. Each launch uses a temporary directory unless
 you set `SWITCHBOARD_DIR` to retain the board data and relay log.
+
+### Tunnel checks
+
+Use `--local-name near` to forward the remote socket to `/tmp/wibwob_near.sock` when the
+original name is already in use locally. Use `--local-port 18089` for a separate API port.
+The script probes the requested socket and API state before printing the endpoints.
+`--timeout 20` controls the startup deadline. If the API does not come up, check that
+the remote `python3` has the dependencies in `tools/api_server/requirements.txt`.
+The loopback test in `tests/rex/test_tunnel.py` opens a primer through the forwarded
+socket, reads it back via HTTP and receives a marker through the event stream.
