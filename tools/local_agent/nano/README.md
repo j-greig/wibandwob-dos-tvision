@@ -34,6 +34,7 @@ not fully blind.
 | **nano v4 = `nano.bin`** (d64, 3+2 layers, ~280k params, CPU 100 min) | 288 KB | 17 | 89% | 87% | 80% |
 | nano v3 (no typing noise) | 292 KB | 17 | 84% | 79% | 59% |
 | nano v2 | 291 KB | 16 | 77% | 75% | 60% |
+| Tiny-2.1 char model grown to 8 layers | 754 KB | | 81% | 78% | 63% |
 | Tiny-2.1 char model fine-tuned, 4 layers | 395 KB | 71 | 71% | 63% | 47% |
 | Tiny-2.1 char model fine-tuned, 3 layers | 295 KB | | 72% | 58% | 46% |
 
