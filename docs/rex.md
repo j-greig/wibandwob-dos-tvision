@@ -51,7 +51,8 @@ rex.set("resume.trust.wwdos", {
 Run `rex config check` to list the rule. From inside the desk's tab,
 `rex block call -b "$REX_BLOCK" program_resume_records` should show `"trusted":true`. Rex passes
 no environment, so a resumed desk starts with default `WWDOS_*` settings. It shows the BOOT window
-and restores the windows saved at the close; primers did not come back in the test.
+and restores the windows saved at the close. Primers reopen from the original file, with
+their frame, shadow and bounds. If the file is gone, `get_self` lists the reason under `restored`.
 
 ## Tunnels
 

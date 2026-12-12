@@ -314,8 +314,8 @@ std::vector<Restored> g_restored;
 bool g_restoreOn = true;
 
 // Types whose window comes back as it was: the editor with its text, the paint canvas with its
-// drawing, and the generative and pattern windows, which hold nothing but their place.
-const char* kRestorable[] = {"text_editor", "paint", "feed", "tool", "test_pattern", "gradient", "animated_gradient", "verse",
+// drawing, primers by source file, and the generative and pattern windows, which hold nothing but their place.
+const char* kRestorable[] = {"text_editor", "paint", "frame_player", "feed", "tool", "test_pattern", "gradient", "animated_gradient", "verse",
                              "mycelium", "orbit", "torus", "cube", "life", "blocks", "score", "ascii", "contour_map"};
 bool restorable(const std::string& t) {
     for (auto r : kRestorable) if (t == r) return true;
