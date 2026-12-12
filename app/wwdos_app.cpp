@@ -146,6 +146,8 @@ class TWindow; TWindow* createAsciiGridDemoWindow(const TRect &bounds);
 #include <chrono>
 #include <cmath>
 #include <sys/stat.h>
+#include <climits>
+#include <cstdlib>
 #include <cstdio>
 #include <memory>
 #include <csignal>
@@ -1517,6 +1519,14 @@ TWwdosApp::TWwdosApp() :
             for (auto& l : tw->getEditorView()->getLines()) f << l << "\n";
             return f ? base + ".TXT" : "";
         }
+        if (auto* primer = dynamic_cast<TFrameAnimationWindow*>(w)) {
+            // Keep a reference, so edits to the source survive a restart too.
+            char path[PATH_MAX];
+            if (!realpath(primer->getFilePath().c_str(), path)) return "";
+            std::ofstream f(dir + "/" + base + ".PRIMER", std::ios::trunc);
+            f << primer->isFrameless() << " " << !primer->getState(sfShadow) << "\n" << path;
+            return f ? base + ".PRIMER" : "";
+        }
         if (dynamic_cast<TPaintWindow*>(w)) {
             std::string id = registerWindow(w, false);
             std::ofstream txt(dir + "/" + base + ".TXT", std::ios::trunc);   // the drawing as text, for a person
@@ -1532,6 +1542,21 @@ TWwdosApp::TWwdosApp() :
         std::map<std::string, std::string> kv{{"x", std::to_string(x)}, {"y", std::to_string(y)},
                                               {"w", std::to_string(w)}, {"h", std::to_string(h)}};
         if (!title.empty()) kv["title"] = title;
+        if (type == "frame_player") {
+            std::ifstream f(stateFile);
+            bool frameless, shadowless;
+            std::string path;
+            struct stat st;
+            if (!(f >> frameless >> shadowless) || f.get() != '\n' ||
+                !std::getline(f, path, '\0') || stat(path.c_str(), &st) != 0 || !S_ISREG(st.st_mode) ||
+                !std::ifstream(path)) {
+                err = "its primer file was not found or could not be read";
+                return nullptr;
+            }
+            kv["path"] = path;
+            kv["frameless"] = frameless ? "1" : "0";
+            kv["shadowless"] = shadowless ? "1" : "0";
+        }
         lastRegisteredWindowId_.clear();
         if (const char* e = spec->spawn(*this, kv)) { err = e; return nullptr; }
         TWindow* win = lastRegisteredWindowId_.empty() ? nullptr : findWindowById(lastRegisteredWindowId_);
