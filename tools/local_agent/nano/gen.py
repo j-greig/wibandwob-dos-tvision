@@ -520,8 +520,208 @@ def _fix_focus(p):
     return p
 
 
+# ---------------- compositional scenes (v2) ----------------
+SENT_WORDS = ["the", "a", "quick", "brown", "fox", "jumps", "over", "lazy", "dog", "cat", "sat", "on", "mat", "sun",
+              "rises", "slowly", "in", "east", "we", "all", "love", "small", "windows", "old", "computer", "hums",
+              "quietly", "night", "my", "friend", "likes", "green", "tea", "and", "toast", "rain", "falls", "every",
+              "day", "this", "is", "test", "of", "the", "desk", "bright", "stars", "shine", "above", "river"]
+
+
+def sentence(r):
+    ws = [c(r, SENT_WORDS) for _ in range(r.randint(4, 10))]
+    ws[0] = ws[0].capitalize()
+    return " ".join(ws) + c(r, [".", ".", "!", ""])
+
+
+def editor_content(r, v, p, idx, title):
+    """Content for one new editor in a scene: (phrase attached to the window, or None)."""
+    k = r.random()
+    if k < .35:
+        return None
+    if k < .55:
+        w = c(r, WORDS)
+        p.add(f'write {v} " {ptoks(w)} "')
+        return c(r, [f"holding {q(r, w)}", f"saying {q(r, w)}", f"with the text {q(r, w)}", f"holding the word {w}",
+                     f"containing {q(r, w)}"])
+    if k < .7:
+        items = r.sample([w for w in WORDS if " " not in w], r.randint(2, 4))
+        p.add(f'write {v} " {" / ".join(items)} "')
+        lst = ", ".join(items[:-1]) + " and " + items[-1]
+        return c(r, [f"listing {lst} on separate lines", f"with the lines {', '.join(q(r, x) for x in items[:-1])} and {q(r, items[-1])}",
+                     f"listing {lst}"])
+    if k < .85:
+        word = c(r, BIG_WORDS)
+        font = c(r, ["standard", "standard", "slant", "small", "big"])
+        p.add(f'figlet {v} " {word} " {font}')
+        fs = "" if font == "standard" else c(r, [f" in the {font} font", f" in {font} letters"])
+        return c(r, [f"with {word} in big letters{fs}", f"showing {word} in big FIGlet letters{fs}", f"with {word} as a figlet banner{fs}"])
+    st = sentence(r)
+    p.add(f'write {v} " {ptoks(st)} "')
+    return c(r, [f"with the sentence: {st}", f"that says: {st}"])
+
+
+def g_scene(r):
+    """Several new windows with titles and content, an arrangement, and maybe a follow-up step."""
+    p = Prog()
+    n = r.choice([2, 2, 3, 3, 4])
+    wins = []
+    for i in range(n):
+        typ = c(r, ["text_editor"] * 3 + list(TYPE_NAMES))
+        title = c(r, TITLE_WORDS) if typ == "text_editor" and r.random() < .6 else None
+        v = p.var()
+        p.add(f"open {v} {typ}" + (f' title " {title} "' if title else ""))
+        wins.append({"v": v, "type": typ, "title": title})
+    # contents (kept in program order after the opens, as in the gold programs)
+    phr = []
+    for i, w in enumerate(wins):
+        ph = editor_content(r, w["v"], p, i, w["title"]) if w["type"] == "text_editor" else None
+        phr.append(ph)
+    parts = [win_phrase(r, w["type"], w["title"]) + (f" {ph}" if ph else "") for w, ph in zip(wins, phr)]
+    vs = [w["v"] for w in wins]
+    k = r.random()
+    if n == 3 and k < .15:
+        p.add(f"layout {vs[0]} {vs[1]} | {vs[2]}")
+        eng = f"{c(r, OPEN_VERBS)} {parts[0]}, {parts[1]} to its right, and {parts[2]} under both of them"
+    elif n == 2 and k < .25:
+        a, b = c(r, [("left", "right"), ("right", "left"), ("top", "bottom"), ("bottom", "top")])
+        p.add(f"fill {vs[0]} {a} ; fill {vs[1]} {b}")
+        eng = c(r, [f"{parts[0]} on {c(r, REGION_NAMES[a])}, and {parts[1]} on {c(r, REGION_NAMES[b])}",
+                    f"{c(r, OPEN_VERBS)} {parts[0]} on {c(r, REGION_NAMES[a])} and {parts[1]} in {c(r, REGION_NAMES[b])}"])
+    elif n == 2 and k < .4:
+        rel = c(r, ["right", "below", "above"])
+        if rel == "right":
+            p.add(f"layout {vs[0]} {vs[1]}")
+            eng = f"{c(r, OPEN_VERBS)} {parts[0]}, and {parts[1]} {c(r, ['to its right', 'beside it on its right', 'next to it'])}"
+        elif rel == "below":
+            p.add(f"layout {vs[0]} | {vs[1]}")
+            eng = f"{c(r, OPEN_VERBS)} {parts[0]}, and {parts[1]} {c(r, ['under it', 'below it', 'underneath'])}"
+        else:
+            p.add(f"layout {vs[1]} | {vs[0]}")
+            eng = f"{c(r, OPEN_VERBS)} {parts[0]}, and put {parts[1]} above it"
+    else:
+        lst = ", ".join(parts[:-1]) + c(r, [" and ", ", and "]) + parts[-1]
+        how = arrange(r, p, vs) if r.random() < .75 else None
+        eng = f"{c(r, OPEN_VERBS)} {lst}" + (f", {how}" if how else "")
+    # follow-up
+    k = r.random()
+    if k < .15:
+        w = c(r, wins)
+        p.add(f"close {w['v']}")
+        nm = f"the {w['title']} window" if w["title"] else (f"the {c(r, TYPE_NAMES[w['type']])}" if sum(x['type'] == w['type'] for x in wins) == 1 else None)
+        if w is wins[0] and (nm is None or r.random() < .5):
+            nm = "the first one"
+        if nm is None:
+            p.st.pop()
+        else:
+            eng += c(r, [f", then close {nm}", f", and then close {nm}"])
+    elif k < .3:
+        w = c(r, wins)
+        nm = f"the {w['title']} window" if w["title"] else (f"the {c(r, TYPE_NAMES[w['type']])}" if sum(x['type'] == w['type'] for x in wins) == 1 else None)
+        if nm:
+            p.add(f"focus {w['v']}")
+            eng += c(r, [f", then make {nm} the front window", f", then bring {nm} to the front"])
+    return eng, p, vs
+
+
+def g_each(r):
+    """N editors each with its own item: 'write 1, 2, 3, 4 into them, one number each' / 'the letter of the title'."""
+    p = Prog()
+    n = r.choice([2, 3, 4])
+    if r.random() < .5:
+        titles = r.sample(["A", "B", "C", "D", "X", "Y", "Z", "Left", "Right", "One", "Two", "Three", "Four"], n)
+        vs = []
+        for t in titles:
+            v = p.var(); p.add(f'open {v} text_editor title " {t} "'); vs.append(v)
+        how = arrange(r, p, vs) if r.random() < .7 else None
+        for v, t in zip(vs, titles):
+            p.add(f'write {v} " {t} "')
+        tl = ", ".join(titles[:-1]) + " and " + titles[-1]
+        eng = f"{c(r, OPEN_VERBS)} {c(r, NUMW.get(n, [str(n)]))} text editors titled {tl}" + (f" {how}" if how else "") + \
+            c(r, [", and write the letter of the title in each", ", and write each one's title in it", ", and type its own title into each"])
+        return eng, p, vs
+    items = [str(i) for i in range(1, n + 1)] if r.random() < .5 else r.sample([w for w in WORDS if " " not in w], n)
+    vs = []
+    for _ in range(n):
+        v = p.var(); p.add(f"open {v} text_editor"); vs.append(v)
+    how = arrange(r, p, vs)
+    for v, it in zip(vs, items):
+        p.add(f'write {v} " {it} "')
+    il = ", ".join(items[:-1]) + c(r, [", ", " and ", ", and "]) + items[-1]
+    eng = c(r, [f"make {c(r, NUMW.get(n, [str(n)]))} text editors {how} and write {il} into them, one each",
+                f"{c(r, OPEN_VERBS)} {c(r, NUMW.get(n, [str(n)]))} editors {how}, and type {il} in them, one per editor"])
+    if n == 2 and r.random() < .4:
+        p = Prog(); p.add("open $a text_editor"); p.add("open $b text_editor")
+        p.add(f'write $a " {items[0]} "'); p.add(f'write $b " {items[1]} "')
+        eng = f"{c(r, OPEN_VERBS)} two text editors, type {q(r, items[0])} in the first and {q(r, items[1])} in the second"
+        if r.random() < .5:
+            p.add("close $a"); eng += ", then close the first"
+    return eng, p, vs
+
+
+def g_existing_multi(r):
+    """Two steps on windows that are already open."""
+    p = Prog()
+    wins = existing(r, r.randint(2, 4))
+    k = r.randint(0, 7)
+    titled = [w for w in wins if w["title"]]
+    if k == 0:
+        w = c(r, wins)
+        rp, sel = ref(r, w, wins)
+        p.add(f"close {sel}"); p.add(c(r, ["layout [ all ]", "tile"]))
+        eng = f"close {rp} and " + ("put the remaining windows in a row" if p.st[-1].startswith("layout") else c(r, ["tile what is left", "tile the rest"]))
+    elif k == 1 and len(titled) >= 2:
+        a, b = r.sample(titled, 2)
+        ra, rb = c(r, ["left", "top"]), None
+        rb = "right" if ra == "left" else "bottom"
+        p.add(f'fill [ title " {a["title"]} " ] {ra} ; fill [ title " {b["title"]} " ] {rb}')
+        eng = f"move the {a['title']} window to {c(r, REGION_NAMES[ra])} and the {b['title']} window to {c(r, REGION_NAMES[rb])}"
+    elif k == 2 and titled:
+        w = c(r, titled)
+        reg = c(r, ["left", "right", "top", "bottom", "full"])
+        p.add(f'keep [ title " {w["title"]} " ] ; fill [ title " {w["title"]} " ] {reg}')
+        where = "the whole screen" if reg == "full" else c(r, REGION_NAMES[reg])
+        eng = c(r, [f"close every window except {w['title']}, then make {w['title']} fill {where}",
+                    f"keep only {w['title']} and stretch it over {where}"])
+    elif k == 3:
+        typ = c(r, [t for t in TYPE_NAMES if t != "text_editor"])
+        wins = [{"type": "text_editor", "title": None}] + [x for x in wins if x["type"] != "text_editor"]
+        p.add(f"find $a [ type text_editor ] ; open $b {typ} ; focus $a")
+        eng = f"{c(r, OPEN_VERBS)} {win_phrase(r, typ)}, then bring the existing text editor to the front"
+    elif k == 4 and titled:
+        w = c(r, titled)
+        word = c(r, WORDS)
+        p.add(f'focus [ title " {w["title"]} " ] ; write [ title " {w["title"]} " ] " {ptoks(word)} "')
+        eng = f"bring the window titled {w['title']} to the front and type {q(r, word)} into it"
+    elif k == 5 and len(titled) >= 2:
+        ts = [w["title"] for w in titled]
+        r.shuffle(ts)
+        p.add("layout " + " ".join(f'[ title " {t} " ]' for t in ts))
+        lst = ", ".join(ts[:-1]) + " and " + ts[-1]
+        eng = c(r, [f"put the windows {lst} side by side in that order from left to right",
+                    f"reorder the windows so they read {', '.join(ts)} from left to right in a row",
+                    f"arrange {lst} left to right in a row"])
+    elif k == 6:
+        p.add("close [ all ]")
+        typ = c(r, list(TYPE_NAMES))
+        p.add(f"open $a {typ}")
+        eng = c(r, [f"close everything, then open one fresh {c(r, TYPE_NAMES[typ])}", f"start over with just one {c(r, TYPE_NAMES[typ])}"])
+    else:
+        p.add("close [ type text_editor ]")
+        eng = c(r, ["close the windows that hold text", "close the two windows that hold text, leave the others",
+                    "close all the text editor windows but leave the other windows"])
+    return eng, p, wins
+
+
+def g_sentence(r):
+    p = Prog()
+    st = sentence(r)
+    p.add("open $a text_editor"); p.add(f'write $a " {ptoks(st)} "')
+    return c(r, [f"open a text editor and write the sentence: {st}", f"write this in a new editor: {st}",
+                 f"type the sentence {st} into a text editor"]), p, ["$a"]
+
+
 GENS = [(g_open, 3), (g_text, 3), (g_figlet, 2), (g_layout, 3), (g_pair_place, 3), (g_size, 2), (g_existing, 4),
-        (g_edit, 2), (g_combo, 2)]
+        (g_edit, 2), (g_combo, 2), (g_scene, 6), (g_each, 2), (g_existing_multi, 3), (g_sentence, 1)]
 
 
 def sample(r: random.Random) -> tuple[str, str]:
