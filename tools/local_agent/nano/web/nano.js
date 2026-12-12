@@ -8,7 +8,7 @@
   var FONTS = ['standard', 'slant', 'small', 'big', 'banner', 'block', 'bubble', 'digital', 'lean', 'mini', 'script',
     'shadow', 'smslant', 'doom', 'larry3d', 'starwars'];
   var VARS = ['$a', '$b', '$c', '$d', '$e', '$f', '$g', '$h'];
-  var OPS = ['open', 'find', 'write', 'replace', 'figlet', 'reverse', 'copy', 'close', 'keep', 'focus', 'layout', 'tile',
+  var OPS = ['open', 'picture', 'primer', 'find', 'write', 'replace', 'figlet', 'reverse', 'copy', 'close', 'keep', 'focus', 'layout', 'tile',
     'cascade', 'fill', 'put', 'size', 'move'];
   var SEL_KINDS = ['type', 'title', 'front', 'only', 'all', 'text', 'narrower', 'wider'];
   var END = '</s>';
@@ -64,7 +64,12 @@
       var op = yield (function (f) { return function (x) { return OPS.indexOf(x) >= 0 || (x === END && !f); }; })(first);
       if (op === END) yield* dead();
       first = false;
-      if (op === 'open' || op === 'find') {
+      if (op === 'picture' || op === 'primer') {
+        var pv = defined.length < VARS.length ? VARS[defined.length] : null;
+        yield is(pv);
+        yield* string();
+        defined.push(pv);
+      } else if (op === 'open' || op === 'find') {
         var v = defined.length < VARS.length ? VARS[defined.length] : null;
         yield is(v);
         if (op === 'open') {

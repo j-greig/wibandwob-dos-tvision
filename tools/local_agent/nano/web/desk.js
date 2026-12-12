@@ -277,8 +277,8 @@
     this.draw(w);
   };
 
-  Desk.prototype.open = function (type, title) {
-    var id = 'w' + (this.next++), sz = type === 'text_editor' ? [60, 16] : [50, 16], r = this.freeSlot(sz[0], sz[1]);
+  Desk.prototype.open = function (type, title, size) {
+    var id = 'w' + (this.next++), sz = size || (type === 'text_editor' ? [60, 16] : [50, 16]), r = this.freeSlot(sz[0], sz[1]);
     var w = { id: id, type: type, title: title || TITLES[type], content: '', rect: r, st: { seed: 1 + Math.floor(Math.random() * 1e6) } };
     this.wins.unshift(w);
     this.emit('open ' + id + ' ' + r.x + ' ' + r.y + ' ' + r.w + ' ' + r.h + ' |' + w.title);
@@ -308,6 +308,15 @@
       if (N.VARS.indexOf(t[1]) < 0 || N.TYPES.indexOf(t[2]) < 0) throw new ProgramError('bad open ' + t.slice(0, 3).join(' '));
       var title = t[3] === 'title' ? detok(readString(t, 4)[0]) : null;
       this.vars[t[1]] = this.open(t[2], title);
+    } else if (op === 'picture' || op === 'primer') {
+      // an artwork in an editor: a Wib&Wob primer, or a jgs piece titled "<name> (jgs)" with its signature kept (pictures.js)
+      var pk = root.NanoArt && root.NanoArt.picker(op === 'primer');
+      if (N.VARS.indexOf(t[1]) < 0 || !pk) throw new ProgramError('bad ' + op);
+      this.artUsed = this.artUsed && this.artUsed.size < 200 ? this.artUsed : new Set();
+      var e = pk.pick(detok(readString(t, 2)[0]), this.artUsed); this.artUsed.add(e.id);
+      var aid = this.open('text_editor', e.kind === 'jgs' ? e.title + ' (jgs)' : e.name, [e.w + 2, e.h + 2]);
+      w = this.byId(aid); w.content = e.art; this.draw(w);
+      this.vars[t[1]] = aid;
     } else if (op === 'find') {
       ids = this.select(t, 2)[0];
       if (!ids.length) throw new ProgramError('find: nothing matches ' + t.slice(2).join(' '));

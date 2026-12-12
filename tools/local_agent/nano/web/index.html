@@ -93,6 +93,8 @@ h2{font-size:14px;margin:0 0 8px;color:var(--cyan);font-weight:600}
 <script src="fonts.js"></script>
 <script src="blocks.js"></script>
 <script src="rich.js"></script>
+<script src="art.js"></script>
+<script src="pictures.js"></script>
 <script src="nano.js"></script>
 <script src="desk.js"></script>
 <script src="screen.js"></script>
@@ -193,6 +195,16 @@ h2{font-size:14px;margin:0 0 8px;color:var(--cyan);font-weight:600}
     `<button class="blk" data-n="${b.number}"><b>block ${b.number}</b><span>${b.txs} txs · ${Math.round(b.full * 100)}% full</span>` +
     `<span>${esc(when(b.time))} · ${esc(b.contracts.slice(0, 3).map(c => c[0]).join(', '))}</span><span>${b.eth} ETH</span>` +
     `<span class="bar"><i style="width:${Math.round(b.full * 100)}%"></i></span></button>`).join('');
+  // every method and token name in the block that has an artwork (a Wib&Wob primer or a jgs piece) opens one (pictures.js)
+  async function blockArt(b) {
+    if (!window.NanoArt || !b.txs) return;
+    const h = b.hash.slice(2).match(/../g).map(x => parseInt(x, 16));
+    const prog = NanoArt.plan(b.methods.map(m => m[0]).concat(b.contracts.map(c => c[0]), b.texts || []), Math.min(8, 4 + Math.round(b.txs / 60)), h);
+    if (!prog) return;
+    busy = true; let res; const t0 = performance.now();
+    try { res = await desk.run(prog); } finally { busy = false; }
+    logItem('artworks from the block\'s words', prog, res, Math.round(performance.now() - t0));
+  }
   let playing = false;
   $('blocks').addEventListener('click', async e => {
     const el = e.target.closest('.blk'); if (!el || playing) return;
@@ -200,6 +212,7 @@ h2{font-size:14px;margin:0 0 8px;color:var(--cyan);font-weight:600}
     const ss = sentences(b);
     setStatus('playing block ' + b.number + ': ' + ss.length + ' sentences');
     for (let i = 0; i < ss.length; i++) { await run(ss[i], i === 0 ? 'block ' + b.number + ' · ' + b.txs + ' txs · hash ' + b.hash.slice(0, 10) + '…' : ''); await new Promise(r => setTimeout(r, 700)); }
+    await blockArt(b);
     playing = false; setStatus();
   });
 

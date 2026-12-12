@@ -8,7 +8,7 @@ const REGIONS = ["left", "right", "top", "bottom", "topleft", "topright", "botto
 const FONTS = ["standard", "slant", "small", "big", "banner", "block", "bubble", "digital", "lean", "mini", "script",
   "shadow", "smslant", "doom", "larry3d", "starwars"];
 const VARS = [..."abcdefgh"].map((c) => "$" + c);
-const OPS = ["open", "find", "write", "replace", "figlet", "reverse", "copy", "close", "keep", "focus", "layout", "tile",
+const OPS = ["open", "picture", "primer", "find", "write", "replace", "figlet", "reverse", "copy", "close", "keep", "focus", "layout", "tile",
   "cascade", "fill", "put", "size", "move"];
 const SEL_KINDS = ["type", "title", "front", "only", "all", "text", "narrower", "wider"];
 const END = "</s>";
@@ -70,7 +70,12 @@ function* grammar() {
     const op = yield (x) => OPS.includes(x) || (x === END && !f);
     if (op === END) yield* dead();
     first = false;
-    if (op === "open" || op === "find") {
+    if (op === "picture" || op === "primer") {
+      const pv = defined.length < VARS.length ? VARS[defined.length] : null;
+      yield is(pv);
+      yield* string();
+      defined.push(pv);
+    } else if (op === "open" || op === "find") {
       const v = defined.length < VARS.length ? VARS[defined.length] : null;
       yield is(v);
       if (op === "open") {

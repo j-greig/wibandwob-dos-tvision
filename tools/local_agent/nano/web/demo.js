@@ -4,6 +4,7 @@
 // Inlined by build_demo.py together with nano.js (its `export`s removed), fonts.json and the model files.
 
 const DEFAULT_SIZE = { text_editor: [60, 16] };
+const artUsed = new Set();   // artworks shown lately, so a block does not repeat one
 const content = new Map();   // window id -> editor text the page has sent (the app does not report it)
 
 // ---------------- IPC ----------------
@@ -141,6 +142,20 @@ class Executor {
     const r = await ipc("send_text", { id, content: text, mode });
     if (r.startsWith("err")) throw new ProgramError(r);
   }
+  // An artwork as a text editor holding the drawing: a Wib&Wob primer, or a jgs piece titled "<name> (jgs)" with
+  // Joan G. Stark's signature kept in the drawing. pictures.js picks it; art.js (NANO_ART) holds the drawings.
+  async openArt(words, primerOnly) {
+    const pk = window.NanoArt && window.NanoArt.picker(primerOnly);
+    if (!pk) throw new ProgramError("no artworks loaded");
+    artUsed.size > 200 && artUsed.clear();
+    const e = pk.pick(words, artUsed); artUsed.add(e.id);
+    const r = await this.freeSlot(e.w + 2, e.h + 2);
+    const title = e.kind === "jgs" ? e.title + " (jgs)" : e.name;
+    const res = jsonOr(await ipc("create_window", { type: "text_editor", title, ...r }));
+    if (!res || !res.id) throw new ProgramError("could not open " + title);
+    await this.sendText(res.id, e.art, "replace");
+    return res.id;
+  }
   async run(toks) { for (const st of splitStatements(toks)) { await this.step(st); this.log.push(st.join(" ")); } }
   async step(t) {
     // "write CAT in big letters" with no editor open: open one for it instead of failing
@@ -155,6 +170,8 @@ class Executor {
       const res = jsonOr(await ipc("create_window", args));
       if (!res || !res.id) throw new ProgramError("could not open " + typ);
       this.vars[v] = res.id;
+    } else if (op === "picture" || op === "primer") {
+      this.vars[t[1]] = await this.openArt(detok(readString(t, 2)[0]), op === "primer");
     } else if (op === "find") {
       const [ids] = await this.select(t, 2);
       if (!ids.length) throw new ProgramError("find: nothing matches " + t.slice(2).join(" "));
