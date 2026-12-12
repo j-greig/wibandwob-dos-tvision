@@ -3,6 +3,7 @@
 # turned on by its env vars, all writing under $OUT:
 #   SELECT_FROM  rollouts.jsonl paths (space separated): rollouts.py select -> $OUT/rft (passing runs, holdout out)
 #   TRAIN=1      train_sft.py on $OUT/rft -> $OUT/sft/{adapter,merged}
+#   NANO_ARGS    train.py arguments: train the nano model on the GPU, export $OUT/nano.bin, and stop
 #   EVALS        "tag=model=goals=k ..." : for each, serve model with vLLM as <tag> and sample the goals into
 #                $OUT/<tag>/ (model "sft" means $OUT/sft/merged; goals train|holdout|all|<file>)
 # Without SELECT_FROM/TRAIN/EVALS it does what the first job did: EVALS="base=$MODEL=train=$ROLLOUT_K".
@@ -28,6 +29,17 @@ fi
 mkdir -p "$OUT" "$WORK"
 exec > >(tee -a "$OUT/job.log") 2>&1
 echo "job $JOB: out $OUT, select '${SELECT_FROM:-}', train ${TRAIN:-0}, evals '$EVALS' ($(date -u +%FT%TZ))"
+
+if [[ -n "${NANO_ARGS:-}" ]]; then
+  # train the nano model (tools/local_agent/nano) on the job's GPU and export its int8 file; nothing else
+  tar xzf "$SRC/wwdos-src.tar.gz" -C "$WORK"
+  cd "$WORK"
+  # shellcheck disable=SC2086
+  python3 tools/local_agent/nano/train.py $NANO_ARGS --out "$OUT/nano.pt" 2>&1 | tee "$OUT/nano-train.log"
+  python3 tools/local_agent/nano/runtime.py export "$OUT/nano.pt" "$OUT/nano.bin"
+  echo "done ($(date -u +%FT%TZ))"
+  exit 0
+fi
 
 if [[ ${SKIP_APT:-0} != 1 ]]; then
   export DEBIAN_FRONTEND=noninteractive

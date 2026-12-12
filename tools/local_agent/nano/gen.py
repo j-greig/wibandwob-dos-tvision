@@ -80,7 +80,7 @@ REGION_NAMES = {
     "center": ["the center", "the centre", "the middle", "the exact center", "the middle of the screen"],
 }
 OPEN_VERBS = ["open", "Open", "create", "make", "start", "show", "add", "launch", "bring up", "give me", "I want",
-              "put up", "spawn", "Please open", "can you open", "new"]
+              "put up", "spawn", "Please open", "can you open", "new", "i need", "pop open", "fire up"]
 
 
 def c(r, xs):
@@ -88,6 +88,10 @@ def c(r, xs):
 
 
 def a_an(r, phrase: str) -> str:
+    if r.random() < .08:  # "open the paint window" still means open one
+        return "the " + phrase
+    if r.random() < .06:
+        return phrase
     return ("an " if phrase[0].lower() in "aeiou" else "a ") + phrase
 
 
@@ -358,6 +362,8 @@ def g_size(r):
         reg = c(r, ["topleft", "topright", "bottomleft", "bottomright", "center"])
         p.add(f"put {v} {reg}")
         eng += c(r, [f" in {c(r, REGION_NAMES[reg])}", f" placed in {c(r, REGION_NAMES[reg])}"])
+    if r.random() < .15:  # the screen size is context, not an argument
+        eng += c(r, [" (desktop is 160 by 48)", " on the 160 by 48 screen", " (the screen is 160x48)"])
     return eng, p, [v]
 
 
@@ -405,7 +411,8 @@ def g_existing(r):
     elif k == 2:
         x, y = r.randint(0, 120), r.randint(0, 40)
         p.add(f"move {sel} {x} {y}")
-        eng = c(r, [f"move {rp} to x={x}, y={y}", f"move {rp} to {x}, {y} without resizing it", f"put {rp} at {x},{y}"])
+        eng = c(r, [f"move {rp} to x={x}, y={y}", f"move {rp} to {x}, {y} without resizing it", f"put {rp} at {x},{y}",
+                    f"drag {rp} to x={x}, y={y}", f"would you mind moving {rp} to x={x}, y={y} without resizing it"])
     elif k == 3:
         reg = c(r, ["topleft", "topright", "bottomleft", "bottomright", "center"])
         if reg == "topleft" and r.random() < .5:
@@ -413,7 +420,8 @@ def g_existing(r):
         else:
             p.add(f"put {sel} {reg}")
         eng = c(r, [f"move {rp} to {c(r, REGION_NAMES[reg])}", f"move {rp} to {c(r, REGION_NAMES[reg])}, keeping its size",
-                    f"put {rp} in {c(r, REGION_NAMES[reg])}"])
+                    f"put {rp} in {c(r, REGION_NAMES[reg])}", f"drag {rp} to {c(r, REGION_NAMES[reg])}",
+                    f"{c(r, ['shift', 'slide', 'push'])} {rp} into {c(r, REGION_NAMES[reg])}, same size"])
     elif k == 4:
         reg = c(r, ["left", "right", "top", "bottom"])
         p.add(f"fill {sel} {reg}")
