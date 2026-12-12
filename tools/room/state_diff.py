@@ -191,7 +191,7 @@ def windows_from_state(state: dict) -> dict[str, dict]:
         windows: dict[str, dict] = {}
         for wid, win in raw.items():
             if isinstance(win, dict):
-                norm = _normalise_win(win)
+                norm = _to_world(_normalise_win(win))
                 norm.setdefault("id", wid)
                 if norm.get("type") not in _INTERNAL_TYPES:
                     windows[wid] = norm
@@ -317,9 +317,11 @@ def apply_delta_to_ipc(
         w = rect.get("w") or rect.get("width", 40)
         h = rect.get("h") or rect.get("height", 20)
         params: dict = {"type": win_type, "x": x, "y": y, "w": w, "h": h}
-        path = win.get("path", "")
-        if path:
-            params["path"] = path
+        # A primer's appearance travels with its world position. In particular,
+        # ink 0 is a valid explicit colour.
+        for key in ("path", "title", "colour", "ink"):
+            if win.get(key) not in (None, ""):
+                params[key] = win[key]
         remote_id = str(win.get("id", ""))
         resp = ipc_command_raw(sock_path, "create_window", params)
         ok = bool(resp) and (resp.startswith("ok") or '"success":true' in resp)

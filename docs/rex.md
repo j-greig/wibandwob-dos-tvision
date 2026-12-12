@@ -116,6 +116,10 @@ The PartyKit room shares world cells (`world_x`/`world_y`), not screen cells. Ea
 their own camera: a pan alone sends no delta, and a remote window lands at the right world place
 through the local camera (`tools/room/state_diff.py`, `TestDesyncedCameras`).
 
+`tests/rex/test_cameras.py` exchanges deltas over two live desk sockets. It checks a
+named primer with explicit black ink under two independent camera offsets. This isolates
+the room protocol from PartyKit transport and account setup.
+
 ## Show pieces
 
 - `python3 tools/rex/rex_droste.py --depth 3`: four desks deep, art primers at every level, a
