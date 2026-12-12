@@ -300,6 +300,9 @@
   };
 
   Desk.prototype.step = function (t) {
+    // "write CAT in big letters" with no editor open: open one for it instead of failing
+    if (/^(write|replace|figlet)$/.test(t[0]) && t.slice(1, 5).join(' ') === '[ type text_editor ]' &&
+        !this.select(t, 1)[0].length) this.step(['open', '$h', 'text_editor']);
     var op = t[0], self = this, A = this.area(), r, j, s, w, ids;
     if (op === 'open') {
       if (N.VARS.indexOf(t[1]) < 0 || N.TYPES.indexOf(t[2]) < 0) throw new ProgramError('bad open ' + t.slice(0, 3).join(' '));
