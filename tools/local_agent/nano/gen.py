@@ -123,6 +123,8 @@ class Prog:
 
 def win_phrase(r, typ: str, title: str | None = None, article=True) -> str:
     name = c(r, TYPE_NAMES[typ])
+    if r.random() < .04:
+        name = f'"{name}"' 
     if title:
         t = c(r, [f"{name} titled {title}", f"{name} called {title}", f"{name} named {title}",
                   f"{title} {name}" if typ == "text_editor" else f"{name} titled {title}",
@@ -787,7 +789,60 @@ GENS = [(g_open, 3), (g_text, 3), (g_figlet, 2), (g_layout, 3), (g_pair_place, 3
         (g_edit, 2), (g_combo, 2), (g_scene, 6), (g_each, 2), (g_existing_multi, 3), (g_sentence, 1), (g_misc, 2)]
 
 
+PREFIXES = ["please ", "can you ", "could you ", "could you please ", "hello, could you please ", "hi! ", "hey, ",
+            "i'd like to ", "i want to ", "i wanna ", "oops, ", "ok so ", "quick one: ", "i keep wanting to ",
+            "would you ", "hello! ", "right, ", "now ", "so ", "um ", "go ahead and ", "let's "]
+SUFFIXES = [" please", " for me?", " thanks", ", i mean", " oh and thanks", "!", " please!", " thx", ", ta",
+            " right now", " if you can"]
+
+
+def _typo(r, w):
+    if len(w) < 4:
+        return w
+    i = r.randrange(len(w) - 1)
+    k = r.random()
+    if k < .4:
+        return w[:i] + w[i + 1] + w[i] + w[i + 2:]
+    if k < .7:
+        return w[:i] + w[i + 1:]
+    return w[:i] + w[i] + w[i:]
+
+
+def noisy(r, eng: str, prog: str) -> tuple[str, str]:
+    """Make the request look typed by a person: politeness, filler, lowercase, dropped articles and
+    punctuation, typos in words the program does not copy."""
+    from tok import tokenize
+    ptok = set(prog.split())
+    if r.random() < .3:
+        eng = c(r, PREFIXES) + eng[0].lower() + eng[1:]
+    if r.random() < .2:
+        eng = eng.rstrip(".") + c(r, SUFFIXES)
+    if r.random() < .2:  # terse: drop articles the program does not need
+        eng = " ".join(w for w in eng.split(" ") if not (w.lower() in ("a", "an", "the") and w not in ptok))
+    has_punct_content = any(t in ptok for t in (".", ",", "!", "?", "'", ":"))
+    if r.random() < .15 and not has_punct_content:
+        eng = re.sub(r"[.,!?;:]", "", eng)
+    if r.random() < .25 and "figlet" not in prog:
+        eng = eng.lower()
+        prog = " ".join(t if t in _DSL_WORDS else t.lower() for t in prog.split())
+    if r.random() < .25:
+        words = eng.split(" ")
+        for i, w in enumerate(words):
+            core = tokenize(w)
+            if r.random() < .08 and core and core[0].isalpha() and not (set(core) & ptok):
+                words[i] = w.replace(core[0], _typo(r, core[0]), 1)
+        eng = " ".join(words)
+    return eng, prog
+
+
+_DSL_WORDS = None
+
+
 def sample(r: random.Random) -> tuple[str, str]:
+    global _DSL_WORDS
+    if _DSL_WORDS is None:
+        from train import DSL
+        _DSL_WORDS = set(DSL)
     gen = r.choices([g for g, _ in GENS], weights=[w for _, w in GENS])[0]
     eng, p, _ = gen(r)
     eng = re.sub(r"\s+", " ", eng).strip()
@@ -795,7 +850,10 @@ def sample(r: random.Random) -> tuple[str, str]:
         eng = eng[0].upper() + eng[1:]
     if r.random() < .4:
         eng += "."
-    return eng, p.text()
+    prog = p.text()
+    if r.random() < .5:
+        eng, prog = noisy(r, eng, prog)
+    return re.sub(r"\s+", " ", eng).strip(), prog
 
 
 if __name__ == "__main__":
