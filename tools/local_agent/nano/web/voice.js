@@ -1,22 +1,45 @@
-// Wib and Wob say the big words aloud, taking turns. This uses the browser's own speech voices: on a Mac those are the
-// `say` voices, and the house pair is Sandy (Wib) and Grandpa (Wob), as in app/sound/voice.cpp; elsewhere the first
-// English voice, pitched up for Wib and down for Wob. Off until the person presses Voice (browsers want a click first).
+// Wib and Wob read the cut-up aloud, taking alternate lines as they are typed (root.NanoCut, from lenses.js), and the
+// line being spoken is marked with ►. With no cut-up on screen they say the big words a program writes.
+// EvvVoice (evvvoice.js) speaks: OpenEVV in a worker when the page is cross-origin isolated, the browser's own voices
+// otherwise (Sandy for Wib and Grandpa for Wob on a Mac). Browsers want a click before sound, so the voice comes on
+// with the person's first click on the page unless they turned it off before (localStorage nano.voice).
 (function (root) {
   'use strict';
-  var on = false, turn = 0, synth = root.speechSynthesis;
-  var WHO = [{ name: 'wib', want: /sandy/i, pitch: 1.5, rate: 0.95 }, { name: 'wob', want: /grandpa/i, pitch: 0.55, rate: 0.8 }];
-  function voiceFor(w) {
-    var vs = synth.getVoices(), en = vs.filter(function (v) { return /^en/i.test(v.lang); });
-    return en.filter(function (v) { return w.want.test(v.name); })[0] || en[0] || vs[0] || null;
+  var EV = root.EvvVoice || null, synth = root.speechSynthesis, on = false, turn = 0;
+  var drive = { id: 0, i: 0, busy: false, timer: null };
+
+  function speak(text, who) {
+    if (!on || !text) return Promise.resolve();
+    if (EV) return Promise.resolve(EV.say(text, who));
+    return new Promise(function (ok) {
+      var u = new SpeechSynthesisUtterance(String(text).toLowerCase()), vs = synth.getVoices().filter(function (v) { return /^en/i.test(v.lang); });
+      var v = vs.filter(function (x) { return (who === 'wob' ? /grandpa/i : /sandy/i).test(x.name); })[0];
+      if (v) u.voice = v; else { u.pitch = who === 'wob' ? 0.55 : 1.5; u.rate = who === 'wob' ? 0.8 : 0.95; if (vs[0]) u.voice = vs[0]; }
+      u.onend = u.onerror = ok; setTimeout(ok, 15000); synth.speak(u);
+    });
   }
+  // a cut-up is live while its lens has drawn in the last second
+  function liveCut() { var c = root.NanoCut; return c && Date.now() - c.seen < 1000 ? c : null; }
+
+  // Each tick: if the next line of the live cut-up has been typed out, speak it and mark it; one line at a time.
+  function tick() {
+    var c = liveCut();
+    if (!on || drive.busy || !c) return;
+    if (c.id !== drive.id) { drive.id = c.id; drive.i = 0; }
+    var row = c.lines[drive.i];
+    if (!row || c.typed() < row.end) return;
+    drive.busy = true; c.now = drive.i;
+    speak(row.text, row.who).then(function () {
+      if (root.NanoCut === c) { c.now = -1; drive.i++; }
+      drive.busy = false;
+    });
+  }
+
   function say(word) {
-    if (!on || !synth || !word) return null;
-    var w = WHO[turn++ % 2], u = new SpeechSynthesisUtterance(String(word).toLowerCase()), v = voiceFor(w);
-    if (v) u.voice = v;
-    if (!v || !w.want.test(v.name)) { u.pitch = w.pitch; u.rate = w.rate; }
-    if (synth.pending) synth.cancel();   // never queue up behind a busy block
-    synth.speak(u);
-    return w.name;
+    if (!on || !word || liveCut()) return null;   // the cut-up has the floor while it is on screen
+    var who = turn++ % 2 ? 'wob' : 'wib';
+    speak(word, who);
+    return who;
   }
   // the words a program writes in big letters: figlet [ ... ] " WORD " font
   function bigWords(prog) {
@@ -24,5 +47,15 @@
     while ((m = re.exec(prog || ''))) out.push(m[1].replace(/ \/ /g, ' '));
     return out;
   }
-  root.NanoVoice = { can: !!synth, say: say, bigWords: bigWords, set: function (v) { on = !!v && !!synth; if (!on && synth) synth.cancel(); return on; }, on: function () { return on; } };
+  function set(v) {
+    on = !!v && !!(EV || synth);
+    try { localStorage.setItem('nano.voice', on ? 'on' : 'off'); } catch (e) {}
+    if (EV) { if (on) EV.enable(); else EV.disable(); } else if (!on && synth) synth.cancel();
+    clearInterval(drive.timer); drive.timer = on ? setInterval(tick, 150) : null;
+    if (on) { var c = liveCut(); if (c) { drive.id = c.id; drive.i = 0; while (c.lines[drive.i + 1] && c.typed() >= c.lines[drive.i + 1].end) drive.i++; } }
+    return on;
+  }
+  function wanted() { try { return localStorage.getItem('nano.voice') !== 'off'; } catch (e) { return true; } }
+  root.NanoVoice = { can: !!(EV || synth), say: say, bigWords: bigWords, set: set, on: function () { return on; }, wanted: wanted,
+    credit: EV && EV.credit || '' };
 })(typeof window !== 'undefined' ? window : this);

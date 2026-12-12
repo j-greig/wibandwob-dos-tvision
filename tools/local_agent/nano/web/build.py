@@ -48,8 +48,17 @@ def main():
     out = Path(args[0]); out.mkdir(parents=True, exist_ok=True)
     model = Path(args[1]) if len(args) > 1 else HERE.parent / "nano.bin"
     (out / "config.js").write_text(f"window.NANO_ENGINE = '{'canvas' if canvas else 'film'}';\n")
-    for f in ["index.html", "nano.js", "desk.js", "screen.js", "blocks.js", "lenses.js", "pictures.js", "live.js", "timeline.js", "voice.js"]:
+    for f in ["index.html", "nano.js", "desk.js", "screen.js", "blocks.js", "lenses.js", "pictures.js", "live.js", "timeline.js", "evvvoice.js", "voice.js"]:
         shutil.copy(HERE / f, out / f)
+    # --evv=DIR: OpenEVV's threaded build (evv.js, evv.wasm) for the voices, served as evv/; it needs the page
+    # cross-origin isolated, which --headers asks of Cloudflare Pages. Without them the browser's own voices speak.
+    evv = next((a.split("=", 1)[1] for a in sys.argv[1:] if a.startswith("--evv=")), None)
+    if evv:
+        (out / "evv").mkdir(exist_ok=True)
+        shutil.copy(Path(evv) / "evv.wasm", out / "evv" / "evv.wasm")
+        (out / "evv" / "evvworker.js").write_text((Path(evv) / "evv.js").read_text() + "\n" + (HERE / "evvworker-tail.js").read_text())
+    if "--headers" in sys.argv:
+        (out / "_headers").write_text("/*\n  Cross-Origin-Opener-Policy: same-origin\n  Cross-Origin-Embedder-Policy: require-corp\n")
     rich = (HERE / "rich.js").read_text()
     keep = next((int(a.split("=")[1]) for a in sys.argv if a.startswith("--blocks=")), 0)
     if keep:   # only the newest N recorded blocks: Follow replays them when it cannot reach the node

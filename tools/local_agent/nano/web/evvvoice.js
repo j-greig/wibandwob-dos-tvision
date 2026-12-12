@@ -112,7 +112,7 @@
     last: function () { return last; },
     credit:
       '<p>Voices: OpenEVV, a C rebuild of the IBM Embedded ViaVoice (Eloquence) speech engine by Stanislaw Przedzinkowski and contributors, ' +
-      'MIT licence, compiled to WebAssembly with its British English data. Wib speaks with the Sandy preset, Wob with Grandpa.</p>' +
+      'MIT licence, compiled to WebAssembly with its British English data. Wib speaks with the Sandy preset, Wob with Grandpa, Scramble with Reed.</p>' +
       '<p>From OpenEVV\'s NOTICE: the British English language data (<code>lang/engb</code>) is transcribed out of IBM\'s Embedded ViaVoice objects. ' +
       '"That data is IBM\'s work, not ours. The MIT licence does not cover it and we are in no position to license it to anyone." ' +
       'The SDK it was read out of says: Licensed Materials - Property of IBM. (C) Copyright IBM Corp. 1999, 2004 All Rights Reserved. ' +

@@ -106,6 +106,7 @@ main>section:last-child h2{background:var(--bg)}
       <p class="note">The model opens and names the windows from plain sentences (see the log). The block decides what lives inside them. "Play all" shows each lens for 12 seconds. Score makes sound.</p>
     </div>
     <div id="status">loading the model and the desktop…</div>
+    <div class="note" id="voice-credit"></div>
   </section>
   <section>
     <h2>What the model wrote</h2>
@@ -126,6 +127,7 @@ main>section:last-child h2{background:var(--bg)}
 <script src="screen.js"></script>
 <script src="lenses.js"></script>
 <script src="timeline.js"></script>
+<script src="evvvoice.js"></script>
 <script src="voice.js"></script>
 <script>
 {
@@ -164,9 +166,17 @@ main>section:last-child h2{background:var(--bg)}
   }
   // a new block is about to clear the desk: keep a picture of it in the time view
   function turn(label) { if (tl) { if (shown && desk.wins.length) tl.push(shown); shown = label; tl.label = label; } }
+  // Wib and Wob read the cut-up aloud. The voice comes on with the first click anywhere on the page (browsers need a
+  // click before sound) unless the person turned it off with the Voice button before.
   if (window.NanoVoice && NanoVoice.can) {
     $('voice').hidden = false;
-    $('voice').addEventListener('click', () => { const v = NanoVoice.set(!NanoVoice.on()); $('voice').setAttribute('aria-pressed', v); if (v) NanoVoice.say('wib'); });
+    const setVoice = v => { v = NanoVoice.set(v); $('voice').setAttribute('aria-pressed', v); $('voice').textContent = v ? 'Voice: on' : 'Voice: off'; return v; };
+    $('voice').textContent = 'Voice: off';
+    $('voice').addEventListener('click', e => { e.stopPropagation(); setVoice(!NanoVoice.on()); });
+    if (NanoVoice.wanted()) addEventListener('pointerdown', function first(e) {
+      removeEventListener('pointerdown', first, true);
+      if (e.target !== $('voice') && !NanoVoice.on()) setVoice(true);
+    }, true);
   }
 
   const bytes = Uint8Array.from(atob(window.NANO_B64), c => c.charCodeAt(0));

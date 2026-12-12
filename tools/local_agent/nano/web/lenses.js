@@ -283,6 +283,7 @@
   }
 
   // ---------- 10. Burroughs / concrete poetry: a cut-up of the block's own words ----------
+  var cutSeq = 0;
   function cutupGen(P) {
     var T = clock(), pool = [], syms = P.b.ents.filter(function (e) { return e[2]; }).map(function (e) { return e[0]; });
     P.meth.forEach(function (m) { words(m[0]).forEach(function (x) { pool.push(x); }); });
@@ -301,8 +302,21 @@
     L.push('');
     L.push(pk(pool) + ' ' + pk(syms) + ' ' + pk(pool) + ' ' + pk(syms));
     L.push('and ' + P.eth.toFixed(1) + ' ether, moved');
-    var all = L.map(function (l) { return '   ' + l; }).join('\n');
-    return { anim: true, ink: '#ffff55', draw: function () { return '\n' + all.slice(0, Math.floor(T() * 22)) + (Math.floor(T() * 2) % 2 ? '█' : ''); } };
+    // Wib and Wob take alternate lines, each led by its speaker's face. The voice (index.html) reads them in turn from
+    // root.NanoCut and sets `now`, and the line being spoken is marked with ►.
+    var cut = { id: ++cutSeq, lines: [], now: -1, seen: 0, typed: function () { return Math.floor(T() * 22); } }, n = 0, at = 0;
+    var rows = L.map(function (l) {
+      if (!l) { at += 1; return null; }
+      var who = n++ % 2 ? 'wob' : 'wib', row = { who: who, text: l, face: who === 'wob' ? WOB : WIB };
+      row.end = at + 3 + row.face.length + l.length; at = row.end + 1;
+      cut.lines.push(row); return row;
+    });
+    root.NanoCut = cut;
+    return { anim: true, ink: '#ffff55', draw: function () {
+      cut.seen = Date.now();
+      var all = rows.map(function (r) { return r ? (cut.lines[cut.now] === r ? ' ► ' : '   ') + r.face + r.text : ''; }).join('\n');
+      return '\n' + all.slice(0, cut.typed()) + (Math.floor(T() * 2) % 2 ? '█' : '');
+    } };
   }
 
   // ---------- 11. Wib&Wob (and sometimes Scramble) talk the block through, every line written by the tiny model ----------
