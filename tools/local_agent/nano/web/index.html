@@ -8,46 +8,61 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#0000a8;--deep:#000070;--ink:#f2f2f2;--dim:#a8c4ff;--cyan:#55ffff;--yel:#ffff55;--red:#ff5555}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Mono",Menlo,Consolas,monospace;overflow-x:clip}
-header{display:flex;flex-wrap:wrap;align-items:center;gap:6px 20px;padding:8px 12px}
-nav button{padding:6px 12px;min-height:36px}
-h1{font-size:22px;margin:0;font-weight:600;color:var(--yel)}
-header p{margin:0;color:var(--dim);font-size:13px}
-nav{margin-left:auto;display:flex;gap:6px}
-nav button,.go,.chip,.blk{font:inherit;color:var(--ink);background:var(--deep);border:1px solid var(--dim);padding:8px 14px;cursor:pointer;min-height:40px}
-nav button[aria-pressed=true]{background:var(--cyan);color:#000;border-color:var(--cyan)}
-.app{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:12px;padding:0 12px 12px;align-items:start}
-#deskwrap{background:#000;aspect-ratio:4/3;width:min(100%,calc((100vh - 76px)*4/3));margin-inline:auto;border:2px solid var(--cyan)}
-@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}main{max-height:none!important}}
+/* The page chrome is drawn like a Turbo Vision app: a grey menu bar, grey dialogs with double frames, green buttons
+   with a shadow, a cyan list, a blue log window and a status line. One text size (--t) for everything. */
+:root{color-scheme:dark;--t:11px;--bg:#0000a8;--grey:#a8a8a8;--ink:#000;--soft:#2a2a2a;--white:#f2f2f2;--cyan:#00a8a8;--hi:#55ffff;--yel:#ffff55;--green:#00a800;--red:#a80000;--row:22px}
+*{box-sizing:border-box;min-width:0;font-size:inherit}
+body{margin:0;background:var(--bg);color:var(--white);font:var(--t)/1.45 "IBM Plex Mono",Menlo,Consolas,monospace;overflow-x:clip;padding-bottom:var(--row)}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px;padding:0 8px;min-height:var(--row);background:var(--grey);color:var(--ink)}
+h1,h2{font-size:inherit;font-weight:600;margin:0}
+header p{margin:0;color:var(--soft)}
+nav{margin-left:auto;display:flex}
+button{font:inherit;cursor:pointer}
+nav button{background:none;border:0;color:var(--ink);padding:0 9px;min-height:var(--row)}
+nav button[aria-pressed=true]{background:var(--green);color:var(--white)}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:8px;padding:6px 8px;align-items:start}
+#deskwrap{background:#000;aspect-ratio:16/9;width:min(100%,calc((100vh - 58px)*16/9));margin-inline:auto}
 iframe,canvas{display:block;width:100%;height:100%;border:0}
-main{display:grid;gap:14px;max-height:calc(100vh - 76px);overflow:auto;padding-right:4px;align-content:start}
-form{display:flex;gap:8px}
-input{flex:1;font:16px "IBM Plex Mono",monospace;background:#000;color:var(--yel);border:1px solid var(--cyan);padding:10px 12px;min-height:44px}
-input:focus,button:focus-visible{outline:2px solid var(--yel);outline-offset:1px}
-.go{background:var(--cyan);color:#000;border-color:var(--cyan);font-weight:600}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
-.chip{font-size:13px;padding:6px 10px;min-height:36px;text-align:left}
-h2{font-size:14px;margin:0 0 8px;color:var(--cyan);font-weight:600}
-#log{list-style:none;margin:0;padding:0;display:grid;gap:8px}
-#log li{background:var(--deep);border-left:3px solid var(--cyan);padding:8px 10px}
-#log li.bad{border-color:var(--red)}
+main{display:grid;gap:14px;max-height:calc(100vh - 58px);overflow:auto;padding:8px 6px 4px 0;align-content:start}
+main>section{background:var(--grey);color:var(--ink);border:3px double var(--white);padding:4px 8px 8px;box-shadow:6px 5px 0 #000050}
+h2{display:table;margin:-12px auto 4px;padding:0 6px;background:var(--grey);color:var(--white)}
+#paneBlock h2,#paneLens h2{margin-top:-12px}
+form{display:flex;gap:10px;margin-top:6px}
+input{flex:1;font:inherit;background:var(--bg);color:var(--white);border:0;padding:3px 6px;min-height:var(--row)}
+input::placeholder{color:#8c8cff}
+input:focus,button:focus-visible{outline:1px solid var(--yel);outline-offset:1px}
+.go,.chip{background:var(--green);color:var(--ink);border:0;padding:2px 8px;min-height:20px;box-shadow:4px 3px 0 #000;text-align:left}
+.go{color:var(--white);font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:7px 9px;margin:6px 4px 4px 0}
+.chip[aria-pressed=true]{color:var(--yel)}
+.chip:active,.go:active{transform:translate(4px,3px);box-shadow:none}
+/* block list and lens list: Turbo Vision list boxes */
+#blocks,#lenses{display:grid;background:var(--cyan);margin-top:6px}
+#lenses{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.blk,.lens{background:none;border:0;color:var(--ink);padding:1px 6px;text-align:left;display:grid}
+.blk{grid-template-columns:minmax(0,1fr) auto;gap:0 8px}
+.blk:hover,.lens:hover{background:#00c8c8}
+.blk b,.lens b{font-weight:600}
+.blk span,.lens i{color:#003838;font-style:normal}
+.blk .bar{grid-column:1/-1;height:2px;background:#006868}.blk .bar i{display:block;height:100%;background:var(--yel)}
+.lens span{display:none}
+.lens[aria-pressed=true]{grid-column:1/-1;background:var(--green);color:var(--white);padding:3px 6px}
+.lens[aria-pressed=true] i{color:var(--yel)}
+.lens[aria-pressed=true] span{display:block;color:var(--white)}
+.note{color:var(--soft);margin:6px 0 0}
+/* the log: a blue editor window */
+main>section:last-child{background:var(--bg);color:var(--white)}
+main>section:last-child h2{background:var(--bg)}
+#log{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+#log li{border-left:1px solid var(--hi);padding-left:6px}
+#log li.bad{border-color:#ff5555}
 #log .req{color:var(--yel)}
-#log code{display:block;color:var(--ink);font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:4px}
-#log .meta{color:var(--dim);font-size:12px}
-#blocks{display:grid;gap:6px}
-#lenses{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;margin-top:10px}
-.lens span{display:none}.lens[aria-pressed=true] span{display:block}.lens[aria-pressed=true]{grid-column:1/-1}
-.lens{font:inherit;color:var(--ink);background:var(--deep);border:1px solid var(--dim);padding:8px 10px;cursor:pointer;text-align:left;display:grid;gap:2px}
-.lens b{color:var(--yel);font-weight:600}.lens i{color:var(--cyan);font-style:normal;font-size:12px}.lens span{color:var(--dim);font-size:12px;line-height:1.35}
-.lens[aria-pressed=true],.chip[aria-pressed=true]{border-color:var(--yel);background:#000}
-.blk{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;text-align:left;padding:8px 10px}
-.blk b{color:var(--yel);font-weight:600}.blk span{color:var(--dim);font-size:12px}
-.blk .bar{grid-column:1/-1;height:4px;background:#000}.blk .bar i{display:block;height:100%;background:var(--cyan)}
-.note{color:var(--dim);font-size:13px;margin:8px 0 0}
+#log code{display:block;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
+#log .meta{color:var(--hi)}
+#status{position:fixed;left:0;right:0;bottom:0;z-index:2;min-height:var(--row);padding:3px 8px;background:var(--grey);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 [hidden]{display:none!important}
-#status{color:var(--dim);font-size:13px;min-height:20px;margin-top:8px}
+/* phones: bigger targets, and iOS zooms the page on inputs under 16px */
+@media(max-width:900px){:root{--t:13px;--row:40px}.app{grid-template-columns:minmax(0,1fr)}main{max-height:none}.go,.chip{min-height:36px}.blk,.lens{padding:8px 6px}input{font-size:16px}#status{white-space:normal;min-height:0}}
 </style>
 </head>
 <body>
