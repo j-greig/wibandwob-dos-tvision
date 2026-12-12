@@ -1,0 +1,78 @@
+// Live blocks for the Lenses tab's Follow mode: a browser port of fetch_rich.py. NanoLive.latest(after) resolves to the
+// newest block in rich.js's shape when its number is above `after`, to null when there is no newer one, and rejects
+// when the page cannot reach the network (a published artifact): the caller then replays the recorded blocks.
+// Public node and openchain signature lookup; no key.
+(function (root) {
+  var RPC = 'https://ethereum-rpc.publicnode.com', SIG = 'https://api.openchain.xyz/signature-database/v1/lookup?filter=true&function=';
+  var TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef', names = {}, syms = {};
+  function rpc(method, params) {
+    return fetch(RPC, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: method, params: params }) })
+      .then(function (r) { return r.json(); }).then(function (j) { return j.result; });
+  }
+  function hexBytes(h) { var o = []; for (var i = 2; i + 1 < h.length; i += 2) o.push(parseInt(h.substr(i, 2), 16)); return o; }
+  function utf8(bytes) { try { return new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(bytes)); } catch (e) { return null; } }
+  function abiString(h) {
+    if (!h || h === '0x') return '';
+    var b = hexBytes(h), s;
+    if (b.length === 32) s = utf8(b.filter(function (x) { return x; }));
+    else { var n = 0; for (var i = 60; i < 64; i++) n = n * 256 + (b[i] || 0); s = utf8(b.slice(64, 64 + Math.min(n, 64))); }
+    return (s || '').replace(/[^\x20-\x7e]/g, '').trim().slice(0, 14);
+  }
+  function readable(inp) {
+    if (!inp || inp.length < 10) return '';
+    var s = utf8(hexBytes(inp)); if (s === null) return '';
+    s = s.replace(/^\0+|\0+$/g, '').trim();
+    if (s.length >= 4 && !/[\x00-\x1f\x7f]/.test(s) && (s.match(/[A-Za-z]/g) || []).length >= s.length * 0.5) return s.slice(0, 160);
+    return '';
+  }
+  function symbol(addr) {
+    if (addr in syms) return Promise.resolve(syms[addr]);
+    return rpc('eth_call', [{ to: addr, data: '0x95d89b41' }, 'latest']).then(abiString, function () { return ''; })
+      .then(function (s) { return s || rpc('eth_call', [{ to: addr, data: '0x06fdde03' }, 'latest']).then(abiString, function () { return ''; }); })
+      .then(function (s) { return (syms[addr] = s || ''); });
+  }
+  function build(b, receipts) {
+    var rc = {}, base = parseInt(b.baseFeePerGas || '0x0', 16), ents = [], idx = {}, called = {}, txs = [], xfers = [], texts = [], want = {};
+    (receipts || []).forEach(function (r) { rc[r.transactionHash] = r; });
+    function ent(a) { a = (a || '0x0').toLowerCase(); if (!(a in idx)) { idx[a] = ents.length; ents.push([a, 0]); } return idx[a]; }
+    b.transactions.forEach(function (t) {
+      var r = rc[t.hash] || {}, inp = t.input || '0x', txt = readable(inp);
+      if (txt) texts.push(txt);
+      var m = inp.length >= 10 && !txt ? inp.slice(0, 10) : '';
+      if (m && !(m in names)) want[m] = 1;
+      var f = ent(t.from), to = ent(t.to || '0xcreate');
+      if (m) { ents[to][1] = 1; called[to] = (called[to] || 0) + 1; }
+      var tip = Math.max(0, parseInt(r.effectiveGasPrice || t.gasPrice || '0x0', 16) - base) / 1e9;
+      txs.push([f, to, Math.round(parseInt(t.value, 16) / 1e14) / 1e4, Math.floor(parseInt(r.gasUsed || '0x0', 16) / 1000), Math.round(tip * 1000) / 1000, m, (r.status || '0x1') === '0x1' ? 1 : 0]);
+      (r.logs || []).forEach(function (lg) {
+        var tp = lg.topics || [];
+        if (tp.length === 3 && tp[0] === TRANSFER && xfers.length < 400) {
+          var tok = ent(lg.address); ents[tok][1] = 1; called[tok] = (called[tok] || 0) + 1;
+          xfers.push([tok, ent('0x' + tp[1].slice(26)), ent('0x' + tp[2].slice(26))]);
+        }
+      });
+    });
+    var top = Object.keys(called).sort(function (x, y) { return called[y] - called[x]; }).slice(0, 14).map(Number), sel = Object.keys(want);
+    var lookups = top.map(function (i) { return symbol(ents[i][0]).then(function (s) { if (s) ents[i].push(s); }); });
+    for (var i = 0; i < sel.length; i += 40) {
+      lookups.push(fetch(SIG + sel.slice(i, i + 40).join(',')).then(function (r) { return r.json(); }).then(function (j) {
+        var fn = (j.result || {}).function || {};
+        Object.keys(fn).forEach(function (s) { names[s] = fn[s] && fn[s][0] ? fn[s][0].name.split('(')[0] : ''; });
+      }, function () {}));
+    }
+    return Promise.all(lookups).then(function () {
+      txs.forEach(function (t) { if (t[5]) t[5] = names[t[5]] || t[5].slice(0, 6); });
+      return { number: parseInt(b.number, 16), hash: b.hash, time: parseInt(b.timestamp, 16), full: Math.round(parseInt(b.gasUsed, 16) / parseInt(b.gasLimit, 16) * 1000) / 1000,
+        baseFeeGwei: Math.round(base / 1e6) / 1e3, txs: txs, xfers: xfers, texts: texts.slice(0, 10), live: true,
+        ents: ents.map(function (e) { return [e.length > 2 ? e[2] : e[0].slice(0, 6) + '…' + e[0].slice(-2), e[1], e.length > 2 ? 1 : 0]; }) };
+    });
+  }
+  function latest(after) {
+    return rpc('eth_getBlockByNumber', ['latest', true]).then(function (b) {
+      if (!b || !b.transactions) throw new Error('no block');
+      if (parseInt(b.number, 16) <= (after || 0)) return null;
+      return rpc('eth_getBlockReceipts', [b.number]).then(function (rcp) { return build(b, rcp); });
+    });
+  }
+  root.NanoLive = { latest: latest };
+})(typeof window !== 'undefined' ? window : globalThis);

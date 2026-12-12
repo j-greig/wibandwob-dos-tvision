@@ -77,6 +77,7 @@ h2{font-size:14px;margin:0 0 8px;color:var(--cyan);font-weight:600}
     <div id="paneLens" hidden>
       <h2>One block, many readings</h2>
       <div class="chips" id="rblocks"></div>
+      <p class="note" id="follownote"></p>
       <div id="lenses"></div>
       <p class="note">The model opens and names the windows from plain sentences (see the log). The block decides what lives inside them. "Play all" shows each lens for 12 seconds. Score makes sound.</p>
     </div>
@@ -93,6 +94,7 @@ h2{font-size:14px;margin:0 0 8px;color:var(--cyan);font-weight:600}
 <script src="fonts.js"></script>
 <script src="blocks.js"></script>
 <script src="rich.js"></script>
+<script src="live.js"></script>
 <script src="art.js"></script>
 <script src="pictures.js"></script>
 <script src="nano.js"></script>
@@ -228,11 +230,37 @@ h2{font-size:14px;margin:0 0 8px;color:var(--cyan);font-weight:600}
 
   // ---------------- Lenses tab ----------------
   const rich = window.RICH || [], LZ = window.NanoLenses;
-  let rb = rich.length - 1, token = 0;
+  let rb = rich.length - 1, token = 0, curLens = '', following = false, rotating = false, followTok = 0;
+  // Follow: bring in each new block and replay the lens on it. Live from a public node where the page may use the
+  // network (live.js); a published artifact may not, so there it walks the recorded blocks round and round.
+  async function follow() {
+    const my = ++followTok;
+    while (following && my === followTok) {
+      let nb = null, live = true;
+      try { nb = await window.NanoLive.latest(Math.max.apply(null, rich.map(b => b.number))); } catch (e) { live = false; }
+      if (my !== followTok || !following) return;
+      if (live && !nb) { await sleep(3000); continue; }
+      if (live) { rich.push(nb); if (rich.length > 80) rich.shift(); rb = rich.length - 1; }
+      else rb = (rb + 1) % rich.length;
+      $('follownote').textContent = live ? 'Following Ethereum live from a public node: a new block about every 12 seconds.'
+        : 'This page cannot reach the network here, so it replays ' + rich.length + ' recorded blocks in order. The copy you run yourself follows the chain live.';
+      let lens = LZ.list.find(l => l.id === curLens) || LZ.list[LZ.list.length - 1];
+      if (rotating) lens = LZ.list[(LZ.list.indexOf(lens) + 1) % LZ.list.length];
+      const t0 = Date.now(), tk = token + 1;
+      await playLens(lens);
+      while (following && my === followTok && token === tk && Date.now() - t0 < 12000) await sleep(200);
+    }
+  }
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   function drawPickers(active) {
-    $('rblocks').innerHTML = rich.map((b, i) => `<button class="chip" data-i="${i}" aria-pressed="${i === rb}">block ${b.number} · ${b.txs.length} txs</button>`).join('') +
+    if (active) curLens = active;
+    const from = Math.max(0, Math.min(rb - 2, rich.length - 6));
+    $('rblocks').innerHTML = rich.slice(from, from + 6).map((b, k) => `<button class="chip" data-i="${from + k}" aria-pressed="${from + k === rb}">block ${b.number} · ${b.txs.length} txs${b.live ? ' · live' : ''}</button>`).join('') +
+      `<button class="chip" id="follow" aria-pressed="${following}">${following ? 'Following' : 'Follow blocks'}</button>` +
+      `<button class="chip" id="rotate" aria-pressed="${rotating}">Change lens each block</button>` +
       '<button class="chip" id="playAll">Play all</button>';
+    $('lenses').dataset.active = curLens;
+    active = curLens;
     $('lenses').innerHTML = LZ.list.map(l => `<button class="lens" data-id="${l.id}" aria-pressed="${l.id === active}"><b>${esc(l.name)}</b><i>after ${esc(l.by)}</i><span>${esc(l.blurb)}</span></button>`).join('');
   }
   async function playLens(lens) {
@@ -282,6 +310,9 @@ h2{font-size:14px;margin:0 0 8px;color:var(--cyan);font-weight:600}
   });
   $('rblocks').addEventListener('click', async e => {
     const el = e.target.closest('.chip'); if (!el) return;
+    if (el.id === 'follow') { following = !following; drawPickers(); if (following) follow(); else followTok++; return; }
+    if (el.id === 'rotate') { rotating = !rotating; drawPickers(); return; }
+    following = false; followTok++;
     if (el.id === 'playAll') {
       const my = token + 1;
       for (const l of LZ.list) { await playLens(l); if (token > my + LZ.list.indexOf(l)) return; await sleep(12000); if (token !== my + LZ.list.indexOf(l)) return; }

@@ -46,7 +46,7 @@ def main():
     out = Path(args[0]); out.mkdir(parents=True, exist_ok=True)
     model = Path(args[1]) if len(args) > 1 else HERE.parent / "nano.bin"
     (out / "config.js").write_text(f"window.NANO_ENGINE = '{'canvas' if canvas else 'film'}';\n")
-    for f in ["index.html", "nano.js", "desk.js", "screen.js", "blocks.js", "lenses.js", "rich.js", "pictures.js"]:
+    for f in ["index.html", "nano.js", "desk.js", "screen.js", "blocks.js", "lenses.js", "rich.js", "pictures.js", "live.js"]:
         shutil.copy(HERE / f, out / f)
     (out / "weights.js").write_text("window.NANO_B64 = '" + base64.b64encode(model.read_bytes()).decode() + "';\n")
     (out / "fonts.js").write_text(fonts_js())
