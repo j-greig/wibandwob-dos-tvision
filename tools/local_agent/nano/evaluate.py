@@ -39,6 +39,7 @@ def main() -> int:
     ap.add_argument("--api", default="http://127.0.0.1:8191")
     ap.add_argument("--set", default="both", choices=["eval", "para", "both"])
     ap.add_argument("--out", default="")
+    ap.add_argument("--para", default=str(HERE / "paraphrases.jsonl"), help="jsonl rows with base and goal")
     ap.add_argument("-v", action="store_true")
     a = ap.parse_args()
     predict = load_predictor(a.model)
@@ -48,9 +49,11 @@ def main() -> int:
     if a.set in ("eval", "both"):
         items += [("eval", g["id"], g["goal"], g) for g in goals.values() if g["category"] != "primer"]
     if a.set in ("para", "both"):
-        for l in (HERE / "paraphrases.jsonl").read_text().splitlines():
+        for l in Path(a.para).read_text().splitlines():
             if l.strip():
                 p = json.loads(l)
+                if p["base"] not in goals or goals[p["base"]]["category"] == "primer":
+                    continue
                 items.append(("para", p["base"], p["goal"], goals[p["base"]]))
     stats = defaultdict(lambda: [0, 0])
     rows = []
