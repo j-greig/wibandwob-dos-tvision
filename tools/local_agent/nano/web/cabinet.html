@@ -70,6 +70,7 @@ button.b[aria-pressed="true"] { background: var(--cyan); }
 #cut .now { background: #1a1a5a; outline: 1px solid currentColor; }
 #pboxes .pnl-body { max-height: 30vh; }
 #boxes div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#boxes a { color: inherit; text-decoration: underline dotted; } #boxes .tg { margin-top: 3px; }
 #boxes .p { color: var(--cyan); } #boxes .m { color: var(--yellow); } #boxes .d { color: var(--grey); }
 #voice-credit:empty { display: none; }
 #pabout .pnl-body div + div { margin-top: 4px; }
@@ -287,11 +288,13 @@ body.nopanels aside, body.nopanels #hide { display: none; } body.nopanels #showt
     $('blk').innerHTML = 'No. ' + b.number + (b.live ? ' · live' : ' · recorded') + '<br>' + n + ' txs · ' + Math.round((b.full || 0) * 100) + '% gas · ' +
       (b.baseFeeGwei || 0).toFixed(3) + ' gwei<br>hash ' + esc(String(b.hash).slice(0, 18)) + '…' + legend(b, r, mn);
     $('boxes').innerHTML = r.rows.map(function (x) {
-      var no = x.no ? (x.no < 10 ? '0' : '') + x.no : 'roof';
-      var h = '<div>' + no + ' ' + esc(x.holds || 'empty') + '</div>';
+      var t = x.tag || { no: x.no ? (x.no < 10 ? '0' : '') + x.no : 'roof' };
+      var h = '<div class="tg">' + t.no + (t.hash ? ' <a href="https://etherscan.io/tx/' + esc(t.hash) + '" target="_blank" rel="noopener">' + esc(NanoCabinet.shortHash(t.hash)) + '</a>' : ' <span class="d">no tx</span>') +
+        (t.method ? ' · ' + esc(t.method) : '') + (t.eth ? ' · ' + esc(t.eth) : '') + '</div>';
+      h += '<div>   ' + esc(x.holds || 'empty') + (x.screen ? ' <span class="d">' + esc(x.screen) + '</span>' : '') + '</div>';
       if (x.prog) h += '<div class="p">   ' + esc(x.prog) + (x.matched === false ? ' <span class="d">(nearest fit)</span>' : '') + '</div>';
       return h;
-    }).join('') + (r.sign ? '<div class="m">roof sign ' + esc(r.sign.word) + ' (' + esc(r.sign.font) + ')</div>' : '');
+    }).join('') + (r.sign ? '<div class="m">roof sign ' + esc(r.sign.word) + ' (' + esc(r.sign.font) + ') <span class="d">from ' + esc(r.sign.rule || '') + '</span></div>' : '');
     if (fresh) { startFeed(b); startCut(b); }
     timeline();
     fit();

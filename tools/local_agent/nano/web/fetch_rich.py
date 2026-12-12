@@ -67,11 +67,19 @@ def symbol(addr):
     return ""
 
 
+def extra_text(h):
+    """The builder's tag in extraData, when it is printable text."""
+    s = "".join(chr(c) if 32 <= c < 127 else " " for c in bytes.fromhex((h or "0x")[2:]))
+    s = " ".join(s.split())
+    return s[:32] if sum(c.isalpha() for c in s) >= 3 else ""
+
+
 def main():
     n = int(sys.argv[1]) if len(sys.argv) > 1 else 6
-    head = int(post("eth_blockNumber", []), 16)
+    # optional second argument: the first block number (re-fetch a recorded run); default: the last n blocks
+    first = int(sys.argv[2]) if len(sys.argv) > 2 else int(post("eth_blockNumber", []), 16) - n + 1
     out, sig_want = [], set()
-    for num in range(head - n + 1, head + 1):
+    for num in range(first, first + n):
         b = post("eth_getBlockByNumber", [hex(num), True])
         rc = {r["transactionHash"]: r for r in (post("eth_getBlockReceipts", [hex(num)]) or [])}
         base = int(b.get("baseFeePerGas", "0x0"), 16)
@@ -83,8 +91,10 @@ def main():
                 idx[a] = len(ents); ents.append([a, 0])
             return idx[a]
 
-        txs, xfers, texts, called = [], [], [], Counter()
+        txs, xfers, texts, called, txh = [], [], [], Counter(), []
+        miner = ent(b.get("miner"))
         for t in b["transactions"]:
+            txh.append(t["hash"])
             r = rc.get(t["hash"], {})
             inp = t.get("input") or "0x"
             txt = readable(inp)
@@ -111,6 +121,8 @@ def main():
         out.append({"number": num, "hash": b["hash"], "time": int(b["timestamp"], 16),
                     "full": round(int(b["gasUsed"], 16) / int(b["gasLimit"], 16), 3), "baseFeeGwei": round(base / 1e9, 3),
                     "txs": txs, "xfers": xfers, "texts": texts[:10],
+                    "txh": txh, "miner": miner, "extra": extra_text(b.get("extraData")), "parent": b.get("parentHash"),
+                    "stateRoot": b.get("stateRoot"), "addrs": [e[0] for e in ents],
                     "ents": [[e[2] if len(e) > 2 else e[0][:6] + "…" + e[0][-2:], e[1], 1 if len(e) > 2 else 0] for e in ents]})
         print(num, len(txs), "txs", len(xfers), "transfers", len(ents), "entities", flush=True)
     names, want = {}, sorted(sig_want)

@@ -25,6 +25,11 @@
     if (s.length >= 4 && !/[\x00-\x1f\x7f]/.test(s) && (s.match(/[A-Za-z]/g) || []).length >= s.length * 0.5) return s.slice(0, 160);
     return '';
   }
+  function extraText(h) {   // the builder's tag in extraData, when it is printable text
+    var s = String.fromCharCode.apply(null, hexBytes(h || '0x'));
+    s = s.replace(/[^\x20-\x7e]/g, ' ').replace(/\s+/g, ' ').trim();
+    return (s.match(/[A-Za-z]/g) || []).length >= 3 ? s.slice(0, 32) : '';
+  }
   function symbol(addr) {
     if (addr in syms) return Promise.resolve(syms[addr]);
     return rpc('eth_call', [{ to: addr, data: '0x95d89b41' }, 'latest']).then(abiString, function () { return ''; })
@@ -35,7 +40,9 @@
     var rc = {}, base = parseInt(b.baseFeePerGas || '0x0', 16), ents = [], idx = {}, called = {}, txs = [], xfers = [], texts = [], want = {};
     (receipts || []).forEach(function (r) { rc[r.transactionHash] = r; });
     function ent(a) { a = (a || '0x0').toLowerCase(); if (!(a in idx)) { idx[a] = ents.length; ents.push([a, 0]); } return idx[a]; }
+    var txh = [], miner = ent(b.miner);
     b.transactions.forEach(function (t) {
+      txh.push(t.hash);
       var r = rc[t.hash] || {}, inp = t.input || '0x', txt = readable(inp);
       if (txt) texts.push(txt);
       var m = inp.length >= 10 && !txt ? inp.slice(0, 10) : '';
@@ -63,7 +70,8 @@
     return Promise.all(lookups).then(function () {
       txs.forEach(function (t) { if (t[5]) t[5] = names[t[5]] || t[5].slice(0, 6); });
       return { number: parseInt(b.number, 16), hash: b.hash, time: parseInt(b.timestamp, 16), full: Math.round(parseInt(b.gasUsed, 16) / parseInt(b.gasLimit, 16) * 1000) / 1000,
-        baseFeeGwei: Math.round(base / 1e6) / 1e3, txs: txs, xfers: xfers, texts: texts.slice(0, 10), live: true,
+        baseFeeGwei: Math.round(base / 1e6) / 1e3, txs: txs, xfers: xfers, texts: texts.slice(0, 10), live: true, txh: txh, miner: miner, extra: extraText(b.extraData), parent: b.parentHash, stateRoot: b.stateRoot,
+        addrs: ents.map(function (e) { return e[0]; }),
         ents: ents.map(function (e) { return [e.length > 2 ? e[2] : e[0].slice(0, 6) + '…' + e[0].slice(-2), e[1], e.length > 2 ? 1 : 0]; }) };
     });
   }

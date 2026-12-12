@@ -160,19 +160,24 @@
   function autoMonitor(b) { var f = b.full || 0; for (var i = 0; i < AUTO.length; i++) if (f < AUTO[i][0]) return AUTO[i][1]; return 'ega'; }
   function autoRule() { return 'Auto: gas <35% Mono · <55% Green · <75% DOS · <88% Amber · else EGA'; }
   // one transaction per box: the first unused tx whose method (or token, or text) gave the box its word
+  function fitsWord(b, t, w) {   // the tx's method, or the token it called, is the word
+    if (split(txm(t)).indexOf(w) >= 0) return true;
+    if (!Array.isArray(t)) return false;
+    var ents = b.ents || [];
+    return [t[0], t[1]].some(function (i) { return ents[i] && ents[i][2] && String(ents[i][0]).toLowerCase() === w; });
+  }
+  function countWord(b, w) { return (b.txs || []).filter(function (t) { return fitsWord(b, t, w); }).length; }
   function assignTxs(b, rows) {
     var txs = b.txs || [], used = new Set(), tips = txs.map(function (t) { return Array.isArray(t) ? t[4] : (t.tip || 0); }).sort(function (a, c) { return a - c; });
-    var med = tips.length ? tips[Math.floor(tips.length / 2)] : 0, ents = b.ents || [];
-    function fits(t, w) {
-      if (split(txm(t)).indexOf(w) >= 0) return true;
-      if (!Array.isArray(t)) return false;
-      return [t[0], t[1]].some(function (i) { return ents[i] && ents[i][2] && String(ents[i][0]).toLowerCase() === w; });
-    }
+    var med = tips.length ? tips[Math.floor(tips.length / 2)] : 0;
+    function fits(t, w) { return fitsWord(b, t, w); }
+    rows.forEach(function (row) { if (row.ti >= 0) used.add(row.ti); });
     var next = 0;
     rows.forEach(function (row) {
       var ti = -1, i;
-      if (row.word) for (i = 0; i < txs.length; i++) if (!used.has(i) && fits(txs[i], row.word)) { ti = i; break; }
-      if (ti < 0) { while (next < txs.length && used.has(next)) next++; if (next < txs.length) ti = next; }
+      if ('ti' in row) ti = row.ti;
+      else if (row.word) for (i = 0; i < txs.length; i++) if (!used.has(i) && fits(txs[i], row.word)) { ti = i; break; }
+      if (ti < 0 && !('ti' in row)) { while (next < txs.length && used.has(next)) next++; if (next < txs.length) ti = next; }
       if (ti >= 0) used.add(ti);
       var t = txs[ti];
       row.ti = ti; row.kind = row.holds && /^panel/.test(row.holds) ? 'pn' : kindOf(t);
@@ -241,7 +246,7 @@
       });
     });
     (' ' + (n < 10 ? '0' : '') + n + ' ').split('').forEach(function (ch, i) { S.put(x0 + 2 + i, yb, ch, zf, 'no'); });
-    return [x0, x1, yt, yb];
+    return [x0, x1, yt, yb, [x0 + 2, yb, x1 - x0 - 3, zf]];
   }
 
   function frame(title, body, w, style) {
@@ -252,6 +257,92 @@
   function pad(s, n) { s = String(s); return s.length >= n ? s.slice(0, n) : ' '.repeat(n - s.length) + s; }
   function rpad(s, n) { s = String(s); return (s + ' '.repeat(n)).slice(0, n); }
   function utc(t) { var d = new Date(t * 1000); return d.toISOString().slice(11, 16); }
+
+  // ---------- chain facts: specimen tags, wallet creatures, screens on house drawings ----------
+  function shortHash(h) { h = String(h || ''); return h.length > 10 ? h.slice(0, 6) + '…' + h.slice(-2) : h; }
+  function shortAddr(a) { a = String(a || ''); return a.length > 12 ? a.slice(0, 6) + '…' + a.slice(-4) : a; }
+  function ethStr(v) { v = v || 0; return v >= 100 ? v.toFixed(0) : v >= 1 ? v.toFixed(2) : v.toFixed(4); }
+  function methodName(t) { if (!t) return ''; var m = txm(t); return m || ((Array.isArray(t) ? t[2] : 0) > 0 ? 'send ETH' : 'call'); }
+  // the tag on a box's lower edge and in the box list: number, tx hash, method, value
+  function tagParts(b, row) {
+    var t = (b.txs || [])[row.ti], o = { no: row.no ? (row.no < 10 ? '0' : '') + row.no : 'roof' };
+    if (t) {
+      o.hash = b.txh ? b.txh[row.ti] : '';
+      o.eth = Array.isArray(t) && t[2] ? ethStr(t[2]) + ' ETH' : '';
+      o.method = txm(t) || (o.eth ? '' : 'call');
+    }
+    return o;
+  }
+  function tagText(o, room) {
+    var parts = [o.no].concat(o.hash ? [shortHash(o.hash)] : [], o.method ? [o.method] : [], o.eth ? [o.eth] : []), out = '';
+    for (var i = 0; i < parts.length; i++) {
+      var sep = out ? (i > 1 ? ' · ' : ' ') : '', left = room - 2 - out.length - sep.length, w = parts[i];
+      if (w.length > left) { if (i === 2 && left >= 5) out += sep + w.slice(0, left - 1) + '…'; break; }
+      out += sep + w;
+    }
+    return ' ' + out + ' ';
+  }
+  // A wallet drawn from its own address: twenty bytes pick head, eyes, mouth, a mirrored body and feet.
+  var TOPS = ['  /\\ /\\  ', '  .---.  ', '   \\|/   ', '  _n_n_  ', '  .-^-.  ', '  o   o  ', '  _____  ', '  ~~~~~  '];
+  var SIDES = ['()', '[]', '{}', '<>', '||', '()', '[]', '{}'];
+  var EYES = 'oO@*^-.0x+';
+  var MOUTH = '_vwo-~=u';
+  var FILL = ' .:+*#%=';
+  var FEET = [' _/   \\_ ', '  /   \\  ', '  || ||  ', '  ^^ ^^  ', '  d   b  ', ' (_) (_) ', '  /\\ /\\  ', '  ][ ][  '];
+  function creature(addr) {
+    var h = String(addr || '').replace(/^0x/, ''), by = [];
+    for (var i = 0; i < 40; i += 2) by.push(parseInt(h.substr(i, 2), 16) || 0);
+    var sd = SIDES[by[1] & 7], e1 = EYES[by[2] % EYES.length], e2 = by[3] & 1 ? EYES[by[4] % EYES.length] : e1;
+    function mir(a, b2, c) { var x = FILL[a & 7], y = FILL[b2 & 7], z = FILL[c & 7]; return x + y + z + y + x; }
+    var arms = by[17] & 3;
+    return [TOPS[by[0] & 7],
+      ' ' + sd[0] + ' ' + e1 + MOUTH[by[5] & 7] + e2 + ' ' + sd[1] + ' ',
+      ' /' + mir(by[6], by[7], by[8]) + '\\ ',
+      (arms === 1 ? '-' : arms === 2 ? '\\' : ' ') + '|' + mir(by[9], by[10], by[11]) + '|' + (arms === 1 ? '-' : arms === 2 ? '/' : ' '),
+      ' \\' + mir(by[12], by[13], by[14]) + '/ ',
+      FEET[by[15] & 7]].map(function (l) { return l.replace(/\s+$/, ''); });
+  }
+  function busiestSender(b) {
+    var n = {}, best = -1;
+    (b.txs || []).forEach(function (t) { n[t[0]] = (n[t[0]] || 0) + 1; if (best < 0 || n[t[0]] > n[best]) best = t[0]; });
+    return best < 0 ? null : { ent: best, count: n[best] };
+  }
+  // Screens on house drawings: [row, col, width, height] inside the drawing, and what the block writes there.
+  var SCREENS = {
+    'prop-terminal-computer': [2, 3, 16, 4, 'the box\'s nano request, its program, the block\'s top method', function (c) {
+      var a = c.ask || { word: 'block', prog: 'block ' + c.b.number };
+      return ['$ nano ' + a.word, '> ' + String(a.prog).replace(/\s*\$\w\s*/, ' ').replace(/"\s*|\s*"/g, ''), '×' + c.top[1] + ' ' + c.top[0], '$_'];
+    }],
+    'prop-tv-set': [8, 3, 14, 5, 'the box\'s transaction', function (c) {
+      var t = c.t;
+      if (!t) return ['', ' no signal', '', ' block ' + String(c.b.number).slice(-5), ''];
+      return ['tx ' + shortHash(c.hash), methodName(t), ethStr(t[2]) + ' ETH', 'gas ' + t[3] + 'k', 'tip ' + t[4] + ' gw'];
+    }],
+    'prop-computer': [3, 4, 7, 2, 'the first bytes of the block hash', function (c) { var h = String(c.b.hash).slice(2); return [h.slice(0, 7), h.slice(7, 14)]; }],
+    'prop-till': [1, 9, 15, 1, 'ETH moved in the block', function (c) { var v = 'ETH ' + ethStr(c.eth); var p = Math.max(0, Math.floor((15 - v.length) / 2)); return [' '.repeat(p) + v]; }],
+    'prop-ouija-board': [1, 20, 11, 1, 'the block\'s top method', function (c) { return [' ' + (mwords(c.top[0])[0] || c.top[0]).toUpperCase().slice(0, 9)]; }]
+  };
+  function screen(S, p, c) {
+    var sc = SCREENS[p.e.id]; if (!sc) return false;
+    var L = sc[5](c);
+    for (var j = 0; j < sc[3]; j++) {
+      var l = String(L[j] || '').slice(0, sc[2]);
+      for (var i = 0; i < sc[2]; i++) S.put(p.x + sc[1] + i, p.y + sc[0] + j, l[i] || ' ', p.z, 'pn');
+    }
+    return sc[4];
+  }
+  // after the transactions are dealt out: write tags, screens and creature captions with each box's own facts
+  function chainFacts(S, b, rows, asks) {
+    var top = methodCounts(b)[0] || ['transfer', 0], eth = (b.txs || []).reduce(function (s, t) { return s + (t[2] || 0); }, 0);
+    rows.forEach(function (row) {
+      S.cur = row.step;
+      var tp = tagParts(b, row); row.tag = tp;
+      if (row.lab) tagText(tp, row.lab[2]).split('').forEach(function (ch, i) { S.put(row.lab[0] + i, row.lab[1], ch, row.lab[3], 'no'); });
+      var c = { b: b, t: (b.txs || [])[row.ti], hash: tp.hash, ask: row.ask, top: top, eth: eth };
+      (row.places || []).forEach(function (p) { var r = screen(S, p, c); if (r) row.screen = 'screen: ' + r; });
+    });
+    S.cur = 0;
+  }
 
   // Panels: what the block is, as a museum card, a WibWob-DOS listing, a terminal and a micrograph.
   function panelInfo(b, nboxes) {
@@ -283,6 +374,13 @@
     var singles = []; boxes.forEach(function (bx, i) { if (bx[4] === 'single') singles.push(i); });
     var slots = {}; rnd.sample(singles, Math.min(traits.length, singles.length)).forEach(function (i, k) { slots[i] = traits[k]; });
     var all = boxes.map(function (_, i) { return i; }), house = new Set(rnd.sample(all, Math.ceil(boxes.length * 0.6)));
+    var beings = {}, sender = busiestSender(b);   // the block builder and the busiest sender, each drawn from its address
+    if (b.addrs) {
+      var free1 = singles.filter(function (i) { return !(i in slots); }), who = [];
+      if (b.miner != null && b.addrs[b.miner]) who.push({ role: 'builder', ent: b.miner });
+      if (sender && sender.ent !== b.miner && b.addrs[sender.ent]) who.push({ role: 'sender', ent: sender.ent, count: sender.count });
+      rnd.sample(free1, Math.min(who.length, free1.length)).forEach(function (i, k) { beings[i] = who[k]; });
+    }
     function ask(word, primer) {
       var say = primer ? 'a primer about ' + word : 'show me a ' + word;
       var prog = model ? model.program(say) : (primer ? 'primer' : 'picture') + ' $a " ' + word + ' "';
@@ -297,10 +395,21 @@
       S.cur = n;
       var r = cube(S, c, l, w, h, n), x0 = r[0], x1 = r[1], yt = r[2], yb = r[3];
       var iw = x1 - x0 - 3, ih = yb - yt - 2, lx = x0 + 2, floor = yb - 1, z = 5 + l * 0.01 + c * 0.001;
-      var row = { no: n, shape: shape };
+      var row = { no: n, shape: shape, step: n, lab: r[4], places: [] };
+      if (k in beings) {
+        var bg = beings[k], ad = b.addrs[bg.ent], CL = creature(ad), cd = dims(CL);
+        var cap = bg.role === 'builder' ? 'block builder' : 'sent ' + bg.count + ' txs';
+        var L2 = CL.concat(['', cap]), d3 = dims(L2), cx = lx + Math.floor((iw - d3[0]) / 2), cy = floor - d3[1] + 1;
+        S.place(CL, cx + Math.floor((d3[0] - cd[0]) / 2), cy, z, 'primer');
+        S.place([cap], cx + Math.floor((d3[0] - cap.length) / 2), cy + d3[1] - 1, z, 'pn');
+        var mine = -1; (b.txs || []).forEach(function (t, i) { if (mine < 0 && t[0] === bg.ent) mine = i; });
+        row.ti = mine; row.addr = ad; row.role = bg.role;
+        row.holds = (bg.role === 'builder' ? 'block builder ' : 'busiest sender ') + shortAddr(ad) + ', drawn from its address bytes';
+        rows.push(row); return;
+      }
       if (k in slots) {
         var t = slots[k], L;
-        if (t === 'cli') { var a0 = ask(nextWord(), false); L = panelCli(b, a0); row.word = a0.word; row.prog = a0.prog; }
+        if (t === 'cli') { var a0 = ask(nextWord(), false); L = panelCli(b, a0); row.word = a0.word; row.prog = a0.prog; row.ask = a0; }
         else L = t === 'info' ? panelInfo(b, boxes.length) : t === 'dos' ? panelDos(b) : panelGraph(b);
         var d = dims(L);
         S.box(L, lx + Math.floor((iw - d[0]) / 2), floor - d[1] + 1 - Math.floor((ih - d[1]) / 2), z, 'pn');
@@ -315,22 +424,25 @@
         rows.push(row); return;
       }
       var a = ask(nextWord(), house.has(k)), kind = a.op === 'primer' ? 'primer' : 'jgs';
-      row.word = a.word; row.prog = a.prog;
-      if (shape === 'wide' && rnd() < 0.5) {   // a pinned row of one small specimen, as in an insect drawer
+      row.word = a.word; row.prog = a.prog; row.ask = a;
+      var cnt = countWord(b, a.word);
+      if (shape === 'wide' && cnt >= 2) {   // a pinned row of one small specimen, one per transaction that matches the word (capped)
         var p = choose(rnd, a.word, kind, 14, ih, used, 0.05);
         if (p) {
-          var e = p.e, kk = Math.max(2, Math.min(4, Math.floor((iw + 2) / (e.w + 2))));
-          if (kk * e.w + (kk - 1) * 2 <= iw) {
+          var e = p.e, kk = Math.min(cnt, 6, Math.floor((iw + 2) / (e.w + 2)));
+          if (kk >= 2) {
             var gap = Math.floor((iw - kk * e.w) / (kk + 1));
-            for (var i = 0; i < kk; i++) S.place(e.L, lx + gap + i * (e.w + gap), floor - e.h + 1, z, e.kind);
-            used.add(e.id); row.holds = label(e) + ' ×' + kk; row.matched = p.matched; row.e = e; rows.push(row); return;
+            for (var i = 0; i < kk; i++) { S.place(e.L, lx + gap + i * (e.w + gap), floor - e.h + 1, z, e.kind); row.places.push({ e: e, x: lx + gap + i * (e.w + gap), y: floor - e.h + 1, z: z }); }
+            used.add(e.id); row.holds = label(e) + ' ×' + kk + (kk < cnt ? ' of ' + cnt : '') + ' (' + cnt + ' txs match "' + a.word + '")';
+            row.matched = p.matched; row.e = e; rows.push(row); return;
           }
         }
       }
       var q = choose(rnd, a.word, kind, iw, ih, used, kind === 'primer' ? 0.12 : 0.3);
       if (q) {
         var e2 = q.e, sp = Math.min(2, Math.floor((iw - e2.w) / 2));
-        S.place(e2.L, lx + Math.floor((iw - e2.w) / 2) + rnd.int(-sp, sp), floor - e2.h + 1, z, e2.kind);
+        var ex = lx + Math.floor((iw - e2.w) / 2) + rnd.int(-sp, sp);
+        S.place(e2.L, ex, floor - e2.h + 1, z, e2.kind); row.places.push({ e: e2, x: ex, y: floor - e2.h + 1, z: z });
         used.add(e2.id); row.holds = label(e2); row.matched = q.matched; row.e = e2;
       }
       rows.push(row);
@@ -348,22 +460,34 @@
       runs.sort(function (p, q) { return q[0] - p[0]; });
       var A = runs[0][1], B = runs[0][2], roof = BASE - Math.max.apply(null, hs.slice(A, B + 1)) * PH;
       var fw = (B - A + 1) * PW - 3, fh = roof - top - 2;
-      var cand = bw.words.slice(0, 3).filter(function (w) { return w.length <= 6; }).map(function (w) { return w.toUpperCase(); });
-      var f2 = fitFiglet(rnd, cand.length ? cand : [rnd.pick(WORDS)], BIG, fw, fh, true) || fitFiglet(rnd, [rnd.pick(WORDS)], BIG, fw, fh, true);
+      // the builder's own tag from extraData when it is readable, else the block's top method word
+      var xw = (String(b.extra || '').match(/[A-Za-z]{3,6}/) || [])[0], tw = mwords((methodCounts(b)[0] || [''])[0]).filter(function (w) { return w.length >= 3 && w.length <= 6; })[0];
+      var cand = [], why = [];
+      if (xw) { cand.push(xw.toUpperCase()); why.push('builder tag "' + b.extra + '"'); }
+      if (tw) { cand.push(tw.toUpperCase()); why.push('top method ' + (methodCounts(b)[0] || [''])[0]); }
+      var f2 = null, ci;
+      for (ci = 0; ci < cand.length && !f2; ci++) f2 = fitFiglet(rnd, [cand[ci]], BIG, fw, fh, true);
+      var rule = f2 ? why[ci - 1] : 'house word';
+      f2 = f2 || fitFiglet(rnd, [rnd.pick(WORDS)], BIG, fw, fh, true);
       if (f2) {
         var d2 = dims(f2.L);
         S.place(f2.L, OX + A * PW + 2 + Math.floor((fw - d2[0]) / 2), roof - d2[1] - 1, 4, 'fg');
         for (var s = A; s <= B; s++) sign.add(s);
-        signRow = { word: f2.word, font: f2.font };
+        signRow = { word: f2.word, font: f2.font, rule: rule };
       }
     }
     for (var c2 = 0; c2 < NC; c2++) {   // small things on the other roofs
       if (sign.has(c2) || hs[c2] === NS || rnd() > 0.6) continue;
       var roof2 = BASE - hs[c2] * PH, a2 = ask(nextWord(), true), p2 = choose(rnd, a2.word, 'primer', PW - 4, Math.min(10, roof2 - top - 2), used, 0.1);
-      if (p2) { S.place(p2.e.L, OX + c2 * PW + 2 + rnd.int(0, Math.max(0, PW - 4 - p2.e.w)), roof2 - p2.e.h, 6, p2.e.kind); used.add(p2.e.id); rows.push({ no: null, roof: c2, word: a2.word, prog: a2.prog, holds: label(p2.e), matched: p2.matched, e: p2.e }); }
+      if (p2) {
+        var rx = OX + c2 * PW + 2 + rnd.int(0, Math.max(0, PW - 4 - p2.e.w));
+        S.place(p2.e.L, rx, roof2 - p2.e.h, 6, p2.e.kind); used.add(p2.e.id);
+        rows.push({ no: null, step: boxes.length + 1, roof: c2, word: a2.word, prog: a2.prog, ask: a2, holds: label(p2.e), matched: p2.matched, e: p2.e, places: [{ e: p2.e, x: rx, y: roof2 - p2.e.h, z: 6 }] });
+      }
     }
     S.cur = 0;
     assignTxs(b, rows);
+    chainFacts(S, b, rows, asks);
     'wib&wob'.split('').forEach(function (ch, i) { S.put(W - 9 + i, H - 2, ch, 99, 'sg'); });
     return { monitor: autoMonitor(b), S: S, W: W, H: H, rows: rows, sign: signRow, hs: hs, asks: asks, steps: boxes.length + 1 };
   }
@@ -453,5 +577,5 @@
       pk(pool) + ' ' + pk(syms) + ' ' + pk(pool) + ' ' + pk(syms), 'and ' + P.eth.toFixed(1) + ' ether, moved'];
   }
 
-  root.NanoCabinet = { tones: tones, autoMonitor: autoMonitor, autoRule: autoRule, KINDS: KINDS, MONITORS: MONITORS, build: build, html: html, text: text, talk: talk, cutup: cutup, W: W, H: H };
+  root.NanoCabinet = { creature: creature, SCREENS: SCREENS, shortHash: shortHash, tones: tones, autoMonitor: autoMonitor, autoRule: autoRule, KINDS: KINDS, MONITORS: MONITORS, build: build, html: html, text: text, talk: talk, cutup: cutup, W: W, H: H };
 })(typeof window !== 'undefined' ? window : this);
