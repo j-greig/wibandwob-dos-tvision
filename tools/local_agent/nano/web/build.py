@@ -1,11 +1,11 @@
-"""Assemble the browser demo into one folder: python3 tools/local_agent/nano/web/build.py OUT_DIR [MODEL] [--canvas] [--public]
+"""Assemble the browser demo into one folder: python3 tools/local_agent/nano/web/build.py OUT_DIR [MODEL] [--canvas] [--public] [--blocks=N]
 
 OUT_DIR gets index.html, the scripts, weights.js (the model, base64), fonts.js (figlet fonts from pyfiglet, if
 installed or on PYTHONPATH) and film.html: a copy of tfilm/base/film.html (the on-chain film engine) with an
 empty desk and the postMessage bridge. Open OUT_DIR/index.html over http (python3 -m http.server).
 With --canvas there is no film.html: screen.js draws a stand-in desk from the same commands (a page that
 cannot ship the engine).
-For the claude.ai artifact "WibWob-DOS nano": uv run --with pyfiglet build.py --public --canvas OUT_DIR (no film.html
+For the claude.ai artifact "WibWob-DOS nano": uv run --with pyfiglet build.py --public --canvas --blocks=4 OUT_DIR (no film.html
 there; without pyfiglet fonts.js is empty and big letters fall back to plain text).
 """
 from __future__ import annotations
@@ -48,8 +48,14 @@ def main():
     out = Path(args[0]); out.mkdir(parents=True, exist_ok=True)
     model = Path(args[1]) if len(args) > 1 else HERE.parent / "nano.bin"
     (out / "config.js").write_text(f"window.NANO_ENGINE = '{'canvas' if canvas else 'film'}';\n")
-    for f in ["index.html", "nano.js", "desk.js", "screen.js", "blocks.js", "lenses.js", "rich.js", "pictures.js", "live.js"]:
+    for f in ["index.html", "nano.js", "desk.js", "screen.js", "blocks.js", "lenses.js", "pictures.js", "live.js"]:
         shutil.copy(HERE / f, out / f)
+    rich = (HERE / "rich.js").read_text()
+    keep = next((int(a.split("=")[1]) for a in sys.argv if a.startswith("--blocks=")), 0)
+    if keep:   # only the newest N recorded blocks: Follow replays them when it cannot reach the node
+        head, data = rich.split("window.RICH = ", 1)
+        rich = head + "window.RICH = " + json.dumps(json.loads(data.strip().rstrip(";"))[-keep:], separators=(",", ":")) + ";\n"
+    (out / "rich.js").write_text(rich)
     (out / "weights.js").write_text("window.NANO_B64 = '" + base64.b64encode(model.read_bytes()).decode() + "';\n")
     (out / "fonts.js").write_text(fonts_js())
     sys.path.insert(0, str(HERE.parent))
