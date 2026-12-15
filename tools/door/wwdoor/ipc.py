@@ -56,5 +56,22 @@ class LiveDesk:
         r = call(self.sock, "look_glance", reader=reader, actor="door", source="visitor")
         return r if isinstance(r, dict) else {}
 
+    def changes(self, reader: str, limit: int = 20) -> list[dict]:
+        """What changed on the desk since this reader last looked, as sit events. The first look only sets the
+        reader's starting point and reports nothing."""
+        r = call(self.sock, "look_changes", reader=reader, actor="door", source="visitor")
+        if not isinstance(r, dict) or r.get("first"):
+            return []
+        out = []
+        for key in ("opened", "closed", "moved", "retitled", "content"):
+            for w in r.get(key, []) or []:
+                if isinstance(w, dict):
+                    name = w.get("title") or w.get("type") or w.get("id", "")
+                    out.append({"event": f"desk: {key} {name}".strip()})
+        f = r.get("focus")
+        if isinstance(f, dict) and f.get("to") and f.get("to") != f.get("from"):
+            out.append({"event": f"desk: focus moved to {f['to']}"})
+        return out[:limit]
+
     def sign_guestbook(self, name: str, text: str) -> dict | str:
         return call(self.sock, "guestbook_sign", actor=name, source="visitor", name=name, text=text)

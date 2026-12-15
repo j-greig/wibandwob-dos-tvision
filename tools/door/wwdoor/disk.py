@@ -6,7 +6,7 @@
     SCORE.MID       optional: the same music as notes, on the cast's clock
     GAME.JSON       kind game: rooms, exits and items as data (never code)
     PRIMER.TXT      kind primer: one still picture
-    STORY.STORY     kind story: a desk story; the sandbox plays it once and writes FILM.CAST.GZ
+    STORY.STY     kind story: a desk story; the sandbox plays it once and writes FILM.CAST.GZ
     *.TXT           other text a story or game uses
 
 Names are upper case, 8 characters, then one or two extensions of up to 4. Nothing on a disk is run: a cast is
@@ -21,7 +21,7 @@ from pathlib import Path
 
 LIMIT = 1440 * 1024
 NAME_RE = re.compile(r"^[A-Z0-9_-]{1,8}(\.[A-Z0-9]{1,4}){1,2}$")
-EXTS = {".TXT", ".CAST", ".GZ", ".MP3", ".MID", ".JSON", ".STORY"}
+EXTS = {".TXT", ".CAST", ".GZ", ".MP3", ".MID", ".JSON", ".STY"}
 KINDS = {"film", "story", "game", "primer"}
 FIELDS = ["title", "label", "author", "human", "date", "version", "kind", "disk", "about", "credits", "loop"]
 REQUIRED = ["title", "author", "kind"]
@@ -121,11 +121,11 @@ def load(path: Path, origin: str = "house") -> Disk:
         raise DiskError(f"kind must be one of {sorted(KINDS)}")
     d = Disk(path, meta, files, origin)
     need = {"film": lambda: d.cast_path(), "game": lambda: "GAME.JSON" in files,
-            "primer": lambda: "PRIMER.TXT" in files, "story": lambda: "STORY.STORY" in files}
+            "primer": lambda: "PRIMER.TXT" in files, "story": lambda: "STORY.STY" in files}
     if not need[meta["kind"]]():
         raise DiskError({"film": "a film disk needs FILM.CAST or FILM.CAST.GZ", "game": "a game disk needs GAME.JSON",
                          "primer": "a primer disk needs PRIMER.TXT",
-                         "story": "a story disk needs STORY.STORY"}[meta["kind"]])
+                         "story": "a story disk needs STORY.STY"}[meta["kind"]])
     if meta["kind"] == "game":
         from .game import check_game
         check_game(json.loads((path / "GAME.JSON").read_text(encoding="utf-8")))

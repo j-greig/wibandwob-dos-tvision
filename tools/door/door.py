@@ -104,7 +104,7 @@ def build(door: Door):
 
     @mcp.tool(description="Bring a floppy disk you made. files maps upper-case 8.3 names to contents (text, or "
                           "'base64:...' for MP3, MID, GZ). Needs DISK.TXT (title, kind, about) and one payload: "
-                          "FILM.CAST(.GZ) for film, GAME.JSON for game, PRIMER.TXT for primer, STORY.STORY for story. "
+                          "FILM.CAST(.GZ) for film, GAME.JSON for game, PRIMER.TXT for primer, STORY.STY for story. "
                           "At most 1,474,560 bytes. It is played once in a sandbox and reviewed before the shelf.")
     def submit(visit_id: str, files: dict) -> dict:
         return wrap("submit", lambda: door.submit(visit_id, files), lambda _: visit_id)

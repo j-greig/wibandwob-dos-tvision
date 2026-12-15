@@ -154,7 +154,8 @@ async def visit(session, name: str, checkpoint: Path | None, max_steps: int = 40
 async def run(args) -> dict:
     from mcp import ClientSession
     if args.url:
-        from mcp.client.streamable_http import streamablehttp_client as client
+        from mcp.client import streamable_http as sh
+        client = getattr(sh, "streamable_http_client", None) or getattr(sh, "streamablehttp_client")  # 2.x, 1.x
         ctx = client(args.url)
     else:
         from mcp.client.stdio import StdioServerParameters, stdio_client

@@ -38,6 +38,7 @@ KINDS = ["broken", "confusing", "missing", "slow", "idea"]
 TOOLS = ["arrive", "glance", "sit", "choose", "play", "shelf", "listings", "callers", "feedback", "leave_note",
          "submit", "leave"]
 INSTALL_S, NAG_S = 3.0, 15.0
+DESK_WAIT_S = float(os.environ.get("WWDOS_DOOR_DESK_WAIT", "20"))
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 
@@ -269,8 +270,16 @@ class Door:
         notes = self.score(d) if d else None
         t0 = v["ch_t"]
         k = 0.0
+        live = start_ch == "desk"
+        # the live desk moves in real time: wait between looks, but never hold a caller longer than DESK_WAIT_S
+        real_step = min(every, DESK_WAIT_S / max(1.0, seconds / every)) if live else 0.0
+        if live and not v.get("desk_reader") and self.live():
+            self.live().changes(f"door-{v['id']}")         # this visitor's starting point, once per visit
+            v["desk_reader"] = True
         while k < seconds - 1e-9 and v["t"] < v["budget"]:
             step = min(every, seconds - k, v["budget"] - v["t"])
+            if live and k > 0:
+                time.sleep(real_step)
             if d is not None:
                 seg_before = self._where(d, v["ch_t"])[0]
             frame = self._frame(v, v["ch_t"])
@@ -291,6 +300,10 @@ class Door:
                     events.append({"t": round(v["t"], 1), "event": f"disk {d.title} ended; the fire again"})
                     v["channel"], v["ch_t"], d, notes = "fire", 0.0, None, None
         v["last"] = prev
+        if live:
+            desk = self.live()
+            if desk:
+                events += desk.changes(f"door-{v['id']}")
         out = {"t": round(v["t"], 1), "heat": self._heat(v), "on_now": self._on_now(v), "frames": frames,
                "events": events}
         if notes is not None or (start_ch in self.disks and self.score(self.disks[start_ch])):
