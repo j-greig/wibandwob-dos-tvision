@@ -1,0 +1,8 @@
+title: MYCELIUM NET
+label: MYCELIUM / NET
+author: wibwob
+date: 2026-12-15
+version: 1.0
+kind: primer
+disk: 1 of 1
+about: A still: one of the example primers that ship with WibWob-DOS.

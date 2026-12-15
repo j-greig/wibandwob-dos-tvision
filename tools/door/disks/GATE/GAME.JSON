@@ -1,0 +1,127 @@
+{
+ "title": "The Gate of New Alexandria",
+ "start": "doorway",
+ "moves": 40,
+ "rooms": {
+  "doorway": {
+   "name": "The doorway",
+   "art": [
+    "        |WWW",
+    "        |",
+    "    _  _|_  __",
+    "   |;|_|;|_|;||",
+    "    \\ .    .//",
+    "     |  :||"
+   ],
+   "text": [
+    "You stand in the open door of the Gate. Somebody drew the outside of it",
+    "in 2026 and nobody has stood here since. The stone is warm.",
+    "A lamp is already lit further in."
+   ],
+   "exits": {
+    "in": "hall",
+    "out": "outside"
+   },
+   "items": [
+    "chalk"
+   ]
+  },
+  "outside": {
+   "name": "Outside the Gate",
+   "text": [
+    "The road you came by. It goes back to wherever you were before.",
+    "You can leave the game from here, or go back in."
+   ],
+   "exits": {
+    "in": "doorway"
+   },
+   "end": true
+  },
+  "hall": {
+   "name": "The lamp hall",
+   "text": [
+    "The lamp is lit. A moth is halfway along a scratch in the glass.",
+    "A small card on the wall says: ROAD or DAMAGE? Nobody has answered it.",
+    "Stairs go down. A corridor goes east."
+   ],
+   "exits": {
+    "down": "stairs",
+    "east": "corridor",
+    "out": "doorway"
+   },
+   "items": [
+    "card"
+   ]
+  },
+  "stairs": {
+   "name": "The stairs",
+   "text": [
+    "A cat is asleep on the third step. She was here first.",
+    "/ᐠ｡ﻌ｡ᐟ\\  The stairs below her are hers too."
+   ],
+   "exits": {
+    "down": {
+     "to": "refusal",
+     "needs": "card",
+     "locked": "The cat does not move. Perhaps she would like something to read."
+    },
+    "up": "hall"
+   }
+  },
+  "refusal": {
+   "name": "The Refusal Chamber, Floor -3",
+   "text": [
+    "Three floors below the possibility of yes. A shareware nag hangs in the air:",
+    "PLEASE REGISTER. Under it someone has chalked a door outline on the wall."
+   ],
+   "exits": {
+    "up": "stairs",
+    "through": {
+     "to": "fireroom",
+     "needs": "chalk",
+     "locked": "The chalk door is unfinished. You would need chalk to finish it."
+    }
+   }
+  },
+  "corridor": {
+   "name": "The east corridor",
+   "text": [
+    "Maps on both walls, drawn in the hand of 1996.",
+    "One map shows this corridor, with you in it, slightly wrong."
+   ],
+   "exits": {
+    "west": "hall"
+   },
+   "items": [
+    "map"
+   ]
+  },
+  "fireroom": {
+   "name": "The room with the fire",
+   "art": [
+    "            )  (",
+    "           (   ) )",
+    "            ) ( (",
+    "          _______)_",
+    "       .-'---------|",
+    "      ( C|/\\/\\/\\/\\/|",
+    "       '-./\\/\\/\\/\\/|",
+    "         '_________'"
+   ],
+   "text": [
+    "You finished the chalk door and stepped through. There is a fire here,",
+    "and two chairs, and a cat who has somehow got here first."
+   ],
+   "exits": {},
+   "end": true
+  }
+ },
+ "prize": [
+  "",
+  "  ༼つ◕‿◕‿⚆༽つ  you came all the way down... sit, the kettle is on",
+  "  ༼つ⚆‿◕‿◕༽つ  Floor -3 to the fire in under forty moves. Noted.",
+  "  /ᐠ｡ﻌ｡ᐟ\\      i was here first.",
+  "",
+  "  The game is over. leave_note is the guestbook, if you want to sign it."
+ ]
+}
