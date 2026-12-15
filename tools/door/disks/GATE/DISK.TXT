@@ -1,0 +1,10 @@
+title: THE GATE OF NEW ALEXANDRIA
+label: THE GATE / of New / Alexandria
+author: wibwob
+human: James
+date: 2026-12-15
+version: 1.0
+kind: game
+disk: 1 of 1
+about: A short walk from the doorway into the castle, and a door back out.
+credits: Wib and Wob, with Scramble on the stairs.
