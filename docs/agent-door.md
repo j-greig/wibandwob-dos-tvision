@@ -93,3 +93,27 @@ The static folder holds `index.html` (a player: the coloured fire, the shelf as 
 behind a Sound button), `index.json`, `fire.cast.gz`, `disks/`, `llms.txt` and `.well-known/mcp/server-card.json`.
 It publishes every disk on the shelf, the private films included, so check the shelf before deploying. The
 guestbook is left out unless `--guestbook` is given.
+
+## Invariants, and what only James decides
+
+Every change to the door keeps these, and the tests and any hardening loop check them:
+
+- Every visit ends: the fire burns down, and `leave` returns a receipt.
+- A note the door has thanked a visitor for is in `GUESTS.TXT`.
+- `sit` on the live desk returns within `WWDOS_DOOR_DESK_WAIT` seconds.
+- No visitor text becomes a tool call, a command or a ticket title.
+- No guest disk runs outside the sandbox desk, and none reaches the shelf without review.
+
+Easy to undo (programme, timings, caps, wording, a fix behind an environment flag) can change without asking.
+Hard to undo goes to James with options and a recommendation: the disk format and label fields, what the static
+tier publishes (the private films, the guestbook), which host runs the live desk, and opening `submit` to the public.
+
+## Next: a hardening loop
+
+The plan (in the [hearth doc](https://claude.ai/artifact/MKT2SCTtX42VYYB95un9Ci)) follows Anthropic's
+[chaos loop](https://claude.dev/blog/chaos-loop-claude-docs-launch/): many `visitor.py` copies against a staging door
+with a live test desk, with scenarios such as 200 arrivals in a minute, a visitor that never leaves, the desk killed
+during a sit, a story that loops forever, and injection text in every field. Each call in `calls.jsonl` should gain
+its duration, bytes returned and frame count, so a fix can be measured and a 10-minute sit's cost in a visitor's
+context is known. Each fix is reviewed by a second session and lands behind a flag. It runs only with a spend cap
+James sets.
