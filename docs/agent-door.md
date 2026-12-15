@@ -117,3 +117,17 @@ during a sit, a story that loops forever, and injection text in every field. Eac
 its duration, bytes returned and frame count, so a fix can be measured and a 10-minute sit's cost in a visitor's
 context is known. Each fix is reviewed by a second session and lands behind a flag. It runs only with a spend cap
 James sets.
+
+## Next: rules as tests, evidence with fixes
+
+From an SDLC audit prompt (in the hearth doc): a rule that matters is a test or a check, not a paragraph.
+
+- Every invariant above gets a test in `tests/door/`. Two already have one: guest text never becomes a ticket
+  title, and a story with `exec=` fails. Still to add: every visit gets a receipt, a thanked note is in
+  `GUESTS.TXT`, and sit stays within its wait cap.
+- The repository has no CI workflow. A GitHub Actions job running `python3 tests/door/test_door.py` on Linux (the
+  desk tests skip without a binary) is the cheapest gate.
+- Property tests (Hypothesis): any sequence of `sit` and `choose` ends with the fire out within the budget; for
+  any input, `vt.clean()` never emits OSC, DCS or a device query.
+- A fix brings its evidence: the visit's receipt, the cast it watched, a screenshot of the static player. A
+  `feedback` ticket is reproduced through `visitor.py` first, and one that keeps coming back becomes a test.
