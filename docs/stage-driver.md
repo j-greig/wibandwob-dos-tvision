@@ -96,6 +96,14 @@ two-frame drawing moves where it stood still; `ega_solid` appears in the desktop
 - `vendor/boot/` is embedded in the deployed on-chain token, so the sync never writes it; it reports when it differs
   from `app/film/boot/`. The on-chain token build is frozen: films follow the newest engine, the token does not.
 
+## Close-ups
+
+- A film scene's `"camera"` list, `[from, to, zoom, col, row, x, y, w, h]`, shows part of the sheet at a whole-number zoom.
+  The characters are the sheet's own, made bigger; cells outside `x, y, w, h` keep their size. A page without the list
+  draws as before.
+- Code: `camera()` in `kernel/pages/shell-webgl.html` and `kernel/pages/shell-film.html` (keep the two alike).
+- Format, export and generator helper: `docs/stage.md` § Close-ups in the on-chain repository.
+
 ## Command table
 
 `app/stage/commands.def` has one line per stage command: kind (timed line or header), the fewest words, whether the

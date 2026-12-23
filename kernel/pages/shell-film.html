@@ -49,12 +49,12 @@
   gl.attachShader(prog, shader(gl.VERTEX_SHADER, [
     '#version 300 es', 'precision highp float;',
     'in uint a_glyph; in vec4 a_fg; in vec4 a_bg; in uint a_under; in vec4 a_uink;',
-    'uniform vec2 u_px; uniform int u_cols; uniform vec2 u_atlas;',
+    'uniform vec2 u_px; uniform int u_cols; uniform vec2 u_atlas; uniform vec4 u_cam;',   // u_cam: zoom and offset of a close-up
     'out vec4 fg; out vec4 bg; out vec2 st; out vec2 uv; flat out uint gi; flat out uint ug; out vec4 uink;',
     'void main(){',
     '  vec2 c = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));',
     '  vec2 cell = vec2(float(gl_InstanceID % u_cols), float(gl_InstanceID / u_cols));',
-    '  vec2 p = (cell + c) * u_px;',
+    '  vec2 p = (cell + c) * u_px * u_cam.xy + u_cam.zw;',
     '  gl_Position = vec4(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0);',
     '  uint cols = uint(u_atlas.x);',
     '  vec2 ac = vec2(float(a_glyph % cols), float(a_glyph / cols));',
@@ -86,7 +86,8 @@
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
   gl.useProgram(prog);
   var uPx = gl.getUniformLocation(prog, 'u_px'), uCols = gl.getUniformLocation(prog, 'u_cols'),
-      uAtlas = gl.getUniformLocation(prog, 'u_atlas');
+      uAtlas = gl.getUniformLocation(prog, 'u_atlas'), uCam = gl.getUniformLocation(prog, 'u_cam');
+  gl.uniform4f(uCam, 1, 1, 0, 0);
   gl.uniform2f(uAtlas, ACOLS, arows);
   gl.uniform1i(gl.getUniformLocation(prog, 'u_tex'), 0);
   var vao = gl.createVertexArray(); gl.bindVertexArray(vao);
@@ -725,6 +726,23 @@
     rev[0] = (fg & 0xFF000000) | ink; rev[1] = block;
   }
   // ---- flush: the wasm hands over cols*rows*3 uint32 [cp|flags, fg, bg] ----
+  // ---- close-ups: the scene's "camera" list (docs/stage.md § Close-ups), [from, to, zoom, col, row, x, y, w, h] in stage
+  // seconds and cells. While one is on, the screen cells x, y, w, h show the sheet from col, row at a whole-number zoom:
+  // the same glyphs with bigger pixels. The rest of the sheet (captions, labels) keeps its size. The cells never change.
+  var CAMS = q.get('cam') === '0' ? [] : (window.wwdosScene || {}).camera || [];     // ?cam=0: tools that cut tiles from the page
+  function camera(c, r) {
+    if (!CAMS.length || c !== cols || r !== rows || xrActive()) return;
+    var t = xrNow() + 1e-4;
+    for (var i = 0; i < CAMS.length; i++) if (t >= CAMS[i][0] && t < CAMS[i][1]) {
+      var k = CAMS[i], z = k[2], cw = GW * devScale, ch = GH * devScale;
+      gl.enable(gl.SCISSOR_TEST); gl.scissor(k[5] * cw, canvas.height - (k[6] + k[8]) * ch, k[7] * cw, k[8] * ch);
+      gl.uniform4f(uCam, z, z, (k[5] - z * k[3]) / c, (k[6] - z * k[4]) / r);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, c * r);
+      gl.uniform4f(uCam, 1, 1, 0, 0); gl.disable(gl.SCISSOR_TEST);
+      return;
+    }
+  }
+
   function draw(cells, c, r, cx, cy) {
     var t0 = performance.now();
     var n = c * r;
@@ -770,6 +788,7 @@
     gl.bindBuffer(gl.ARRAY_BUFFER, bUink); gl.bufferData(gl.ARRAY_BUFFER, uinks, gl.DYNAMIC_DRAW);
     if (nu) { unders.fill(0); uinks.fill(0); }
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+    camera(c, r);
     window.wwdosFrames = (window.wwdosFrames | 0) + 1;
     window.wwdosDrawMs = (window.wwdosDrawMs || 0) + performance.now() - t0;   // tools/paint_bench.py
   }
