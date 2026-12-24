@@ -9,6 +9,7 @@
 
 class TWwdosApp;
 class TWindow;
+class TRect;
 
 // Spawn callback: return nullptr on success, a static error string on failure.
 using WinSpawnFn = const char* (*)(TWwdosApp&,
@@ -17,8 +18,14 @@ using WinMatchFn = bool (*)(TWindow*);
 
 struct WindowTypeSpec {
     const char* type;    // canonical slug, e.g. "verse", "gradient"
-    WinSpawnFn  spawn;   // nullptr = recognised but not creatable via IPC
-    WinMatchFn  matches; // identifies whether a TWindow instance is this type
+    WinSpawnFn  spawn;   // for a type with parameters of its own; nullptr when create is enough
+    WinMatchFn  matches; // nullptr: a picture whose kind is the slug (art_view.h)
+    TWindow* (*create)(const TRect& bounds);
+    int width, height;   // the size it opens at when no bounds are given
+
+    bool spawnable() const { return spawn || create; }
+    bool is(TWindow* w) const;   // w is a window of this type
+    const char* open(TWwdosApp& app, const std::map<std::string, std::string>& kv) const;   // error or nullptr
 };
 
 // Finds the spec for the given type slug (exact match). Returns nullptr if not found.

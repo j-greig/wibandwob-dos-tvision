@@ -1,4 +1,5 @@
 #include "command_registry.h"
+#include "window_type_registry.h"
 
 #include "api_ipc.h"
 #include "backrooms_tv_view.h"
@@ -8,6 +9,7 @@
 #include "resident_input.h"
 #include "resident_senses.h"
 #include "desk_mosh.h"
+#include "screen_text.h"
 #include "desk_status.h"
 #include "rex_sense.h"
 #include "resident_life.h"
@@ -80,32 +82,12 @@ extern std::string api_figlet_set_color(TWwdosApp& app, const std::string& id, c
 extern std::string api_figlet_list_fonts();
 extern void api_open_animation_path(TWwdosApp& app, const std::string& path, const TRect* bounds, bool frameless, bool shadowless, const std::string& title);
 extern void api_spawn_paint(TWwdosApp& app, const TRect* bounds);
-extern void api_spawn_micropolis_ascii(TWwdosApp& app, const TRect* bounds);
-extern void api_spawn_quadra(TWwdosApp& app, const TRect* bounds);
-extern void api_spawn_snake(TWwdosApp& app, const TRect* bounds);
 extern void api_spawn_feed(TWwdosApp& app, const TRect* bounds, const std::string& by);
 extern void api_spawn_tr808(TWwdosApp& app, const TRect* bounds, const std::map<std::string, std::string>& kv);
 extern std::string api_tr808_action(TWwdosApp& app, const std::map<std::string, std::string>& kv);
-extern void api_spawn_rogue(TWwdosApp& app, const TRect* bounds);
-extern void api_spawn_deep_signal(TWwdosApp& app, const TRect* bounds);
-extern void api_spawn_app_launcher(TWwdosApp& app, const TRect* bounds);
-extern void api_spawn_gallery(TWwdosApp& app, const TRect* bounds);
 extern void api_open_animation_path(TWwdosApp& app, const std::string& path);
 // Generative art windows — previously only reachable via create_window
-extern void api_spawn_verse(TWwdosApp& app, const TRect* bounds);
-extern void api_spawn_mycelium(TWwdosApp& app, const TRect* bounds);
-extern void api_spawn_orbit(TWwdosApp& app, const TRect* bounds);
-extern void api_spawn_torus(TWwdosApp& app, const TRect* bounds);
-extern void api_spawn_cube(TWwdosApp& app, const TRect* bounds);
-extern void api_spawn_life(TWwdosApp& app, const TRect* bounds);
-extern void api_spawn_blocks(TWwdosApp& app, const TRect* bounds);
-extern void api_spawn_score(TWwdosApp& app, const TRect* bounds);
-extern void api_spawn_ascii(TWwdosApp& app, const TRect* bounds);
-extern void api_spawn_animated_gradient(TWwdosApp& app, const TRect* bounds);
 extern void api_spawn_gradient(TWwdosApp& app, const std::string& kind, const TRect* bounds);
-extern void api_spawn_monster_cam(TWwdosApp& app, const TRect* bounds);
-extern void api_spawn_monster_verse(TWwdosApp& app, const TRect* bounds);
-extern void api_spawn_monster_portal(TWwdosApp& app, const TRect* bounds);
 extern void api_spawn_backrooms_tv(TWwdosApp& app, const TRect* bounds);
 extern void api_spawn_backrooms_tv(TWwdosApp& app, const TRect* bounds, const BackroomsChannel* ch);
 extern void api_spawn_browser(TWwdosApp& app, const TRect* bounds);
@@ -180,6 +162,7 @@ const std::vector<CommandCapability>& get_command_capabilities() {
         {"open_monster_cam", "Open Monster Camera window", false},
         {"open_backrooms_tv", "Open Backrooms TV — live streaming ASCII art generator (optional params: theme, turns, primers, model; omit theme to show config dialog)", false},
         {"open_monster_verse", "Open Monster Verse eldritch poetry", false},
+        {"open_hill", "Open the Hill: a sentence Wib&Wob climb by taking words out of it (path=FILE climbs your own text, [brackets] marking what can go)", false},
         {"open_monster_portal", "Open Monster Portal dimensional rift", false},
         {"open_browser", "Open the in-terminal web browser", false},
         {"open_figlet_text", "Open a FIGlet text window (optional text, font params; defaults to 'Hello' in 'standard')", false},
@@ -225,6 +208,7 @@ const std::vector<CommandCapability>& get_command_capabilities() {
         {"open_rex", "Open a live Rex terminal (a block) as a desk window you can type into: block=<id or label>, optional session=, fit=1 (size the block to the window), x, y, w, h, title. Its program status shows on the frame", false},
         {"rex_world", "What the residents know of the person's Rex workspace: every block's last status and exit, newest first", false},
         {"terminal_record", "Record a terminal window's output as an asciinema v2 cast: action=start file=<path.cast>, action=stop, action=state (id=)", false},
+        {"desk_record", "Film the whole screen as an asciinema v2 cast: action=start file=<path.cast> [fps=12], action=stop, action=state. open_cast plays it back; tools/cast_to_video.py makes an mp4", false},
         {"open_cast", "Open a cast player window for an asciinema v2 file (file=, optional x, y, speed=, loop=1, paused=1); no child process runs", false},
         {"cast_control", "Drive a cast player window: action=play|pause|toggle, seek=<seconds>, speed=<0.25-8>, loop=0|1 (id=, default the focused player)", false},
         {"cast_state", "A cast player window's file, size, duration, position, playing, speed and loop (id=)", false},
@@ -432,6 +416,10 @@ static std::string exec_registry_command_inner(
             return "err missing path";
         return api_open_workspace_path(app, it->second) ? "ok" : "err open workspace failed";
     }
+    if (name == "desk_record") {
+        auto get = [&](const char* k, const char* d) { auto it = kv.find(k); return it == kv.end() ? std::string(d) : it->second; };
+        return ww::deskRecord(get("action", "state"), get("file", ""), std::atoi(get("fps", "12").c_str()));
+    }
     if (name == "screenshot") {
         api_screenshot(app);
         return "ok";
@@ -496,14 +484,6 @@ static std::string exec_registry_command_inner(
         api_spawn_paint(app, nullptr);
         return "ok";
     }
-    if (name == "open_micropolis_ascii") {
-        api_spawn_micropolis_ascii(app, nullptr);
-        return "ok";
-    }
-    if (name == "open_quadra") {
-        api_spawn_quadra(app, nullptr);
-        return "ok";
-    }
     if (name == "open_feed") {
         TRect r;
         const TRect* b = nullptr;
@@ -531,71 +511,18 @@ static std::string exec_registry_command_inner(
     if (name == "tr808") {
         return api_tr808_action(app, kv);
     }
-    if (name == "open_snake") {
-        api_spawn_snake(app, nullptr);
-        return "ok";
-    }
-    if (name == "open_rogue") {
-        api_spawn_rogue(app, nullptr);
-        return "ok";
-    }
-    if (name == "open_deep_signal") {
-        api_spawn_deep_signal(app, nullptr);
-        return "ok";
-    }
-    if (name == "open_apps") {
-        api_spawn_app_launcher(app, nullptr);
-        return "ok";
-    }
-    // ── Generative art shortcuts ─────────────────────────────────────
-    if (name == "open_verse") {
-        api_spawn_verse(app, nullptr);
-        return "ok";
-    }
-    if (name == "open_mycelium") {
-        api_spawn_mycelium(app, nullptr);
-        return "ok";
-    }
-    if (name == "open_orbit") {
-        api_spawn_orbit(app, nullptr);
-        return "ok";
-    }
-    if (name == "open_torus") {
-        api_spawn_torus(app, nullptr);
-        return "ok";
-    }
-    if (name == "open_cube") {
-        api_spawn_cube(app, nullptr);
-        return "ok";
-    }
-    if (name == "open_life") {
-        api_spawn_life(app, nullptr);
-        return "ok";
-    }
-    if (name == "open_blocks") {
-        api_spawn_blocks(app, nullptr);
-        return "ok";
-    }
-    if (name == "open_score") {
-        api_spawn_score(app, nullptr);
-        return "ok";
-    }
-    if (name == "open_ascii") {
-        api_spawn_ascii(app, nullptr);
-        return "ok";
-    }
-    if (name == "open_animated_gradient") {
-        api_spawn_animated_gradient(app, nullptr);
-        return "ok";
+    // open_<type> for every window that needs only its bounds (window_type_registry.cpp).
+    if (name.compare(0, 5, "open_") == 0) {
+        const WindowTypeSpec* spec = find_window_type_by_name(name == "open_apps" ? "app_launcher" : name.substr(5));
+        if (spec && spec->create) {
+            spec->open(app, {});
+            return "ok";
+        }
     }
     if (name == "open_gradient") {
         auto it = kv.find("kind");
         std::string kind = (it != kv.end()) ? it->second : "";
         api_spawn_gradient(app, kind, nullptr);
-        return "ok";
-    }
-    if (name == "open_monster_cam") {
-        api_spawn_monster_cam(app, nullptr);
         return "ok";
     }
     if (name == "open_backrooms_tv") {
@@ -616,14 +543,6 @@ static std::string exec_registry_command_inner(
             // No theme — show dialog (menu path)
             api_spawn_backrooms_tv(app, nullptr);
         }
-        return "ok";
-    }
-    if (name == "open_monster_verse") {
-        api_spawn_monster_verse(app, nullptr);
-        return "ok";
-    }
-    if (name == "open_monster_portal") {
-        api_spawn_monster_portal(app, nullptr);
         return "ok";
     }
     if (name == "open_browser") {
@@ -653,10 +572,6 @@ static std::string exec_registry_command_inner(
     }
     if (name == "open_wibwob") {
         api_spawn_wibwob(app, nullptr);
-        return "ok";
-    }
-    if (name == "open_gallery") {
-        api_spawn_gallery(app, nullptr);
         return "ok";
     }
     if (name == "gallery_list") {

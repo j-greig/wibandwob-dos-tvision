@@ -193,6 +193,8 @@ public:
     std::string describeState() const override;
     bool describeText(std::vector<std::string>& out) const override;
     TScrambleWindow(const TRect& bounds, ScrambleDisplayState initialState = sdsSmol);
+    ~TScrambleWindow() override { if (onGone) onGone(this); }
+    std::function<void(TScrambleWindow*)> onGone;
 
     TScrambleView* getView() { return scrambleView; }
     TScrambleMessageView* getMessageView() { return messageView; }

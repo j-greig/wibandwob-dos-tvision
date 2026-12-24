@@ -1,7 +1,7 @@
 Only record gotchas and information that would not be obvious from a quick exploration of the filesystem.
 
 - Don't tell the user what you are going to do next; act. Report findings and results.
-- Build the app with `cmake --build build --target wwdos -j 8`. The default build includes tests; `command_registry_test` and `scramble_engine_test` currently fail to link against missing application symbols. A leftover CMake cache does not imply generated build files exist: rerun README configuration if Makefile is missing.
+- Build the app with `cmake --build build --target wwdos -j 8`. A leftover CMake cache does not imply generated build files exist: rerun README configuration if Makefile is missing.
 - The desktop runs without the Python API. Use a real terminal or persistent tmux session, and redirect stderr to a log so diagnostics do not corrupt the display. Check existing sessions before launching another desktop.
 - Launch scripts have side effects: `scripts/dev-start.sh` restarts instance resources and removes its socket; `start_api_server.sh` kills listeners on its configured port. To add API control to an existing desktop, run from repo root in a separate persistent session:
   ```sh

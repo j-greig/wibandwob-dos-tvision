@@ -116,6 +116,5 @@ TWindow* createContourMapWindow(const TRect& bounds,
                                  int seed, int terrainIdx, int levels,
                                  bool grow, bool triptych);
 
-void api_spawn_contour_map(class TWwdosApp& app, const TRect* bounds);
 
 #endif // CONTOUR_MAP_VIEW_H

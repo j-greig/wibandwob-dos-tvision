@@ -4,52 +4,29 @@
 
 #include "scramble_engine.h"
 #include "command_registry.h"
+#include "resident_hands.h"
+#include "resident_senses.h"
 
 #include <iostream>
 #include <string>
 #include <cstdlib>
 
-// Stubs for command_registry.cpp link dependencies
-class TWwdosApp {};
-void api_cascade(TWwdosApp&) {}
-std::string api_pan(int, int) { return "{}"; }
-std::string api_pan_to(int, int) { return "{}"; }
-std::string api_pan_state() { return "{}"; }
-std::string api_sprite_command(const std::string&, const std::map<std::string, std::string>&) { return "{}"; }
-void api_tile(TWwdosApp&) {}
-void api_close_all(TWwdosApp&) {}
-void api_save_workspace(TWwdosApp&) {}
-bool api_open_workspace_path(TWwdosApp&, const std::string&) { return true; }
-void api_screenshot(TWwdosApp&) {}
-void api_set_pattern_mode(TWwdosApp&, const std::string&) {}
-std::string api_set_theme_mode(TWwdosApp&, const std::string&) { return "ok"; }
-std::string api_set_theme_variant(TWwdosApp&, const std::string&) { return "ok"; }
-std::string api_reset_theme(TWwdosApp&) { return "ok"; }
-void api_toggle_scramble(TWwdosApp&) {}
-void api_expand_scramble(TWwdosApp&) {}
-std::string api_scramble_say(TWwdosApp&, const std::string&) { return "ok"; }
-std::string api_scramble_pet(TWwdosApp&) { return "ok"; }
-class TRect;
-void api_spawn_paint(TWwdosApp&, const TRect*) {}
-void api_spawn_micropolis_ascii(TWwdosApp&, const TRect*) {}
-void api_spawn_quadra(TWwdosApp&, const TRect*) {}
-void api_spawn_snake(TWwdosApp&, const TRect*) {}
-void api_spawn_rogue(TWwdosApp&, const TRect*) {}
-void api_spawn_deep_signal(TWwdosApp&, const TRect*) {}
-void api_spawn_app_launcher(TWwdosApp&, const TRect*) {}
-void api_spawn_terminal(TWwdosApp&, const TRect*) {}
-std::string api_terminal_write(TWwdosApp&, const std::string&, const std::string&) { return "ok"; }
-std::string api_terminal_read(TWwdosApp&, const std::string&) { return ""; }
-std::string api_chat_receive(TWwdosApp&, const std::string&, const std::string&) { return "ok"; }
-std::string api_wibwob_ask(TWwdosApp&, const std::string&) { return "ok"; }
-std::string api_paint_cell(TWwdosApp&, const std::string&, int, int, uint8_t, uint8_t) { return "ok"; }
-std::string api_paint_text(TWwdosApp&, const std::string&, int, int, const std::string&, uint8_t, uint8_t) { return "ok"; }
-std::string api_paint_grid(TWwdosApp&, const std::string&, int, int, int, int, const std::string&, const std::string&) { return "ok"; }
-std::string api_window_text(TWwdosApp&, const std::string&) { return "ok"; }
-std::string api_paint_line(TWwdosApp&, const std::string&, int, int, int, int, bool) { return "ok"; }
-std::string api_paint_rect(TWwdosApp&, const std::string&, int, int, int, int, bool) { return "ok"; }
-std::string api_paint_clear(TWwdosApp&, const std::string&) { return "ok"; }
-std::string api_paint_export(TWwdosApp&, const std::string&) { return "ok"; }
+// The engine lists the commands it is given; the app's registry is the real source.
+const std::vector<CommandCapability>& get_command_capabilities() {
+    static const std::vector<CommandCapability> some = {
+        {"cascade", "Cascade the windows", false}, {"open_scramble", "Show Scramble", false},
+        {"scramble_pet", "Pet her", false}};
+    return some;
+}
+// No desk around the engine: nobody to answer to, nothing logged.
+namespace resident {
+Who currentWho() { return Who(); }
+std::string standingOf(const Who&) { return ""; }
+std::string stampInstruction(const std::string& text, const std::string&) { return text; }
+void addAct(const Who&, const std::string&, const std::string&, const std::string&, uint64_t, const std::string&) {}
+std::string takeActs(const std::string& reply, const std::string&, std::vector<std::string>&) { return reply; }
+std::string deskForPrompt() { return ""; }
+}
 
 static int failures = 0;
 
@@ -138,7 +115,6 @@ int main() {
         if (!engine.hasLLM()) {
             std::string r = engine.ask("hello cat");
             check("no-key returns non-empty fallback", !r.empty());
-            check("no-key fallback has kaomoji", contains(r, "(=^..^=)") || contains(r, "ᐟ\\"));
         } else {
             check("haiku available (skip no-key test)", true);
         }

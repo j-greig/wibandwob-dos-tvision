@@ -13,6 +13,7 @@
 #include <tvision/tv.h>
 
 #include "cast_player.h"
+#include "core/json_utils.h"
 #include "cast_record.h"
 
 #include <tvterm/termemu.h>
@@ -43,7 +44,7 @@ std::string fmtSpeed(double v) {
     return b;
 }
 
-std::string jsonEsc(const std::string& s) { return ww::castEscape(s); }
+std::string jsonEsc(const std::string& s) { return json_escape(s); }
 
 }  // namespace
 

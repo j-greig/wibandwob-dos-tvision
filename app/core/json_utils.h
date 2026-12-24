@@ -16,7 +16,7 @@ inline std::string json_escape(const std::string& s)
             case '\r': out += "\\r"; break;
             case '\t': out += "\\t"; break;
             default:
-                if (c < 0x20) {
+                if (c < 0x20 || c == 0x7f) {
                     char buf[7];
                     std::snprintf(buf, sizeof(buf), "\\u%04x", c);
                     out += buf;

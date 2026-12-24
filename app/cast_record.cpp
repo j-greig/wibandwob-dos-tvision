@@ -1,5 +1,6 @@
 // Cast recording and reading (asciinema v2). See cast_record.h.
 #include "cast_record.h"
+#include "core/json_utils.h"
 
 #include <cstdlib>
 #include <cstring>
@@ -7,29 +8,6 @@
 #include <fstream>
 
 namespace ww {
-
-std::string castEscape(const std::string& s) {
-    std::string o;
-    o.reserve(s.size() + 8);
-    for (unsigned char c : s) {
-        switch (c) {
-        case '"': o += "\\\""; break;
-        case '\\': o += "\\\\"; break;
-        case '\n': o += "\\n"; break;
-        case '\r': o += "\\r"; break;
-        case '\t': o += "\\t"; break;
-        default:
-            if (c < 0x20 || c == 0x7f) {
-                char b[8];
-                snprintf(b, sizeof b, "\\u%04x", c);
-                o += b;
-            } else {
-                o += (char) c;
-            }
-        }
-    }
-    return o;
-}
 
 CastRecorder::~CastRecorder() { stop(); }
 
@@ -40,7 +18,7 @@ double CastRecorder::clockLocked() const {
 
 void CastRecorder::flushLocked() {
     if (!f_ || out_.empty()) return;
-    fprintf(f_, "[%.6f, \"o\", \"%s\"]\n", outT_ < 0 ? 0 : outT_, castEscape(out_).c_str());
+    fprintf(f_, "[%.6f, \"o\", \"%s\"]\n", outT_ < 0 ? 0 : outT_, json_escape(out_).c_str());
     fflush(f_);
     ++events_;
     out_.clear();
@@ -58,7 +36,7 @@ void CastRecorder::writeLocked(double t, const std::string& data) {
 
 void CastRecorder::writeRawLocked(double t, const std::string& data) {
     if (!f_ || data.empty()) return;
-    fprintf(f_, "[%.6f, \"o\", \"%s\"]\n", t < 0 ? 0 : t, castEscape(data).c_str());
+    fprintf(f_, "[%.6f, \"o\", \"%s\"]\n", t < 0 ? 0 : t, json_escape(data).c_str());
     fflush(f_);
     ++events_;
 }
@@ -78,7 +56,7 @@ bool CastRecorder::start(const std::string& path, int width, int height, const s
     t0_ = std::chrono::steady_clock::now();
     fprintf(f_, "{\"version\": 2, \"width\": %d, \"height\": %d, \"timestamp\": %ld, \"title\": \"%s\", "
                 "\"env\": {\"TERM\": \"xterm-256color\"}}\n",
-            width, height, (long) time(nullptr), castEscape(title).c_str());
+            width, height, (long) time(nullptr), json_escape(title).c_str());
     // What the window shows now, so the cast opens on the same screen.
     std::string first = "\x1b[0m\x1b[2J\x1b[H";
     for (size_t i = 0; i < screen.size(); ++i) {

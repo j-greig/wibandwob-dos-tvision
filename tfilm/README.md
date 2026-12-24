@@ -4,9 +4,10 @@ The terminal-film tools' home in the core. It holds one file so far.
 
 `base/film.html` is the built film engine page: the `film` target (the stage driver in `app/stage/` on the film
 desktop in `app/film/`) bundled with `kernel/pages/shell-film.html` and `kernel/pages/atlas-film.js`. Every film
-page is built on top of it, so a film session needs no emsdk. It is byte-identical to `dist/wwdos-min-webgl.html`
-of the on-chain repository (j-greig/wibandwob-dos-onchain) at c7e5d29, sha256
-`75f65061863d68e4de39c26e4abbc791cb150f6143d9c2934f2b96766d59b410`.
+page is built on top of it, so a film session needs no emsdk. The on-chain repository (j-greig/wibandwob-dos-onchain)
+keeps its own copy, `dist/wwdos-min-webgl.html`; this page also has the scene camera and whole one-cell eyes and stars
+(`ONE_CELL` in `kernel/tools/make_atlas.py`). It lacks the x-ray view that `kernel/pages/shell-film.html` has, so
+`check-base.sh` reports a difference.
 
 Rebuild and check:
 

@@ -1,16 +1,11 @@
-/*---------------------------------------------------------*/
-/*                                                         */
-/*   animated_blocks_view.cpp - Zigzag Block Animation    */
-/*                                                         */
-/*---------------------------------------------------------*/
+// Blocks: rows of the sixteen colours, sliding against each other.
+#include "art_view.h"
+#include "art_windows.h"
 
-#include "animated_blocks_view.h"
-
-#define Uses_TWindow
-#define Uses_TEvent
-#include <tvision/tv.h>
+using namespace art;
 
 namespace {
+
 // 16 classic ANSI-ish foreground colors on black background.
 static const TColorAttr kAnsi16[16] = {
     TColorAttr(TColorRGB(0x00,0x00,0x00), TColorRGB(0x00,0x00,0x00)), // Black
@@ -30,45 +25,17 @@ static const TColorAttr kAnsi16[16] = {
     TColorAttr(TColorRGB(0xFF,0xFF,0x00), TColorRGB(0x00,0x00,0x00)), // Yellow
     TColorAttr(TColorRGB(0xFF,0xFF,0xFF), TColorRGB(0x00,0x00,0x00)), // White
 };
-}
 
-TAnimatedBlocksView::TAnimatedBlocksView(const TRect &bounds, unsigned periodMs)
-    : TView(bounds), periodMs(periodMs)
-{
-    // Anchor to top-left and grow to the right and bottom like other views.
-    growMode = gfGrowHiX | gfGrowHiY;
-    // Receive timer expirations via broadcast events (cmTimerExpired)
-    eventMask |= evBroadcast;
-}
+class TAnimatedBlocksView : public TArtView {
+public:
+    explicit TAnimatedBlocksView(const TRect& r) : TArtView(r, "blocks", 42) { options &= ~ofSelectable; }
+    void draw() override;
+    std::string describeState() const override;
+private:
+    std::vector<TScreenCell> lineBuf;
+};
 
-TAnimatedBlocksView::~TAnimatedBlocksView() {
-    stopTimer();
-}
-
-void TAnimatedBlocksView::setSpeed(unsigned periodMs_) {
-    periodMs = periodMs_ ? periodMs_ : 1;
-    if (timerId) {
-        stopTimer();
-        startTimer();
-    }
-}
-
-void TAnimatedBlocksView::startTimer() {
-    if (timerId == 0)
-        timerId = setTimer(periodMs, (int)periodMs);
-}
-
-void TAnimatedBlocksView::stopTimer() {
-    if (timerId != 0) {
-        killTimer(timerId);
-        timerId = 0;
-    }
-}
-
-void TAnimatedBlocksView::advance() {
-    // Simple phase accumulator; wraps implicitly in draw()
-    ++phase;
-}
+} // namespace
 
 void TAnimatedBlocksView::draw() {
     const int W = size.x;
@@ -83,7 +50,7 @@ void TAnimatedBlocksView::draw() {
     for (int y = 0; y < H; ++y) {
         const bool moveRight = (y % 2 == 0);
         for (int x = 0; x < W; ++x) {
-            int shifted = moveRight ? (x + phase) : (x - phase);
+            int shifted = moveRight ? (x + frame) : (x - frame);
             int idx = shifted % 16;
             if (idx < 0) idx += 16;
             lineBuf[x] = TScreenCell('\xDB', kAnsi16[idx]);
@@ -92,75 +59,8 @@ void TAnimatedBlocksView::draw() {
     }
 }
 
-void TAnimatedBlocksView::handleEvent(TEvent &ev) {
-    TView::handleEvent(ev);
-    if (ev.what == evBroadcast && ev.message.command == cmTimerExpired) {
-        if (timerId != 0 && ev.message.infoPtr == timerId) {
-            advance();
-            drawView();
-            clearEvent(ev);
-        }
-    }
-}
-
-void TAnimatedBlocksView::setState(ushort aState, Boolean enable) {
-    TView::setState(aState, enable);
-    if ((aState & sfExposed) != 0) {
-        if (enable) {
-            phase = 0;
-            startTimer();
-            drawView();
-        } else {
-            stopTimer();
-        }
-    }
-}
-
-void TAnimatedBlocksView::changeBounds(const TRect& bounds)
-{
-    TView::changeBounds(bounds);
-    // Re-render immediately to cover any newly exposed area.
-    drawView();
-}
-
-// A small wrapper window to ensure proper redraws on resize/tile.
-class TAnimatedBlocksWindow : public TWindow {
-public:
-    explicit TAnimatedBlocksWindow(const TRect &bounds)
-        : TWindow(bounds, "Animated Blocks", wnNoNumber)
-        , TWindowInit(&TAnimatedBlocksWindow::initFrame) {}
-
-    void setup(unsigned periodMs)
-    {
-        options |= ofTileable;
-        TRect c = getExtent();
-        c.grow(-1, -1);
-        insert(new TAnimatedBlocksView(c, periodMs));
-    }
-
-    virtual void changeBounds(const TRect& b) override
-    {
-        TWindow::changeBounds(b);
-        // Force a full redraw after tiling/resizing operations so the
-        // interior animated view repaints to the new bounds immediately.
-        setState(sfExposed, True);
-        redraw();
-    }
-};
-
-// Factory helper; creates a tileable window hosting the animated view.
-TWindow* createAnimatedBlocksWindow(const TRect &bounds)
-{
-    return createAnimatedBlocksWindow(bounds, /*periodMs=*/42);
-}
-
-TWindow* createAnimatedBlocksWindow(const TRect &bounds, unsigned periodMs)
-{
-    auto *w = new TAnimatedBlocksWindow(bounds);
-    w->setup(periodMs);
-    return w;
-}
-
 std::string TAnimatedBlocksView::describeState() const {
-    return "zigzag blocks animation at phase " + std::to_string(phase) + ", " + (timerId ? "running" : "stopped") + std::string(" every ") + std::to_string(periodMs) + " ms";
+    return "zigzag blocks animation at phase " + std::to_string(frame) + running();
 }
+
+TWindow* createAnimatedBlocksWindow(const TRect& bounds) { return artWindow<TAnimatedBlocksView>(bounds, "Animated Blocks"); }

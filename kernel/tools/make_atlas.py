@@ -34,7 +34,8 @@ which the File menu can open on any page.
 
 The film build fails, naming each character and where it came from, when the font has no glyph for it: the page
 would draw it as "?". Wide (16 px) glyphs are stored as two 8x16 halves at consecutive indices; the page draws
-index g in the wide cell and g+1 in its trail. Turbo Vision places the trail cell by wcwidth() (emscripten's
+index g in the wide cell and g+1 in its trail. A character that takes one cell gets one half-width glyph even when
+the font draws it 16 px wide (one_cell()). Turbo Vision places the trail cell by wcwidth() (emscripten's
 musl); a character whose font advance disagrees with that is reported, since it shifts or cuts a face by a cell.
 
 Output defines window.WWDOS_ATLAS = {cps: [codepoint,...], idx: [glyph index per cp], wide: [0|1 per cp],
@@ -175,6 +176,29 @@ def py_width(c: str) -> int:
     return 2 if unicodedata.east_asian_width(c) in "WF" else 1
 
 
+# ---- one-cell characters the font draws two cells wide ----
+# Turbo Vision gives these one cell, so a 16 px glyph would show its left half only. The ones that are read as a
+# shape (Wob's eye, stars) are drawn for the 8 x 16 cell here, seven rows from row 5 as the font's own ◕ is; the
+# rest are squeezed.
+ONE_CELL = {
+    "⚆": "...###.. ..#...#. .#.....# .#...#.# .#.....# ..#...#. ...###..",
+    "⚇": "...###.. ..#...#. .#.....# .#.#.#.# .#.....# ..#...#. ...###..",
+    "◯": "..####.. .#....#. #......# #......# #......# .#....#. ..####..",
+    "★": "...#.... ...#.... #######. .#####.. ..###... .##.##.. .#...#..",
+    "☆": "...#.... ..#.#... ##...##. .#...#.. ..#.#... .#.#.#.. .##.##..",
+    "✘": ".#....## .##..##. ..####.. ...##... ..####.. .##..##. ##....#.",
+    "⚙": "...#.... .#.#.#.. ..###... ###.###. ..###... .#.#.#.. ...#....",
+}
+
+
+def one_cell(c: str, wide_rows: list) -> bytes:
+    """The 8 x 16 glyph for a one-cell character, from its sixteen 16-bit font rows."""
+    if c in ONE_CELL:
+        drawn = [int(r.replace(".", "0").replace("#", "1"), 2) for r in ONE_CELL[c].split()]
+        return bytes([0] * 5 + drawn + [0] * 4)
+    return bytes(sum(0x80 >> x for x in range(8) if row >> (14 - 2 * x) & 3) for row in wide_rows)
+
+
 # ---- baking ----
 def bake(chars: dict, font_path: str = "", optional: set = frozenset()) -> tuple:
     """Return (atlas js, report dict) for exactly these characters. Raises AtlasError for characters the font
@@ -200,10 +224,14 @@ def bake(chars: dict, font_path: str = "", optional: set = frozenset()) -> tuple
         if c != " " and unicodedata.category(c) != "Zs" and (not any(data) or (w == 8) == (len(notdef) == 128) and data == notdef):
             missing.append(c)
         tw = tv_width(c)
-        if tw is not None and tw >= 1 and tw != w // 8:
+        if tw is not None and tw >= 1 and tw != min(w // 8, py_width(c)):
             widths.append(c)
         px = im.load()
-        cps.append(ord(c)); idx.append(len(glyphs)); wide.append(1 if w == 16 else 0)
+        cells = min(w // 8, py_width(c))
+        cps.append(ord(c)); idx.append(len(glyphs)); wide.append(cells - 1)
+        if cells < w // 8:
+            glyphs.append(one_cell(c, [sum(0x8000 >> x for x in range(16) if px[x, y] > 127) for y in range(16)]))
+            continue
         for half in range(w // 8):
             rows = bytearray()
             for y in range(16):

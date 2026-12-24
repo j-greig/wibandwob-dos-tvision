@@ -10,19 +10,10 @@
 #include "resident_life.h"
 #include "resident_tool.h"
 #include "browser_view.h"
-#include "generative_verse_view.h"
-#include "generative_mycelium_view.h"
-#include "generative_orbit_view.h"
-#include "generative_torus_view.h"
-#include "generative_cube_view.h"
+#include "art_view.h"
+#include "art_windows.h"
 #include "game_of_life_view.h"
-#include "animated_blocks_view.h"
 #include "animated_score_view.h"
-#include "animated_ascii_view.h"
-#include "animated_gradient_view.h"
-#include "generative_monster_cam_view.h"
-#include "generative_monster_verse_view.h"
-#include "generative_monster_portal_view.h"
 #include "contour_map_view.h"
 #include "generative_lab_view.h"
 #include "wibwob_view.h"
@@ -60,39 +51,18 @@
 
 class TWwdosApp; // forward decl (full type used only by called functions)
 
+extern TWindow* api_open_window_type(TWwdosApp&, const WindowTypeSpec&, const TRect*);
 extern void api_spawn_test(TWwdosApp&, const TRect*);
 extern void api_spawn_gradient(TWwdosApp&, const std::string&, const TRect*);
 extern void api_open_animation_path(TWwdosApp&, const std::string&, const TRect*, bool frameless, bool shadowless, const std::string& title);
 extern void api_open_text_view_path(TWwdosApp&, const std::string&, const TRect*);
 extern void api_spawn_text_editor(TWwdosApp&, const TRect*, const std::string&);
 extern void api_spawn_browser(TWwdosApp&, const TRect*);
-extern void api_spawn_verse(TWwdosApp&, const TRect*);
-extern void api_spawn_mycelium(TWwdosApp&, const TRect*);
-extern void api_spawn_orbit(TWwdosApp&, const TRect*);
-extern void api_spawn_torus(TWwdosApp&, const TRect*);
-extern void api_spawn_cube(TWwdosApp&, const TRect*);
-extern void api_spawn_life(TWwdosApp&, const TRect*);
-extern void api_spawn_blocks(TWwdosApp&, const TRect*);
-extern void api_spawn_score(TWwdosApp&, const TRect*);
-extern void api_spawn_ascii(TWwdosApp&, const TRect*);
-extern void api_spawn_animated_gradient(TWwdosApp&, const TRect*);
-extern void api_spawn_monster_cam(TWwdosApp&, const TRect*);
-extern void api_spawn_monster_verse(TWwdosApp&, const TRect*);
-extern void api_spawn_contour_map(TWwdosApp&, const TRect*);
-extern void api_spawn_generative_lab(TWwdosApp&, const TRect*);
-extern void api_spawn_monster_portal(TWwdosApp&, const TRect*);
 extern void api_spawn_paint(TWwdosApp&, const TRect*);
-extern void api_spawn_micropolis_ascii(TWwdosApp&, const TRect*);
 extern void api_spawn_terminal(TWwdosApp&, const TRect*);
 extern void api_spawn_wibwob(TWwdosApp&, const TRect*);
 extern void api_spawn_room_chat(TWwdosApp&, const TRect*);
-extern void api_spawn_quadra(TWwdosApp&, const TRect*);
-extern void api_spawn_snake(TWwdosApp&, const TRect*);
-extern void api_spawn_rogue(TWwdosApp&, const TRect*);
-extern void api_spawn_deep_signal(TWwdosApp&, const TRect*);
 extern void api_spawn_backrooms_tv(TWwdosApp&, const TRect*);
-extern void api_spawn_app_launcher(TWwdosApp&, const TRect*);
-extern void api_spawn_gallery(TWwdosApp&, const TRect*);
 extern void api_spawn_tr808(TWwdosApp&, const TRect*, const std::map<std::string, std::string>&);
 extern void api_spawn_figlet_text(TWwdosApp&, const TRect*,
     const std::string& text, const std::string& font,
@@ -138,6 +108,12 @@ static const char* spawn_frame_player(TWwdosApp& app,
     TRect r; api_open_animation_path(app, it->second, opt_bounds(kv, r), frameless, shadowless, title); return nullptr;
 }
 
+static const char* spawn_hill(TWwdosApp& app, const std::map<std::string, std::string>& kv) {
+    TRect r; auto it = kv.find("path");
+    TWindow* w = api_open_window_type(app, *find_window_type_by_name("hill"), opt_bounds(kv, r));
+    return it == kv.end() || it->second.empty() ? nullptr : setHillText(w, it->second);
+}
+
 static const char* spawn_text_view(TWwdosApp& app,
                                     const std::map<std::string, std::string>& kv) {
     auto it = kv.find("path");
@@ -157,87 +133,9 @@ static const char* spawn_browser(TWwdosApp& app,
     TRect r; api_spawn_browser(app, opt_bounds(kv, r)); return nullptr;
 }
 
-static const char* spawn_verse(TWwdosApp& app,
-                                const std::map<std::string, std::string>& kv) {
-    TRect r; api_spawn_verse(app, opt_bounds(kv, r)); return nullptr;
-}
-
-static const char* spawn_mycelium(TWwdosApp& app,
-                                   const std::map<std::string, std::string>& kv) {
-    TRect r; api_spawn_mycelium(app, opt_bounds(kv, r)); return nullptr;
-}
-
-static const char* spawn_orbit(TWwdosApp& app,
-                                const std::map<std::string, std::string>& kv) {
-    TRect r; api_spawn_orbit(app, opt_bounds(kv, r)); return nullptr;
-}
-
-static const char* spawn_torus(TWwdosApp& app,
-                                const std::map<std::string, std::string>& kv) {
-    TRect r; api_spawn_torus(app, opt_bounds(kv, r)); return nullptr;
-}
-
-static const char* spawn_cube(TWwdosApp& app,
-                               const std::map<std::string, std::string>& kv) {
-    TRect r; api_spawn_cube(app, opt_bounds(kv, r)); return nullptr;
-}
-
-static const char* spawn_life(TWwdosApp& app,
-                               const std::map<std::string, std::string>& kv) {
-    TRect r; api_spawn_life(app, opt_bounds(kv, r)); return nullptr;
-}
-
-static const char* spawn_blocks(TWwdosApp& app,
-                                 const std::map<std::string, std::string>& kv) {
-    TRect r; api_spawn_blocks(app, opt_bounds(kv, r)); return nullptr;
-}
-
-static const char* spawn_score(TWwdosApp& app,
-                                const std::map<std::string, std::string>& kv) {
-    TRect r; api_spawn_score(app, opt_bounds(kv, r)); return nullptr;
-}
-
-static const char* spawn_ascii(TWwdosApp& app,
-                                const std::map<std::string, std::string>& kv) {
-    TRect r; api_spawn_ascii(app, opt_bounds(kv, r)); return nullptr;
-}
-
-static const char* spawn_animated_gradient(TWwdosApp& app,
-                                            const std::map<std::string, std::string>& kv) {
-    TRect r; api_spawn_animated_gradient(app, opt_bounds(kv, r)); return nullptr;
-}
-
-static const char* spawn_monster_cam(TWwdosApp& app,
-                                      const std::map<std::string, std::string>& kv) {
-    TRect r; api_spawn_monster_cam(app, opt_bounds(kv, r)); return nullptr;
-}
-
-static const char* spawn_contour_map(TWwdosApp& app,
-    const std::map<std::string,std::string>& kv) {
-    TRect r; api_spawn_contour_map(app, opt_bounds(kv, r)); return nullptr; }
-
-static const char* spawn_generative_lab(TWwdosApp& app,
-    const std::map<std::string,std::string>& kv) {
-    TRect r; api_spawn_generative_lab(app, opt_bounds(kv, r)); return nullptr; }
-
-static const char* spawn_monster_verse(TWwdosApp& app,
-                                        const std::map<std::string, std::string>& kv) {
-    TRect r; api_spawn_monster_verse(app, opt_bounds(kv, r)); return nullptr;
-}
-
-static const char* spawn_monster_portal(TWwdosApp& app,
-                                         const std::map<std::string, std::string>& kv) {
-    TRect r; api_spawn_monster_portal(app, opt_bounds(kv, r)); return nullptr;
-}
-
 static const char* spawn_paint(TWwdosApp& app,
                                 const std::map<std::string, std::string>& kv) {
     TRect r; api_spawn_paint(app, opt_bounds(kv, r)); return nullptr;
-}
-
-static const char* spawn_micropolis_ascii(TWwdosApp& app,
-                                           const std::map<std::string, std::string>& kv) {
-    TRect r; api_spawn_micropolis_ascii(app, opt_bounds(kv, r)); return nullptr;
 }
 
 static const char* spawn_terminal(TWwdosApp& app,
@@ -248,20 +146,8 @@ static const char* spawn_room_chat(TWwdosApp& app,
                                    const std::map<std::string, std::string>& kv) {
     TRect r; api_spawn_room_chat(app, opt_bounds(kv, r)); return nullptr;
 }
-static const char* spawn_quadra(TWwdosApp& app, const std::map<std::string,std::string>& kv) {
-    TRect r; api_spawn_quadra(app, opt_bounds(kv, r)); return nullptr; }
-static const char* spawn_snake(TWwdosApp& app, const std::map<std::string,std::string>& kv) {
-    TRect r; api_spawn_snake(app, opt_bounds(kv, r)); return nullptr; }
-static const char* spawn_rogue(TWwdosApp& app, const std::map<std::string,std::string>& kv) {
-    TRect r; api_spawn_rogue(app, opt_bounds(kv, r)); return nullptr; }
-static const char* spawn_deep_signal(TWwdosApp& app, const std::map<std::string,std::string>& kv) {
-    TRect r; api_spawn_deep_signal(app, opt_bounds(kv, r)); return nullptr; }
 static const char* spawn_backrooms_tv(TWwdosApp& app, const std::map<std::string,std::string>& kv) {
     TRect r; api_spawn_backrooms_tv(app, opt_bounds(kv, r)); return nullptr; }
-static const char* spawn_app_launcher(TWwdosApp& app, const std::map<std::string,std::string>& kv) {
-    TRect r; api_spawn_app_launcher(app, opt_bounds(kv, r)); return nullptr; }
-static const char* spawn_gallery(TWwdosApp& app, const std::map<std::string,std::string>& kv) {
-    TRect r; api_spawn_gallery(app, opt_bounds(kv, r)); return nullptr; }
 // kv: preset=<name>, play=1, audio=0|1, tempo=<bpm>
 static const char* spawn_tr808(TWwdosApp& app, const std::map<std::string,std::string>& kv) {
     TRect r; api_spawn_tr808(app, opt_bounds(kv, r), kv); return nullptr; }
@@ -280,7 +166,7 @@ static const char* spawn_figlet_text(TWwdosApp& app, const std::map<std::string,
 }
 
 template <typename ViewType>
-static bool has_child_view(TWindow* w) {
+static bool holds(TWindow* w) {
     if (!w) return false;
     TView* start = w->first();
     if (!start) return false;
@@ -292,134 +178,115 @@ static bool has_child_view(TWindow* w) {
     return false;
 }
 
+template <typename WindowType>
+static bool isA(TWindow* w) { return dynamic_cast<WindowType*>(w) != nullptr; }
+
 static bool match_test_pattern(TWindow*) {
     // TTestPatternWindow/TTestPatternView are local to wwdos_app.cpp.
     // The app falls back to this registry's first entry when no matcher hits.
     return false;
 }
 
-static bool match_gradient(TWindow* w) { return has_child_view<TGradientView>(w); }
-static bool match_frame_player(TWindow* w) { return has_child_view<FrameFilePlayerView>(w) || has_child_view<TTextFileView>(w); }
-static bool match_text_view(TWindow* w) { return dynamic_cast<TTransparentTextWindow*>(w) != nullptr; }
-static bool match_text_editor(TWindow* w) { return dynamic_cast<TTextEditorWindow*>(w) != nullptr; }
-static bool match_browser(TWindow* w) { return dynamic_cast<TBrowserWindow*>(w) != nullptr; }
-static bool match_verse(TWindow* w) { return has_child_view<TGenerativeVerseView>(w); }
-static bool match_mycelium(TWindow* w) { return has_child_view<TGenerativeMyceliumView>(w); }
-static bool match_orbit(TWindow* w) { return has_child_view<TGenerativeOrbitView>(w); }
-static bool match_torus(TWindow* w) { return has_child_view<TGenerativeTorusView>(w); }
-static bool match_cube(TWindow* w) { return has_child_view<TGenerativeCubeView>(w); }
-static bool match_life(TWindow* w) { return has_child_view<TGameOfLifeView>(w); }
-static bool match_blocks(TWindow* w) { return has_child_view<TAnimatedBlocksView>(w); }
-static bool match_score(TWindow* w) { return has_child_view<TAnimatedScoreView>(w); }
-static bool match_ascii(TWindow* w) { return has_child_view<TAnimatedAsciiView>(w); }
-static bool match_animated_gradient(TWindow* w) { return has_child_view<TAnimatedHGradientView>(w); }
-static bool match_monster_cam(TWindow* w) { return has_child_view<TGenerativeMonsterCamView>(w); }
-static bool match_monster_verse(TWindow* w) { return has_child_view<TGenerativeMonsterVerseView>(w); }
-static bool match_contour_map(TWindow* w) { return has_child_view<TContourMapView>(w); }
-static bool match_generative_lab(TWindow* w) { return has_child_view<TGenerativeLabView>(w); }
-static bool match_monster_portal(TWindow* w) { return has_child_view<TGenerativeMonsterPortalView>(w); }
-static bool match_paint(TWindow* w) { return dynamic_cast<TPaintWindow*>(w) != nullptr; }
-static bool match_micropolis_ascii(TWindow* w) { return has_child_view<TMicropolisAsciiView>(w); }
-static bool match_terminal(TWindow* w) { return dynamic_cast<TWibWobTerminalWindow*>(w) != nullptr; }
-static bool match_cast_player(TWindow* w) { return dynamic_cast<TCastPlayerWindow*>(w) != nullptr; }
-static bool match_wibwob(TWindow* w) { return dynamic_cast<TWibWobWindow*>(w) != nullptr; }
-static bool match_room_chat(TWindow* w) { return dynamic_cast<TRoomChatWindow*>(w) != nullptr; }
-static bool match_scramble(TWindow* w)    { return dynamic_cast<TScrambleWindow*>(w) != nullptr; }
-static bool match_quadra(TWindow* w)      { return has_child_view<TQuadraView>(w); }
-static bool match_snake(TWindow* w)       { return has_child_view<TSnakeView>(w); }
-static bool match_rogue(TWindow* w)       { return has_child_view<TRogueView>(w); }
-static bool match_deep_signal(TWindow* w) { return has_child_view<TDeepSignalView>(w); }
-static bool match_backrooms_tv(TWindow* w) { return has_child_view<TBackroomsTvView>(w); }
-static bool match_app_launcher(TWindow* w){ return dynamic_cast<TAppLauncherWindow*>(w) != nullptr; }
-static bool match_gallery(TWindow* w)     { return dynamic_cast<TGalleryWindow*>(w) != nullptr; }
-static bool match_figlet_text(TWindow* w) { return dynamic_cast<TFigletTextWindow*>(w) != nullptr; }
+static bool match_frame_player(TWindow* w) { return holds<FrameFilePlayerView>(w) || holds<TTextFileView>(w); }
 extern void api_spawn_feed(TWwdosApp&, const TRect*, const std::string&);
 static const char* spawn_feed(TWwdosApp& app, const std::map<std::string,std::string>& kv) {
     TRect r; auto b = kv.find("by"); api_spawn_feed(app, opt_bounds(kv, r), b == kv.end() ? "" : b->second); return nullptr;
 }
-static bool match_feed(TWindow* w) { return dynamic_cast<TFeedWindow*>(w) != nullptr; }
 static bool match_ascii_image(TWindow* w) { return isAsciiImageWindow(w); }
-static bool match_tr808(TWindow* w)       { return dynamic_cast<TTR808Window*>(w) != nullptr; }
 static const char* spawn_synth(TWwdosApp&, const std::map<std::string,std::string>& kv) {
     sound::command("open_synth", kv); return nullptr; }
-static bool match_synth(TWindow* w)       { return dynamic_cast<TSynthWindow*>(w) != nullptr; }
 // kv: score=<name> or text=<score>, start=1
 static const char* spawn_event_score(TWwdosApp&, const std::map<std::string,std::string>& kv) {
     std::string r = sound::command("open_event_score", kv);
     static std::string err;
     if (r.rfind("err", 0) == 0) { err = r; return err.c_str(); }
     return nullptr; }
-static bool match_event_score(TWindow* w) { return dynamic_cast<TScoreWindow*>(w) != nullptr; }
 // kv: track=<name> or text=<song>, channels=, rows=, tempo=, play=1
 static const char* spawn_tracker(TWwdosApp&, const std::map<std::string,std::string>& kv) {
     std::string r = sound::command("open_tracker", kv);
     static std::string err;
     if (r.rfind("err", 0) == 0) { err = r; return err.c_str(); }
     return nullptr; }
-static bool match_tracker(TWindow* w) { return dynamic_cast<TTrackerWindow*>(w) != nullptr; }
 static const char* spawn_midi(TWwdosApp&, const std::map<std::string,std::string>& kv) {
     sound::command("open_midi", kv); return nullptr; }
-static bool match_midi(TWindow* w) { return dynamic_cast<TMidiWindow*>(w) != nullptr; }
 
 // ── Registry table ────────────────────────────────────────────────────────────
 // Add new window types here — nowhere else.
 
+// A window that needs only its bounds gives its create function and default size (0 is nine
+// tenths of the desk) and no spawn. A picture made with art_view.h needs no matcher either.
+
 static const WindowTypeSpec k_specs[] = {
-    { "test_pattern",      spawn_test,              match_test_pattern      },
-    { "gradient",          spawn_gradient,          match_gradient          },
-    { "frame_player",      spawn_frame_player,      match_frame_player      },
-    { "text_view",         spawn_text_view,         match_text_view         },
-    { "text_editor",       spawn_text_editor,       match_text_editor       },
-    { "boot",              nullptr,                 life::isBootWindow      },  // the residents' boot screen
-    { "dream",             nullptr,                 life::isDreamWindow     },  // a resident's dream while asleep
-    { "own_time",          nullptr,                 life::isOwnWindow       },  // a resident's time of its own
-    { "tool",              nullptr,                 tools::isToolWindow     },  // a program a resident wrote
-    { "tool_list",         nullptr,                 tools::isToolListWindow },  // the list of those programs
-    { "film",              nullptr,                 life::isFilmWindow      },  // a waking replayed from ACTS.TXT
-    { "door",              nullptr,                 life::isDoorWindow      },  // who came in by the door
-    { "panel",             nullptr,                 life::isPanelWindow     },  // the operator's panel
-    { "browser",           spawn_browser,           match_browser           },
-    { "verse",             spawn_verse,             match_verse             },
-    { "mycelium",          spawn_mycelium,          match_mycelium          },
-    { "orbit",             spawn_orbit,             match_orbit             },
-    { "torus",             spawn_torus,             match_torus             },
-    { "cube",              spawn_cube,              match_cube              },
-    { "life",              spawn_life,              match_life              },
-    { "blocks",            spawn_blocks,            match_blocks            },
-    { "score",             spawn_score,             match_score             },
-    { "ascii",             spawn_ascii,             match_ascii             },
-    { "animated_gradient", spawn_animated_gradient, match_animated_gradient },
-    { "monster_cam",       spawn_monster_cam,       match_monster_cam       },
-    { "monster_verse",     spawn_monster_verse,     match_monster_verse     },
-    { "contour_map",       spawn_contour_map,       match_contour_map       },
-    { "generative_lab",    spawn_generative_lab,    match_generative_lab    },
-    { "monster_portal",    spawn_monster_portal,    match_monster_portal    },
-    { "paint",             spawn_paint,             match_paint             },
-    { "micropolis_ascii",  spawn_micropolis_ascii,  match_micropolis_ascii  },
-    { "terminal",          spawn_terminal,          match_terminal          },
-    { "room_chat",         spawn_room_chat,         match_room_chat         },
+    // type, spawn, matches, create, width, height
+    { "test_pattern", spawn_test, match_test_pattern },
+    { "gradient", spawn_gradient, holds<TGradientView> },
+    { "frame_player", spawn_frame_player, match_frame_player },
+    { "text_view", spawn_text_view, isA<TTransparentTextWindow> },
+    { "text_editor", spawn_text_editor, isA<TTextEditorWindow> },
+    { "boot", nullptr, life::isBootWindow },  // the residents' boot screen
+    { "dream", nullptr, life::isDreamWindow },  // a resident's dream while asleep
+    { "own_time", nullptr, life::isOwnWindow },  // a resident's time of its own
+    { "tool", nullptr, tools::isToolWindow },  // a program a resident wrote
+    { "tool_list", nullptr, tools::isToolListWindow },  // the list of those programs
+    { "film", nullptr, life::isFilmWindow },  // a waking replayed from ACTS.TXT
+    { "door", nullptr, life::isDoorWindow },  // who came in by the door
+    { "panel", nullptr, life::isPanelWindow },  // the operator's panel
+    { "browser", spawn_browser, isA<TBrowserWindow> },
+    { "verse", nullptr, nullptr, createGenerativeVerseWindow, 96, 30 },
+    { "mycelium", nullptr, nullptr, createGenerativeMyceliumWindow, 96, 30 },
+    { "orbit", nullptr, nullptr, createGenerativeOrbitWindow, 96, 30 },
+    { "torus", nullptr, nullptr, createGenerativeTorusWindow, 90, 28 },
+    { "cube", nullptr, nullptr, createGenerativeCubeWindow, 90, 28 },
+    { "life", nullptr, holds<TGameOfLifeView>, createGameOfLifeWindow, 90, 28 },
+    { "blocks", nullptr, nullptr, createAnimatedBlocksWindow, 84, 24 },
+    { "score", nullptr, holds<TAnimatedScoreView>, createAnimatedScoreWindow, 108, 34 },
+    { "ascii", nullptr, nullptr, createAnimatedAsciiWindow, 96, 30 },
+    { "animated_gradient", nullptr, nullptr, createAnimatedGradientWindow, 84, 24 },
+    { "monster_cam", nullptr, nullptr, createGenerativeMonsterCamWindow, 96, 30 },
+    { "monster_verse", nullptr, nullptr, createGenerativeMonsterVerseWindow, 96, 30 },
+    { "contour_map", nullptr, holds<TContourMapView>, [](const TRect& r) { return createContourMapWindow(r, 0, 5, 5, false, false); }, 96, 30 },
+    { "generative_lab", nullptr, holds<TGenerativeLabView>, createGenerativeLabWindow, 96, 30 },
+    { "monster_portal", nullptr, nullptr, createGenerativeMonsterPortalWindow, 96, 30 },
+    { "hill", spawn_hill, nullptr, createHillWindow, 80, 48 },
+    { "paint", spawn_paint, isA<TPaintWindow> },
+    { "micropolis_ascii", nullptr, holds<TMicropolisAsciiView>, createMicropolisAsciiWindow, 110, 34 },
+    { "terminal", spawn_terminal, isA<TWibWobTerminalWindow> },
+    { "room_chat", spawn_room_chat, isA<TRoomChatWindow> },
     // Internal-only types — recognised but not spawnable via IPC
     { "wibwob",            [](TWwdosApp& app, const std::map<std::string,std::string>& kv) -> const char* {
                                TRect r; api_spawn_wibwob(app, opt_bounds(kv, r)); return nullptr;
-                           },                       match_wibwob             },
-    { "scramble",          nullptr,                match_scramble           },
-    { "quadra",            spawn_quadra,           match_quadra             },
-    { "snake",             spawn_snake,            match_snake              },
-    { "rogue",             spawn_rogue,            match_rogue              },
-    { "deep_signal",       spawn_deep_signal,      match_deep_signal        },
-    { "backrooms_tv",      spawn_backrooms_tv,     match_backrooms_tv       },
-    { "app_launcher",      spawn_app_launcher,     match_app_launcher       },
-    { "gallery",           spawn_gallery,          match_gallery            },
-    { "figlet_text",       spawn_figlet_text,      match_figlet_text        },
-    { "tr808",             spawn_tr808,            match_tr808              },
-    { "synth",             spawn_synth,            match_synth              },
-    { "event_score",       spawn_event_score,      match_event_score        },
-    { "tracker",           spawn_tracker,          match_tracker            },
-    { "midi",              spawn_midi,             match_midi               },
-    { "ascii_image",       nullptr,                match_ascii_image        },
-    { "feed",              spawn_feed,             match_feed               },
-    { "cast_player",       nullptr,                match_cast_player        },   // open_cast file=
+                           },                       isA<TWibWobWindow> },
+    { "scramble", nullptr, isA<TScrambleWindow> },
+    { "quadra", nullptr, holds<TQuadraView>, createQuadraWindow, 42, 26 },
+    { "snake", nullptr, holds<TSnakeView>, createSnakeWindow, 60, 30 },
+    { "rogue", nullptr, holds<TRogueView>, createRogueWindow, 80, 38 },
+    { "deep_signal", nullptr, holds<TDeepSignalView>, createDeepSignalWindow, 70, 34 },
+    { "backrooms_tv", spawn_backrooms_tv, holds<TBackroomsTvView> },
+    { "app_launcher", nullptr, isA<TAppLauncherWindow>, createAppLauncherWindow, 63, 20 },
+    { "gallery", nullptr, isA<TGalleryWindow>, createAsciiGalleryWindow, 0, 0 },
+    { "figlet_text", spawn_figlet_text, isA<TFigletTextWindow> },
+    { "tr808", spawn_tr808, isA<TTR808Window> },
+    { "synth", spawn_synth, isA<TSynthWindow> },
+    { "event_score", spawn_event_score, isA<TScoreWindow> },
+    { "tracker", spawn_tracker, isA<TTrackerWindow> },
+    { "midi", spawn_midi, isA<TMidiWindow> },
+    { "ascii_image", nullptr, match_ascii_image },
+    { "feed", spawn_feed, isA<TFeedWindow> },
+    { "cast_player", nullptr, isA<TCastPlayerWindow> },   // open_cast file=
 };
+
+bool WindowTypeSpec::is(TWindow* w) const {
+    if (matches) return matches(w);
+    const char* art = create ? artKind(w) : nullptr;
+    return art && std::strcmp(art, type) == 0;
+}
+
+const char* WindowTypeSpec::open(TWwdosApp& app, const std::map<std::string, std::string>& kv) const {
+    if (spawn) return spawn(app, kv);
+    TRect r;
+    api_open_window_type(app, *this, opt_bounds(kv, r));
+    return nullptr;
+}
 
 // ── Lookup implementations ────────────────────────────────────────────────────
 
@@ -443,7 +310,7 @@ std::string get_window_types_json() {
         json += "{\"type\":\"";
         json += specs[i].type;
         json += "\",\"spawnable\":";
-        json += specs[i].spawn ? "true" : "false";
+        json += specs[i].spawnable() ? "true" : "false";
         json += "}";
     }
     json += "]}";

@@ -4,7 +4,7 @@
 Lists every class compiled into the wwdos target that derives from TWindow or TDialog, and how each is
 described:
   self     the window class derives from ww::Describable
-  view     the window inserts a view (new V in its source files) that derives from ww::Describable
+  view     the window inserts a view (new V in its source files, or a V* view member) that derives from ww::Describable
   external a describer registered with ww::addExternalDescriber (for classes the film engine shares)
   dialog   a TDialog: described by kind (title and controls, ww::dialogState)
   MISSING  none of these
@@ -109,7 +109,7 @@ def main():
             how = "dialog"
         else:
             text = source_of(name)
-            found = [v for v in sorted(describable) if re.search(r"\bnew\s+" + re.escape(v) + r"\b", text)]
+            found = [v for v in sorted(describable) if re.search(rf"\bnew\s+{v}\b|\b{v}\s*\*\s*view;", text)]
             if found:
                 twin = name.replace("Window", "View")
                 how, via = "view", twin if twin in found else found[0]
@@ -118,7 +118,7 @@ def main():
 
     # classes the window type matchers name must be covered too
     reg = strip_comments((APP / "window_type_registry.cpp").read_text())
-    matched = set(re.findall(r"(?:dynamic_cast<|has_child_view<)(\w+)\*?>", reg)) - {"ViewType"}
+    matched = set(re.findall(r"(?:dynamic_cast|holds|isA)<(\w+)\*?>", reg)) - {"ViewType", "WindowType"}
     covered = {r["class"] for r in rows if r["described"] != "MISSING"} | describable
     # a matcher class is also covered when a described window inserts it (or a class derived from it)
     inserted = set()

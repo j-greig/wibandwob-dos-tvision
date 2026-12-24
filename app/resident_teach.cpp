@@ -120,7 +120,7 @@ std::string unknownCommand(const std::string& name) {
 
 std::string unknownWindowType(const std::string& type) {
     std::vector<std::string> types;
-    for (const auto& t : all_window_type_specs()) if (t.spawn) types.push_back(t.type);
+    for (const auto& t : all_window_type_specs()) if (t.spawnable()) types.push_back(t.type);
     auto near = didYouMean(type, types);
     std::string s = "err unknown type: " + type;
     if (!near.empty()) s += "; did you mean: " + joinNames(near) + "?";
