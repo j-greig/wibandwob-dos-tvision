@@ -19,7 +19,7 @@ The desktop app (`wwdos`) does not link the driver and cannot play a stage. The 
 | `app/film/CMakeLists.txt` | the `film` browser target and the native `wwdos-stage` target | `CMakeLists.txt` (`wwdos-min`, `WWDOS_NATIVE`) |
 | `app/frame_file_player_view.*`, `windows/frame_animation_window.*`, `gradient.*`, `ega_theme.*`, `wibwob_background.*`, `notitle_frame.h` | the app views the film compiles | `vendor/wwdos-app/` |
 | `kernel/pages/shell-film.html`, `atlas-film.js`, `film-host.js`, `sfx-default.json` | the film page (WebGL cells plus the stage clock, sound, gate, scrubber, live API), its default atlas, the split-delivery host, the house window sounds | `web/shell-webgl.html`, `web/atlas.js`, `web/film-host.js`, `web/sfx-default.json` (copies, not synced) |
-| `tfilm/base/film.html` | the built film page, byte-identical to the on-chain `dist/wwdos-min-webgl.html`; `tfilm/scripts/check-base.sh` compares it with a fresh build | `dist/wwdos-min-webgl.html` |
+| `tfilm/base/film.html` | the built film page (the on-chain copy lacks the scene camera and the one-cell eyes); `tfilm/scripts/check-base.sh` compares it with a fresh build | `dist/wwdos-min-webgl.html` |
 
 `StageHost` (in `stage.h`) is the boundary: the driver calls the host to open windows, draw marks, play sounds and
 read the desktop; the host owns the application. The driver includes three app files (the frame player, the

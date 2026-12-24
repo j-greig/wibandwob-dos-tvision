@@ -2990,7 +2990,7 @@ TMenuBar* TWwdosApp::initMenuBar(TRect r)
             *new TMenuItem("~T~orus Field (Generative)", cmTorusField, kbNoKey) +
             *new TMenuItem("C~u~be Spinner (Generative)", cmCubeField, kbNoKey) +
             *new TMenuItem("Monster ~P~ortal (Generative)", cmMonsterPortal, kbNoKey) +
-            *new TMenuItem("The H~i~ll", cmHill, kbNoKey) +
+            *new TMenuItem("The Hill", cmHill, kbNoKey) +
             *new TMenuItem("Monster Ve~r~se (Generative)", cmMonsterVerse, kbNoKey) +
             *new TMenuItem("Monster Cam (Emo~j~i)", cmMonsterCam, kbNoKey) +
             *new TMenuItem("~B~ackrooms TV", cmBackroomsTv, kbNoKey) +

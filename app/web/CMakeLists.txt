@@ -45,6 +45,7 @@ add_executable(wwdos
     ${CMAKE_CURRENT_SOURCE_DIR}/micropolis_stub.cpp)
 target_include_directories(wwdos PRIVATE ${APP})
 target_compile_definitions(wwdos PRIVATE WWDOS_WASM=1)
+include(${APP}/build_number.cmake)
 target_compile_options(wwdos PRIVATE -Wno-deprecated-declarations -fexceptions)
 target_link_libraries(wwdos PRIVATE tvision)
 # The primer library is embedded in the wasm data segment, so the page needs no fetch.

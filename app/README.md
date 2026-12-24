@@ -38,6 +38,24 @@ When using File → Open Text/Animation… in the wwdos app, the window automati
 - Animation files (`----`-delimited): sized to the largest frame (max width/height across frames).
 The window never exceeds the desktop area and uses sensible minimum dimensions.
 
+## Filming the desk
+
+- `desk_record action=start file=/tmp/a.cast fps=12` writes what the desk shows as an asciicast; `action=stop` ends it.
+- `python3 tools/cast_to_video.py /tmp/a.cast out.mp4` makes the video; `--stills` saves pictures.
+- `open_cast` plays the same file in a window.
+
+## The Hill
+
+- `open_hill` opens the built-in text (`hills/sea.inc`); `open_hill path=FILE` opens your own in the same format.
+- `[words]` marks a group that can be taken out; groups nest. The text must still read well after each cut.
+- `@N who words` is a line somebody says after N cuts.
+
+## Checking a change
+
+- `tests/compare_builds.sh COMMIT` builds that commit beside the working tree and compares every picture window's
+  frames and every command's answer.
+- `WWDOS_BIN=<wwdos> python3 tests/resident/test_desk_keeps.py` checks workspaces, screenshots and the recorder.
+
 ## Build System
 
 All applications use CMake and link against the main Turbo Vision library:
@@ -60,6 +78,8 @@ cmake --build ./build
 - `wallpaper.{h,cpp}` - ASCII art wallpaper
 - `frame_file_player_view.{h,cpp}` - Animation player view
 - `art_view.{h,cpp}` - Base for the animated pictures: timer, keys, window and shared arithmetic; `art_windows.h` lists them
+- `screen_text.{h,cpp}` - Reads the screen as text or colour text; writes screenshots, casts and `desk_record`
+- `hill_view.cpp`, `hills/*.inc` - The Hill: a sentence climbed by taking words out of it
 - `animated_score_view.{h,cpp}` - Musical-score style ASCII animation
 - `CMakeLists.txt` - Build configuration
 - `frames_demo.txt` - Sample animation file

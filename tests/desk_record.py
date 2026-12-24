@@ -22,7 +22,9 @@ SKIP = {"person_wait", "room_wait", "residents_sleep", "residents_wake", "rex_ev
         "wibwob_ask", "scramble_say", "get_life", "save_workspace", "screenshot", "residents_will", "acts", "get_self",
         "acts_history", "person_events", "look_changes", "resident_own_time", "hear", "guestbook_open", "logbook_open",
         "help", "scramble_pet", "mosh_status", "resident_status", "look_glance", "look_read", "look_study", "terminal_status", "inject_command", "open_backrooms_tv", "desk_status",
-        "sound", "synth", "tr808", "standing"}
+        "sound", "synth", "tr808", "standing",
+        # Closing her window crashes builds from before app/scramble_view.h onGone; tests/resident/test_desk_keeps.py covers it.
+        "open_scramble", "scramble_expand"}
 MASK = [(r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d(:\d\d)?(\.\d+)?Z?", "<time>"), (r"\b\d\d:\d\d(:\d\d)?\b", "<clock>"),
         (r'"times":\[[^\]]*\]', '"times":[]'),
         (r'"(\w+_ms|\w+_us|\w+_ms_avg|frames|bytes|length|ms|t|at|age_ms|ago_ms|seq|since|last_us|max_us|ticks|shards|lag|ring_frames|ring_bytes|captured|uptime_s|pid|next|now|last|act|cursor)":-?[\d.]+', r'"\1":0'),
