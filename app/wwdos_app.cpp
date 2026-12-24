@@ -838,19 +838,23 @@ private:
         writeBuf(xPos, 0, len + 2, 1, b);
     }
 
-    // The residents' state and what they are reading, left of the LLM indicator (resident_life.cpp).
+    // The residents' state and what they are reading, left of the LLM indicator (resident_life.cpp). A sentence that
+    // does not fit beside the status items covers all but the first of them, and is cut when even that is too narrow.
     void drawLife()
     {
         std::string s = life::statusWord();
         if (s.empty()) return;
+        int right = size.x - 21, left = itemsEnd();
+        if (right < left) right = size.x;       // too narrow for the indicators: they are not drawn
         int len = (int)strwidth(s.c_str());
-        int xPos = size.x - len - 22;
-        if (xPos < 1 || xPos - 1 < itemsEnd()) return;
+        if (len + 2 > right - left && len > 5 && items && items->text) left = cstrlen(items->text) + 2;
+        len = std::min(len, right - left - 2);
+        if (len < 5) return;
         TDrawBuffer b;
         TAttrPair c = getColor(0x0301);
         b.moveChar(0, ' ', c, len + 2);
-        b.moveStr(1, s.c_str(), c);
-        writeBuf(xPos - 1, 0, len + 2, 1, b);
+        b.moveStr(1, s.c_str(), c, len);
+        writeBuf(right - len - 2, 0, len + 2, 1, b);
     }
 
     void drawLlmIndicator()
