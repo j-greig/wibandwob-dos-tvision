@@ -280,7 +280,7 @@ def test_s3(desk):
     R.check(btns == ["OK"], f"its controls are listed by label: {btns}")
     R.check(f["front"].get("accept", {}).get("press") == "OK", "accept is named: press OK")
     texts = [c["text"] for c in f["front"]["controls"] if c["kind"] == "text"]
-    R.check(any("WIBWOBWORLD" in t for t in texts), "its text is reported")
+    R.check(any("WibWob-DOS" in t for t in texts), "its text is reported")
     desk.person_type("still typing")
     time.sleep(0.4)
     R.check(desk.text(a) == ["still typing"], f"the person's keys reach A while the resident's dialog is open: {desk.text(a)}")
