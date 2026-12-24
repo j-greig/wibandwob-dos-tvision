@@ -43,6 +43,7 @@ The window never exceeds the desktop area and uses sensible minimum dimensions.
 - `desk_record action=start file=/tmp/a.cast fps=12` writes what the desk shows as an asciicast; `action=stop` ends it.
 - `python3 tools/cast_to_video.py /tmp/a.cast out.mp4` makes the video; `--stills` saves pictures.
 - `open_cast` plays the same file in a window.
+- `scroll_window id=ID to=LINE` (or `by=LINES`) scrolls a window that has a vertical scroll bar; with neither it only reports `line` and `last`.
 
 ## The Hill
 

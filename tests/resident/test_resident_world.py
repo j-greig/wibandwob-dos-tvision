@@ -8,7 +8,7 @@ Binary: WWDOS_BIN or build-resident/app/wwdos.
 Usage:
     python3 tests/resident/test_resident_world.py              # all groups
     python3 tests/resident/test_resident_world.py describe     # chosen groups
-Groups: describe (the describe contract, the audit, every window type), wheel (the mouse wheel while a
+Groups: describe (the describe contract, the audit, every window type), scroll (scroll_window), wheel (the mouse wheel while a
 resident's hand or reading mark is on screen), gestures (the person's acts as a stream a resident waits on),
 hands (residents inside the app: reflexes, Scramble's paws, one command table; its own desktop with a
 stand-in claude CLI that answers with canned text).
@@ -18,6 +18,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(__file__))
@@ -170,6 +171,28 @@ def wheel(desk, x, y, up=True):
     """The person turns the mouse wheel at screen cell x, y (xterm SGR buttons 64 and 65)."""
     subprocess.run(["tmux", "-L", desk.name, "send-keys", "-t", desk.name, "-l",
                     f"\x1b[<{64 if up else 65};{x + 1};{y + 1}M"], stderr=subprocess.DEVNULL)
+
+
+def test_scroll(desk):
+    print("scroll")
+    path = tempfile.mktemp(suffix=".txt")
+    with open(path, "w") as f:
+        f.write("\n".join(f"row {n}" for n in range(1, 101)))
+    before = {w["id"] for w in desk.j("get_state")["windows"]}
+    desk.ipc("create_window", type="text_view", path=path, x=4, y=2, w=30, h=12)      # ten lines show
+    wid = ({w["id"] for w in desk.j("get_state")["windows"]} - before).pop()
+    r = desk.j("scroll_window", id=wid)
+    R.check((r["line"], r["last"]) == (1, 91), f"scroll_window reports where a window is ({r})")
+    r = desk.j("scroll_window", id=wid, to=41)
+    time.sleep(0.3)                                                                    # the terminal catches up
+    shown = "\n".join(desk.screen())
+    R.check(r["line"] == 41 and "row 41" in shown and "row 40" not in shown,
+            "to= puts that line at the top")
+    R.check(desk.j("scroll_window", id=wid, by=-5)["line"] == 36, "by= moves from there")
+    R.check(desk.j("scroll_window", id=wid, to=9999)["line"] == 91, "it stops at the last page")
+    R.check("error" in desk.j("scroll_window", id="w9999"), "an unknown window is an error")
+    desk.ipc("close_all")
+    os.unlink(path)
 
 
 def test_wheel(desk):
@@ -517,11 +540,11 @@ def test_hands(_desk):
 
 
 def main():
-    groups = [g.lower() for g in sys.argv[1:]] or ["describe", "wheel", "gestures", "hands"]
+    groups = [g.lower() for g in sys.argv[1:]] or ["describe", "scroll", "wheel", "gestures", "hands"]
     desk = Desk(os.environ.get("WORLD_TEST_NAME", "worldtest"), env=NO_LLM).start()
     try:
         for g in groups:
-            {"describe": test_describe, "wheel": test_wheel, "gestures": test_gestures, "hands": test_hands}[g](desk)
+            {"describe": test_describe, "scroll": test_scroll, "wheel": test_wheel, "gestures": test_gestures, "hands": test_hands}[g](desk)
     except Exception as e:  # noqa: BLE001
         import traceback
         traceback.print_exc()

@@ -120,6 +120,7 @@ extern std::string api_paint_stamp_figlet(TWwdosApp& app, const std::string& id,
     int x, int y, uint8_t fg, uint8_t bg);
 extern std::string api_list_figlet_fonts();
 extern std::string api_preview_figlet(const std::string& text, const std::string& font, int width);
+extern std::string api_scroll_window(TWwdosApp& app, const std::string& id, const std::string& to, const std::string& by);
 extern std::string api_move_window(TWwdosApp& app, const std::string& id, int x, int y);
 extern std::string api_resize_window(TWwdosApp& app, const std::string& id, int width, int height);
 extern std::string api_focus_window(TWwdosApp& app, const std::string& id);
@@ -333,6 +334,7 @@ const std::vector<CommandCapability>& get_command_capabilities() {
         // ── Window management ────────────────────────────────────────────
         {"move_window", "Move a window (id, x, y params)", true},
         {"resize_window", "Resize a window (id, w, h params)", true},
+        {"scroll_window", "Scroll a window that has a vertical scroll bar (id): to=<line, from 1> or by=<lines>, neither to read; answers line and last", true},
         {"focus_window", "Bring window to front and focus (id param)", true},
         {"raise_window", "Bring window to front of z-order and focus it (id param)", true},
         {"lower_window", "Send window to back of z-order (id param)", true},
@@ -993,6 +995,11 @@ static std::string exec_registry_command_inner(
         if (id == kv.end()) return "err missing id";
         if (xi == kv.end() || yi == kv.end()) return "err missing x or y";
         return api_move_window(app, id->second, std::stoi(xi->second), std::stoi(yi->second));
+    }
+    if (name == "scroll_window") {
+        auto value = [&](const char* key) { auto it = kv.find(key); return it == kv.end() ? std::string() : it->second; };
+        if (value("id").empty()) return "err missing id";
+        return api_scroll_window(app, value("id"), value("to"), value("by"));
     }
     if (name == "resize_window") {
         auto id = kv.find("id");

@@ -1261,6 +1261,7 @@ private:
     friend std::string api_window_text(TWwdosApp&, const std::string&);
     friend std::string api_move_window(TWwdosApp&, const std::string&, int, int);
     friend std::string api_resize_window(TWwdosApp&, const std::string&, int, int);
+    friend std::string api_scroll_window(TWwdosApp&, const std::string&, const std::string& to, const std::string& by);
     friend std::string api_focus_window(TWwdosApp&, const std::string&);
     friend std::string api_raise_window(TWwdosApp&, const std::string&);
     friend std::string api_lower_window(TWwdosApp&, const std::string&);
@@ -3791,6 +3792,24 @@ std::string api_move_window(TWwdosApp& app, const std::string& id, int x, int y)
         app.ipcServer->publish_event("state_changed", payload);
     }
     return "{\"success\":true}";
+}
+
+// Scrolls any window that has a vertical scroll bar. Lines count from 1; to= wins over by=; neither only reads.
+std::string api_scroll_window(TWwdosApp& app, const std::string& id, const std::string& to, const std::string& by) {
+    TWindow* w = app.findWindowById(id);
+    if (!w) return "{\"error\":\"Window not found\"}";
+
+    TScrollBar* bar = nullptr;
+    w->forEach([](TView* v, void* found) {
+        auto* b = dynamic_cast<TScrollBar*>(v);
+        if (b && b->size.x == 1) *static_cast<TScrollBar**>(found) = b;
+    }, &bar);
+    if (!bar) return "{\"error\":\"Window has no vertical scroll bar\"}";
+
+    if (!to.empty()) bar->setValue(bar->minVal + std::atoi(to.c_str()) - 1);
+    else if (!by.empty()) bar->setValue(bar->value + std::atoi(by.c_str()));
+    return "{\"success\":true,\"line\":" + std::to_string(bar->value - bar->minVal + 1) +
+           ",\"last\":" + std::to_string(bar->maxVal - bar->minVal + 1) + "}";
 }
 
 std::string api_resize_window(TWwdosApp& app, const std::string& id, int width, int height) {
