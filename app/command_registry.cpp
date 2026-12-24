@@ -9,6 +9,7 @@
 #include "resident_input.h"
 #include "resident_senses.h"
 #include "desk_mosh.h"
+#include "screen_text.h"
 #include "desk_status.h"
 #include "rex_sense.h"
 #include "resident_life.h"
@@ -161,6 +162,7 @@ const std::vector<CommandCapability>& get_command_capabilities() {
         {"open_monster_cam", "Open Monster Camera window", false},
         {"open_backrooms_tv", "Open Backrooms TV — live streaming ASCII art generator (optional params: theme, turns, primers, model; omit theme to show config dialog)", false},
         {"open_monster_verse", "Open Monster Verse eldritch poetry", false},
+        {"open_hill", "Open the Hill: a sentence Wib&Wob climb by taking words out of it (path=FILE climbs your own text, [brackets] marking what can go)", false},
         {"open_monster_portal", "Open Monster Portal dimensional rift", false},
         {"open_browser", "Open the in-terminal web browser", false},
         {"open_figlet_text", "Open a FIGlet text window (optional text, font params; defaults to 'Hello' in 'standard')", false},
@@ -206,6 +208,7 @@ const std::vector<CommandCapability>& get_command_capabilities() {
         {"open_rex", "Open a live Rex terminal (a block) as a desk window you can type into: block=<id or label>, optional session=, fit=1 (size the block to the window), x, y, w, h, title. Its program status shows on the frame", false},
         {"rex_world", "What the residents know of the person's Rex workspace: every block's last status and exit, newest first", false},
         {"terminal_record", "Record a terminal window's output as an asciinema v2 cast: action=start file=<path.cast>, action=stop, action=state (id=)", false},
+        {"desk_record", "Film the whole screen as an asciinema v2 cast: action=start file=<path.cast> [fps=12], action=stop, action=state. open_cast plays it back; tools/cast_to_video.py makes an mp4", false},
         {"open_cast", "Open a cast player window for an asciinema v2 file (file=, optional x, y, speed=, loop=1, paused=1); no child process runs", false},
         {"cast_control", "Drive a cast player window: action=play|pause|toggle, seek=<seconds>, speed=<0.25-8>, loop=0|1 (id=, default the focused player)", false},
         {"cast_state", "A cast player window's file, size, duration, position, playing, speed and loop (id=)", false},
@@ -412,6 +415,10 @@ static std::string exec_registry_command_inner(
         if (it == kv.end() || it->second.empty())
             return "err missing path";
         return api_open_workspace_path(app, it->second) ? "ok" : "err open workspace failed";
+    }
+    if (name == "desk_record") {
+        auto get = [&](const char* k, const char* d) { auto it = kv.find(k); return it == kv.end() ? std::string(d) : it->second; };
+        return ww::deskRecord(get("action", "state"), get("file", ""), std::atoi(get("fps", "12").c_str()));
     }
     if (name == "screenshot") {
         api_screenshot(app);

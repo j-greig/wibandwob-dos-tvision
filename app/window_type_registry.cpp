@@ -51,7 +51,7 @@
 
 class TWwdosApp; // forward decl (full type used only by called functions)
 
-extern void api_open_window_type(TWwdosApp&, const WindowTypeSpec&, const TRect*);
+extern TWindow* api_open_window_type(TWwdosApp&, const WindowTypeSpec&, const TRect*);
 extern void api_spawn_test(TWwdosApp&, const TRect*);
 extern void api_spawn_gradient(TWwdosApp&, const std::string&, const TRect*);
 extern void api_open_animation_path(TWwdosApp&, const std::string&, const TRect*, bool frameless, bool shadowless, const std::string& title);
@@ -106,6 +106,12 @@ static const char* spawn_frame_player(TWwdosApp& app,
     bool shadowless  = (si != kv.end() && (si->second == "1" || si->second == "true"));
     std::string title = (ti != kv.end()) ? ti->second : "";
     TRect r; api_open_animation_path(app, it->second, opt_bounds(kv, r), frameless, shadowless, title); return nullptr;
+}
+
+static const char* spawn_hill(TWwdosApp& app, const std::map<std::string, std::string>& kv) {
+    TRect r; auto it = kv.find("path");
+    TWindow* w = api_open_window_type(app, *find_window_type_by_name("hill"), opt_bounds(kv, r));
+    return it == kv.end() || it->second.empty() ? nullptr : setHillText(w, it->second);
 }
 
 static const char* spawn_text_view(TWwdosApp& app,
@@ -241,6 +247,7 @@ static const WindowTypeSpec k_specs[] = {
     { "contour_map", nullptr, holds<TContourMapView>, [](const TRect& r) { return createContourMapWindow(r, 0, 5, 5, false, false); }, 96, 30 },
     { "generative_lab", nullptr, holds<TGenerativeLabView>, createGenerativeLabWindow, 96, 30 },
     { "monster_portal", nullptr, nullptr, createGenerativeMonsterPortalWindow, 96, 30 },
+    { "hill", spawn_hill, nullptr, createHillWindow, 80, 48 },
     { "paint", spawn_paint, isA<TPaintWindow> },
     { "micropolis_ascii", nullptr, holds<TMicropolisAsciiView>, createMicropolisAsciiWindow, 110, 34 },
     { "terminal", spawn_terminal, isA<TWibWobTerminalWindow> },

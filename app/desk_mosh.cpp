@@ -17,6 +17,7 @@
 #include "describe.h"
 #include "ega_theme.h"
 #include "resident_senses.h"
+#include "screen_text.h"
 #include "sound/ears.h"
 #include "sound/sound_host.h"
 #include "sound/stream.h"
@@ -834,14 +835,10 @@ void wayTimelag(const Grid& t, std::vector<Spec>& out) {
 // ---------------------------------------------------------------- recording and casts
 
 bool g_recording = false, g_playing = false, g_frozen = false;
-std::string g_recPath, g_castPath;
+std::string g_recPath;
 std::ostringstream g_rec;
 double g_recStart = 0;
-FILE* g_cast = nullptr;
-std::vector<TScreenCell> g_castLast;
-int g_castW = 0, g_castH = 0;
-double g_castStart = 0;
-long g_castFrames = 0;
+ww::ScreenCast g_cast;
 
 std::string hitWords(const Hit& h) {
     std::string w;
@@ -866,65 +863,6 @@ void recordHit(const Hit& h) {
     std::string way = h.way >= 0 ? std::string(" way=") + kWayNames[h.way] : "";
     if (h.step == -2) recordLine("note " + std::to_string(h.midi) + way);
     else recordLine("step " + std::to_string(h.step) + " " + hitWords(h) + " held=" + std::to_string(std::max(0, h.held)) + way);
-}
-
-std::string sgrColour(TColor c, bool fg) {
-    if (c.isDefault()) return fg ? "39" : "49";
-    if (c.isRGB()) {
-        uint32_t v = (uint32_t) c.asRGB();
-        return std::string(fg ? "38;2;" : "48;2;") + std::to_string((v >> 16) & 255) + ";" + std::to_string((v >> 8) & 255) + ";" +
-               std::to_string(v & 255);
-    }
-    if (c.isXTerm()) return std::string(fg ? "38;5;" : "48;5;") + std::to_string(c.asXTerm());
-    int b = c.asBIOS() & 15;
-    static const int ansi[8] = {0, 4, 2, 6, 1, 5, 3, 7};   // BIOS order to ANSI order
-    int a = ansi[b & 7];
-    return std::to_string((b & 8 ? (fg ? 90 : 100) : (fg ? 30 : 40)) + a);
-}
-
-std::string jsonText(const std::string& s) {
-    std::string o;
-    for (unsigned char c : s) {
-        if (c == '"' || c == '\\') { o += '\\'; o += (char)c; }
-        else if (c < 0x20) { char b[8]; std::snprintf(b, sizeof b, "\\u%04x", c); o += b; }
-        else o += (char)c;
-    }
-    return o;
-}
-
-// One asciinema event: the rows of the screen that changed since the last frame.
-void castFrame() {
-    if (!g_cast || !TScreen::screenBuffer) return;
-    int W = TScreen::screenWidth, H = TScreen::screenHeight;
-    if (W != g_castW || H != g_castH) return;
-    std::string out;
-    for (int y = 0; y < H; ++y) {
-        const TScreenCell* row = TScreen::screenBuffer + (size_t)y * W;
-        bool same = !g_castLast.empty() && std::equal(row, row + W, g_castLast.begin() + (size_t)y * W);
-        if (same) continue;
-        out += "\x1b[" + std::to_string(y + 1) + ";1H";
-        std::string last;
-        for (int x = 0; x < W; ++x) {
-            const TScreenCell& c = row[x];
-            if (c.character.isWideCharTrail()) continue;
-            std::string sgr = sgrColour(c.attribute.getForeground(), true) + ";" + sgrColour(c.attribute.getBackground(), false);
-            if (sgr != last) { out += "\x1b[0;" + sgr + "m"; last = sgr; }
-            TStringView tx = c.character.getText();
-            unsigned char c0 = tx.empty() ? 0 : (unsigned char) tx[0];
-            if (c0 == 0) out += ' ';
-            else if (tx.size() == 1 && (c0 < 0x20 || c0 >= 0x80)) {
-                // a code page 437 byte, as Turbo Vision keeps the old glyphs: the terminal gets UTF-8
-                TScreenCharacter u;
-                u.initWithMultiByteChar(tvision::CpTranslator::toPackedUtf8(c0));
-                TStringView ut = u.getText();
-                out.append(ut.data(), ut.size());
-            } else out.append(tx.data(), tx.size());
-        }
-    }
-    g_castLast.assign(TScreen::screenBuffer, TScreen::screenBuffer + (size_t)W * H);
-    if (out.empty()) return;
-    std::fprintf(g_cast, "[%.6f, \"o\", \"%s\"]\n", (sound::clockMs() - g_castStart) / 1000.0, jsonText(out).c_str());
-    ++g_castFrames;
 }
 
 // ---------------------------------------------------------------- the screen layer (optional)
@@ -1359,7 +1297,7 @@ void runStep(const Hit& hitIn, bool beat = true) {
     default: wayRaw(t, specs); break;
     }
     apply(specs);
-    castFrame();
+    g_cast.frame((sound::clockMs() - g_recStart) / 1000.0);
     g_stepMs = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
     g_stepMsAvg = g_stepMsAvg == 0 ? g_stepMs : g_stepMsAvg * 0.9 + g_stepMs * 0.1;
 }
@@ -1447,7 +1385,7 @@ std::string statusJson() {
       << ",\"recording\":" << (g_recording ? "true" : "false") << ",\"playing\":" << (g_playing ? "true" : "false")
       << ",\"lag\":" << (int)(g_lag * 100) / 100.0 << ",\"lag_map\":" << q(kLagModes[g_lagMode])
       << ",\"ring_frames\":" << g_ring.size() << ",\"ring_bytes\":" << ringBytes()
-      << ",\"cast_frames\":" << g_castFrames << ",\"caret\":[" << g_caret.x << "," << g_caret.y << "]" << ",\"step\":" << g_step << ",\"bar\":" << B.bar
+      << ",\"cast_frames\":" << g_cast.frames << ",\"caret\":[" << g_caret.x << "," << g_caret.y << "]" << ",\"step\":" << g_step << ",\"bar\":" << B.bar
       << ",\"clock\":" << q(Clock::now() - g_last808 < std::chrono::seconds(1) ? "tr808" : g_set.tempo > 0 ? "internal" : "manual")
       << ",\"opened\":" << g_opened << ",\"closed\":" << g_closed << ",\"by\":" << q(g_by)
       << ",\"step_ms\":" << (int)(g_stepMs * 10) / 10.0 << ",\"step_ms_avg\":" << (int)(g_stepMsAvg * 10) / 10.0
@@ -1564,17 +1502,8 @@ std::string recordStart(const std::string& path, const std::string& cast) {
           << "seed " << g_set.seed << "\nway " << kWayNames[g_set.way] << "\namount " << g_set.amount
           << "\ncount " << g_set.count << "\n";
     if (!cast.empty()) {
-        g_cast = std::fopen(cast.c_str(), "w");
-        if (!g_cast) return "err cannot write " + cast;
-        g_castPath = cast;
-        g_castW = TScreen::screenWidth; g_castH = TScreen::screenHeight;
-        g_castLast.clear();
-        g_castStart = sound::clockMs();
-        g_castFrames = 0;
-        std::fprintf(g_cast, "{\"version\": 2, \"width\": %d, \"height\": %d, \"timestamp\": %ld, "
-                             "\"title\": \"desk mosh\", \"env\": {\"TERM\": \"xterm-256color\"}}\n",
-                     g_castW, g_castH, (long)std::time(nullptr));
-        castFrame();
+        std::string err = g_cast.open(cast, "desk mosh");
+        if (!err.empty()) return err;
     }
     return "";
 }
@@ -1585,7 +1514,7 @@ std::string recordStop() {
     std::snprintf(t, sizeof t, "end %.1f\n", sound::clockMs() - g_recStart);
     g_rec << t;
     g_recording = false;
-    if (g_cast) { std::fclose(g_cast); g_cast = nullptr; }
+    g_cast.close();
     FILE* f = std::fopen(g_recPath.c_str(), "w");
     if (!f) return "err cannot write " + g_recPath;
     std::string body = g_rec.str();

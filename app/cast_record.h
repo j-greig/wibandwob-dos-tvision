@@ -44,9 +44,6 @@ private:
     void flushLocked();
 };
 
-// JSON string escaping and decoding for cast lines.
-std::string castEscape(const std::string& s);
-
 struct CastEvent {
     double t;
     std::string data;

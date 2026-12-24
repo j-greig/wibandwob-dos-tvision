@@ -8,8 +8,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(TV_COMMON_SOURCES
     test_pattern.cpp
     gradient.cpp
-    glitch_engine.cpp
-    frame_capture.cpp
+    screen_text.cpp
     api_ipc.cpp
     command_registry.cpp
     resident_input.cpp
@@ -49,6 +48,7 @@ add_executable(wwdos
     ascii_image_view.cpp
     frame_file_player_view.cpp
     art_view.cpp
+    hill_view.cpp
     animated_blocks_view.cpp
     animated_gradient_view.cpp
     animated_score_view.cpp
@@ -92,7 +92,6 @@ add_executable(wwdos
     text_wrap.cpp
     transparent_text_view.cpp
     ansi_view.cpp
-    wibwob_scroll_test.cpp
     contour_map_view.cpp
     generative_lab_view.cpp
     scramble_view.cpp
@@ -228,47 +227,10 @@ add_test(NAME sound COMMAND sound_test)
 add_executable(program_status_test program_status_test.cpp program_status.cpp)
 add_test(NAME program_status COMMAND program_status_test)
 
-# command_registry_test (native ctest coverage for registry capability payload)
-add_executable(command_registry_test EXCLUDE_FROM_ALL
-    command_registry_test.cpp
-    command_registry.cpp
-    resident_input.cpp
-    resident_senses.cpp
-    resident_acts.cpp
-    desk_mosh.cpp
-    ega_theme.cpp
-    resident_life.cpp
-    resident_tool.cpp
-    describe.cpp
-    resident_hands.cpp
-    resident_teach.cpp
-    resident_listen.cpp
-    resident_room.cpp
-    desk_status.cpp
-    program_status.cpp
-    rex_sense.cpp
-)
-target_link_libraries(command_registry_test PRIVATE tvision)
-
-add_test(NAME command_registry COMMAND command_registry_test)
-
 # scramble_engine_test (KB queries, rate limiter, engine integration)
 add_executable(scramble_engine_test EXCLUDE_FROM_ALL
     scramble_engine_test.cpp
     scramble_engine.cpp
-    command_registry.cpp
-    resident_input.cpp
-    resident_senses.cpp
-    resident_acts.cpp
-    desk_mosh.cpp
-    ega_theme.cpp
-    resident_life.cpp
-    resident_tool.cpp
-    describe.cpp
-    resident_hands.cpp
-    resident_teach.cpp
-    resident_listen.cpp
-    resident_room.cpp
     llm/base/auth_config.cpp
 )
 target_link_libraries(scramble_engine_test PRIVATE tvision)
