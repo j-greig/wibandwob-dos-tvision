@@ -1,45 +1,34 @@
-/*---------------------------------------------------------*/
-/*                                                         */
-/*   generative_torus_view.cpp - Torus Field (Generative) */
-/*                                                         */
-/*   Animated ASCII donut with z-buffer shading and       */
-/*   palette colouring. Inspired by a1k0n donut math.     */
-/*                                                         */
-/*---------------------------------------------------------*/
+// Torus: the turning ring, after a1k0n's donut arithmetic.
+#include "art_view.h"
+#include "art_windows.h"
 
-#include "generative_torus_view.h"
-#include "notitle_frame.h"
-
-#define Uses_TWindow
-#define Uses_TFrame
-#include <tvision/tv.h>
-
-#include <vector>
-#include <cmath>
-#include <algorithm>
+using namespace art;
 
 namespace {
-static const char* kShade = ".,-~:;=!*#$@"; // 12 levels
-struct RGB{ float r,g,b; };
-static inline float clampf(float x,float a=0.f,float b=1.f){ return std::max(a,std::min(b,x)); }
-static inline float mixf(float a,float b,float t){ return a + (b-a)*t; }
-static inline RGB mix(const RGB&a,const RGB&b,float t){ return {mixf(a.r,b.r,t),mixf(a.g,b.g,t),mixf(a.b,b.b,t)}; }
 
-static const RGB kPal[][5] = {
+const char kShade[] = ".,-~:;=!*#$@"; // 12 levels
+
+const Palette kPalettes[] = {
     { {0.03f,0.04f,0.06f},{0.12f,0.18f,0.28f},{0.24f,0.42f,0.64f},{0.70f,0.84f,0.95f},{0.98f,0.99f,1.00f} }, // deep blue to ice
     { {0.06f,0.03f,0.02f},{0.30f,0.14f,0.06f},{0.70f,0.28f,0.10f},{0.95f,0.60f,0.25f},{1.00f,0.92f,0.70f} }, // amber
     { {0.02f,0.04f,0.02f},{0.08f,0.20f,0.10f},{0.20f,0.46f,0.30f},{0.60f,0.80f,0.65f},{0.95f,0.98f,0.96f} }, // teal green
 };
 
-static inline RGB pal(int idx, float t){ int n=5; t=clampf(t); float x=t*(n-1); int i=(int)std::floor(x); int j=std::min(n-1,i+1); float f=x-i; return mix(kPal[idx%3][i], kPal[idx%3][j], f);} 
+class TGenerativeTorusView : public TArtView {
+public:
+    explicit TGenerativeTorusView(const TRect& r) : TArtView(r, "torus", 40, 3) {}
+    void draw() override;
+    std::string describeState() const override;
+private:
+    bool key(char ch) override;
+    void step() override { ++frame; aRot += 0.06f; bRot += 0.035f; }
+    void restart() override { frame = 0; aRot = bRot = 0.f; }
+    float aRot {0.f}, bRot {0.f};
+    float scale {0.1625f};
+    float yStretch {1.25f}; // a cell is taller than it is wide
+};
 
 } // namespace
-
-TGenerativeTorusView::TGenerativeTorusView(const TRect &b,unsigned ms):TView(b),periodMs(ms){ options|=ofSelectable; growMode=gfGrowHiX|gfGrowHiY; eventMask|=evBroadcast|evKeyboard; }
-TGenerativeTorusView::~TGenerativeTorusView(){ stopTimer(); }
-void TGenerativeTorusView::startTimer(){ if(!timerId) timerId=setTimer(periodMs,(int)periodMs);}    
-void TGenerativeTorusView::stopTimer(){ if(timerId){ killTimer(timerId); timerId=0; }}
-void TGenerativeTorusView::advance(){ ++frame; aRot += 0.06f; bRot += 0.035f; }
 
 void TGenerativeTorusView::draw()
 {
@@ -107,9 +96,8 @@ void TGenerativeTorusView::draw()
                 // Colour by angle and luminance via palette
                 float hueT = std::fmod((theta * 0.08f + phi * 0.05f + L * 0.2f), 1.0f);
                 if (hueT < 0) hueT += 1.0f;
-                RGB c = pal(paletteIndex, hueT);
-                auto to8=[&](float v)->uchar{ int q=(int)std::round(clampf(v)*255.f); return (uchar)std::max(0,std::min(255,q)); };
-                TColorRGB fg(to8(c.r), to8(c.g), to8(c.b));
+                RGB c = sample(kPalettes, paletteIndex, hueT);
+                TColorRGB fg = rgb(c);
                 // Background darker for depth
                 TColorRGB bg( (uchar)8, (uchar)8, (uchar)10 );
                 screen[idx] = TScreenCell(ch, TColorAttr(fg,bg));
@@ -121,49 +109,24 @@ void TGenerativeTorusView::draw()
     for (int y=0;y<H;++y) writeLine(0,y,W,1,&screen[(size_t)y*W]);
 }
 
-void TGenerativeTorusView::handleEvent(TEvent &ev){
-    TView::handleEvent(ev);
-    if(ev.what==evBroadcast && ev.message.command==cmTimerExpired){ if(timerId && ev.message.infoPtr==timerId){ advance(); drawView(); clearEvent(ev);} }
-    else if(ev.what==evKeyDown){ char ch=ev.keyDown.charScan.charCode; bool handled=false; switch(ch){
-        case ' ': if(timerId) stopTimer(); else startTimer(); handled=true; break;
-        case 'p': case 'P': paletteIndex=(paletteIndex+1)%3; handled=true; break;
-        case 'o': case 'O': paletteIndex=(paletteIndex+2)%3; handled=true; break;
-        // Size presets 1..4
-        case '1': scale = 0.10f; handled=true; break;
-        case '2': scale = 0.135f; handled=true; break;
-        case '3': scale = 0.1625f; handled=true; break;
-        case '4': scale = 0.21f; handled=true; break;
-        // Fine tuning with [ and ]
-        case '[': scale *= 0.9f; handled=true; break;
-        case ']': scale *= 1.1f; handled=true; break;
-        // Vertical stretch adjust: { and }
-        case '{': yStretch = std::max(0.6f, yStretch - 0.05f); handled=true; break;
-        case '}': yStretch = std::min(2.0f, yStretch + 0.05f); handled=true; break;
-        default: break; }
-        if(handled){ drawView(); clearEvent(ev);} }
-}
-
-void TGenerativeTorusView::setState(ushort s, Boolean en){ TView::setState(s,en); if((s&sfExposed)!=0){ if(en){ frame=0; aRot=0.f; bRot=0.f; startTimer(); drawView(); } else stopTimer(); }}
-void TGenerativeTorusView::changeBounds(const TRect& b){ TView::changeBounds(b); drawView(); }
-
-class TGenerativeTorusWindow : public TWindow{
-public:
-    explicit TGenerativeTorusWindow(const TRect &r):TWindow(r,"",wnNoNumber),TWindowInit(&TGenerativeTorusWindow::initFrame){}
-    void setup(unsigned ms){ options|=ofTileable; TRect c=getExtent(); c.grow(-1,-1); view = new TGenerativeTorusView(c,ms); insert(view); }
-    virtual void changeBounds(const TRect& b) override {
-        TWindow::changeBounds(b);
-        // Explicitly resize the child to the new client area.
-        if (view) { TRect c = getExtent(); c.grow(-1,-1); view->locate(c); view->drawView(); }
-        setState(sfExposed, True); redraw();
+bool TGenerativeTorusView::key(char ch) {
+    switch (ch) {
+        case '1': scale = 0.10f; break;
+        case '2': scale = 0.135f; break;
+        case '3': scale = 0.1625f; break;
+        case '4': scale = 0.21f; break;
+        case '[': scale *= 0.9f; break;
+        case ']': scale *= 1.1f; break;
+        case '{': yStretch = std::max(0.6f, yStretch - 0.05f); break;
+        case '}': yStretch = std::min(2.0f, yStretch + 0.05f); break;
+        default: return false;
     }
-private:
-    static TFrame* initFrame(TRect r){ return new TNoTitleFrame(r);} 
-    TGenerativeTorusView* view {nullptr};
-};
-
-TWindow* createGenerativeTorusWindow(const TRect &bounds){ auto *w=new TGenerativeTorusWindow(bounds); w->setup(40); return w; }
+    return true;
+}
 
 std::string TGenerativeTorusView::describeState() const {
     return "spinning torus, palette " + std::to_string(paletteIndex) + ", rotation " + std::to_string((int)(aRot * 57.3f) % 360) +
-           " and " + std::to_string((int)(bRot * 57.3f) % 360) + " degrees, frame " + std::to_string(frame) + ", " + (timerId ? "running" : "stopped") + std::string(" every ") + std::to_string(periodMs) + " ms";
+           " and " + std::to_string((int)(bRot * 57.3f) % 360) + " degrees, frame " + std::to_string(frame) + running();
 }
+
+TWindow* createGenerativeTorusWindow(const TRect& bounds) { return artWindow<TGenerativeTorusView>(bounds); }

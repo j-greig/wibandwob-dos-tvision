@@ -57,35 +57,13 @@
 #include "frame_capture.h"
 #include "frame_file_player_view.h"
 #include "ascii_image_view.h"
-// Animated blocks view/window
-#include "animated_blocks_view.h"
+#include "art_windows.h"
 #include "backrooms_tv_view.h"
-// Animated gradient view/window
-#include "animated_gradient_view.h"
-// Animated score (ASCII score) view/window
 #include "animated_score_view.h"
-// Generative art: Verse Field
-#include "generative_verse_view.h"
-// Generative art experiments
-#include "generative_orbit_view.h"
-#include "generative_mycelium_view.h"
-// Generative art: Torus Field
-#include "generative_torus_view.h"
-// Generative art: Cube Spinner
-#include "generative_cube_view.h"
-// Generative art: Monster Portal (emoji tiler)
-#include "generative_monster_portal_view.h"
-// Generative art: Monster Verse (Verse engine + monsters)
-#include "generative_monster_verse_view.h"
-// Generative art: Monster Cam (Emoji)
-#include "generative_monster_cam_view.h"
 #include "contour_map_view.h"
 #include "desk_mosh.h"
 #include "generative_lab_view.h"
 #include "game_of_life_view.h"
-#include "animated_ascii_view.h"
-// Generative art: ASCII Cam
-// DISABLED: #include "generative_ascii_cam_view.h"
 // API-controllable text editor
 #include "text_editor_view.h"
 // Unified auth config
@@ -1320,36 +1298,15 @@ private:
     friend std::string api_get_room_chat_pending(TWwdosApp&);
     friend std::string api_get_room_chat_display_name(TWwdosApp&);
     friend std::string api_take_last_registered_window_id(TWwdosApp&);
-    friend void api_spawn_verse(TWwdosApp&, const TRect* bounds);
-    friend void api_spawn_mycelium(TWwdosApp&, const TRect* bounds);
-    friend void api_spawn_orbit(TWwdosApp&, const TRect* bounds);
-    friend void api_spawn_torus(TWwdosApp&, const TRect* bounds);
-    friend void api_spawn_cube(TWwdosApp&, const TRect* bounds);
-    friend void api_spawn_life(TWwdosApp&, const TRect* bounds);
-    friend void api_spawn_blocks(TWwdosApp&, const TRect* bounds);
-    friend void api_spawn_score(TWwdosApp&, const TRect* bounds);
-    friend void api_spawn_ascii(TWwdosApp&, const TRect* bounds);
-    friend void api_spawn_animated_gradient(TWwdosApp&, const TRect* bounds);
-    friend void api_spawn_monster_cam(TWwdosApp&, const TRect* bounds);
-    friend void api_spawn_contour_map(TWwdosApp&, const TRect* bounds);
-    friend void api_spawn_generative_lab(TWwdosApp&, const TRect* bounds);
     friend TGenerativeLabView* api_find_gen_lab_view(TWwdosApp&, const std::string&);
+    friend void api_open_window_type(TWwdosApp&, const WindowTypeSpec&, const TRect* bounds);
     friend void api_spawn_backrooms_tv(TWwdosApp&, const TRect* bounds);
     friend void api_spawn_backrooms_tv(TWwdosApp&, const TRect* bounds, const BackroomsChannel* ch);
-    friend void api_spawn_monster_verse(TWwdosApp&, const TRect* bounds);
-    friend void api_spawn_monster_portal(TWwdosApp&, const TRect* bounds);
-    friend void api_spawn_micropolis_ascii(TWwdosApp&, const TRect* bounds);
-    friend void api_spawn_quadra(TWwdosApp&, const TRect* bounds);
-    friend void api_spawn_snake(TWwdosApp&, const TRect* bounds);
     friend void api_spawn_tr808(TWwdosApp&, const TRect* bounds, const std::map<std::string, std::string>& kv);
     friend void api_spawn_feed(TWwdosApp&, const TRect* bounds, const std::string& by);
     friend std::string api_tr808_action(TWwdosApp&, const std::map<std::string, std::string>& kv);
     friend void tr808_event_sink(TWindow* w, const char* type, const std::string& body);
     friend TTR808Window* find_tr808(TWwdosApp& app, const std::string& id);
-    friend void api_spawn_rogue(TWwdosApp&, const TRect* bounds);
-    friend void api_spawn_deep_signal(TWwdosApp&, const TRect* bounds);
-    friend void api_spawn_app_launcher(TWwdosApp&, const TRect* bounds);
-    friend void api_spawn_gallery(TWwdosApp&, const TRect* bounds);
     friend void api_spawn_figlet_text(TWwdosApp&, const TRect*,
         const std::string& text, const std::string& font,
         bool frameless, bool shadowless);
@@ -1534,7 +1491,7 @@ TWwdosApp::TWwdosApp() :
     lifeHooks.restoreWindow = [this](const std::string& type, int x, int y, int w, int h, const std::string& title,
                                      const std::string& stateFile, std::string& err) -> TWindow* {
         const WindowTypeSpec* spec = find_window_type_by_name(type);
-        if (!spec || !spec->spawn) { err = "no way to open a " + type; return nullptr; }
+        if (!spec || !spec->spawnable()) { err = "no way to open a " + type; return nullptr; }
         std::map<std::string, std::string> kv{{"x", std::to_string(x)}, {"y", std::to_string(y)},
                                               {"w", std::to_string(w)}, {"h", std::to_string(h)}};
         if (!title.empty()) kv["title"] = title;
@@ -1554,7 +1511,7 @@ TWwdosApp::TWwdosApp() :
             kv["shadowless"] = shadowless ? "1" : "0";
         }
         lastRegisteredWindowId_.clear();
-        if (const char* e = spec->spawn(*this, kv)) { err = e; return nullptr; }
+        if (const char* e = spec->open(*this, kv)) { err = e; return nullptr; }
         TWindow* win = lastRegisteredWindowId_.empty() ? nullptr : findWindowById(lastRegisteredWindowId_);
         if (!win) { err = "it opened no window"; return nullptr; }
         { TRect at(x, y, x + w, y + h); win->locate(at); }
@@ -1694,6 +1651,29 @@ TWwdosApp::TWwdosApp() :
     life::wake();
 }
 
+// Menu commands that open a window by type. margin: cells left free at the sides and at the
+// top and bottom of the desk; 0 is the type's own size, centred.
+static const struct { ushort command; const char* type; int marginX, marginY; } kWindowMenu[] = {
+    {cmAnimatedBlocks, "blocks", 10, 5},
+    {cmAnimatedGradient, "animated_gradient", 10, 5},
+    {cmAnimatedScore, "score", 12, 6},
+    {cmVerseField, "verse", 2, 1},
+    {cmOrbitField, "orbit", 2, 1},
+    {cmMyceliumField, "mycelium", 2, 1},
+    {cmTorusField, "torus", 2, 1},
+    {cmCubeField, "cube", 2, 1},
+    {cmMonsterPortal, "monster_portal", 2, 1},
+    {cmMonsterVerse, "monster_verse", 2, 1},
+    {cmMonsterCam, "monster_cam", 2, 1},
+    {cmMicropolisAscii, "micropolis_ascii", 2, 1},
+    {cmQuadra, "quadra", 2, 1},
+    {cmSnake, "snake", 2, 1},
+    {cmRogue, "rogue", 2, 1},
+    {cmDeepSignal, "deep_signal", 2, 1},
+    {cmAppLauncher, "app_launcher", 0, 0},
+    {cmAsciiGallery, "gallery", 0, 0},
+};
+
 void TWwdosApp::handleEvent(TEvent& event)
 {
     // A command's handler may run a dialog of its own (File > Open) and open windows after it closes:
@@ -1744,6 +1724,15 @@ void TWwdosApp::handleEvent(TEvent& event)
             int idx = cmd - cmRecentWorkspace;
             if (idx >= 0 && idx < (int)recentWorkspaces_.size())
                 loadWorkspaceFromFile(recentWorkspaces_[idx]);
+            clearEvent(event);
+            return;
+        }
+
+        for (const auto& item : kWindowMenu) {
+            if (cmd != item.command) continue;
+            TRect r = deskTop->getExtent();
+            r.grow(-item.marginX, -item.marginY);
+            api_open_window_type(*this, *find_window_type_by_name(item.type), item.marginX ? &r : nullptr);
             clearEvent(event);
             return;
         }
@@ -1874,83 +1863,6 @@ void TWwdosApp::handleEvent(TEvent& event)
                 clearEvent(event);
                 break;
             }
-            case cmAnimatedBlocks: {
-                TRect r = deskTop->getExtent();
-                r.grow(-10, -5);
-                deskTop->insert(createAnimatedBlocksWindow(r));
-                clearEvent(event);
-                break;
-            }
-            case cmAnimatedGradient: {
-                TRect r = deskTop->getExtent();
-                r.grow(-10, -5);
-                deskTop->insert(createAnimatedGradientWindow(r));
-                clearEvent(event);
-                break;
-            }
-            case cmAnimatedScore: {
-                TRect r = deskTop->getExtent();
-                r.grow(-12, -6);
-                deskTop->insert(createAnimatedScoreWindow(r));
-                clearEvent(event);
-                break;
-            }
-            case cmVerseField: {
-                TRect r = deskTop->getExtent();
-                r.grow(-2, -1); // almost full-screen to emphasise immersion
-                deskTop->insert(createGenerativeVerseWindow(r));
-                clearEvent(event);
-                break;
-            }
-            case cmOrbitField: {
-                TRect r = deskTop->getExtent();
-                r.grow(-2, -1);
-                deskTop->insert(createGenerativeOrbitWindow(r));
-                clearEvent(event);
-                break;
-            }
-            case cmMyceliumField: {
-                TRect r = deskTop->getExtent();
-                r.grow(-2, -1);
-                deskTop->insert(createGenerativeMyceliumWindow(r));
-                clearEvent(event);
-                break;
-            }
-            case cmTorusField: {
-                TRect r = deskTop->getExtent();
-                r.grow(-2, -1);
-                deskTop->insert(createGenerativeTorusWindow(r));
-                clearEvent(event);
-                break;
-            }
-            case cmCubeField: {
-                TRect r = deskTop->getExtent();
-                r.grow(-2, -1);
-                deskTop->insert(createGenerativeCubeWindow(r));
-                clearEvent(event);
-                break;
-            }
-            case cmMonsterPortal: {
-                TRect r = deskTop->getExtent();
-                r.grow(-2, -1);
-                deskTop->insert(createGenerativeMonsterPortalWindow(r));
-                clearEvent(event);
-                break;
-            }
-            case cmMonsterVerse: {
-                TRect r = deskTop->getExtent();
-                r.grow(-2, -1);
-                deskTop->insert(createGenerativeMonsterVerseWindow(r));
-                clearEvent(event);
-                break;
-            }
-            case cmMonsterCam: {
-                TRect r = deskTop->getExtent();
-                r.grow(-2, -1);
-                deskTop->insert(createGenerativeMonsterCamWindow(r));
-                clearEvent(event);
-                break;
-            }
             case cmBackroomsTv: {
                 BackroomsChannel channel;
                 if (showBackroomsTvDialog(channel)) {
@@ -1963,24 +1875,6 @@ void TWwdosApp::handleEvent(TEvent& event)
                 clearEvent(event);
                 break;
             }
-            case cmMicropolisAscii: {
-                TRect r = deskTop->getExtent();
-                r.grow(-2, -1);
-                TWindow* w = createMicropolisAsciiWindow(r);
-                deskTop->insert(w);
-                registerWindow(w);
-                clearEvent(event);
-                break;
-            }
-            case cmQuadra: {
-                TRect r = deskTop->getExtent();
-                r.grow(-2, -1);
-                TWindow* w = createQuadraWindow(r);
-                deskTop->insert(w);
-                registerWindow(w);
-                clearEvent(event);
-                break;
-            }
             case cmTr808: {
                 api_spawn_tr808(*this, nullptr, {});
                 clearEvent(event);
@@ -1988,33 +1882,6 @@ void TWwdosApp::handleEvent(TEvent& event)
             }
             case cmSynth: {
                 sound::command("open_synth", {});
-                clearEvent(event);
-                break;
-            }
-            case cmSnake: {
-                TRect r = deskTop->getExtent();
-                r.grow(-2, -1);
-                TWindow* w = createSnakeWindow(r);
-                deskTop->insert(w);
-                registerWindow(w);
-                clearEvent(event);
-                break;
-            }
-            case cmRogue: {
-                TRect r = deskTop->getExtent();
-                r.grow(-2, -1);
-                TWindow* w = createRogueWindow(r);
-                deskTop->insert(w);
-                registerWindow(w);
-                clearEvent(event);
-                break;
-            }
-            case cmDeepSignal: {
-                TRect r = deskTop->getExtent();
-                r.grow(-2, -1);
-                TWindow* w = createDeepSignalWindow(r);
-                deskTop->insert(w);
-                registerWindow(w);
                 clearEvent(event);
                 break;
             }
@@ -2029,36 +1896,9 @@ void TWwdosApp::handleEvent(TEvent& event)
                 clearEvent(event);
                 break;
             }
-            case cmAppLauncher: {
-                TRect desk = deskTop->getExtent();
-                int ww = 63, hh = 20;
-                int x = (desk.b.x - ww) / 2;
-                int y = (desk.b.y - hh) / 2;
-                if (x < 0) x = 0;
-                if (y < 0) y = 0;
-                TRect r(x, y, x + ww, y + hh);
-                TWindow* w = createAppLauncherWindow(r);
-                deskTop->insert(w);
-                registerWindow(w);
-                clearEvent(event);
-                break;
-            }
             case cmCtxGalleryToggle:
             case cmDeskGallery: {
                 api_desktop_gallery(*this, !galleryMode_);
-                clearEvent(event);
-                break;
-            }
-            case cmAsciiGallery: {
-                TRect desk = deskTop->getExtent();
-                int ww = desk.b.x * 9 / 10;
-                int hh = desk.b.y * 9 / 10;
-                int x = (desk.b.x - ww) / 2;
-                int y = (desk.b.y - hh) / 2;
-                TRect r(x, y, x + ww, y + hh);
-                TWindow* w = createAsciiGalleryWindow(r);
-                deskTop->insert(w);
-                registerWindow(w);
                 clearEvent(event);
                 break;
             }
@@ -3918,7 +3758,7 @@ static const char* windowTypeName(TWindow* w) {
     if (deskmosh::isShard(w)) return "mosh_shard";
     const auto& specs = all_window_type_specs();
     for (const auto& spec : specs) {
-        if (spec.matches && spec.matches(w))
+        if (spec.is(w))
             return spec.type;
     }
     // Fallback to first registry entry (canonical default type slug).
@@ -4645,7 +4485,7 @@ bool TWwdosApp::loadWorkspaceFromFile(const std::string& path)
             }
 
             const WindowTypeSpec* spec = find_window_type_by_name(type);
-            if (!spec || !spec->spawn) continue;
+            if (!spec || !spec->spawnable()) continue;
 
             const std::vector<TWindow*> before = captureWindows();
             std::map<std::string, std::string> kv;
@@ -4654,7 +4494,7 @@ bool TWwdosApp::loadWorkspaceFromFile(const std::string& path)
             kv["w"] = std::to_string(w);
             kv["h"] = std::to_string(h);
             if (!title.empty()) kv["title"] = title;
-            const char* err = spec->spawn(*this, kv);
+            const char* err = spec->open(*this, kv);
             if (err) continue;
 
             const std::vector<TWindow*> after = captureWindows();
@@ -4722,7 +4562,7 @@ bool TWwdosApp::loadWorkspaceFromFile(const std::string& path)
             continue;
         } else {
             const WindowTypeSpec* spec = find_window_type_by_name(type);
-            if (!spec || !spec->spawn) continue;
+            if (!spec || !spec->spawnable()) continue;
 
             const std::vector<TWindow*> before = captureWindows();
             std::map<std::string, std::string> kv;
@@ -4731,7 +4571,7 @@ bool TWwdosApp::loadWorkspaceFromFile(const std::string& path)
             kv["w"] = std::to_string(w);
             kv["h"] = std::to_string(h);
             if (!title.empty()) kv["title"] = title;
-            const char* err = spec->spawn(*this, kv);
+            const char* err = spec->open(*this, kv);
             if (err) continue;
 
             const std::vector<TWindow*> after = captureWindows();
@@ -5693,93 +5533,12 @@ static TRect api_centered_bounds(TWwdosApp& app, int width, int height) {
     return TRect(left, top, left + width, top + height);
 }
 
-void api_spawn_verse(TWwdosApp& app, const TRect* bounds) {
-    TRect r = bounds ? *bounds : api_centered_bounds(app, 96, 30);
-    TWindow* w = createGenerativeVerseWindow(r);
-    app.deskTop->insert(w);
-    app.registerWindow(w);
-}
-
-void api_spawn_mycelium(TWwdosApp& app, const TRect* bounds) {
-    TRect r = bounds ? *bounds : api_centered_bounds(app, 96, 30);
-    TWindow* w = createGenerativeMyceliumWindow(r);
-    app.deskTop->insert(w);
-    app.registerWindow(w);
-}
-
-void api_spawn_orbit(TWwdosApp& app, const TRect* bounds) {
-    TRect r = bounds ? *bounds : api_centered_bounds(app, 96, 30);
-    TWindow* w = createGenerativeOrbitWindow(r);
-    app.deskTop->insert(w);
-    app.registerWindow(w);
-}
-
-void api_spawn_torus(TWwdosApp& app, const TRect* bounds) {
-    TRect r = bounds ? *bounds : api_centered_bounds(app, 90, 28);
-    TWindow* w = createGenerativeTorusWindow(r);
-    app.deskTop->insert(w);
-    app.registerWindow(w);
-}
-
-void api_spawn_cube(TWwdosApp& app, const TRect* bounds) {
-    TRect r = bounds ? *bounds : api_centered_bounds(app, 90, 28);
-    TWindow* w = createGenerativeCubeWindow(r);
-    app.deskTop->insert(w);
-    app.registerWindow(w);
-}
-
-void api_spawn_life(TWwdosApp& app, const TRect* bounds) {
-    TRect r = bounds ? *bounds : api_centered_bounds(app, 90, 28);
-    TWindow* w = createGameOfLifeWindow(r);
-    app.deskTop->insert(w);
-    app.registerWindow(w);
-}
-
-void api_spawn_blocks(TWwdosApp& app, const TRect* bounds) {
-    TRect r = bounds ? *bounds : api_centered_bounds(app, 84, 24);
-    TWindow* w = createAnimatedBlocksWindow(r);
-    app.deskTop->insert(w);
-    app.registerWindow(w);
-}
-
-void api_spawn_score(TWwdosApp& app, const TRect* bounds) {
-    TRect r = bounds ? *bounds : api_centered_bounds(app, 108, 34);
-    TWindow* w = createAnimatedScoreWindow(r);
-    app.deskTop->insert(w);
-    app.registerWindow(w);
-}
-
-void api_spawn_ascii(TWwdosApp& app, const TRect* bounds) {
-    TRect r = bounds ? *bounds : api_centered_bounds(app, 96, 30);
-    TWindow* w = createAnimatedAsciiWindow(r);
-    app.deskTop->insert(w);
-    app.registerWindow(w);
-}
-
-void api_spawn_animated_gradient(TWwdosApp& app, const TRect* bounds) {
-    TRect r = bounds ? *bounds : api_centered_bounds(app, 84, 24);
-    TWindow* w = createAnimatedGradientWindow(r);
-    app.deskTop->insert(w);
-    app.registerWindow(w);
-}
-
-void api_spawn_monster_cam(TWwdosApp& app, const TRect* bounds) {
-    TRect r = bounds ? *bounds : api_centered_bounds(app, 96, 30);
-    TWindow* w = createGenerativeMonsterCamWindow(r);
-    app.deskTop->insert(w);
-    app.registerWindow(w);
-}
-
-void api_spawn_contour_map(TWwdosApp& app, const TRect* bounds) {
-    TRect r = bounds ? *bounds : api_centered_bounds(app, 96, 30);
-    TWindow* w = createContourMapWindow(r, 0, 5, 5, false, false);
-    app.deskTop->insert(w);
-    app.registerWindow(w);
-}
-
-void api_spawn_generative_lab(TWwdosApp& app, const TRect* bounds) {
-    TRect r = bounds ? *bounds : api_centered_bounds(app, 96, 30);
-    TWindow* w = createGenerativeLabWindow(r);
+// Opens a window that takes nothing but its bounds; the registry row says what and how big.
+void api_open_window_type(TWwdosApp& app, const WindowTypeSpec& spec, const TRect* bounds) {
+    const TRect desk = app.deskTop->getExtent();
+    TRect r = bounds ? *bounds : spec.width ? api_centered_bounds(app, spec.width, spec.height)
+                                            : api_centered_bounds(app, desk.b.x * 9 / 10, desk.b.y * 9 / 10);
+    TWindow* w = spec.create(r);
     app.deskTop->insert(w);
     app.registerWindow(w);
 }
@@ -5802,41 +5561,6 @@ void api_spawn_backrooms_tv(TWwdosApp& app, const TRect* bounds, const Backrooms
 // Original signature for backward compat (registry dispatch calls this)
 void api_spawn_backrooms_tv(TWwdosApp& app, const TRect* bounds) {
     api_spawn_backrooms_tv(app, bounds, nullptr);
-}
-
-void api_spawn_monster_verse(TWwdosApp& app, const TRect* bounds) {
-    TRect r = bounds ? *bounds : api_centered_bounds(app, 96, 30);
-    TWindow* w = createGenerativeMonsterVerseWindow(r);
-    app.deskTop->insert(w);
-    app.registerWindow(w);
-}
-
-void api_spawn_monster_portal(TWwdosApp& app, const TRect* bounds) {
-    TRect r = bounds ? *bounds : api_centered_bounds(app, 96, 30);
-    TWindow* w = createGenerativeMonsterPortalWindow(r);
-    app.deskTop->insert(w);
-    app.registerWindow(w);
-}
-
-void api_spawn_micropolis_ascii(TWwdosApp& app, const TRect* bounds) {
-    TRect r = bounds ? *bounds : api_centered_bounds(app, 110, 34);
-    TWindow* w = createMicropolisAsciiWindow(r);
-    app.deskTop->insert(w);
-    app.registerWindow(w);
-}
-
-void api_spawn_quadra(TWwdosApp& app, const TRect* bounds) {
-    TRect r = bounds ? *bounds : api_centered_bounds(app, 42, 26);
-    TWindow* w = createQuadraWindow(r);
-    app.deskTop->insert(w);
-    app.registerWindow(w);
-}
-
-void api_spawn_snake(TWwdosApp& app, const TRect* bounds) {
-    TRect r = bounds ? *bounds : api_centered_bounds(app, 60, 30);
-    TWindow* w = createSnakeWindow(r);
-    app.deskTop->insert(w);
-    app.registerWindow(w);
 }
 
 // ── TR-808 ────────────────────────────────────────────────────────────────
@@ -5905,35 +5629,6 @@ std::string api_tr808_action(TWwdosApp& app, const std::map<std::string, std::st
     auto it = app.winToId.find(w);
     if (it != app.winToId.end()) wid = it->second;
     return "{\"id\":\"" + wid + "\"," + r.substr(1);
-}
-
-void api_spawn_rogue(TWwdosApp& app, const TRect* bounds) {
-    TRect r = bounds ? *bounds : api_centered_bounds(app, 80, 38);
-    TWindow* w = createRogueWindow(r);
-    app.deskTop->insert(w);
-    app.registerWindow(w);
-}
-
-void api_spawn_deep_signal(TWwdosApp& app, const TRect* bounds) {
-    TRect r = bounds ? *bounds : api_centered_bounds(app, 70, 34);
-    TWindow* w = createDeepSignalWindow(r);
-    app.deskTop->insert(w);
-    app.registerWindow(w);
-}
-
-void api_spawn_app_launcher(TWwdosApp& app, const TRect* bounds) {
-    TRect r = bounds ? *bounds : api_centered_bounds(app, 63, 20);
-    TWindow* w = createAppLauncherWindow(r);
-    app.deskTop->insert(w);
-    app.registerWindow(w);
-}
-
-void api_spawn_gallery(TWwdosApp& app, const TRect* bounds) {
-    TRect desk = app.deskTop->getExtent();
-    TRect r = bounds ? *bounds : api_centered_bounds(app, desk.b.x * 9 / 10, desk.b.y * 9 / 10);
-    TWindow* w = createAsciiGalleryWindow(r);
-    app.deskTop->insert(w);
-    app.registerWindow(w);
 }
 
 // ── FIGlet text window spawn + control API ────────────────────────────────────

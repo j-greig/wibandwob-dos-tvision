@@ -48,6 +48,7 @@ add_executable(wwdos
     ascii_grid_view.cpp
     ascii_image_view.cpp
     frame_file_player_view.cpp
+    art_view.cpp
     animated_blocks_view.cpp
     animated_gradient_view.cpp
     animated_score_view.cpp

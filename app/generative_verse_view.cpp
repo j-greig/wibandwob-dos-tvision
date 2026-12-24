@@ -1,111 +1,29 @@
-/*---------------------------------------------------------*/
-/*                                                         */
-/*   generative_verse_view.cpp - Verse Field (Generative) */
-/*                                                         */
-/*   Full-window evolving generative field using layered   */
-/*   trigonometric fields and gradient palettes.          */
-/*                                                         */
-/*---------------------------------------------------------*/
+// Verse: a full window of layered waves, coloured by where the wave is.
+#include "art_view.h"
+#include "art_windows.h"
 
-#include "generative_verse_view.h"
-#include "notitle_frame.h"
-
-#define Uses_TWindow
-#define Uses_TFrame
-#include <tvision/tv.h>
-
-#include <vector>
-#include <string>
-#include <cmath>
-#include <algorithm>
+using namespace art;
 
 namespace {
 
-static inline float fract(float x) { return x - std::floor(x); }
-static inline float mixf(float a, float b, float t) { return a + (b - a) * t; }
-static inline float clampf(float x, float a=0.f, float b=1.f) { return std::max(a, std::min(b, x)); }
-
-struct RGB { float r,g,b; };
-static inline RGB mix(const RGB &a, const RGB &b, float t){ return { mixf(a.r,b.r,t), mixf(a.g,b.g,t), mixf(a.b,b.b,t) }; }
-
-// A few artist-leaning palettes (muted→neon gradients)
-static const RGB kPalettes[][5] = {
+const Palette kPalettes[] = {
     { {0.05f,0.06f,0.08f}, {0.18f,0.19f,0.22f}, {0.42f,0.28f,0.36f}, {0.82f,0.58f,0.35f}, {0.98f,0.87f,0.65f} }, // dusk to sand
     { {0.02f,0.05f,0.02f}, {0.06f,0.24f,0.15f}, {0.16f,0.45f,0.44f}, {0.44f,0.70f,0.86f}, {0.95f,0.96f,0.98f} }, // forest to sky
     { {0.03f,0.03f,0.07f}, {0.20f,0.10f,0.35f}, {0.55f,0.20f,0.70f}, {0.95f,0.40f,0.80f}, {1.00f,0.95f,1.00f} }, // violet bloom
 };
 
-static inline RGB paletteSample(int paletteIndex, float t)
-{
-    const int n = (int)(sizeof(kPalettes[0])/sizeof(kPalettes[0][0]));
-    const RGB *p = kPalettes[ paletteIndex % (int)(sizeof(kPalettes)/sizeof(kPalettes[0])) ];
-    t = clampf(t);
-    float x = t * (n - 1);
-    int i = (int)std::floor(x);
-    int j = std::min(n - 1, i + 1);
-    float f = x - i;
-    return mix(p[i], p[j], f);
-}
-
-// Shades from light to dense.
-static const char* kShades = " .:-=+*#%@"; // length 10
-
-static inline char shadeFor(float t)
-{
-    t = clampf(t);
-    int idx = std::min(9, std::max(0, (int)std::floor(t * 9.999f)));
-    return kShades[idx];
-}
-
-// Hash-y noise (cheap): repeatable, no tables.
-static inline float hash2(int x, int y)
-{
-    uint32_t h = (uint32_t)(x * 374761393 + y * 668265263); // large primes
-    h = (h ^ (h >> 13)) * 1274126177u;
-    return ((h ^ (h >> 16)) & 0xFFFFFF) / float(0xFFFFFF); // [0..1)
-}
-
-// Smooth-ish pseudo noise via bilinear of hash2 at cell corners.
-static inline float valueNoise(float x, float y)
-{
-    int xi = (int)std::floor(x), yi = (int)std::floor(y);
-    float xf = x - xi, yf = y - yi;
-    float v00 = hash2(xi, yi), v10 = hash2(xi+1, yi);
-    float v01 = hash2(xi, yi+1), v11 = hash2(xi+1, yi+1);
-    float vx0 = mixf(v00, v10, xf);
-    float vx1 = mixf(v01, v11, xf);
-    return mixf(vx0, vx1, yf);
-}
-
-// Multi-octave noise
-static inline float fbm(float x, float y, int oct=4)
-{
-    float a = 0.5f, f = 1.8f, amp = 0.5f, sum = 0.f;
-    for (int i=0;i<oct;++i) { sum += valueNoise(x*f, y*f) * amp; f *= 1.9f; amp *= a; }
-    return sum;
-}
+class TGenerativeVerseView : public TArtView {
+public:
+    explicit TGenerativeVerseView(const TRect& r) : TArtView(r, "verse", 50, 3) {}
+    void draw() override;
+    std::string describeState() const override;
+private:
+    bool key(char ch) override;
+    enum Mode { mdFlow, mdSwirl, mdWeave };
+    Mode mode {mdFlow};
+};
 
 } // namespace
-
-TGenerativeVerseView::TGenerativeVerseView(const TRect &bounds, unsigned periodMs)
-    : TView(bounds), periodMs(periodMs)
-{
-    options |= ofSelectable;
-    growMode = gfGrowHiX | gfGrowHiY;
-    eventMask |= evBroadcast;
-    eventMask |= evKeyboard;
-}
-
-TGenerativeVerseView::~TGenerativeVerseView() { stopTimer(); }
-
-void TGenerativeVerseView::setSpeed(unsigned periodMs_) {
-    periodMs = periodMs_ ? periodMs_ : 1;
-    if (timerId) { stopTimer(); startTimer(); }
-}
-
-void TGenerativeVerseView::startTimer(){ if (!timerId) timerId = setTimer(periodMs, (int)periodMs); }
-void TGenerativeVerseView::stopTimer(){ if (timerId){ killTimer(timerId); timerId = 0; } }
-void TGenerativeVerseView::advance(){ ++frame; }
 
 void TGenerativeVerseView::draw()
 {
@@ -149,18 +67,17 @@ void TGenerativeVerseView::draw()
 
             // Palette: rotate index slowly
             float hueT = fract(val + std::sin(t*0.23f + r*0.7f)*0.15f + paletteIndex*0.11f);
-            RGB c = paletteSample(paletteIndex, hueT);
+            RGB c = sample(kPalettes, paletteIndex, hueT);
 
             // Luma for glyph selection; slight bias to improve contrast
-            float luma = clampf( 0.2126f*c.r + 0.7152f*c.g + 0.0722f*c.b );
-            char ch = shadeFor( (val*0.6f + luma*0.4f) );
+            float light = luma(c);
+            char ch = shade( (val*0.6f + light*0.4f) );
 
             // Map color to TColorRGB 0..255
-            auto to8 = [](float x)->uchar{ int v = (int)std::round(clampf(x)*255.f); return (uchar)std::max(0,std::min(255,v)); };
-            TColorRGB fg(to8(c.r), to8(c.g), to8(c.b));
+            TColorRGB fg = rgb(c);
             // Dark background to let colour glow; slight vignette by radius
             float bgk = clampf(0.05f + 0.25f * (r*0.5f));
-            TColorRGB bg(to8(bgk), to8(bgk*0.95f), to8(bgk*0.9f));
+            TColorRGB bg = dusk(bgk);
 
             line[(size_t)x] = TScreenCell(ch, TColorAttr(fg, bg));
         }
@@ -168,54 +85,16 @@ void TGenerativeVerseView::draw()
     }
 }
 
-void TGenerativeVerseView::handleEvent(TEvent &ev)
-{
-    TView::handleEvent(ev);
-    if (ev.what == evBroadcast && ev.message.command == cmTimerExpired) {
-        if (timerId != 0 && ev.message.infoPtr == timerId) { advance(); drawView(); clearEvent(ev); }
-    } else if (ev.what == evKeyDown) {
-        char ch = ev.keyDown.charScan.charCode; bool handled=false;
-        switch (ch) {
-            case 'p': case 'P': paletteIndex = (paletteIndex + 1) % 3; handled = true; break;
-            case 'o': case 'O': paletteIndex = (paletteIndex + 2) % 3; handled = true; break;
-            case 'm': case 'M': mode = (Mode)(((int)mode + 1) % 3); handled = true; break;
-            case ' ': if (timerId) stopTimer(); else startTimer(); handled = true; break;
-            default: break;
-        }
-        if (handled) { drawView(); clearEvent(ev); }
-    }
+bool TGenerativeVerseView::key(char ch) {
+    if (ch != 'm' && ch != 'M') return false;
+    mode = (Mode)((mode + 1) % 3);
+    return true;
 }
-
-void TGenerativeVerseView::setState(ushort aState, Boolean enable)
-{
-    TView::setState(aState, enable);
-    if ((aState & sfExposed) != 0) {
-        if (enable) { frame = 0; startTimer(); drawView(); }
-        else stopTimer();
-    }
-}
-
-void TGenerativeVerseView::changeBounds(const TRect& bounds) { TView::changeBounds(bounds); drawView(); }
-
-// Wrapper window
-class TGenerativeVerseWindow : public TWindow {
-public:
-    explicit TGenerativeVerseWindow(const TRect &bounds)
-        : TWindow(bounds, "", wnNoNumber)
-        , TWindowInit(&TGenerativeVerseWindow::initFrame) {}
-    void setup(unsigned periodMs) { options |= ofTileable; TRect c=getExtent(); c.grow(-1,-1); insert(new TGenerativeVerseView(c, periodMs)); }
-    virtual void changeBounds(const TRect& b) override { TWindow::changeBounds(b); setState(sfExposed, True); redraw(); }
-private: 
-    static TFrame* initFrame(TRect r) { 
-        // Use the same custom frame that handles empty titles properly
-        return new TNoTitleFrame(r); 
-    }
-};
-
-TWindow* createGenerativeVerseWindow(const TRect &bounds) { auto *w = new TGenerativeVerseWindow(bounds); w->setup(/*periodMs=*/50); return w; }
 
 std::string TGenerativeVerseView::describeState() const {
     static const char* modes[] = {"flow", "swirl", "weave"};
     return std::string("verse field in ") + modes[mode] + " mode, palette " + std::to_string(paletteIndex) + ", frame " +
-           std::to_string(frame) + ", " + (timerId ? "running" : "stopped") + std::string(" every ") + std::to_string(periodMs) + " ms";
+           std::to_string(frame) + running();
 }
+
+TWindow* createGenerativeVerseWindow(const TRect& bounds) { return artWindow<TGenerativeVerseView>(bounds); }

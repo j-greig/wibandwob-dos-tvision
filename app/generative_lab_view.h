@@ -158,6 +158,5 @@ private:
 
 TWindow* createGenerativeLabWindow(const TRect& bounds);
 
-void api_spawn_generative_lab(class TWwdosApp& app, const TRect* bounds);
 
 #endif // GENERATIVE_LAB_VIEW_H

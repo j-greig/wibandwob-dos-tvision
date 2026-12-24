@@ -1,37 +1,10 @@
-/*---------------------------------------------------------*/
-/*                                                         */
-/*   generative_monster_cam_view.cpp - Monster Cam (Emoji)*/
-/*                                                         */
-/*   Reads webcam frames from /tmp/face_monster_cam.sock   */
-/*   (Python/OpenCV worker) and renders a minimal 3-line   */
-/*   face sprite on an empty background.                   */
-/*                                                         */
-/*   Controls:                                             */
-/*     Space: pause/resume                                  */
-/*     +/-   : adjust frame cadence                         */
-/*     j/J   : emoji bias up/down                           */
-/*     w/W   : whitespace bias up/down                      */
-/*     x     : toggle emoji flood                           */
-/*     f     : toggle face overlay                          */
-/*     r     : reset buffers                                */
-/*                                                         */
-/*---------------------------------------------------------*/
+// Monster cam: a small face that follows the one the webcam worker sees.
+// The worker (app/tools/face_worker.py) sends frames to /tmp/face_monster_cam.sock.
+#include "art_view.h"
+#include "art_windows.h"
 
-#include "generative_monster_cam_view.h"
-#include "notitle_frame.h"
-
-#define Uses_TWindow
-#define Uses_TFrame
-#define Uses_TColorAttr
-#define Uses_TDrawBuffer
-#include <tvision/tv.h>
-
-#include <cmath>
-#include <cstring>
-#include <algorithm>
-#include <string>
-#include <vector>
 #include <chrono>
+#include <cstring>
 
 #ifndef _WIN32
 #include <sys/socket.h>
@@ -41,65 +14,84 @@
 #include <errno.h>
 #endif
 
+using namespace art;
+
 namespace {
 
-// no field/noise or emoji sets; minimal sprite only
+unsigned long clockMs() {
+    return (unsigned long)std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+class TGenerativeMonsterCamView : public TArtView {
+public:
+    explicit TGenerativeMonsterCamView(const TRect& r) : TArtView(r, "monster_cam", 80) {}
+#ifndef _WIN32
+    ~TGenerativeMonsterCamView() override { if (sockFd >= 0) close(sockFd); }
+#endif
+    void draw() override;
+    std::string describeState() const override;
+private:
+    void step() override { ++frame; pollSocket(); }
+    bool key(char ch) override;
+    bool pollSocket();
+
+    // Minimal POC: tiny face on empty background
+    bool minimalSprite {true};
+    bool debugHud {true};
+
+    // Latest frame buffer (luminance 0..255)
+    int camW {0}, camH {0};
+    std::vector<unsigned char> cam;
+    bool hasFace {false};
+    int faceX {0}, faceY {0}, faceW {0}, faceH {0};
+    bool blink {false};
+
+    // Socket state
+    int sockFd {-1};
+    std::string inHdr;
+    std::vector<unsigned char> inPayload;
+    int needBytes {0};
+    std::string connectionStatus {"connecting"};
+
+    // Stats
+    unsigned long framesRx {0};
+    unsigned long framesSinceTick {0};
+    unsigned long lastTickMs {0};
+    float rxFps {0.f};
+
+    // Smoothed face tracking (view-space)
+    float smVX {-1.f}, smVY {-1.f};
+    unsigned long lastFaceSeenMs {0};
+    int faceStickyMs {900};
+    int outVX {-1};
+    int outVY {-1};
+};
 
 } // namespace
-
-TGenerativeMonsterCamView::TGenerativeMonsterCamView(const TRect &bounds, unsigned periodMs)
-    : TView(bounds), periodMs(periodMs)
-{
-    options |= ofSelectable;
-    growMode = gfGrowHiX | gfGrowHiY;
-    eventMask |= evBroadcast | evKeyboard;
-}
-
-TGenerativeMonsterCamView::~TGenerativeMonsterCamView(){
-    stopTimer();
-#ifndef _WIN32
-    if (sockFd>=0) { close(sockFd); sockFd=-1; }
-#endif
-}
-
-
-void TGenerativeMonsterCamView::startTimer(){ if (!timerId) timerId = setTimer(periodMs, (int)periodMs); }
-void TGenerativeMonsterCamView::stopTimer(){ if (timerId){ killTimer(timerId); timerId = 0; } }
-
-void TGenerativeMonsterCamView::advance(){ 
-    ++frame; 
-    // Only update if we have fresh socket data
-    bool hadNewData = pollSocket(); 
-    // Stop smoothing if no new face data to prevent autonomous movement
-    if (!hadNewData && !hasFace) {
-        // Freeze smoothing when no live face data
-        return;
-    }
-}
 
 bool TGenerativeMonsterCamView::pollSocket(){
 #ifndef _WIN32
     // Best-effort lazy connect with retry
     if (sockFd < 0){
         static unsigned long lastTryMs = 0;
-        auto nowMs = (unsigned long) std::chrono::duration_cast<std::chrono::milliseconds>(
-            std::chrono::steady_clock::now().time_since_epoch()).count();
-        
+        auto nowMs = clockMs();
+
         // Only retry every 500ms to avoid spamming
         if (nowMs - lastTryMs < 500) return false;
         lastTryMs = nowMs;
-        
+
         int fd = socket(AF_UNIX, SOCK_STREAM, 0);
         if (fd >= 0){
-            sockaddr_un addr; std::memset(&addr, 0, sizeof(addr)); addr.sun_family = AF_UNIX; 
+            sockaddr_un addr; std::memset(&addr, 0, sizeof(addr)); addr.sun_family = AF_UNIX;
             std::snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", "/tmp/face_monster_cam.sock");
             if (connect(fd, (struct sockaddr*)&addr, sizeof(addr)) == 0){
                 int flags = fcntl(fd, F_GETFL, 0); fcntl(fd, F_SETFL, flags | O_NONBLOCK);
                 sockFd = fd; inHdr.clear(); inPayload.clear(); needBytes = 0;
                 connectionStatus = "connected";
-            } else { 
-                close(fd); 
-                connectionStatus = "failed"; 
+            } else {
+                close(fd);
+                connectionStatus = "failed";
             }
         } else {
             connectionStatus = "socket_error";
@@ -129,8 +121,7 @@ bool TGenerativeMonsterCamView::pollSocket(){
             if (hasFace){
                 size_t b=header.find("\"bbox\""); if(b!=std::string::npos){ size_t lb=header.find('[',b); size_t rb=header.find(']',lb); if(lb!=std::string::npos && rb!=std::string::npos){ std::string arr=header.substr(lb+1, rb-lb-1); sscanf(arr.c_str(), "%d,%d,%d,%d", &faceX,&faceY,&faceW,&faceH); } }
                 // update last seen time for sticky tracking
-                unsigned long nowMs = (unsigned long) std::chrono::duration_cast<std::chrono::milliseconds>(
-                    std::chrono::steady_clock::now().time_since_epoch()).count();
+                unsigned long nowMs = clockMs();
                 lastFaceSeenMs = nowMs;
             }
             if (w>0 && h>0){
@@ -172,8 +163,7 @@ void TGenerativeMonsterCamView::draw(){
     if (!haveCam){ srcW = W; srcH = H; }
 
     // Update FPS once per ~1s for HUD
-    auto nowMs = (unsigned long) std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::steady_clock::now().time_since_epoch()).count();
+    auto nowMs = clockMs();
     if (lastTickMs == 0) lastTickMs = nowMs;
     unsigned long dt = nowMs - lastTickMs;
     if (dt >= 900) { rxFps = dt ? (framesSinceTick * 1000.0f / (float)dt) : 0.f; framesSinceTick = 0; lastTickMs = nowMs; }
@@ -202,7 +192,7 @@ void TGenerativeMonsterCamView::draw(){
     if (faceNow) {
         int cx = faceX + faceW/2;
         int cy = faceY + faceH/2;
-        // Mirror X coordinate to match natural movement (move right = sprite right)  
+        // Mirror X coordinate to match natural movement (move right = sprite right)
         targetVX = std::max(0, std::min(W-1, W-1 - (int)std::round(cx * (W/(float)srcW))));
         targetVY = std::max(0, std::min(H-3, (int)std::round(cy * (H/(float)srcH)) - 1));
     } else {
@@ -294,36 +284,22 @@ void TGenerativeMonsterCamView::draw(){
     }
 }
 
-void TGenerativeMonsterCamView::handleEvent(TEvent &ev){
-    TView::handleEvent(ev);
-    if (ev.what==evBroadcast && ev.message.command==cmTimerExpired){ if (timerId && ev.message.infoPtr==timerId){ advance(); drawView(); clearEvent(ev);} }
-    else if (ev.what==evKeyDown){ char ch=ev.keyDown.charScan.charCode; bool handled=false; switch(ch){
-        case ' ': if (timerId) stopTimer(); else startTimer(); handled=true; break;
-        case '+': case '=': periodMs = std::min(200u, periodMs+5); stopTimer(); startTimer(); handled=true; break;
-        case '-': case '_': periodMs = std::max(20u, periodMs>5?periodMs-5:periodMs); stopTimer(); startTimer(); handled=true; break;
-        case 'v': case 'V': debugHud = !debugHud; handled=true; break;
-        case 'r': 
+bool TGenerativeMonsterCamView::key(char ch) {
+    switch (ch) {
+        case '+': case '=': setPeriod(std::min(200u, periodMs+5)); break;
+        case '-': case '_': setPeriod(std::max(20u, periodMs>5?periodMs-5:periodMs)); break;
+        case 'v': case 'V': debugHud = !debugHud; break;
+        case 'r':
             // Reset everything including socket connection
             cam.clear(); camW=camH=0; hasFace=false;
             if (sockFd >= 0) { close(sockFd); sockFd = -1; }
             connectionStatus = "connecting";
             inHdr.clear(); inPayload.clear(); needBytes = 0;
-            handled=true; break;
-        default: break; }
-        if (handled){ drawView(); clearEvent(ev);} }
+            break;
+        default: return false;
+    }
+    return true;
 }
-
-void TGenerativeMonsterCamView::setState(ushort s, Boolean en){ TView::setState(s,en); if ((s&sfExposed)!=0){ if (en){ frame=0; startTimer(); drawView(); } else stopTimer(); }}
-void TGenerativeMonsterCamView::changeBounds(const TRect& b){ TView::changeBounds(b); drawView(); }
-
-class TGenerativeMonsterCamWindow : public TWindow{
-public:
-    explicit TGenerativeMonsterCamWindow(const TRect &r):TWindow(r, "", wnNoNumber), TWindowInit(&TGenerativeMonsterCamWindow::initFrame){}
-    void setup(unsigned ms){ options|=ofTileable; TRect c=getExtent(); c.grow(-1,-1); insert(new TGenerativeMonsterCamView(c, ms)); }
-    virtual void changeBounds(const TRect& b) override { TWindow::changeBounds(b); setState(sfExposed, True); redraw(); }
-private: static TFrame* initFrame(TRect r){ return new TNoTitleFrame(r);} };
-
-TWindow* createGenerativeMonsterCamWindow(const TRect &bounds){ auto *w=new TGenerativeMonsterCamWindow(bounds); w->setup(80); return w; }
 
 std::string TGenerativeMonsterCamView::describeState() const {
     std::string s = "monster cam at frame " + std::to_string(frame) + "; camera " + connectionStatus + ", " +
@@ -331,3 +307,5 @@ std::string TGenerativeMonsterCamView::describeState() const {
     s += hasFace ? "a face at " + std::to_string(faceX) + "," + std::to_string(faceY) : std::string("no face seen");
     return s;
 }
+
+TWindow* createGenerativeMonsterCamWindow(const TRect& bounds) { return artWindow<TGenerativeMonsterCamView>(bounds); }

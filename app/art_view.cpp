@@ -1,0 +1,75 @@
+// The timer, the keys and the window every animated picture shares (art_view.h).
+#include "art_view.h"
+
+TArtView::TArtView(const TRect& bounds, const char* kind, unsigned periodMs, int palettes)
+    : TView(bounds), kind(kind), periodMs(periodMs), palettes(palettes) {
+    options |= ofSelectable;
+    growMode = gfGrowHiX | gfGrowHiY;
+    eventMask |= evBroadcast | evKeyboard;
+}
+
+void TArtView::handleEvent(TEvent& ev) {
+    TView::handleEvent(ev);
+    if (ev.what == evBroadcast) {
+        if (ev.message.command != cmTimerExpired || !timer || ev.message.infoPtr != timer) return;
+        step();
+    } else if (ev.what == evKeyDown) {
+        const char ch = ev.keyDown.charScan.charCode;
+        if (key(ch)) {}
+        else if (ch == ' ') { if (timer) stop(); else start(); }
+        else if (palettes && (ch == 'p' || ch == 'P')) paletteIndex = (paletteIndex + 1) % palettes;
+        else if (palettes && (ch == 'o' || ch == 'O')) paletteIndex = (paletteIndex + palettes - 1) % palettes;
+        else return;
+    } else return;
+    drawView();
+    clearEvent(ev);
+}
+
+void TArtView::setState(ushort state, Boolean enable) {
+    TView::setState(state, enable);
+    if (!(state & sfExposed)) return;
+    if (enable) { restart(); start(); drawView(); }
+    else stop();
+}
+
+void TArtView::changeBounds(const TRect& bounds) {
+    TView::changeBounds(bounds);
+    drawView();
+}
+
+std::string TArtView::running() const {
+    return std::string(", ") + (timer ? "running" : "stopped") + " every " + std::to_string(periodMs) + " ms";
+}
+
+namespace {
+class TArtWindow : public TWindow {
+public:
+    TArtWindow(const TRect& r, const char* title, TArtView* (*make)(const TRect&))
+        : TWindowInit(&TArtWindow::initFrame), TWindow(r, title, wnNoNumber), view(make(inside())) {
+        options |= ofTileable;
+        insert(view);
+    }
+    // The picture starts again at its new size.
+    void changeBounds(const TRect& b) override {
+        TWindow::changeBounds(b);
+        TRect r = inside();
+        view->locate(r);
+        setState(sfExposed, True);
+        redraw();
+    }
+private:
+    TRect inside() { TRect r = getExtent(); r.grow(-1, -1); return r; }
+    TArtView* view;
+};
+}
+
+TWindow* artWindow(const TRect& bounds, const char* title, TArtView* (*make)(const TRect&)) {
+    return new TArtWindow(bounds, title, make);
+}
+
+const char* artKind(TWindow* w) {
+    TView* first = w ? w->first() : nullptr;
+    for (TView* v = first; v; v = v->next == first ? nullptr : v->next)
+        if (auto* a = dynamic_cast<TArtView*>(v)) return a->kind;
+    return nullptr;
+}

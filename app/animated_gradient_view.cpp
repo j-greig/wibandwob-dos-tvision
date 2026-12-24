@@ -1,77 +1,33 @@
-/*---------------------------------------------------------*/
-/*                                                         */
-/*   animated_gradient_view.cpp - Animated Gradient View  */
-/*                                                         */
-/*---------------------------------------------------------*/
+// One gradient from blue to magenta and back, sliding sideways.
+#include "art_view.h"
+#include "art_windows.h"
 
-#include "animated_gradient_view.h"
+using namespace art;
 
-#define Uses_TWindow
-#define Uses_TEvent
-#include <tvision/tv.h>
+namespace {
 
-TAnimatedHGradientView::TAnimatedHGradientView(
-    const TRect &bounds, 
-    unsigned periodMs,
-    TColorRGB startColor,
-    TColorRGB endColor
-) : TView(bounds), 
-    periodMs(periodMs), 
-    startColor(startColor), 
-    endColor(endColor)
-{
-    // Anchor to top-left and grow to the right and bottom like other views.
-    growMode = gfGrowHiX | gfGrowHiY;
-    // Receive timer expirations via broadcast events (cmTimerExpired)
-    eventMask |= evBroadcast;
-}
-
-TAnimatedHGradientView::~TAnimatedHGradientView() {
-    stopTimer();
-}
-
-void TAnimatedHGradientView::setSpeed(unsigned periodMs_) {
-    periodMs = periodMs_ ? periodMs_ : 1;
-    if (timerId) {
-        stopTimer();
-        startTimer();
-    }
-}
-
-void TAnimatedHGradientView::setColors(TColorRGB start, TColorRGB end) {
-    startColor = start;
-    endColor = end;
-}
-
-void TAnimatedHGradientView::startTimer() {
-    if (timerId == 0)
-        timerId = setTimer(periodMs, (int)periodMs);
-}
-
-void TAnimatedHGradientView::stopTimer() {
-    if (timerId != 0) {
-        killTimer(timerId);
-        timerId = 0;
-    }
-}
-
-void TAnimatedHGradientView::advance() {
-    // Simple phase accumulator; creates flowing effect
-    ++phase;
-}
-
-// Linear interpolation between two colors
-TColorRGB TAnimatedHGradientView::interpolate(TColorRGB start, TColorRGB end, float t) {
+TColorRGB interpolate(TColorRGB start, TColorRGB end, float t) {
     // Clamp t to [0, 1] range
     if (t < 0.0f) t = 0.0f;
     if (t > 1.0f) t = 1.0f;
-    
+
     int r = (int)(start.getRed() + (end.getRed() - start.getRed()) * t);
     int g = (int)(start.getGreen() + (end.getGreen() - start.getGreen()) * t);
     int b = (int)(start.getBlue() + (end.getBlue() - start.getBlue()) * t);
-    
+
     return TColorRGB(r, g, b);
 }
+
+class TAnimatedHGradientView : public TArtView {
+public:
+    explicit TAnimatedHGradientView(const TRect& r) : TArtView(r, "animated_gradient", 100) { options &= ~ofSelectable; }
+    void draw() override;
+    std::string describeState() const override;
+private:
+    std::vector<TScreenCell> lineBuf;
+};
+
+} // namespace
 
 void TAnimatedHGradientView::draw() {
     const int W = size.x;
@@ -86,12 +42,12 @@ void TAnimatedHGradientView::draw() {
 
     for (int y = 0; y < H; ++y) {
         for (int x = 0; x < W; ++x) {
-            // Horizontal gradient with animation phase offset
-            // Colors flow left to right, with phase creating the animation
+            // Horizontal gradient with animation frame offset
+            // Colors flow left to right, with frame creating the animation
             float t;
             if (W > 1) {
-                // Add phase to create flowing effect, wrap around using modulo
-                int animatedX = (x + phase) % (W * 2);  // Double width for smoother flow
+                // Add frame to create flowing effect, wrap around using modulo
+                int animatedX = (x + frame) % (W * 2);  // Double width for smoother flow
                 if (animatedX >= W) {
                     animatedX = (W * 2 - 1) - animatedX;  // Bounce back
                 }
@@ -99,80 +55,18 @@ void TAnimatedHGradientView::draw() {
             } else {
                 t = 0.0f;
             }
-            
-            TColorRGB color = interpolate(startColor, endColor, t);
+
+            TColorRGB color = interpolate(TColorRGB(0x0000FF), TColorRGB(0xFF00FF), t);
             TColorAttr attr(color, color);  // Same fore/back color for solid block
-            
+
             lineBuf[x] = TScreenCell(fillChar, attr);
         }
         writeLine(0, y, W, 1, lineBuf.data());
     }
 }
 
-void TAnimatedHGradientView::handleEvent(TEvent &ev) {
-    TView::handleEvent(ev);
-    if (ev.what == evBroadcast && ev.message.command == cmTimerExpired) {
-        if (timerId != 0 && ev.message.infoPtr == timerId) {
-            advance();
-            drawView();
-            clearEvent(ev);
-        }
-    }
-}
-
-void TAnimatedHGradientView::setState(ushort aState, Boolean enable) {
-    TView::setState(aState, enable);
-    if ((aState & sfExposed) != 0) {
-        if (enable) {
-            phase = 0;
-            startTimer();
-            drawView();
-        } else {
-            stopTimer();
-        }
-    }
-}
-
-void TAnimatedHGradientView::changeBounds(const TRect& bounds)
-{
-    TView::changeBounds(bounds);
-    // Re-render immediately to cover any newly exposed area.
-    drawView();
-}
-
-// A wrapper window to ensure proper redraws on resize/tile.
-class TAnimatedGradientWindow : public TWindow {
-public:
-    explicit TAnimatedGradientWindow(const TRect &bounds)
-        : TWindow(bounds, "Animated Gradient", wnNoNumber)
-        , TWindowInit(&TAnimatedGradientWindow::initFrame) {}
-
-    void setup()
-    {
-        options |= ofTileable;
-        TRect c = getExtent();
-        c.grow(-1, -1);
-        insert(new TAnimatedHGradientView(c, /*periodMs=*/100));
-    }
-
-    virtual void changeBounds(const TRect& b) override
-    {
-        TWindow::changeBounds(b);
-        // Force a full redraw after tiling/resizing operations so the
-        // interior animated view repaints to the new bounds immediately.
-        setState(sfExposed, True);
-        redraw();
-    }
-};
-
-// Factory helper; creates a tileable window hosting the animated view.
-TWindow* createAnimatedGradientWindow(const TRect &bounds)
-{
-    auto *w = new TAnimatedGradientWindow(bounds);
-    w->setup();
-    return w;
-}
-
 std::string TAnimatedHGradientView::describeState() const {
-    return "animated horizontal colour gradient at phase " + std::to_string(phase) + ", " + (timerId ? "running" : "stopped") + std::string(" every ") + std::to_string(periodMs) + " ms";
+    return "animated horizontal colour gradient at phase " + std::to_string(frame) + running();
 }
+
+TWindow* createAnimatedGradientWindow(const TRect& bounds) { return artWindow<TAnimatedHGradientView>(bounds, "Animated Gradient"); }

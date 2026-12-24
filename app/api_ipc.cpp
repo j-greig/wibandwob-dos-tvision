@@ -586,13 +586,13 @@ std::string ApiIpcServer::dispatch(const std::string& rawLine, std::string& cmd)
         const WindowTypeSpec* spec = find_window_type_by_name(type);
         if (!spec) {
             resp = resident::unknownWindowType(type) + "\n";
-        } else if (!spec->spawn) {
+        } else if (!spec->spawnable()) {
             resp = "err unsupported type\n";
         } else {
             // Clear any previous create-window ID capture so we can reliably
             // return the ID for this specific spawn.
             (void)api_take_last_registered_window_id(*app_);
-            const char* err = spec->spawn(*app_, kv);
+            const char* err = spec->open(*app_, kv);
             if (err) {
                 resp = std::string(err) + "\n";
             } else {

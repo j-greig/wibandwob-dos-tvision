@@ -59,8 +59,7 @@ cmake --build ./build
 - `gradient.{h,cpp}` - Gradient rendering views  
 - `wallpaper.{h,cpp}` - ASCII art wallpaper
 - `frame_file_player_view.{h,cpp}` - Animation player view
-- `animated_blocks_view.{h,cpp}` - Color block animation view
-- `animated_gradient_view.{h,cpp}` - Flowing gradient animation view
+- `art_view.{h,cpp}` - Base for the animated pictures: timer, keys, window and shared arithmetic; `art_windows.h` lists them
 - `animated_score_view.{h,cpp}` - Musical-score style ASCII animation
 - `CMakeLists.txt` - Build configuration
 - `frames_demo.txt` - Sample animation file
