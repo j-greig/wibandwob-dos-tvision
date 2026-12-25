@@ -142,6 +142,7 @@ static bool safe_write(int fd, const void* buf, size_t len) {
 #include <tvision/tv.h>
 
 #include "paint/paint_window.h"
+#include "desk_feature.h"
 
 // Forward declarations of helper methods implemented in wwdos_app.cpp.
 // Note: window spawn functions are now in window_type_registry.cpp — not listed here.
@@ -579,7 +580,8 @@ std::string ApiIpcServer::dispatch(const std::string& rawLine, std::string& cmd)
         } else {
             fprintf(stderr, "[ipc] exec_command name=%s\n", it->second.c_str());
             resp = exec_registry_command(*app_, it->second, kv) + "\n";
-            fprintf(stderr, "[ipc] exec_command result: %.80s\n", resp.c_str());
+            std::string line;
+            if (!ww::featuresSay(it->second, kv, line)) fprintf(stderr, "[ipc] exec_command result: %.80s\n", resp.c_str());
         }
     } else if (cmd == "create_window") {
         const std::string& type = kv["type"];

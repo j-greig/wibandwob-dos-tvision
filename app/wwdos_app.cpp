@@ -1689,8 +1689,10 @@ void TWwdosApp::handleEvent(TEvent& event)
     // A desk feature's menu item runs its command line as the person (desk_feature.h).
     if (event.what == evCommand && event.message.command >= ww::kFeatureMenuBase &&
         event.message.command < ww::kFeatureMenuBase + ww::featureMenuItems().size()) {
-        if (ipcServer)
-            ipcServer->runLine(std::string("cmd:") + ww::featureMenuItems()[event.message.command - ww::kFeatureMenuBase].line + " source=console");
+        if (ipcServer) {
+            resident::nextLineIsThePersons();
+            ipcServer->runLine(std::string("cmd:") + ww::featureMenuItems()[event.message.command - ww::kFeatureMenuBase].line);
+        }
         clearEvent(event);
         return;
     }
@@ -5945,6 +5947,7 @@ std::string api_paint_bare(TWwdosApp& app, const std::string& id, bool on) {
 TPaintCanvasView* api_find_paint_canvas(TWwdosApp& app, const std::string& id) {
     TWindow* w = app.findWindowById(id);
     if (!w) return nullptr;
+    if (auto *host = dynamic_cast<ww::CanvasHost*>(w)) return host->paintCanvas();
     auto *pw = dynamic_cast<TPaintWindow*>(w);
     if (!pw) return nullptr;
     return pw->getCanvas();
