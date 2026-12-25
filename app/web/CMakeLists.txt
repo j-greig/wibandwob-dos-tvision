@@ -13,14 +13,14 @@ set(WWDOS_WEB_SOURCES
     llm/base/auth_config.cpp llm/base/llm_config.cpp llm/base/llm_provider_factory.cpp
     llm/base/tool_executor.cpp llm/providers/claude_code_sdk_provider.cpp
     llm/providers/anthropic_api_provider.cpp llm/tools/time_tools.cpp llm/tools/tui_tools.cpp
-    ascii_grid_view.cpp ascii_image_view.cpp frame_file_player_view.cpp art_view.cpp hill_view.cpp animated_blocks_view.cpp
+    ascii_grid_view.cpp ascii_image_view.cpp frame_file_player_view.cpp art_view.cpp script_view.cpp hill_view.cpp animated_blocks_view.cpp
     animated_gradient_view.cpp animated_score_view.cpp animated_ascii_view.cpp game_of_life_view.cpp
     quadra_view.cpp snake_view.cpp tr808_engine.cpp tr808_audio.cpp tr808_view.cpp
     rogue_view.cpp deep_signal_view.cpp app_launcher_view.cpp
     ascii_gallery_view.cpp generative_verse_view.cpp generative_orbit_view.cpp
     generative_mycelium_view.cpp generative_torus_view.cpp generative_monster_portal_view.cpp
     generative_cube_view.cpp generative_monster_verse_view.cpp generative_monster_cam_view.cpp
-    text_editor_view.cpp browser_view.cpp text_wrap.cpp transparent_text_view.cpp ansi_view.cpp
+    text_editor_view.cpp browser_view.cpp text_wrap.cpp transparent_text_view.cpp
     contour_map_view.cpp generative_lab_view.cpp scramble_view.cpp
     scramble_engine.cpp
     paint/paint_canvas.cpp paint/paint_palette.cpp paint/paint_status.cpp paint/paint_tools.cpp

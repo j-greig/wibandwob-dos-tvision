@@ -49,6 +49,7 @@ add_executable(wwdos
     ascii_image_view.cpp
     frame_file_player_view.cpp
     art_view.cpp
+    script_view.cpp
     hill_view.cpp
     animated_blocks_view.cpp
     animated_gradient_view.cpp
@@ -87,12 +88,10 @@ add_executable(wwdos
     generative_cube_view.cpp
     generative_monster_verse_view.cpp
     generative_monster_cam_view.cpp
-    # DISABLED: generative_ascii_cam_view.cpp
     text_editor_view.cpp
     browser_view.cpp
     text_wrap.cpp
     transparent_text_view.cpp
-    ansi_view.cpp
     contour_map_view.cpp
     generative_lab_view.cpp
     scramble_view.cpp
@@ -175,11 +174,6 @@ add_executable(mycelium_pc
     mycelium_pc.cpp
 )
 target_link_libraries(mycelium_pc PRIVATE tvision)
-
-# tvision_listbox_min (isolated scroll test used during tuiforge_viewer
-# debugging — standalone TListBox in a TWindow to rule out env issues.)
-add_executable(tvision_listbox_min tvision_listbox_min.cpp)
-target_link_libraries(tvision_listbox_min PRIVATE tvision)
 
 # paint_tui (painting MVP)
 add_executable(paint_tui
