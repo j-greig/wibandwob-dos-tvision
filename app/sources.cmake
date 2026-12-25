@@ -135,6 +135,7 @@ set(WWDOS_SOURCES
     garden.cpp
     door_window.cpp
     crossing.cpp
+    board.cpp
 )
 
 # Left out of the browser build.
