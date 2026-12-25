@@ -729,7 +729,7 @@ bool readOnly(const std::string& name, const KV& kv) {
     // Rule commands (look_mark, resident_hand, window_owner, resident_manners) log
     // themselves through ruleGate; only resident_manners clear=1 is an ordinary act.
     if (name.rfind("look_", 0) == 0 || name == "resident_hand" || name == "window_owner") return true;
-    if (name == "hear" || name == "sound") return true;   // the ears and the stream's state change nothing
+    if (name == "hear" || name == "sound" || name == "warm_spot") return true;   // the ears, the stream's state and the warm spot change nothing
     // The terminal transport logs its own acts with what changed (terminal_transport.cpp).
     if (name == "terminal_state" || name == "terminal_pause" || name == "terminal_resume" || name == "terminal_toggle" || name == "terminal_release") return true;
     if (name == "terminal_status" || (name == "desk_status" && str(kv, "state").empty())) return true;   // OSC 7501 reads

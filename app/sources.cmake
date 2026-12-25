@@ -119,6 +119,8 @@ set(WWDOS_SOURCES
     script_view.cpp
     paint/paint_panels.cpp
     chat_speech.cpp
+    warm_spot.cpp
+    sound/tune.cpp
 )
 
 # Left out of the browser build.

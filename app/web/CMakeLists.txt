@@ -19,6 +19,8 @@ target_link_options(wwdos PRIVATE ${WWDOS_WEB_LINK_FLAGS} -fexceptions
     "SHELL:--embed-file ${APP}/../modules/wibwob-2026/primers@/modules/wibwob-2026/primers")
 # the TR-808's recordings (13 short WAVs), mixed by the sound stream through WebAudio; a PDF plays no sound
 if(NOT WWDOS_PDF)
-    target_link_options(wwdos PRIVATE "SHELL:--embed-file ${APP}/../modules/tr808/samples@/modules/tr808/samples")
+    target_link_options(wwdos PRIVATE "SHELL:--embed-file ${APP}/../modules/tr808/samples@/modules/tr808/samples"
+        # Scramble's theme (app/sound/tune.cpp); without it she arrives in silence
+        "SHELL:--embed-file ${APP}/../tracks/scramble-theme.trk@/tracks/scramble-theme.trk")
 endif()
 set_target_properties(wwdos PROPERTIES SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
