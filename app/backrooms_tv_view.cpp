@@ -14,6 +14,7 @@
 
 #include "ascii_gallery_view.h"
 #include "core/files.h"
+#include "llm/base/command_pipe.h"
 #include "ui/ui_helpers.h"
 
 #include <cerrno>
@@ -177,10 +178,10 @@ bool BackroomsBridge::start(const BackroomsChannel& channel) {
     if (!channel.customText.empty()) primers = writeCustomPrimers(channel.customText, n);
     if (!channel.primers.empty()) primers.push_back(channel.primers);
 
-    const std::string command = "export PATH=\"$HOME/.local/bin:$PATH\" && cd " + backroomsPath() +
-        " && TERM=dumb NO_COLOR=1 WIBWOB_AUTH_METHOD=claude-cli npx tsx src/ui/cli-v3.ts \"" + channel.theme + "\"" +
-        " --turns " + std::to_string(channel.turns) + (primers.empty() ? "" : " --primers \"" + joined(primers) + "\"") +
-        " --model " + channel.model + " --raw 2>/dev/null";     // --raw is the text alone
+    const std::string command = "export PATH=\"$HOME/.local/bin:$PATH\" && cd " + shell_quote(backroomsPath()) +
+        " && TERM=dumb NO_COLOR=1 WIBWOB_AUTH_METHOD=claude-cli npx tsx src/ui/cli-v3.ts " + shell_quote(channel.theme) +
+        " --turns " + std::to_string(channel.turns) + (primers.empty() ? "" : " --primers " + shell_quote(joined(primers))) +
+        " --model " + shell_quote(channel.model) + " --raw 2>/dev/null";     // --raw is the text alone
     debugLog("CMD: %s", command.c_str());
 
 #ifdef __EMSCRIPTEN__

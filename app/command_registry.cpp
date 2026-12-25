@@ -11,6 +11,7 @@
 #include "desk_mosh.h"
 #include "desk_status.h"
 #include "figlet_utils.h"
+#include "llm/base/command_pipe.h"
 #include "resident_hands.h"
 #include "resident_input.h"
 #include "resident_life.h"
@@ -187,13 +188,8 @@ std::string openTerminal(Call& c) {
 std::string openRex(Call& c) {
     std::string block = c.str("block"), session = c.str("session"), title = c.str("title");
     if (block.empty()) return "err open_rex needs block=<id or label> (rex block ls)";
-    auto q = [](const std::string& v) {   // one shell word
-        std::string o = "'";
-        for (char ch : v) { if (ch == '\'') o += "'\\''"; else o += ch; }
-        return o + "'";
-    };
-    std::string exec = "python3 tools/rex/rex_mirror.py " + q(block);
-    if (!session.empty()) exec += " -s " + q(session);
+    std::string exec = "python3 tools/rex/rex_mirror.py " + shell_quote(block);
+    if (!session.empty()) exec += " -s " + shell_quote(session);
     if (c.str("fit") == "1") exec += " --fit";
     int x = c.num("x", 2), y = c.num("y", 1);
     TRect bounds(x, y, x + c.num("w", 82), y + c.num("h", 26));

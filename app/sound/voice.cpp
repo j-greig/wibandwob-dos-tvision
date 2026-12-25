@@ -1,6 +1,7 @@
 #include "voice.h"
 
 #include "synth.h"
+#include "../llm/base/command_pipe.h"
 
 #include <algorithm>
 #include <cctype>
@@ -48,7 +49,7 @@ bool validWord(const std::string& w) {
 static const std::vector<std::string>& installed() {
     static std::vector<std::string> names = [] {
         std::vector<std::string> out;
-        const std::string cmd = "'" + sayPath() + "' -v '?' 2>/dev/null";
+        const std::string cmd = shell_quote(sayPath()) + " -v '?' 2>/dev/null";
         if (FILE* p = popen(cmd.c_str(), "r")) {
             char buf[512];
             while (fgets(buf, sizeof buf, p)) {

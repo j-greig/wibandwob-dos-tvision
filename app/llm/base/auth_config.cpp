@@ -5,6 +5,7 @@
 /*---------------------------------------------------------*/
 
 #include "auth_config.h"
+#include "command_pipe.h"
 #include "path_search.h"
 #include "../../core/json_utils.h"
 #include <cstdlib>
@@ -131,7 +132,7 @@ bool AuthConfig::probeClaudeAuth() {
     if (cachedClaudePath.empty()) return false;
 
     // Run `claude auth status` and parse JSON output
-    std::string cmd = cachedClaudePath + " auth status 2>/dev/null";
+    std::string cmd = shell_quote(cachedClaudePath) + " auth status 2>/dev/null";
     FILE* pipe = popen(cmd.c_str(), "r");
     if (!pipe) return false;
 

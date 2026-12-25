@@ -13,15 +13,16 @@
 #include <fcntl.h>
 #include <unistd.h>
 
-// One word for sh, whatever is in it.
+// One word for sh, whatever is in it: nothing is special between single quotes but the single quote itself.
+// Text from a command, a file name, a chat or a model goes into a shell command through here and no other way.
 inline std::string shell_quote(const std::string& s)
 {
-    std::string out = "\"";
+    std::string out = "'";
     for (char c : s) {
-        if (c == '"' || c == '\\' || c == '$' || c == '`') out += '\\';
-        out += c;
+        if (c == '\'') out += "'\\''";
+        else if (c != '\0') out += c;
     }
-    return out + "\"";
+    return out + "'";
 }
 
 inline void set_nonblocking(int fd) { fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) | O_NONBLOCK); }

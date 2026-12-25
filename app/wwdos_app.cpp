@@ -28,7 +28,9 @@
 #include "figlet_utils.h"
 #include "frame_file_player_view.h"
 #include "llm/base/auth_config.h"
+#include "llm/base/command_pipe.h"
 #include "backrooms_tv_view.h"
+#include "core/json_utils.h"
 #include "paint/paint_window.h"
 #include "pan_mode.h"
 #include "resident_hands.h"
@@ -577,9 +579,10 @@ bool TWwdosApp::pickFile(const char* pattern, const char* title, ushort history,
 // The API server turns a Monodraw file into text and sends it to the text editor.
 void TWwdosApp::openMonodrawFile(const std::string& fileName)
 {
+    const std::string body = "{\"file_path\": \"" + json_escape(fileName) + "\", \"target\": \"text_editor\", "
+                             "\"mode\": \"replace\", \"flatten\": true, \"insert_header\": true}";
     const std::string cmd = "curl -s -X POST 'http://127.0.0.1:8089/monodraw/load' -H 'Content-Type: application/json' "
-                            "-d '{\"file_path\": \"" + fileName + "\", \"target\": \"text_editor\", \"mode\": \"replace\", "
-                            "\"flatten\": true, \"insert_header\": true}' > /dev/null 2>&1 &";
+                            "-d " + shell_quote(body) + " > /dev/null 2>&1 &";
     if (std::system(cmd.c_str()) == 0) messageBox("Importing Monodraw file to text editor...", mfInformation | mfOKButton);
     else messageBox("Failed to import Monodraw file. Is API server running?", mfError | mfOKButton);
 }
