@@ -11,6 +11,7 @@
 #define Uses_TScroller
 #define Uses_TKeys
 #include "art_view.h"
+#include <tvision/tv.h>
 
 #include <ctime>
 #include <sys/types.h>

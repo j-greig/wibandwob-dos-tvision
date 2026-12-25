@@ -8,6 +8,7 @@
 #define Uses_TBackground
 #include "art_view.h"
 #include "ega_theme.h"
+#include <tvision/tv.h>
 
 class TTransparentTextView : public TScroller, public ww::Describable {
 public:
