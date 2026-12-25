@@ -12,6 +12,7 @@
 #include "browser_view.h"
 #include "art_view.h"
 #include "art_windows.h"
+#include "dive.h"
 #include "when_window.h"
 #include "game_of_life_view.h"
 #include "animated_score_view.h"
@@ -257,6 +258,7 @@ static const WindowTypeSpec k_specs[] = {
     { "generative_lab", nullptr, holds<TGenerativeLabView>, createGenerativeLabWindow, 96, 30 },
     { "monster_portal", nullptr, nullptr, createGenerativeMonsterPortalWindow, 96, 30 },
     { "when", spawn_when, nullptr, createWhenWindow, 44, 26 },
+    { "room", nullptr, dive::isRoom, dive::createRoom, 58, 26 },
     { "hill", spawn_hill, nullptr, createHillWindow, 80, 48 },
     { "paint", spawn_paint, isA<TPaintWindow> },
     { "micropolis_ascii", nullptr, holds<TMicropolisAsciiView>, createMicropolisAsciiWindow, 110, 34 },

@@ -80,6 +80,7 @@
 #include "wild.h"
 #include "sun.h"
 #include "carry.h"
+#include "dive.h"
 #include "when_window.h"
 #ifdef __EMSCRIPTEN__
 #include "web/page_bridge.h"
@@ -1401,6 +1402,7 @@ TWwdosApp::TWwdosApp() :
     when::heard = page::heard;
     sun::heard = page::heard;
     carry::heard = page::heard;
+    dive::heard = page::heard;
     wild::wake();
     return;
 #endif
@@ -1802,6 +1804,10 @@ void TWwdosApp::handleEvent(TEvent& event)
                 break;
             case wild::cmWild:
                 wild::handleCommand(event.message.command);
+                break;
+            case dive::cmDive:
+                dive::toggle();
+                clearEvent(event);
                 break;
             case carry::cmCarry:
                 carry::toggle();
@@ -3024,6 +3030,7 @@ TMenuBar* TWwdosApp::initMenuBar(TRect r)
             *new TMenuItem("Leave It Alone", wild::cmWild, kbNoKey) +
             *new TMenuItem("Put The Sun On", sun::cmSun, kbNoKey) +
             *new TMenuItem("Have You Got Your End", carry::cmCarry, kbNoKey) +
+            *new TMenuItem("Breathe In", dive::cmDive, kbNoKey) +
             *new TMenuItem("ASCII Grid ~D~emo", cmAsciiGridDemo, kbNoKey) +
             *new TMenuItem("~A~nimated Blocks", cmAnimatedBlocks, kbNoKey) +
             *new TMenuItem("Animated Gradie~n~t", cmAnimatedGradient, kbNoKey) +
@@ -3184,7 +3191,7 @@ TDeskTop* TWwdosApp::initDeskTop(TRect r)
         TRect bgBounds = desktop->background->getBounds();
         desktop->remove(desktop->background);
         destroy(desktop->background);
-        TWibWobBackground::floor = [](int y, TScreenCell* row, int width) { return carry::paint(y, row, width) || sun::paint(y, row, width); };
+        TWibWobBackground::floor = [](int y, TScreenCell* row, int width) { return dive::paint(y, row, width) || carry::paint(y, row, width) || sun::paint(y, row, width); };
         auto* bg = new TWibWobBackground(bgBounds, '\xB1', 7, 1);
         if (ww::isEga()) bg->setPreset("ega");
         bg->growMode = gfGrowHiX | gfGrowHiY;
@@ -3371,6 +3378,7 @@ void TWwdosApp::idle()
         return exec_registry_command(*this, name, kv);
     });
 #endif
+    dive::tick();
     carry::tick();
     sun::tick();          // the floor, before anything that stands on it
     wild::tick();         // before the sprites: it supplies their layer
