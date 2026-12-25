@@ -81,7 +81,7 @@ stack. Kept: place, size, zoom and front-to-back order, for the last 64 steps, i
 | `zoomed` | a zoomed window hides the rest | `covers` |
 | `overlap` | two windows share cells; `windows` is top, then lower | `cells`, `on_top`, `hidden_pct`, `hidden_text` |
 | `sprite_on_window` | an unbound figure stands on a window | `sprite`, `cells`, `hidden_text` |
-| `sprite_cut` | a figure bound to a window runs past its frame | `sprite`, `cells` |
+| `sprite_cut` | a figure bound to a window runs past its frame (Scramble lying on her window is not counted) | `sprite`, `cells` |
 | `title_cut` | the title is longer than the frame shows | `title`, `room` |
 | `content_cut` | content past the edge with no scroll bar to reach it | `cut_right`, `cut_below` |
 | `empty` | a window with nothing in it | |
