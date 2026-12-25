@@ -229,7 +229,8 @@ std::string post(const resident::Who& who, const std::string& by, std::string te
     p.source = resident::sourceName(who.source);
     // The author is who calls. One who gives no name of its own may sign with by=; nobody signs as the person.
     const std::string actor = lower(who.actor);
-    const bool nameless = actor.empty() || actor == "visitor" || actor == "api" || actor == "guest" || actor == "resident";
+    const bool nameless = actor.empty() || actor == "visitor" || actor == "api" || actor == "guest" || actor == "resident" ||
+                          actor == "app";                    // a page's command arrives as the app's own
     p.by = line(nameless && !by.empty() ? by : who.actor, kMostName);
     if (p.by.empty()) p.by = "visitor";
     if (who.source != resident::Source::Console && lower(p.by) == "person") return "err only the person at the desk posts as the person";
@@ -688,7 +689,7 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
     if (name == "board_state") return stateJson(app);
     if (name == "board_take") return take(app, p);
     Post made;
-    const std::string err = post(resident::currentWho(), p.str("by"), p.str("text"), p.str("topic"), p.str("re"), &made);
+    const std::string err = post(resident::currentWho(), p.str("by", p.str("actor").c_str()), p.str("text"), p.str("topic"), p.str("re"), &made);
     if (!err.empty()) return err;
     return "{\"ok\":true,\"n\":" + std::to_string(g_byId[made.id] + 1) + ",\"post\":" + q(made.id) + ",\"topic\":" + q(made.topic) + ",\"by\":" + q(made.by) +
            ",\"saved\":" + (g_saved ? "true" : "false") + "}";
