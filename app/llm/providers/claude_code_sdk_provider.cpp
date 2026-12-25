@@ -14,6 +14,8 @@
 
 #include <cerrno>
 #include <cstdio>
+#include <thread>
+
 #include <signal.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -57,7 +59,8 @@ void BridgeProcess::stop() {
     in = out = -1;
     if (pid > 0) {
         kill(pid, SIGTERM);
-        waitpid(pid, nullptr, WNOHANG);
+        const pid_t gone = pid;   // Node takes a moment to end; unwaited, each closed chat would leave a zombie
+        std::thread([gone] { waitpid(gone, nullptr, 0); }).detach();
     }
     pid = -1;
     unread.clear();
