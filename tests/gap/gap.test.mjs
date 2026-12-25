@@ -264,6 +264,7 @@ test('a room: two visitors with a desk each, cursors, a guest who leaves', async
   assert.equal(got.b.filter(m => m.t === 'cursor').length, 1);
   assert.equal(got.a.filter(m => m.t === 'cursor').length, 0);
   room.close('b');
+  await pass(61000);                                  // it might have come back (room.test.mjs)
   assert.equal(room.gap.ledger.state.things.a1.where, 'shelf');
   assert.ok(got.a.some(m => m.t === 'bye'));
 });

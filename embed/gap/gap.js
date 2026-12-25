@@ -9,17 +9,25 @@
  * desk. Each step puts right whatever differs, so a desk that was reloaded gets its things back, and a thing that is somewhere
  * else according to the ledger is taken off. The same class runs in a page, in a room on a server and beside native desks.
  */
-import { Ledger, says } from './ledger.js';
+import { Ledger, says, whole } from './ledger.js';
 export { Ledger, says };
 
 const ok = a => typeof a === 'string' && a.startsWith('ok');
+const LATE = 1000;          // ms a round waits for the slowest desk
+// A desk's answer, whatever it sent: five lists of objects, none longer than a desk can hold.
+function state(text) {
+  const st = JSON.parse(text);
+  if (!st || !st.ok) return null;
+  for (const k of ['things', 'made', 'spent', 'out', 'shared']) st[k] = (Array.isArray(st[k]) ? st[k] : []).filter(t => t && typeof t === 'object').slice(0, 64);
+  return st;
+}
 
 export class Gap {
   constructor({ saved, save, times, now = Date.now, changed } = {}) {
     this.ledger = new Ledger(saved, times);
     this.now = now; this.save = save; this.changed = changed;
     this.ports = new Map();
-    for (const d of Object.values(this.ledger.state.desks)) d.here = false;   // until each says it is here again
+    for (const d of Object.values(this.ledger.state.desks)) if (d.here) Object.assign(d, { here: false, since: now() });   // until each says it is here again
     this.seen = this.ledger.state.n;
   }
 
@@ -27,34 +35,36 @@ export class Gap {
   add(name, run, { guest = false, wake = null } = {}) { this.ports.set(name, { name, run, guest, wake, up: false, row: '' }); return this; }
   remove(name) { this.ports.delete(name); this.ledger.leave(name, this.now()); this.#tell(); }
 
-  // One round. Rounds never overlap: a slow desk makes the next one late.
+  // One round. Every desk has a lane of its own and never two at once, so a slow or silent one keeps only itself waiting.
   async step() {
-    if (this.busy) return;
-    this.busy = true;
-    try {
-      const states = await Promise.all([...this.ports.values()].map(p => this.#ask(p)));
-      for (const [p, st] of states) if (st) await this.#settle(p, st);
-      this.ledger.tick(this.now());
-      for (const t of this.ledger.due(this.now())) await this.#deliver(t);
-      await Promise.all(states.map(([p, st]) => st && this.#row(p)));
-    } finally { this.busy = false; }
+    this.ledger.tick(this.now());
+    const lanes = [...this.ports.values()].map(p => p.lane = p.lane || this.#lane(p).catch(() => {}).then(() => { p.lane = null; }));
+    let late;
+    await Promise.race([Promise.all(lanes), new Promise(r => { late = setTimeout(r, LATE); })]);
+    clearTimeout(late);
     this.#tell();
+  }
+  async #lane(p) {
+    const st = (await this.#ask(p))[1];
+    if (st) await this.#settle(p, st);
+    for (const t of this.ledger.due(this.now())) if (t.to === p.name) await this.#deliver(t);
+    if (st) await this.#row(p);
   }
 
   async #ask(p) {
     let st = null;
-    try { st = JSON.parse(await p.run(p.up ? 'gap_state' : 'gap_join', p.up ? {} : { desk: p.name })); } catch { /* it is not running */ }
+    try { st = state(await p.run(p.up ? 'gap_state' : 'gap_join', p.up ? {} : { desk: p.name })); } catch { /* it is not running */ }
     if (this.ports.get(p.name) !== p) return [p, null];
     if (st && !st.joined && p.up) { p.up = false; return this.#ask(p); }          // it was reloaded between two rounds
-    if (!st || !st.ok) { if (p.up) this.ledger.leave(p.name, this.now()); p.up = false; return [p, null]; }
+    if (!st) { if (p.up) this.ledger.leave(p.name, this.now()); p.up = false; return [p, null]; }
     if (!p.up) {
       this.ledger.join(p.name, this.now(), p.guest); p.up = true; p.row = '';
       const seat = [...this.ports.keys()], at = n => seat.includes(n) ? seat.indexOf(n) : seat.length;
-      this.ledger.state.order.sort((a, b) => at(a) - at(b));                      // the row is as it was laid out, whoever wakes first
+      if (!p.guest) this.ledger.state.order.sort((a, b) => at(a) - at(b));                      // the row is as it was laid out, whoever wakes first
     }
-    const d = this.ledger.state.desks[p.name], open = st.door === 'open', warmth = Math.round(st.warmth) || 0;
+    const d = this.ledger.state.desks[p.name], open = st.door === 'open', warmth = whole(st.warmth, 0, 100, 0);
     if (d.open !== open) this.ledger.state.n++;
-    Object.assign(d, { open, warmth, cols: st.cols, rows: st.rows });
+    Object.assign(d, { open, warmth, cols: whole(st.cols, 0, 999, 80), rows: whole(st.rows, 0, 999, 25) });
     return [p, st];
   }
 

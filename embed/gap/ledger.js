@@ -17,11 +17,14 @@ export const TIMES = {
 const KINDS = ['seed', 'rain', 'note', 'drawing', 'beat'];
 const GUEST_KINDS = ['seed', 'rain', 'beat'];        // a stranger's desk sends no words and no drawings of its own
 const MOST = 200, LOG = 12, RECEIPTS = 60;
-const WORD = /^[\w.-]{1,24}$/, ID = /^[\w.-]{1,32}$/;
+const GUEST_THINGS = 12, GUEST_VALUES = 8, GUEST_LEAP = 100;   // one stranger cannot fill the ledger, or count so high that nobody can answer
+// A name a stranger may have written: a string, and not one that every object has already (constructor, __proto__).
+const named = re => ({ test: s => typeof s === 'string' && re.test(s) && !(s in {}) });
+const WORD = named(/^[\w.-]{1,24}$/), ID = named(/^[\w.-]{1,32}$/);
 
 const line = (s, n) => [...String(s == null ? '' : s)].filter(c => c >= ' ' && c !== '\x7f').slice(0, n).join('');
 const rows = s => String(s == null ? '' : s).split('\n').slice(0, 12).map(l => line(l, 40)).join('\n');
-const whole = (v, low, high, or) => Number.isFinite(+v) ? Math.max(low, Math.min(high, Math.round(+v))) : or;
+export const whole = (v, low, high, or) => Number.isFinite(+v) ? Math.max(low, Math.min(high, Math.round(+v))) : or;
 
 export class Ledger {
   constructor(state, times) {
@@ -68,10 +71,11 @@ export class Ledger {
     if (old && (old.where !== desk || old.hop !== +t.hop)) return 'it is somewhere else';
     if (!(d.guest ? GUEST_KINDS : KINDS).includes(t.kind)) return d.guest ? 'a guest sends seeds, rain and beats' : 'no such kind';
     if (!old && Object.keys(s.things).length >= MOST) return 'the ledger is full';
+    if (!old && d.guest && Object.values(s.things).filter(o => o.home === desk).length >= GUEST_THINGS) return 'a guest has enough out already';
     const now_ = { kind: t.kind, text: d.guest ? '' : rows(t.text), name: d.guest ? t.kind : line(t.name, 32) || t.kind, by: d.guest ? desk : line(t.by, 24),
       fg: whole(t.fg, 0, 15, 7), key: WORD.test(t.key) && WORD.test(t.value) ? t.key : '', value: WORD.test(t.key) && WORD.test(t.value) ? t.value : '' };
     if (old) Object.assign(old, now_);
-    else s.things[t.id] = { id: t.id, hop: 0, ...now_, home: desk, where: desk, since: now, travelled: 0, log: [] };
+    else s.things[t.id] = { id: t.id, hop: whole(t.hop, 0, 1e5, 0), ...now_, home: desk, where: desk, since: now, travelled: 0, log: [] };
     s.n++;
     return '';
   }
@@ -79,7 +83,7 @@ export class Ledger {
   depart(id, hop, desk, edge, at, now, to = '') {
     const t = this.state.things[id];
     if (!t || t.where !== desk || t.hop !== +hop) return false;
-    this.#move(t, 'gap', now, { from: desk, to: this.state.desks[to] ? to : this.next(desk, edge) || desk, edge: edge === 'left' ? 'left' : 'right', at: whole(at, 0, 1000, 500), turned: false });
+    this.#move(t, 'gap', now, { from: desk, to: WORD.test(to) && this.state.desks[to] ? to : this.next(desk, edge) || desk, edge: edge === 'left' ? 'left' : 'right', at: whole(at, 0, 1000, 500), turned: false });
     return true;
   }
   sign(id, hop, desk, now) {
@@ -135,9 +139,19 @@ export class Ledger {
   // ---- values that desks share: the newest wins, and of two as new, the later name ----
   value(desk, v) {
     if (!v || !WORD.test(v.key) || !WORD.test(v.value)) return false;
-    const n = whole(v.n, 1, 1e9, 0), old = this.state.values[v.key];
+    const old = this.state.values[v.key], d = this.state.desks[desk], guest = d && d.guest;
+    const n = whole(v.n, 1, guest ? (old ? old.n : 0) + GUEST_LEAP : 1e9, 0);
+    if (guest && old && old.by === desk && old.value === v.value) return false;
     if (!n || old && (n < old.n || n === old.n && (v.value === old.value || desk <= old.by))) return false;
-    if (!old && Object.keys(this.state.values).length >= 32) return false;
+    if (!old) {
+      const all = this.state.values, keys = Object.keys(all);
+      if (guest && keys.filter(k => all[k].by === desk).length >= GUEST_VALUES) return false;
+      if (keys.length >= 32) {                                // the place of one whose author has left, if there is one
+        const free = keys.find(k => !this.state.desks[all[k].by]);
+        if (!free) return false;
+        delete all[free];
+      }
+    }
     this.state.values[v.key] = { value: v.value, by: desk, n };
     this.state.n++;
     return true;
