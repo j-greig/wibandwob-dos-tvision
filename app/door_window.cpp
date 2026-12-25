@@ -327,20 +327,20 @@ void TDoorWindow::live() {
     refresh();
 }
 
-std::string quoted(const std::string& s) { return "\"" + json_escape(s) + "\""; }
+std::string inQuotes(const std::string& s) { return "\"" + json_escape(s) + "\""; }
 std::string soundsJson(const Place& p) {
     std::string out;
-    for (const auto& s : p.sounds) if (out.find(quoted(s.what)) == std::string::npos) out += (out.empty() ? "" : ",") + quoted(s.what);
-    return "[" + (p.live.empty() ? out : quoted("hum")) + "]";
+    for (const auto& s : p.sounds) if (out.find(inQuotes(s.what)) == std::string::npos) out += (out.empty() ? "" : ",") + inQuotes(s.what);
+    return "[" + (p.live.empty() ? out : inQuotes("hum")) + "]";
 }
 
 std::string TDoorWindow::stateJson() const {
-    std::string out = "{\"ok\":true,\"id\":" + quoted(id) + ",\"open\":" + (isOpen ? "true" : "false") + ",\"place\":" +
-                      quoted(place.slug) + ",\"name\":" + quoted(place.name) + ",\"says\":" + quoted(describeState());
+    std::string out = "{\"ok\":true,\"id\":" + inQuotes(id) + ",\"open\":" + (isOpen ? "true" : "false") + ",\"place\":" +
+                      inQuotes(place.slug) + ",\"name\":" + inQuotes(place.name) + ",\"says\":" + inQuotes(describeState());
     if (!isOpen) return out + "}";
-    out += ",\"sounds\":" + soundsJson(place) + ",\"art\":" + quoted(place.art) + ",\"picture\":[";
+    out += ",\"sounds\":" + soundsJson(place) + ",\"art\":" + inQuotes(place.art) + ",\"picture\":[";
     const auto rows = behind();
-    for (size_t i = 0; i < rows.size(); ++i) out += (i ? "," : "") + quoted(rows[i]);
+    for (size_t i = 0; i < rows.size(); ++i) out += (i ? "," : "") + inQuotes(rows[i]);
     out += "]";
     if (!place.live.empty()) out += ",\"garden\":" + garden::stateJson();
     return out + "}";
@@ -410,9 +410,9 @@ std::string list() {
     for (const auto& slug : placeNames()) {
         Place p;
         const std::string err = readPlace(slug, p);
-        out += std::string(out.empty() ? "" : ",") + "{\"place\":" + quoted(slug);
-        out += err.empty() ? ",\"name\":" + quoted(p.name) + ",\"says\":" + quoted(p.says) + ",\"sounds\":" + soundsJson(p) + ",\"art\":" + quoted(p.art) + "}"
-                           : ",\"error\":" + quoted(err) + "}";
+        out += std::string(out.empty() ? "" : ",") + "{\"place\":" + inQuotes(slug);
+        out += err.empty() ? ",\"name\":" + inQuotes(p.name) + ",\"says\":" + inQuotes(p.says) + ",\"sounds\":" + soundsJson(p) + ",\"art\":" + inQuotes(p.art) + "}"
+                           : ",\"error\":" + inQuotes(err) + "}";
     }
     return "{\"ok\":true,\"places\":[" + out + "]}";
 }
@@ -423,7 +423,7 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
     std::string err;
     if (name == "open_door") {
         TDoorWindow* d = hang(app, kv, err);
-        return d ? "{\"ok\":true,\"id\":" + quoted(d->id) + "}" : err;
+        return d ? "{\"ok\":true,\"id\":" + inQuotes(d->id) + "}" : err;
     }
     const std::string action = p.str("action", "state");
     if (action == "list") return list();

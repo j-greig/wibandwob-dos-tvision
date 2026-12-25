@@ -59,6 +59,7 @@
 #include "wild.h"
 #include "when_window.h"
 #ifdef __EMSCRIPTEN__
+#include "app_api.h"
 #include "web/page_bridge.h"
 #endif
 
