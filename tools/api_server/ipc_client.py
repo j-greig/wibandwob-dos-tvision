@@ -63,6 +63,8 @@ def send_cmd(cmd: str, kv: Optional[Dict[str, str]] = None) -> str:
             if len(v) > 50:
                 preview += f"... ({len(v)} chars total)"
             params_summary.append(f"{k}='{preview}'")
+        elif k == "text" and (kv or {}).get("name") == "notebook":
+            params_summary.append("text=(a resident's own)")   # docs/leave-and-notebook.md
         elif k == "type":
             params_summary.append(f"{k}={v}")
         elif k in ("id", "x", "y", "w", "h", "width", "height", "gradient", "font"):
