@@ -222,6 +222,31 @@ def group_workspace():
         d.stop()
 
 
+def group_manage():
+    print("manage: Manage Workspaces acts on the row under the cursor")
+    os.makedirs(DIR, exist_ok=True)
+    home = write("run.sh", f"#!/bin/sh\ncd {DIR}/place && exec {Desk(NAME).binary}\n")   # its workspaces/ is its own
+    os.chmod(home, 0o755)
+    os.makedirs(f"{DIR}/place/workspaces", exist_ok=True)
+    for i, name in enumerate(("mid", "zed", "alpha")):   # alpha is the newest, so it is listed first, then zed
+        p = write(f"place/workspaces/{name}.json", json.dumps({"version": 1, "windows": [
+            {"type": "text_editor", "title": f"from {name}", "bounds": {"x": 1, "y": 1, "w": 30, "h": 9}}]}))
+        os.utime(p, (time.time() - 100 + i, time.time() - 100 + i))
+    d = Desk(NAME, binary=home, env={"PATH": SYS_PATH, "ANTHROPIC_API_KEY": ""}).start()
+    try:
+        d.person_keys("M-f")
+        time.sleep(0.3)
+        d.person_keys("m")
+        R.check(on_screen(d, "Manage Workspaces"), "the dialog opens")
+        x, y = where(d, "zed.json")
+        R.check(where(d, "alpha.json")[1] < y < where(d, "mid.json")[1], "the newest is first")
+        click(d, x, y)
+        click(d, *where(d, "Load"))
+        R.check(on_screen(d, "from zed"), "Load opens the workspace that was picked")
+    finally:
+        d.stop()
+
+
 # ---------------------------------------------------------------- a hang-up with a dialog open
 
 def app_pid(d):
@@ -356,6 +381,44 @@ def apikey(d):
     R.check(answers(d, "get_canvas_size").startswith("{"), "Esc closes it")
 
 
+def backrooms(d):
+    d.person_keys("M-v")
+    time.sleep(0.3)
+    d.person_keys("b")
+    R.check(on_screen(d, "Available") and on_screen(d, "cc-cat"), "the Backrooms TV dialog lists the primers")
+    for name in ("cc-cat", "aa-moon", "bb-door"):   # chosen out of order
+        x, y = where(d, name)
+        click(d, x, y)
+        click(d, *[v + 3 * (1 - i) for i, v in enumerate(where(d, "Add \u2192"))][:2])
+        time.sleep(0.2)
+    rows = [r for r in d.screen() if any(p in r for p in PRIMERS)]
+    left = next(r.index("aa-moon") for r in rows if "aa-moon" in r)
+    side = where(d, "Selected")[0]
+
+    def chosen():
+        out = []
+        for y, r in enumerate(d.screen()):
+            for p in PRIMERS:
+                k = r.find(p, side - 1)
+                if k >= 0:
+                    out.append((p, k, y))
+        return out
+    listed = [p for p, _, _ in chosen()]
+    R.check(sorted(listed) == PRIMERS and left < side, f"three primers are chosen ({listed})")
+    for victim in (listed[-1], listed[0]):
+        now = chosen()
+        p, x, y = next(c for c in now if c[0] == victim)
+        click(d, x, y)
+        R.check(on_screen(d, f"this is {victim}"), f"the preview shows the one under the cursor ({victim})")
+        bx, by = where(d, "Remove")
+        click(d, bx + 1, by)
+        rest = [c[0] for c in chosen()]
+        R.check(rest == [c[0] for c in now if c[0] != victim], f"Remove takes that one ({victim}: {rest} left)")
+    d.person_keys("Escape")
+    time.sleep(0.8)
+    R.check(answers(d, "get_canvas_size").startswith("{"), "Esc closes the dialog")
+
+
 def menu(d):
     d.person_keys("M-v")
     time.sleep(0.3)
@@ -372,9 +435,9 @@ def menu(d):
     R.check("snake" in [w["type"] for w in d.j("look_glance")["windows"]], "View, Games, S is Snake")
 
 
-ONE_WINDOW = {f.__name__: f for f in (hill, snake, paint, launcher, tilde, apikey)}
+ONE_WINDOW = {f.__name__: f for f in (hill, snake, paint, launcher, tilde, apikey, backrooms)}
 
 if __name__ == "__main__":
-    named = {"shell": group_shell, "workspace": group_workspace, "signal": group_signal,
+    named = {"shell": group_shell, "workspace": group_workspace, "manage": group_manage, "signal": group_signal,
              **{n: alone(n) for n in ONE_WINDOW}}
     run_suite(R, named)
