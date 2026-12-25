@@ -362,7 +362,7 @@ void TDoorWindow::handleEvent(TEvent& ev) {
         }
         if (!act.empty()) {
             clearEvent(ev);
-            ww::featureRunAs(*g_app, "door " + act + " id=" + id);
+            ww::featureRunAs(*g_app, "door " + act + " id=" + id, resident::eventWho());
             return;
         }
     }
@@ -373,7 +373,7 @@ void TDoorWindow::handleEvent(TEvent& ev) {
         in.grow(-1, -1);
         const bool here = in.contains(makeLocal(ev.mouse.where));
         clearEvent(ev);
-        if (here) ww::featureRunAs(*g_app, std::string("door action=") + (isOpen ? "close" : "open") + " id=" + id);
+        if (here) ww::featureRunAs(*g_app, std::string("door action=") + (isOpen ? "close" : "open") + " id=" + id, resident::eventWho());
     }
 }
 
