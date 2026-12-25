@@ -491,6 +491,9 @@ void paint(Picture& p, int age, int f, const std::vector<Left>& left) {
     b.stand(kStone, 0, {"  ______", " /``````\\", "/________\\"}, 0, age == after || age == now || age == minute ? 8 : 7);
 }
 
+// Where n cells round the middle x begin, so that all of them are in the picture.
+static int within(const Picture& p, int x, int n) { return std::max(p.x, std::min(p.x + p.w - n, x - n / 2)); }
+
 void paintBeings(Picture& p, int age, int f, const std::vector<Waiting>& waiting, bool cat, const std::string& line) {
     Brush b {p};
     if (cat) {
@@ -498,7 +501,7 @@ void paintBeings(Picture& p, int age, int f, const std::vector<Waiting>& waiting
         b.solid(kStone + 1, -5, "(       )", 15, 0);
         b.solid(kStone + 2, -4, "\\_____/", 15, 0);
         b.say(kStone + 10, -5, (f / 12) % 5 ? "──" : "─'", 15);
-        if (!line.empty()) b.solid(kStone + 5 - len(line) / 2 - 1, -8, " " + line + " ", 15, 0);
+        if (!line.empty() && p.at(kStone + 5, -6)) b.solid(within(p, kStone + 5, len(line) + 2), -8, " " + line + " ", 15, 0);
     }
     for (const auto& w : waiting) {
         if (w.age != age) continue;
@@ -511,10 +514,9 @@ void paintBeings(Picture& p, int age, int f, const std::vector<Waiting>& waiting
             int x = w.x;
             for (const auto& g : glyphs(head[r])) { if (r || x != w.x + 3) b.dot(x, y - 7 + r, g, ink, 0); ++x; }
         }
-        for (int r = 0; r < 3; ++r) { int x = w.x; for (const auto& g : glyphs(legs[r])) { if (g != " ") b.dot(x, y - 3 + r, g, p.at(x, y - 3 + r) && (kLooks[age].sky == 0 || kLooks[age].sky == 1) ? ink : 0); ++x; } }
+        for (int r = 0; r < 3; ++r) { int x = w.x; for (const auto& g : glyphs(legs[r])) { if (g != " ") b.dot(x, y - 3 + r, g, p.at(x, y - 3 + r) && p.at(x, y - 3 + r)->bg < 2 ? ink : 0); ++x; } }
         if (!w.says.empty() && p.at(w.x + 3, y - 5)) {        // the words are read where the face is seen
-            int n = len(w.says) + 2, x = std::max(p.x, std::min(p.x + p.w - n, w.x + 3 - n / 2));
-            b.solid(x, y - 9, " " + w.says + " ", 0, ink);
+            b.solid(within(p, w.x + 3, len(w.says) + 2), y - 9, " " + w.says + " ", 0, ink);
         }
     }
 }
