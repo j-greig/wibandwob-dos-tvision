@@ -66,7 +66,7 @@ cmake --build ./build
 
 **Core Applications:**
 - `sources.cmake` - Every file of wwdos, for the terminal and the browser build
-- `wwdos_app.cpp` - The desktop application
+- `wwdos_app.cpp` - The desktop: start, event loop, menu commands. `wwdos_app.h` lists the files that hold the rest (`app_*.cpp`, `api_*.cpp`, `pan_mode.cpp`)
 - `simple_tui.cpp` - Basic TUI example
 - `frame_file_player_main.cpp` - Frame animation player
 

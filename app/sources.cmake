@@ -109,6 +109,19 @@ set(WWDOS_SOURCES
     program_status.cpp
     desk_status.cpp
     rex_sense.cpp
+    app_chrome.cpp
+    app_menus.cpp
+    app_residents.cpp
+    app_scramble.cpp
+    app_workspace.cpp
+    api_spawn.cpp
+    api_windows.cpp
+    api_content.cpp
+    api_paint.cpp
+    api_desktop.cpp
+    game_terminals.cpp
+    pan_mode.cpp
+    pattern_windows.cpp
 )
 
 # Left out of the browser build.
