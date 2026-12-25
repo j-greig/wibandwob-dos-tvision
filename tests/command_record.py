@@ -33,7 +33,7 @@ def specs(ed, paint, fig, lab, tmp):
         ("pattern_mode", {"mode": "tiled"}), ("pattern_mode", {"mode": "continuous"}),
         ("set_theme_mode", {"mode": "dark"}), ("set_theme_variant", {"variant": "ega", "sweep_ms": 0}),
         ("reset_theme", {}), ("desktop_preset", {"preset": "noir"}), ("desktop_texture", {"char": "."}),
-        ("desktop_color", {"fg": 3, "bg": 1}), ("desktop_gallery", {"on": "true"}), ("desktop_gallery", {"on": "0"}),
+        ("desktop_color", {"fg": 3, "bg": 1}),
         ("chrome_set", {"part": "menu", "text": "hello"}), ("chrome_set", {"part": "reset", "text": ""}),
         ("pan", {"dx": 4, "dy": 2}), ("pan_to", {"x": 6, "y": 1}), ("pan_home", {}), ("pan_state", {}),
         ("sprite", {"name": "s", "text": "o", "x": 3, "y": 3}), ("sprite_state", {}), ("sprite_clear", {"name": "s"}),
@@ -120,14 +120,14 @@ def main():
     binary, out = sys.argv[1], sys.argv[2]
     name = sys.argv[3] if len(sys.argv) > 3 else f"command{os.getpid()}"
     os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-    tmp = f"/tmp/{name}"
+    tmp = f"/tmp/cr{os.getpid()}"   # short: the act log cuts a value at 24 characters
     had_state, had_exports = os.path.exists("workspace_state.json"), os.path.exists("exports")
     lines = []
 
     def say(what, answer):
         for pattern, instead in MASK:
             answer = re.sub(pattern, instead, answer)
-        lines.append(f"## {what}\n{answer}".replace(name, "<name>"))
+        lines.append(f"## {what}\n{answer}".replace(tmp, "<tmp>").replace(tmp[5:], "<tmp>").replace(name, "<name>"))
 
     path = ":".join(p for p in os.environ["PATH"].split(":") if not os.path.exists(os.path.join(p, "claude")))
     d = Desk(name, binary, env={"PATH": path, "WWDOS_SOUND_OUT": "null"})
@@ -201,6 +201,10 @@ def main():
             say(f"{door} empty path", d.ipc(door, path="", **kv))
             say(f"{door} good path", d.ipc(door, path=tmp + ".json", **kv) + json.dumps(windows()))
         say("acts", d.ipc("acts", limit=2000).replace("},{", "},\n{"))
+        # The windows follow the desktop's new size a moment later, so this one comes after the act log.
+        for on in ("true", "0", "zz9", "1", "", "false", None):
+            for door, kv in (("desktop_gallery", {}), ("exec_command", {"name": "desktop_gallery"})):
+                say(f"{door} on={on}", d.ipc(door, **kv, **({} if on is None else {"on": on})))
         say("alive", str(d.alive()))
     finally:
         d.stop()
