@@ -75,7 +75,6 @@ add_executable(paint_tui
     paint/paint_canvas.cpp
     paint/paint_palette.cpp
     paint/paint_status.cpp
-    paint/paint_tools.cpp
     paint/paint_wwp_codec.cpp
     paint/paint_window.cpp
     paint/figlet_stamp_dialog.cpp

@@ -27,7 +27,6 @@ set(WWDOS_SOURCES
     resident_room.cpp
     wibwob_background.cpp
     window_type_registry.cpp
-    theme_manager.cpp
     ega_theme.cpp
     wibwob_view.cpp
     wibwob_engine.cpp
@@ -86,7 +85,6 @@ set(WWDOS_SOURCES
     browser_view.cpp
     text_wrap.cpp
     transparent_text_view.cpp
-    ansi_view.cpp
     contour_map_view.cpp
     generative_lab_view.cpp
     scramble_view.cpp
@@ -94,7 +92,6 @@ set(WWDOS_SOURCES
     paint/paint_canvas.cpp
     paint/paint_palette.cpp
     paint/paint_status.cpp
-    paint/paint_tools.cpp
     paint/paint_wwp_codec.cpp
     paint/paint_window.cpp
     windows/frame_animation_window.cpp
