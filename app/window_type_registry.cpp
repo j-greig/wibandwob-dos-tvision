@@ -12,6 +12,7 @@
 #include "browser_view.h"
 #include "art_view.h"
 #include "art_windows.h"
+#include "when_window.h"
 #include "game_of_life_view.h"
 #include "animated_score_view.h"
 #include "contour_map_view.h"
@@ -112,6 +113,14 @@ static const char* spawn_hill(TWwdosApp& app, const std::map<std::string, std::s
     TRect r; auto it = kv.find("path");
     TWindow* w = api_open_window_type(app, *find_window_type_by_name("hill"), opt_bounds(kv, r));
     return it == kv.end() || it->second.empty() ? nullptr : setHillText(w, it->second);
+}
+
+static const char* spawn_when(TWwdosApp& app, const std::map<std::string, std::string>& kv) {
+    TRect r; auto it = kv.find("age");
+    const bool aged = it != kv.end() && !it->second.empty();
+    if (aged && !when::isAge(it->second)) return when::kNoAge;
+    TWindow* w = api_open_window_type(app, *find_window_type_by_name("when"), opt_bounds(kv, r));
+    return aged ? when::setAge(w, it->second) : nullptr;
 }
 
 static const char* spawn_text_view(TWwdosApp& app,
@@ -247,6 +256,7 @@ static const WindowTypeSpec k_specs[] = {
     { "contour_map", nullptr, holds<TContourMapView>, [](const TRect& r) { return createContourMapWindow(r, 0, 5, 5, false, false); }, 96, 30 },
     { "generative_lab", nullptr, holds<TGenerativeLabView>, createGenerativeLabWindow, 96, 30 },
     { "monster_portal", nullptr, nullptr, createGenerativeMonsterPortalWindow, 96, 30 },
+    { "when", spawn_when, nullptr, createWhenWindow, 44, 26 },
     { "hill", spawn_hill, nullptr, createHillWindow, 80, 48 },
     { "paint", spawn_paint, isA<TPaintWindow> },
     { "micropolis_ascii", nullptr, holds<TMicropolisAsciiView>, createMicropolisAsciiWindow, 110, 34 },

@@ -25,7 +25,7 @@ A desktop left alone goes back to nature. Words come loose from the open windows
 
 ## The page
 
-- `kernel/build-web.sh`, then `python3 kernel/tools/make_wild_page.py` writes `dist-web/wild.html`: notes on a desk, a place to write one, a month away in 15 seconds, sound. It keeps the desk in the browser's localStorage and grows between visits.
+- `kernel/build-web.sh`, then `python3 kernel/tools/make_page.py wild` writes `dist-web/wild.html`: notes on a desk, a place to write one, a month away in 15 seconds, sound. It keeps the desk in the browser's localStorage and grows between visits.
 - `app/web/page_bridge.h`: how a page hands the browser desktop files and commands and hears back.
 
 ## Test

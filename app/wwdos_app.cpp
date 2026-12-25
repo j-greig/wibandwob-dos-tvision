@@ -78,6 +78,7 @@
 #include "transparent_text_view.h"
 #include "desk_sprites.h"
 #include "wild.h"
+#include "when_window.h"
 #ifdef __EMSCRIPTEN__
 #include "web/page_bridge.h"
 #endif
@@ -249,6 +250,7 @@ const ushort cmTorusField = 152;
 const ushort cmCubeField = 153;
 const ushort cmMonsterPortal = 154;
 const ushort cmHill = 157;
+const ushort cmWhen = 9979;
 const ushort cmMonsterVerse = 155;
 const ushort cmMonsterCam   = 156;
 
@@ -1394,6 +1396,7 @@ TWwdosApp::TWwdosApp() :
     sprites::findWindow = [this](const std::string& id) { return findWindowById(id); };
     wild::openText = openHerbarium;
     wild::heard = page::heard;
+    when::heard = page::heard;
     wild::wake();
     return;
 #endif
@@ -1659,6 +1662,7 @@ static const struct { ushort command; const char* type; int marginX, marginY; } 
     {cmCubeField, "cube", 2, 1},
     {cmMonsterPortal, "monster_portal", 2, 1},
     {cmHill, "hill", 2, 1},
+    {cmWhen, "when", 0, 0},
     {cmMonsterVerse, "monster_verse", 2, 1},
     {cmMonsterCam, "monster_cam", 2, 1},
     {cmMicropolisAscii, "micropolis_ascii", 2, 1},
@@ -3018,6 +3022,7 @@ TMenuBar* TWwdosApp::initMenuBar(TRect r)
             *new TMenuItem("C~u~be Spinner (Generative)", cmCubeField, kbNoKey) +
             *new TMenuItem("Monster ~P~ortal (Generative)", cmMonsterPortal, kbNoKey) +
             *new TMenuItem("The Hill", cmHill, kbNoKey) +
+            *new TMenuItem("The Same Spot, Another Time", cmWhen, kbNoKey) +
             *new TMenuItem("Monster Ve~r~se (Generative)", cmMonsterVerse, kbNoKey) +
             *new TMenuItem("Monster Cam (Emo~j~i)", cmMonsterCam, kbNoKey) +
             *new TMenuItem("~B~ackrooms TV", cmBackroomsTv, kbNoKey) +

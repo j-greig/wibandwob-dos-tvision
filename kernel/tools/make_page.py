@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""The wild as a page to open on a phone (docs/wild.md): kernel/pages/wild-page.html in front of the built desktop.
+"""A page to open on a phone: kernel/pages/<name>-page.html in front of the built desktop.
 
-usage: make_wild_page.py [dist-web/wwdos-webgl.html] [dist-web/wild.html]      run kernel/build-web.sh first
+usage: make_page.py wild|when [dist-web/wwdos-webgl.html] [dist-web/<name>.html]      run kernel/build-web.sh first
 """
 import pathlib, re, sys
 
@@ -9,12 +9,13 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 
 def main() -> int:
-    if "-h" in sys.argv[1:] or "--help" in sys.argv[1:]:
+    if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help"):
         print(__doc__)
         return 0
+    name = sys.argv.pop(1)
     src = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "dist-web/wwdos-webgl.html"
-    out = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else ROOT / "dist-web/wild.html"
-    front = (ROOT / "kernel/pages/wild-page.html").read_text().split("\n", 1)[1]
+    out = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else ROOT / f"dist-web/{name}.html"
+    front = (ROOT / f"kernel/pages/{name}-page.html").read_text().split("\n", 1)[1]
     title, style, body = re.match(r"(.*?)(<style>.*?</style>\n)(.*)", front, re.S).groups()
     page = src.read_text()
     old = "<title>WIBWOB-DOS</title>\n"
