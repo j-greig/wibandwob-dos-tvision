@@ -23,6 +23,7 @@
 #include "desk_feature.h"
 #include "desk_mosh.h"
 #include "desk_sprites.h"
+#include "notitle_frame.h"
 #include "resident_overlay.h"
 #include "resident_senses.h"
 #include "scramble_view.h"
@@ -285,12 +286,12 @@ void findSpot(TWwdosApp& app) {
 
 // The mark: a shimmer in the top edge of the warm window's frame, in the frame's own colours, so it reads in every
 // theme. It sits right of the close box, or in the corner when a long title reaches that far; hidden under a window
-// in front.
+// in front, and not drawn at all on a frameless window, whose drawing reaches its edge.
 void placeMark(TWwdosApp& app) {
     TWindow* w = warmable(app, g_spot);
     TDeskTop* d = TProgram::deskTop;
     TPoint at{0, 0};
-    bool seen = w && w->size.x > 4;
+    bool seen = hasVisibleFrame(w) && w->size.x > 4;
     if (seen) {
         const int titleAt = (w->size.x - (int)cstrlen(title(w).c_str())) / 2;
         at = TPoint{w->origin.x + (titleAt > 8 ? 6 : 1), w->origin.y};

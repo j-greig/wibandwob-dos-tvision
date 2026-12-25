@@ -18,6 +18,7 @@
 #include "desk_sprites.h"
 #include "desk_undo.h"
 #include "frame_file_player_view.h"
+#include "notitle_frame.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -77,7 +78,7 @@ std::vector<std::string> rowsOf(TWindow* w, TRect r) {
 
 TRect inside(TWindow* w) {
     TRect r = w->getExtent();
-    if (w->frame) r.grow(-1, -1);
+    if (hasVisibleFrame(w)) r.grow(-1, -1);
     return r;
 }
 
@@ -366,7 +367,7 @@ struct Check {
     int lostOutside(TRect r, TWindow* w) {
         r.move(w->origin.x + 1, w->origin.y + 1);
         TRect in = w->getBounds();
-        if (w->frame) in.grow(-1, -1);
+        if (hasVisibleFrame(w)) in.grow(-1, -1);
         int n = 0;
         for (int y = r.a.y; y < r.b.y; ++y)
             for (int x = r.a.x; x < r.b.x; ++x) {
@@ -428,7 +429,7 @@ struct Check {
             return "resize_window id=" + v.id + " width=" + std::to_string(nw) + " height=" + std::to_string(nh);
         };
         int title = strwidth(v.title), room = w - 10;   // TFrame::draw keeps ten cells for the corners and icons
-        if (v.w->frame && title > room && title)
+        if (hasVisibleFrame(v.w) && title > room && title)
             add("title_cut", {v.id}, num("title", title) + num("room", std::max(0, room)),
                 "the title of " + named(v.id, v.title) + " needs " + std::to_string(title) + " cells and the frame has " + std::to_string(std::max(0, room)),
                 resize(title + 10, h));

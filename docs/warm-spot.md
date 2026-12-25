@@ -40,7 +40,7 @@ Code: `app/warm_spot.cpp` (a desk feature, `app/desk_feature.h`), `app/sound/tun
 - A window that is left loses half its warmth every 4 minutes.
 - The warmest window with 20 or more is the warm spot. There is one or there is none. On a tie it stays where it is.
 - The mark is one `≈` in the top edge of the frame, in the frame's own colours, so it reads in mono and in EGA. A
-  window in front hides it. With a long title it moves to the corner.
+  window in front hides it. With a long title it moves to the corner. A frameless window has no mark.
 - Dialogs, Scramble's own window and mosh shards are never warm.
 
 Warmth is kept in memory only. A new desk is cold.

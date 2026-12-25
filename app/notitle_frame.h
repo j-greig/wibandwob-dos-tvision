@@ -3,6 +3,7 @@
 
 #define Uses_TFrame
 #define Uses_TDrawBuffer
+#define Uses_TWindow
 #include <tvision/tv.h>
 
 // For windows without titles, just use regular TFrame.
@@ -26,5 +27,11 @@ public:
         // Draw nothing — content bleeds to the edge, no chrome visible.
     }
 };
+
+// Whether the window has a frame a person can see: a frameless window still has a frame view, a silent one.
+inline bool hasVisibleFrame(const TWindow* w)
+{
+    return w && w->frame && !dynamic_cast<const TGhostFrame*>(w->frame);
+}
 
 #endif

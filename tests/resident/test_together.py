@@ -244,6 +244,19 @@ def keys(d):
     R.check("^[z" in d.ipc("terminal_read") and d.windows()[a]["x"] == 30, "a terminal's program gets its own Alt-Z")
     d.ipc("close_all")
 
+    print("\n[frameless] a drawing with no frame has no warm mark on it")
+    for bare in ("1", "0"):
+        i = d.j("exec_command", name="open_primer", path="modules/wibwob-2026/primers/scramble-sitting.txt",
+                x=20, y=10, w=40, h=12, frameless=bare, want_id=1)["id"]
+        d.j("warm_window", id=i, by=60)
+        if bare == "1":
+            time.sleep(1.5)
+            R.check(not any("≈" in r for r in d.screen()), "frameless: no mark")
+            R.check(not d.j("look_layout", kind="title_cut")["findings"], "and no title to cut")
+        else:
+            R.check(wait(lambda: any("≈" in r for r in d.screen()), 5), "with a frame: the mark")
+        d.ipc("close_all")
+
     print("\n[away] a walk while nobody is there")
     b = d.editor(60, 15, 40, 10, title="b")
     time.sleep(2.0)
