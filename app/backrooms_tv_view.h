@@ -1,127 +1,74 @@
-/*---------------------------------------------------------*/
-/*                                                         */
-/*   backrooms_tv_view.h - Live ASCII art generator view   */
-/*                                                         */
-/*   Streams output from wibandwob-backrooms v3 CLI into   */
-/*   a scrolling text buffer. Jet black background, white  */
-/*   text, 3-cell padding on all edges.                    */
-/*                                                         */
-/*---------------------------------------------------------*/
-
+// Backrooms TV: what the wibandwob-backrooms generator writes, as it writes it (BACKROOMS_TV.md).
 #ifndef BACKROOMS_TV_VIEW_H
 #define BACKROOMS_TV_VIEW_H
 
-#define Uses_TView
 #define Uses_TScroller
-#define Uses_TScrollBar
-#define Uses_TDrawBuffer
-#define Uses_TRect
-#include "describe.h"
-#include <tvision/tv.h>
-#include <vector>
-#include <string>
-#include <deque>
+#include "art_view.h"
 
-// ---------------------------------------------------------------------------
-// BackroomsBridge — manages the cli-v3.ts subprocess lifecycle.
-// ---------------------------------------------------------------------------
+#include <deque>
+#include <sys/types.h>
 
 struct BackroomsChannel {
-    std::string theme       = "make art";
-    std::string primers;    // comma-separated primer names (empty = none)
-    int         turns       = 3;
-    std::string model       = "sonnet";
-    std::string customText; // pasted-in raw text, written to _custom.txt and used as extra primer
+    std::string theme = "make art";
+    std::string primers;            // names, comma-separated; "" is none
+    int turns = 3;
+    std::string model = "sonnet";
+    std::string customText;         // more primers, between lines of ---
 };
 
+// The generator, cli-v3.ts, in a terminal of its own.
 class BackroomsBridge {
 public:
-    BackroomsBridge();
-    ~BackroomsBridge();
-
-    // Spawn the generator subprocess. Returns true if launched OK.
-    bool start(const BackroomsChannel &channel);
-
-    // Kill current subprocess if running.
+    ~BackroomsBridge() { stop(); }
+    bool start(const BackroomsChannel& channel);        // ends the one before
     void stop();
-
-    // Non-blocking read from child stdout. Appends to `out`.
-    // Returns number of bytes read (0 = nothing available, -1 = EOF/error).
-    int readAvailable(std::string &out);
-
-    bool isRunning() const { return pid_ > 0; }
-    pid_t pid() const { return pid_; }
-
-    std::string resolveBackroomsPath() const;
-
+    // Adds what there is to read, without waiting. How many bytes, or -1 at the end.
+    int readAvailable(std::string& out);
+    bool isRunning() const { return pid > 0; }
 private:
-    pid_t pid_  = -1;
-    int   fd_   = -1;   // stdout pipe read-end
+    pid_t pid {-1};
+    int fd {-1};
 };
-
-// ---------------------------------------------------------------------------
-// TBackroomsTvView — scrolling text view fed by BackroomsBridge pipe.
-// ---------------------------------------------------------------------------
 
 class TBackroomsTvView : public TScroller, public ww::Describable {
 public:
+    TBackroomsTvView(const TRect& bounds, TScrollBar* bar);
+    ~TBackroomsTvView() override;
+    void play(const BackroomsChannel& channel);
+
+    void draw() override;
+    void handleEvent(TEvent& ev) override;
+    void setState(ushort state, Boolean enable) override;
+    void changeBounds(const TRect& bounds) override;
     std::string describeState() const override;
     bool describeText(std::vector<std::string>& out) const override;
-    static const int kPadding = 3;      // cells of padding on each edge
-    static const int kMaxLines = 500;   // ring buffer cap
-
-    TBackroomsTvView(const TRect &bounds, TScrollBar *vsb);
-    virtual ~TBackroomsTvView();
-
-    virtual void draw() override;
-    virtual void handleEvent(TEvent &ev) override;
-    virtual void setState(ushort aState, Boolean enable) override;
-    virtual void changeBounds(const TRect &bounds) override;
-
-    // Channel control
-    void play(const BackroomsChannel &channel);
-    void pause();
-    void resume();
-    void next();        // restart with same channel config
-    bool isPaused() const { return paused_; }
-    const BackroomsChannel &channel() const { return channel_; }
 
 private:
-    void startTimer();
-    void stopTimer();
-    void pollPipe();
-    void appendText(const std::string &text);
-    void updateScrollLimit();
-    void scrollToBottom();
-    void openLogFile();
-    void writeToLog(const std::string &text);
+    void timer(bool on);
+    void poll();                    // reads on while paused too, or the generator would block
+    void append(const std::string& text);
+    void setRange(bool toEnd);
+    void closeLog();
+    void openLog();
 
-    BackroomsBridge bridge_;
-    BackroomsChannel channel_;
-    std::string logPath_;              // path to session log file
-    int logFd_ = -1;                   // log file descriptor
-
-    std::deque<std::string> lines_;     // ring buffer of display lines
-    std::string partial_;               // incomplete line accumulator
-    bool autoScroll_ = true;            // snap to bottom on new content
-    bool paused_ = false;
-
-    unsigned periodMs_ = 50;
-    TTimerId timerId_ = 0;
+    BackroomsBridge bridge;
+    BackroomsChannel channel;
+    std::string logPath;
+    int log {-1};
+    std::deque<std::string> lines;  // the last 500
+    std::string partial;            // a line whose end has not come
+    bool follow {true};             // at the end, so new lines scroll
+    bool paused {false};
+    TTimerId timerId {0};
 };
 
-// Factory — creates a titled, tileable window hosting the view.
-class TWindow;
-TWindow* createBackroomsTvWindow(const TRect &bounds);
-TWindow* createBackroomsTvWindow(const TRect &bounds, const BackroomsChannel &channel);
+TWindow* createBackroomsTvWindow(const TRect& bounds);
+TWindow* createBackroomsTvWindow(const TRect& bounds, const BackroomsChannel& channel);
 
-// Config dialog — returns true if user clicked Play, fills channel config.
-// Reads primer list from the backrooms repo primers/ directory.
-bool showBackroomsTvDialog(BackroomsChannel &outChannel);
+// Asks for a channel. True when Play was pressed.
+bool showBackroomsTvDialog(BackroomsChannel& channel);
 
-// Scan modules-private/*/primers/ and symlink any new files into the
-// backrooms primers/ dir. Call once at app startup so module primers are
-// immediately available without opening the config dialog first.
+// Links the primers of modules-private/*/primers into the generator's own directory, where it looks.
 void syncModulePrimers();
 
 #endif // BACKROOMS_TV_VIEW_H

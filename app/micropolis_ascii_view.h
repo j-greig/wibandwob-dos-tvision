@@ -1,56 +1,35 @@
+// WibWobCity: the Micropolis engine as a map of letters, with its tools down the right side.
 #ifndef MICROPOLIS_ASCII_VIEW_H
 #define MICROPOLIS_ASCII_VIEW_H
 
-#define Uses_TView
-#define Uses_TRect
-#define Uses_TEvent
-#define Uses_TKeys
-#include "describe.h"
-#include <tvision/tv.h>
-
-#include <string>
+#include "art_view.h"
 #include "micropolis/micropolis_bridge.h"
 
-class TMicropolisAsciiView : public TView, public ww::Describable {
+class TMicropolisAsciiView : public TArtView {
 public:
+    explicit TMicropolisAsciiView(const TRect& bounds);
     std::string describeState() const override;
-    explicit TMicropolisAsciiView(const TRect &bounds);
-    virtual ~TMicropolisAsciiView();
+    void draw() override;
+    void drawTools(TView& panel) const;
 
-    virtual void draw() override;
-    virtual void handleEvent(TEvent &ev) override;
-    virtual void setState(ushort aState, Boolean enable) override;
-    int activeTool() const { return activeTool_; }
-    std::string lastResult() const { return lastResult_; }
-    int lastResultTick() const { return lastResultTick_; }
-    int simSpeed() const { return simSpeed_; }
-    int saveSlot() const { return saveSlot_; }
-    MicropolisSnapshot snapshot() const { return bridge_.snapshot(); }
+protected:
+    void step() override;
+    void restart() override { follow(0); }
+    bool press(const KeyDownEvent& key) override;
 
 private:
-    void startTimer();
-    void stopTimer();
-    void advanceSim();
-    void clampCamera();
-    void clampCursor();
-    void applyActiveTool();
-    void autopanTowardCursor();
+    void follow(int margin);            // moves the camera so that it stays on the map, and near the cursor
+    void say(const std::string& text) { result = text; resultTicks = 25; }
 
-    MicropolisBridge bridge_;
-    int camX_ {0};
-    int camY_ {0};
-    int curX_ {60};           // cursor world coord
-    int curY_ {50};
-    int activeTool_ {5};      // TOOL_QUERY=5 — no engine header needed in view
-    int simSpeed_ {1};        // 0=pause 1=slow 2=medium 3=fast 4=ultra
-    int saveSlot_ {1};        // active save slot [1..3]
-    int seed_ {1337};
-    TTimerId timerId_ {0};
-    std::string lastResult_;
-    int lastResultTick_ {0};  // ticks remaining to show lastResult_
+    MicropolisBridge city;
+    int camX {0}, camY {0}, curX {60}, curY {50};
+    int tool {5};                       // EditingTool of the engine's tool.h; 5 is TOOL_QUERY
+    int speed {1};                      // 0 paused to 4
+    int slot {1};                       // the save slot, 1 to 3
+    std::string result;                 // what the last tool or save said, shown while resultTicks lasts
+    int resultTicks {0};
 };
 
-class TWindow;
-TWindow* createMicropolisAsciiWindow(const TRect &bounds);
+TWindow* createMicropolisAsciiWindow(const TRect& bounds);
 
 #endif // MICROPOLIS_ASCII_VIEW_H

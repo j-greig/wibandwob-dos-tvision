@@ -90,14 +90,11 @@ set(WWDOS_SOURCES
     scramble_view.cpp
     scramble_engine.cpp
     paint/paint_canvas.cpp
-    paint/paint_palette.cpp
-    paint/paint_status.cpp
     paint/paint_wwp_codec.cpp
     paint/paint_window.cpp
     windows/frame_animation_window.cpp
     paint/figlet_stamp_dialog.cpp
     micropolis_ascii_view.cpp
-    micropolis_tool_palette.cpp
     tvterm_view.cpp
     terminal_transport.cpp
     cast_record.cpp
@@ -122,6 +119,9 @@ set(WWDOS_SOURCES
     game_terminals.cpp
     pan_mode.cpp
     pattern_windows.cpp
+    image_to_text.cpp
+    script_view.cpp
+    paint/paint_panels.cpp
 )
 
 # Left out of the browser build.

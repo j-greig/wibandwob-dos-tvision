@@ -1,7 +1,8 @@
 #!/bin/bash
-# Compares this checkout with a commit: what the animated windows draw, what the desktop answers, and what
-# its commands answer to good and bad parameters.
-#   tests/compare_builds.sh [commit]        (default origin/main; about 3 minutes the first time, then 30 seconds)
+# Compares this checkout with a commit: what the animated windows draw, what the desktop answers, what its
+# commands answer to good and bad parameters, and what is on the screen while a person works the editor,
+# FIGlet, paint, the gallery and the launcher.
+#   tests/compare_builds.sh [commit]        (default origin/main; about 3 minutes the first time, then 2 minutes)
 # Builds live in ${WWDOS_COMPARE_DIR:-/tmp/wwdos-compare}. Exit 1 when anything differs; the diffs stay there.
 set -e
 cd "$(dirname "$0")/.."
@@ -43,13 +44,14 @@ record() {   # build directory, name
   [ "$(cat "$dir/$2.done")" = 0 ] || { echo "view_frames failed for $2"; exit 2; }
   python3 tests/desk_record.py "$1/app/wwdos" "$dir/$2.desk" "$n"
   python3 tests/command_record.py "$1/app/wwdos" "$dir/$2.commands" "${n}c"   # a closing desk still unlinks its socket
+  python3 tests/desk_screens.py "$1/app/wwdos" "$dir/$2.screens" "${n}s"     # a new name: the last desk may still be removing its socket
 }
 record "$dir/build-$ref" before & p=$!
 record "$dir/build-now" after
 wait $p
 
 status=0
-for part in views desk commands; do
+for part in views desk commands screens; do
   if diff -a "$dir/before.$part" "$dir/after.$part" > "$dir/$part.diff"; then
     echo "$part: the same"
   else

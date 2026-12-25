@@ -1,429 +1,196 @@
-#include "figlet_text_view.h"
-#include "ega_theme.h"
-#include "figlet_utils.h"
-#include "ui/ui_helpers.h"
-
+#define Uses_TMenu
+#define Uses_TMenuItem
+#define Uses_TMenuBox
 #define Uses_TProgram
-#define Uses_TDeskTop
-#define Uses_TGroup
 #define Uses_TDialog
 #define Uses_TInputLine
 #define Uses_TLabel
 #define Uses_TButton
 #define Uses_TListBox
-#define Uses_TScrollBar
 #define Uses_TStringCollection
-#define Uses_MsgBox
-#include <tvision/tv.h>
+#define Uses_TKeys
+#include "figlet_text_view.h"
 
-#include <cstdio>
-#include <cstring>
-#include <algorithm>
+#include "figlet_utils.h"
+#include "notitle_frame.h"
+#include "ui/ui_helpers.h"
 
-// Context menu commands — must match wwdos_app.cpp values
-static const ushort cmCtxToggleShadow  = 250;
-static const ushort cmCtxClearTitle    = 251;
-static const ushort cmCtxToggleFrame   = 252;
-static const ushort cmCtxGalleryToggle = 253;
+namespace {
 
-/*---------------------------------------------------------*/
-/* TFigletTextView implementation                          */
-/*---------------------------------------------------------*/
+// The values wwdos_app.cpp gives them.
+const ushort cmCtxToggleShadow = 250, cmCtxClearTitle = 251, cmCtxToggleFrame = 252, cmCtxGalleryToggle = 253;
 
-TFigletTextView::TFigletTextView(const TRect& bounds, const std::string& text,
-                                 const std::string& font)
-    : TView(bounds),
-      text_(text),
-      font_(font),
-      fgColor_(0xFF, 0xFF, 0xFF),
-      bgColor_(0x00, 0x00, 0x00)
-{
-    growMode = gfGrowHiX | gfGrowHiY;
-    eventMask |= evMouseDown;
-    rerender();
+TMenuItem* item(const char* name, ushort command, TMenuItem* next = nullptr) {
+    return new TMenuItem(name, command, kbNoKey, hcNoContext, nullptr, next);
 }
 
-void TFigletTextView::rerender() {
-    int cols = size.x;
-    renderedLines_ = figlet::renderLines(text_, font_, cols);
-    // If figlet not available, show plain text as fallback
-    if (renderedLines_.empty() && !text_.empty()) {
-        renderedLines_.push_back("[ " + text_ + " ]");
-        renderedLines_.push_back("(figlet not available)");
-    }
+// The command a person picks from a menu at a point, 0 for none.
+ushort pick(TGroup* host, TPoint where, TMenuItem* items) {
+    if (!host) return 0;
+    auto* box = new TMenuBox(TRect(where, host->getExtent().b), new TMenu(*items), nullptr);
+    const ushort command = host->execView(box);
+    TObject::destroy(box);
+    return command;
+}
+
+// Runs a dialog of these views, in their tab order, with OK and Cancel after them.
+template <class Ok>
+void ask(int w, int h, const char* title, int buttonsX, std::initializer_list<TView*> views, Ok onOk) {
+    auto* d = new TDialog(TRect(0, 0, w, h), title);
+    d->options |= ofCentered;
+    for (TView* v : views) d->insert(v);
+    d->insert(new TButton(TRect(buttonsX, h - 3, buttonsX + 12, h - 1), "~O~K", cmOK, bfDefault));
+    d->insert(new TButton(TRect(buttonsX + 14, h - 3, buttonsX + 26, h - 1), "Cancel", cmCancel, bfNormal));
+    if (TProgram::application->execView(d) == cmOK) onOk();
+    TObject::destroy(d);
+}
+
+TFrame* solidFrame(TRect r) { return new TNoTitleFrame(r); }
+TFrame* ghostFrame(TRect r) { return new TGhostFrame(r); }
+
+} // namespace
+
+TFigletTextView::TFigletTextView(const TRect& bounds, const std::string& text, const std::string& font)
+    : TView(bounds), text(text), font(font) {
+    growMode = gfGrowHiX | gfGrowHiY;
+    eventMask |= evMouseDown;
+    render();
+}
+
+void TFigletTextView::render() {
+    lettering = figlet::renderLines(text, font, size.x);
+    if (lettering.empty() && !text.empty()) lettering = {"[ " + text + " ]", "(figlet not available)"};
+    drawView();
 }
 
 void TFigletTextView::draw() {
     // Window colour (API) or the EGA theme's blue window (yellow letters); a colour set
     // through figlet_set_color keeps its own.
-    TColorAttr attr;
-    const bool isDefault = (uint32_t)fgColor_ == 0xFFFFFF && (uint32_t)bgColor_ == 0x000000;
-    if (!ww::contentAttr(this, 14, attr, isDefault))
-        attr = TColorAttr(fgColor_, bgColor_);
-    TDrawBuffer b;
-
-    for (int y = 0; y < size.y; y++) {
-        b.moveChar(0, ' ', attr, size.x);
-        if (y < (int)renderedLines_.size()) {
-            const std::string& line = renderedLines_[y];
-            b.moveStr(0, TStringView(line), attr, (ushort)size.x);   // clip by cells: a byte cut splits UTF-8 glyphs
-        }
+    TColorAttr colour;
+    if (!ww::contentAttr(this, 14, colour, (uint32_t)fg == 0xFFFFFF && (uint32_t)bg == 0)) colour = TColorAttr(fg, bg);
+    for (int y = 0; y < size.y; ++y) {
+        TDrawBuffer b;
+        b.moveChar(0, ' ', colour, size.x);
+        if (y < (int)lettering.size()) b.moveStr(0, lettering[y], colour, (ushort)size.x);    // clipped by cells: a byte cut splits UTF-8 glyphs
         writeLine(0, y, size.x, 1, b);
-    }
-}
-
-void TFigletTextView::showEditTextDialog() {
-    // Build a small input dialog
-    TDialog* dlg = new TDialog(TRect(0, 0, 50, 8), "Edit FIGlet Text");
-    dlg->options |= ofCentered;
-
-    TInputLine* input = new TInputLine(TRect(3, 3, 47, 4), 255);
-    // Pre-fill with current text
-    input->setData((void*)text_.c_str());
-    dlg->insert(input);
-    dlg->insert(new TLabel(TRect(3, 2, 20, 3), "~T~ext:", input));
-    dlg->insert(new TButton(TRect(18, 5, 30, 7), "~O~K", cmOK, bfDefault));
-    dlg->insert(new TButton(TRect(32, 5, 44, 7), "Cancel", cmCancel, bfNormal));
-
-    ushort result = TProgram::application->execView(dlg);
-    if (result == cmOK) {
-        char buf[256] = {};
-        input->getData(buf);
-        std::string newText(buf);
-        if (!newText.empty() && newText != text_) {
-            setText(newText);
-            // Update window title to match
-            if (owner) {
-                TWindow* win = dynamic_cast<TWindow*>(owner);
-                if (win) {
-                    delete[] (char*)win->title;
-                    win->title = newStr(newText);
-                    if (win->frame) win->frame->drawView();
-                }
-            }
-        }
-    }
-    TObject::destroy(dlg);
-}
-
-void TFigletTextView::showCombinedMenu(TPoint where) {
-    // Combined menu: Edit Text + Font + chrome toggles (for frameless mode)
-    TFigletTextWindow* parentWin = dynamic_cast<TFigletTextWindow*>(owner);
-    bool hasShadow = parentWin ? (parentWin->getState(sfShadow) != 0) : false;
-
-    // Chrome items at the bottom
-    TMenuItem* chromeItems =
-        new TMenuItem("Show ~F~rame", cmCtxToggleFrame, kbNoKey, hcNoContext, nullptr,
-        new TMenuItem(hasShadow ? "Shadow ~O~ff" : "Shadow ~O~n",
-            cmCtxToggleShadow, kbNoKey, hcNoContext, nullptr,
-        new TMenuItem("~G~allery Mode",
-            cmCtxGalleryToggle, kbNoKey, hcNoContext, nullptr,
-        nullptr)));
-
-    TMenu* popup = new TMenu(
-        *new TMenuItem("Edit ~T~ext...", cmFigletEditText, kbNoKey, hcNoContext, nullptr,
-        chromeItems));
-
-    TRect ob = owner ? owner->getExtent() : getExtent();
-    TRect r(where.x, where.y, ob.b.x, ob.b.y);
-
-    TMenuBox* box = new TMenuBox(r, popup, nullptr);
-    ushort cmd = owner ? owner->execView(box) : 0;
-    destroy(box);
-
-    if (cmd == cmFigletEditText) {
-        showEditTextDialog();
-    } else if (cmd == cmCtxToggleFrame || cmd == cmCtxToggleShadow || cmd == cmCtxGalleryToggle) {
-        // Forward chrome commands to the parent window
-        TEvent fwd = {};
-        fwd.what = evCommand;
-        fwd.message.command = cmd;
-        if (parentWin) parentWin->handleEvent(fwd);
     }
 }
 
 void TFigletTextView::handleEvent(TEvent& event) {
     TView::handleEvent(event);
-
-    // Double-click → edit text dialog
-    if (event.what == evMouseDown && (event.mouse.buttons & mbLeftButton)
-        && (event.mouse.eventFlags & meDoubleClick)) {
-        showEditTextDialog();
-        clearEvent(event);
-        return;
-    }
-
-    if (event.what == evMouseDown && (event.mouse.buttons & mbRightButton)) {
-        // Check if parent window is frameless — if so, include chrome toggles
-        // since the window's own right-click handler can't fire (view covers all)
-        TFigletTextWindow* parentWin = dynamic_cast<TFigletTextWindow*>(owner);
-        if (parentWin && parentWin->isFrameless()) {
-            showCombinedMenu(event.mouse.where);
-        } else {
-            showFontMenu(event.mouse.where);
-        }
-        clearEvent(event);
-    }
+    if (event.what != evMouseDown) return;
+    if ((event.mouse.buttons & mbLeftButton) && (event.mouse.eventFlags & meDoubleClick)) showEditTextDialog();
+    else if (event.mouse.buttons & mbRightButton) showFontMenu(event.mouse.where);
+    else return;
+    clearEvent(event);
 }
 
+// Every render runs figlet, so a move or a new height does not.
 void TFigletTextView::changeBounds(const TRect& bounds) {
+    const int width = size.x;
     TView::changeBounds(bounds);
-    rerender();
-    drawView();
+    if (size.x != width) render(); else drawView();
 }
 
-void TFigletTextView::setText(const std::string& text) {
-    text_ = text;
-    rerender();
-    drawView();
-}
-
-void TFigletTextView::setFont(const std::string& font) {
-    font_ = font;
-    rerender();
-    drawView();
-}
-
-void TFigletTextView::setFgColor(TColorRGB color) {
-    fgColor_ = color;
-    drawView();
-}
-
-void TFigletTextView::setBgColor(TColorRGB color) {
-    bgColor_ = color;
-    drawView();
-}
-
-void TFigletTextView::showFontMenu(TPoint where) {
-    const auto& cat = figlet::catalogue();
-
-    // Build category submenus (in reverse for correct linked-list order)
-    TMenuItem* fontMenuTail = nullptr;
-
-    // "More Fonts..." at bottom
-    fontMenuTail = new TMenuItem("~M~ore Fonts...", cmFigletMoreFonts,
-                                  kbNoKey, hcNoContext, nullptr, fontMenuTail);
-    // Separator before "More Fonts..."
-    TMenuItem* sep = &newLine();
-    sep->next = fontMenuTail;
-    fontMenuTail = sep;
-
-    // Category submenus (reverse order so first category is at top)
-    for (int c = (int)cat.categories.size() - 1; c >= 0; c--) {
-        TMenuItem* catItems = figlet::buildCategoryMenuItems(
-            cat.categories[c], cmFigletCatFontBase, font_);
-        if (!catItems) continue;
-        TMenu* catSub = new TMenu(*catItems);
-        // Copy name for menu label
-        std::string label = cat.categories[c].name;
-        char* str = new char[label.size() + 1];
-        std::strcpy(str, label.c_str());
-        fontMenuTail = new TMenuItem(str, kbNoKey, catSub, hcNoContext, fontMenuTail);
-    }
-
-    TMenu* fontSub = fontMenuTail ? new TMenu(*fontMenuTail) : nullptr;
-
-    // Top-level popup: Edit Text + Font submenu
-    TMenuItem* top = nullptr;
-    if (fontSub)
-        top = new TMenuItem("~F~ont", kbNoKey, fontSub, hcNoContext, nullptr);
-    top = new TMenuItem("Edit ~T~ext...", cmFigletEditText, kbNoKey, hcNoContext, nullptr, top);
-
-    TMenu* popup = new TMenu(*top);
-
-    // Position popup at mouse location
-    TRect ob = owner ? owner->getExtent() : getExtent();
-    TRect r(where.x, where.y, ob.b.x, ob.b.y);
-
-    TMenuBox* box = new TMenuBox(r, popup, nullptr);
-    ushort cmd = owner ? owner->execView(box) : 0;
-    destroy(box);
-
-    // Dispatch
-    if (cmd == cmFigletEditText) {
-        showEditTextDialog();
-    } else if (cmd == cmFigletMoreFonts) {
-        showFontListDialog();
-    } else if (cmd >= cmFigletCatFontBase) {
-        const std::string& fname = figlet::fontByIndex(cmd - cmFigletCatFontBase);
-        if (!fname.empty()) setFont(fname);
-    }
+void TFigletTextView::showEditTextDialog() {
+    auto* input = new TInputLine(TRect(3, 3, 47, 4), 255);
+    input->setData((void*)text.c_str());
+    ask(50, 8, "Edit FIGlet Text", 18, {input, new TLabel(TRect(3, 2, 20, 3), "~T~ext:", input)}, [&] {
+        char typed[256] = {};
+        input->getData(typed);
+        if (!*typed || typed == text) return;
+        setText(typed);
+        if (auto* w = dynamic_cast<TTileWindow*>(owner)) w->setTitle(text);
+    });
 }
 
 void TFigletTextView::showFontListDialog() {
-    // Build a scrollable TListBox dialog with all fonts
     const auto& fonts = figlet::allFontsSorted();
-    if (fonts.empty()) return;
+    auto* bar = new TScrollBar(TRect(36, 2, 37, 16));
+    auto* list = new TListBox(TRect(3, 2, 36, 16), 1, bar);
+    list->newList(makeStringCollection(fonts));
+    list->focusItem(std::max(0, figlet::fontIndex(font)));
+    ask(40, 20, "All Fonts", 3, {bar, list}, [&] {
+        if (list->focused < (int)fonts.size()) setFont(fonts[list->focused]);
+    });
+}
 
-    // Find current font index for initial selection
-    int currentIdx = figlet::fontIndex(font_);
-    if (currentIdx < 0) currentIdx = 0;
+void TFigletTextView::showFontMenu(TPoint where) {
+    const auto& categories = figlet::catalogue().categories;
+    TMenuItem* fonts = &newLine();
+    fonts->next = item("~M~ore Fonts...", cmFigletMoreFonts);
+    for (size_t i = categories.size(); i-- > 0;)
+        if (TMenuItem* items = figlet::buildCategoryMenuItems(categories[i], cmFigletCatFontBase, font))
+            fonts = new TMenuItem(categories[i].name, kbNoKey, new TMenu(*items), hcNoContext, fonts);
 
-    // Create dialog
-    int dlgW = 40, dlgH = 20;
-    TDialog* dlg = new TDialog(TRect(0, 0, dlgW, dlgH), "All Fonts");
-    dlg->options |= ofCentered;
-
-    // Scrollbar
-    TScrollBar* sb = new TScrollBar(TRect(dlgW - 4, 2, dlgW - 3, dlgH - 4));
-    dlg->insert(sb);
-
-    // List box
-    TListBox* lb = new TListBox(TRect(3, 2, dlgW - 4, dlgH - 4), 1, sb);
-    dlg->insert(lb);
-
-    // Populate with a string collection
-    TStringCollection* col = makeStringCollection(fonts);
-    lb->newList(col);
-    lb->focusItem(currentIdx);
-
-    // Buttons
-    dlg->insert(new TButton(TRect(3, dlgH - 3, 15, dlgH - 1), "~O~K", cmOK, bfDefault));
-    dlg->insert(new TButton(TRect(17, dlgH - 3, 29, dlgH - 1), "Cancel", cmCancel, bfNormal));
-
-    ushort result = TProgram::application->execView(dlg);
-    if (result == cmOK) {
-        int sel = lb->focused;
-        if (sel >= 0 && sel < (int)fonts.size()) {
-            setFont(fonts[sel]);
-        }
+    const ushort command = pick(owner, where, item("Edit ~T~ext...", cmFigletEditText,
+        new TMenuItem("~F~ont", kbNoKey, new TMenu(*fonts), hcNoContext, nullptr)));
+    if (command == cmFigletEditText) showEditTextDialog();
+    else if (command == cmFigletMoreFonts) showFontListDialog();
+    else if (command >= cmFigletCatFontBase) {
+        const std::string& name = figlet::fontByIndex(command - cmFigletCatFontBase);
+        if (!name.empty()) setFont(name);
     }
-    TObject::destroy(dlg);
 }
 
-/*---------------------------------------------------------*/
-/* TFigletTextWindow implementation                        */
-/*---------------------------------------------------------*/
+std::string TFigletTextView::describeState() const {
+    return "FIGlet lettering of \"" + ww::clipText(text, 40) + "\" in the font " + font + ", " +
+           std::to_string(lettering.size()) + " rows tall";
+}
+bool TFigletTextView::describeText(std::vector<std::string>& out) const {
+    out = ww::splitText(text);
+    return true;
+}
 
-TFigletTextWindow::TFigletTextWindow(const TRect& bounds, const std::string& text,
-                                     const std::string& font,
+TFigletTextWindow::TFigletTextWindow(const TRect& bounds, const std::string& text, const std::string& font,
                                      bool frameless, bool shadowless)
-    : TWindow(bounds, text.c_str(), wnNoNumber),
-      TWindowInit(frameless ? &TFigletTextWindow::initFrameless
-                            : &TFigletTextWindow::initFrame),
-      figletView_(nullptr),
-      frameless_(frameless)
-{
-    flags = wfMove | wfGrow | wfClose | wfZoom;
-    options |= ofTileable;
-
-    if (shadowless)
-        state &= ~sfShadow;
-
-    TRect interior = getExtent();
-    if (!frameless) interior.grow(-1, -1);
-
-    figletView_ = new TFigletTextView(interior, text, font);
-    insert(figletView_);
+    : TWindowInit(frameless ? &ghostFrame : &solidFrame), TTileWindow(bounds, text.c_str()), frameless(frameless) {
+    if (shadowless) state &= ~sfShadow;
+    insert(figletView = new TFigletTextView(room(), text, font));
 }
 
+// A right click on the frame, or anywhere on a window without one, is for the window; inside, for the lettering.
 void TFigletTextWindow::handleEvent(TEvent& event) {
-    // Right-click context menu on the window frame area
-    if (event.what == evMouseDown && event.mouse.buttons == mbRightButton) {
-        // Check if click is in the frame area (not the view interior)
-        TPoint local = makeLocal(event.mouse.where);
-        TRect interior = getExtent();
-        if (!frameless_) interior.grow(-1, -1);
-
-        if (!interior.contains(local) || frameless_) {
-            // Build window chrome context menu
-            bool hasShadow = (state & sfShadow) != 0;
-            TMenu* popup = new TMenu(
-                *new TMenuItem(hasShadow ? "Shadow ~O~ff" : "Shadow ~O~n",
-                    cmCtxToggleShadow, kbNoKey, hcNoContext, nullptr,
-                new TMenuItem((title && title[0]) ? "Clear ~T~itle" : "Restore ~T~itle",
-                    cmCtxClearTitle, kbNoKey, hcNoContext, nullptr,
-                new TMenuItem(frameless_ ? "Show ~F~rame" : "Hide ~F~rame",
-                    cmCtxToggleFrame, kbNoKey, hcNoContext, nullptr,
-                new TMenuItem("~G~allery Mode",
-                    cmCtxGalleryToggle, kbNoKey, hcNoContext, nullptr
-                )))));
-
-            TRect deskExt = owner ? owner->getExtent() : getExtent();
-            TRect r(event.mouse.where.x, event.mouse.where.y,
-                    deskExt.b.x, deskExt.b.y);
-
-            TMenuBox* box = new TMenuBox(r, popup, nullptr);
-            ushort cmd = owner ? owner->execView(box) : 0;
-            destroy(box);
-
-            switch (cmd) {
-                case cmCtxToggleShadow:
-                    setState(sfShadow, !hasShadow);
-                    if (owner) owner->drawView();
-                    break;
-                case cmCtxClearTitle: {
-                    if (title && title[0]) {
-                        savedTitle_ = title;
-                        delete[] (char*)title;
-                        title = nullptr;
-                    } else if (!savedTitle_.empty()) {
-                        delete[] (char*)title;
-                        title = newStr(savedTitle_);
-                    }
-                    if (frame) frame->drawView();
-                    break;
-                }
-                case cmCtxToggleFrame: {
-                    if (!frame) break;
-                    TRect fBounds = frame->getBounds();
-                    remove(frame);
-                    destroy(frame);
-                    if (frameless_) {
-                        frame = initFrame(fBounds);
-                        frameless_ = false;
-                    } else {
-                        frame = initFrameless(fBounds);
-                        frameless_ = true;
-                    }
-                    // Keep the frame as the last child (topmost), matching TWindow ctor order.
-                    insertBefore(frame, nullptr);
-                    // Reposition the figlet view for new frame state
-                    if (figletView_) {
-                        TRect viewR = getExtent();
-                        if (!frameless_) viewR.grow(-1, -1);
-                        figletView_->changeBounds(viewR);
-                    }
-                    // Force full repaint (owner redraws all children, clearing ghost artifacts)
-                    if (owner) owner->drawView();
-                    else drawView();
-                    break;
-                }
-                case cmCtxGalleryToggle: {
-                    TEvent galEvt;
-                    galEvt.what = evCommand;
-                    galEvt.message.command = cmCtxGalleryToggle;
-                    putEvent(galEvt);
-                    break;
-                }
-            }
-            clearEvent(event);
-            return;
-        }
-        // If click was in interior, let it fall through to the view's handler
+    if (event.what == evMouseDown && event.mouse.buttons == mbRightButton &&
+        (frameless || !inside().contains(makeLocal(event.mouse.where)))) {
+        showWindowMenu(event.mouse.where);
+        clearEvent(event);
+        return;
     }
     TWindow::handleEvent(event);
 }
 
-void TFigletTextWindow::changeBounds(const TRect& bounds) {
-    TWindow::changeBounds(bounds);
-
-    // Reposition the figlet view and trigger re-render
-    if (figletView_) {
-        TRect interior = getExtent();
-        if (!frameless_) interior.grow(-1, -1);
-        figletView_->changeBounds(interior);
+void TFigletTextWindow::showWindowMenu(TPoint where) {
+    const bool shadow = state & sfShadow, titled = title && *title;
+    switch (pick(owner, where,
+        item(shadow ? "Shadow ~O~ff" : "Shadow ~O~n", cmCtxToggleShadow,
+        item(titled ? "Clear ~T~itle" : "Restore ~T~itle", cmCtxClearTitle,
+        item(frameless ? "Show ~F~rame" : "Hide ~F~rame", cmCtxToggleFrame,
+        item("~G~allery Mode", cmCtxGalleryToggle)))))) {
+        case cmCtxToggleShadow:
+            setState(sfShadow, !shadow);
+            owner->drawView();
+            break;
+        case cmCtxClearTitle:
+            if (titled) savedTitle = title;
+            setTitle(titled ? "" : savedTitle);
+            break;
+        case cmCtxToggleFrame: {
+            const TRect r = frame->getBounds();
+            remove(frame);
+            destroy(frame);
+            frameless = !frameless;
+            frame = frameless ? ghostFrame(r) : solidFrame(r);
+            insertBefore(frame, nullptr);      // the last child, as TWindow puts it
+            figletView->changeBounds(room());
+            owner->drawView();                 // clears what the old frame left
+            break;
+        }
+        case cmCtxGalleryToggle: {
+            TEvent e {};
+            e.what = evCommand;
+            e.message.command = cmCtxGalleryToggle;
+            putEvent(e);
+        }
     }
-
-    setState(sfExposed, True);
-    redraw();
-}
-
-std::string TFigletTextView::describeState() const {
-    return "FIGlet lettering of \"" + ww::clipText(text_, 40) + "\" in the font " + font_ + ", " +
-           std::to_string(renderedLines_.size()) + " rows tall";
-}
-bool TFigletTextView::describeText(std::vector<std::string>& out) const {
-    out = ww::splitText(text_);
-    return true;
 }

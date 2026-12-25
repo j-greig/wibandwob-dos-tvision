@@ -1,14 +1,17 @@
-// ASCII Image View (Turbo Vision) — Menu-integrated viewer
+// A still picture drawn in characters: + and - change the shape of a cell, g the glyphs, d the dither.
 #pragma once
 
-// Forward declarations to avoid forcing tv.h into headers
-class TWindow;
-struct TRect;
+#define Uses_TView
+#define Uses_TWindow
+#define Uses_TRect
+#include <tvision/tv.h>
 #include <string>
 
-// Creates a tileable window that hosts an ASCII image view rendering the given file.
-// Supported formats: PNG/JPEG (via stb_image). Returns nullptr on failure.
-TWindow* createAsciiImageWindowFromFile(const TRect &bounds, const std::string &path);
+// PNG or JPEG. Throws std::runtime_error when it cannot be read.
+TView* createAsciiImageView(const TRect& bounds, const std::string& path);
+
+// A tileable window with the picture, or nullptr after saying in a message box what is wrong with it.
+TWindow* createAsciiImageWindowFromFile(const TRect& bounds, const std::string& path);
 
 // True for a window opened by createAsciiImageWindowFromFile (window type ascii_image).
 bool isAsciiImageWindow(TWindow* w);

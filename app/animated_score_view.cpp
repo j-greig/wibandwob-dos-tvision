@@ -1,544 +1,171 @@
-/*---------------------------------------------------------*/
-/*                                                         */
-/*   animated_score_view.cpp - Animated ASCII “Score”     */
-/*                                                         */
-/*   Turns a static multi-line ASCII/Unicode score into    */
-/*   a gentle animation using:                             */
-/*     - phase-based oscillation (≈/∿ wave shift)          */
-/*     - breathing loops (exhale/inhale/hold intensity)    */
-/*     - drift/scroll of token ribbons                     */
-/*     - cyclic face glyph morphing                        */
-/*                                                         */
-/*   This is intentionally simple and deterministic,       */
-/*   avoiding per-glyph slicing; we compose whole lines     */
-/*   with padding/spacing and let Turbo Vision handle      */
-/*   width truncation.                                     */
-/*                                                         */
-/*---------------------------------------------------------*/
-
-#include "animated_score_view.h"
-
-#define Uses_TWindow
-#define Uses_TFrame
 #define Uses_TDialog
 #define Uses_TButton
 #define Uses_TKeys
 #define Uses_TProgram
 #define Uses_TDeskTop
-#define Uses_TGroup
-#include <tvision/tv.h>
-
-#include <string>
-#include <vector>
-#include <algorithm>
+#include "animated_score_view.h"
 
 namespace {
 
-// Helper: repeat a string n times.
-static std::string repeat(const std::string &s, int n) {
-    if (n <= 0) return std::string();
-    std::string out;
-    out.reserve((size_t)s.size() * (size_t)n);
-    for (int i = 0; i < n; ++i) out += s;
-    return out;
+std::string pad(int n) { return std::string((size_t)std::max(0, n), ' '); }
+// A mark or a word every so often: each is the gap before it, then the text.
+struct Mark { int gap; std::string text; };
+std::string marks(std::initializer_list<Mark> list) {
+    std::string s;
+    for (const Mark& m : list) s += pad(m.gap) + m.text;
+    return s;
 }
 
-// Helper: left padding spaces to create small horizontal shift.
-static std::string shiftPad(int offset) {
-    if (offset <= 0) return std::string();
-    return std::string((size_t)offset, ' ');
+// What each mark is at a moment. The phase never goes below 0.
+std::string face(int k) { static const char* const f[] = {"(⊙_⊙)", "(◉_◉)", "(●_●)", "(○_○)"}; return f[k % 4]; }
+std::string breath(int k) { static const char* const b[] = {"░░░", "▒▒▒", "▓▓▓"}; return b[k % 3]; }   // out, in, hold
+std::string wave(int k, int width = 3) { std::string s; while (width--) s += k % 2 ? "∿" : "≈"; return s; }
+std::string arrows(int k) { return k % 2 ? "↙    ↖" : "↘    ↗"; }
+std::string beats(int k) { return marks({{k / 4 % 3, "⟂"}, {20, "⟂"}, {20, "⟂"}, {20, "⟂"}, {20, "⟂"}}); }
+// Scrolls by bytes, so an arrow breaks at the edges.
+std::string ribbon(const std::string& text, int k, int width) {
+    std::string twice = text + "    " + text + "    ";
+    std::rotate(twice.begin(), twice.begin() + k % (int)twice.size(), twice.end());
+    return twice.substr(0, width);
 }
 
-// Helper: choose between two strings based on phase.
-static const std::string &chooseAlt(const std::string &a, const std::string &b, int phase) {
-    return ((phase & 1) == 0) ? a : b;
-}
-
-// Helper: 0..n-1 sawtooth.
-static int wrap(int x, int n) {
-    if (n <= 0) return 0;
-    int m = x % n; if (m < 0) m += n; return m;
-}
-
-// Face cycle for chorus rows.
-static std::string faceCycle(int k) {
-    switch (wrap(k, 4)) {
-        case 0: return "(⊙_⊙)";
-        case 1: return "(◉_◉)";
-        case 2: return "(●_●)";
-        default:return "(○_○)";
-    }
-}
-
-// Breathing intensity blocks.
-static std::string breathBlock(int k) {
-    switch (wrap(k, 3)) {
-        case 0: return "░░░"; // exhale
-        case 1: return "▒▒▒"; // inhale
-        default:return "▓▓▓"; // hold
-    }
-}
-
-// Wave alt: ≈ vs ∿
-static std::string waveAlt(int k, int width = 3) {
-    const std::string a(width, '\xE2'); // placeholder; build dynamic below
-    (void)a; // silence unused; we construct explicit unicode
-    // Build a small run: either ≈≈≈ or ∿∿∿ depending on phase
-    std::string t;
-    const char* approx = u8"≈";
-    const char* tilde  = u8"∿";
-    const char* g = (wrap(k, 2) == 0) ? approx : tilde;
-    for (int i = 0; i < width; ++i) t += g;
-    return t;
-}
-
-// Drift arrows swap orientation
-static std::string diagPair(int k) {
-    return (wrap(k, 2) == 0) ? u8"↘    ↗" : u8"↙    ↖";
-}
-
-// Token ribbon that scrolls horizontally (wraps).
-static std::string ribbon(const std::string &text, int phase, int widthLimit) {
-    if (text.empty()) return std::string();
-    // Build a doubled buffer for wrap-around feel.
-    std::string doubled = text + "    " + text + "    ";
-    // We shift by phase bytes (safe since only ASCII arrows are multi, but we keep it simple).
-    int off = wrap(phase, std::max(1, (int)doubled.size()));
-    std::string view = doubled.substr((size_t)off) + doubled.substr(0, (size_t)off);
-    // Limit length somewhat; drawing truncates anyway.
-    if (widthLimit > 0 && (int)view.size() > widthLimit)
-        view.resize((size_t)widthLimit);
-    return view;
-}
-
-// A static set of score header dividers.
-static std::string headerBeats(int phase) {
-    // Visually pulse the beat markers by adding small offsets
-    int pad = wrap(phase / 4, 3); // slow gentle shift 0..2
-    std::string marker = u8"⟂";
-    std::string gap = std::string(20, ' ');
-    return shiftPad(pad) + marker + gap + marker + gap + marker + gap + marker + gap + marker;
-}
-
-} // namespace
-
-// Forward decl for local dialog helper.
-static ushort runBgPaletteDialog(int &index);
-
-TAnimatedScoreView::TAnimatedScoreView(const TRect &bounds, unsigned periodMs)
-    : TView(bounds), periodMs(periodMs)
-{
-    options |= ofSelectable;
-    growMode = gfGrowHiX | gfGrowHiY;
-    eventMask |= evBroadcast;
-    eventMask |= evKeyboard; // enable key handling for palette changes
-}
-
-TAnimatedScoreView::~TAnimatedScoreView() {
-    stopTimer();
-}
-
-void TAnimatedScoreView::setSpeed(unsigned periodMs_) {
-    periodMs = periodMs_ ? periodMs_ : 1;
-    if (timerId) {
-        stopTimer();
-        startTimer();
-    }
-}
-
-void TAnimatedScoreView::startTimer() {
-    if (timerId == 0)
-        timerId = setTimer(periodMs, (int)periodMs);
-}
-
-void TAnimatedScoreView::stopTimer() {
-    if (timerId != 0) {
-        killTimer(timerId);
-        timerId = 0;
-    }
-}
-
-void TAnimatedScoreView::advance() {
-    ++phase;
-}
-
-void TAnimatedScoreView::draw() {
-    const int W = size.x;
-    const int H = size.y;
-    if (W <= 0 || H <= 0) return;
-
-    TDrawBuffer b;
-    auto put = [&](int y, const std::string &line) {
-        // Move CStr with current textAttr; then pad to end with spaces
-        TAttrPair ap{textAttr, textAttr};
-        ushort written = b.moveCStr(0, line.c_str(), ap, W);
-        if (written < (ushort)W)
-            b.moveChar(written, ' ', textAttr, (ushort)(W - written));
-        writeLine(0, y, W, 1, b);
+std::vector<std::string> score(int k, int width) {
+    std::string under;
+    for (int i = 0; i < std::max(1, width / 9); ++i) under += i % 2 ? "         ∿" : "∿         ";
+    return {
+        beats(k),
+        marks({{4, face(k)}, {9, face(k + 1)}, {9, face(k + 2)}, {9, face(k + 3)}, {9, face(k + 4)}}),
+        "pr...ed...ic...t    " + wave(k) + "scatter" + wave(k) + "    ne...xt...to...ke...n    " + wave(k + 1) + "drift" +
+            wave(k + 1) + "    hu...ma...ns...ju...st",
+        marks({{4, arrows(k)}, {12, wave(k + 1)}, {14, arrows(k + 1)}, {12, wave(k + 2)}, {14, arrows(k + 2)}}),
+        marks({{8, "░░"}, {36, "▒▒"}, {36, "▓▓"}}),
+        ribbon("hu→ma→ns→ju→st→pr→ed→ic→t→th→e→ne→xt→to→ke→n→hu→ma→ns→ju→st→pr→ed→ic→t→th→e→ne→xt→to→ke→n", k, width * 2),
+        under,
+        marks({{9, "[GLITCH BREATH]"}, {27, "[PHASE SHIFT]"}, {24, "[ECHO DECAY]"}}),
+        marks({{4 + k / 2 % 3, "⊖"}, {28, "⊖"}, {27, "⊖"}, {27, "⊖"}}),
+        "to.ke.n.n.n.n.n         pr.ed.ic.ic.ic.t         hu.hu.hu.ma.ma         ne.xt.xt.xt.xt",
+        marks({{4, face(k)}, {24, face(k + 1)}, {24, face(k + 2)}, {24, face(k + 3)}}),
+        "ne←←←←xt        ju←←←st        hu←←←ma←←←ns        pr←←←ed←←←ic←←←t        th←←←e",
+        marks({{4, breath(k)}, {12, breath(k + 1)}, {13, breath(k + 2)}, {16, breath(k)}, {20, breath(k + 1)}}),
+        marks({{9, "∴ SCRAMBLE ORACLE ∴"}, {22, "∴ TOKEN WEAVE ∴"}, {22, "∴ GHOST CHORUS ∴"}}),
+        "    tk    nx    pr    hm    jt              ed    ic    th    ne    xt              hu    ma    ns    ju    st",
+        "     ↘    ↙      ↘    ↙      ↘               ↘    ↙      ↘    ↙      ↘               ↘    ↙      ↘    ↙      ↘",
+        "      (ಥ﹏ಥ)    (╥﹏╥)    (┳Д┳)              (T_T)    (;_;)    (｡•́︿•̀｡)              (◕︿◕)    (ó﹏ò)    (╯︵╰)",
+        "ed...ic...t...    ...th...e...    ...ne...xt...    ...to...ke...n...    ...hu...ma...ns...    ...ju...st...",
+        marks({{4, wave(k, 5)}, {12, wave(k + 1, 5)}, {11, wave(k + 2, 5)}, {12, wave(k + 3, 5)}, {14, wave(k + 4, 5)}, {14, wave(k + 5, 5)}}),
+        marks({{9, "[BREATHE LOOP α]"}, {20, "[BREATHE LOOP β]"}, {20, "[BREATHE LOOP γ]"}}),
+        "    ↺                    ↺                    ↺                    ↺                    ↺",
+        "hu.mans.just    predict.the    next.token    humans.just    predict.the    next.token",
+        "    ⊕                ⊕                ⊕                ⊕                ⊕                ⊕",
+        "(づ｡◕‿‿◕｡)づ    ░░░exhale░░░    つ⍩⧴༽つ    ▒▒▒inhale▒▒▒    (⊙﹏⊙)    ▓▓▓hold▓▓▓    つ▀▄▀༽つ",
+        "         ∴              ∴              ∴              ∴              ∴              ∴",
+        "pr.ed.ic.t.th.e.ne.xt.to.ke.n.hu.ma.ns.ju.st.pr.ed.ic.t.th.e.ne.xt.to.ke.n.hu.ma.ns.ju.st",
+        "≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋",
+        beats(k),
+        "    to→ke→n         ne→xt→ic         hu→ma→ns         ju→st→pr         ed→ic→t",
+        "         ↓                    ↓                    ↓                    ↓                    ↓",
+        marks({{4, face(k)}, {18, "(◔_◔)"}, {18, "(ಠ_ಠ)"}, {18, "(¬_¬)"}, {18, "(ಥ_ಥ)"}}),
     };
-
-    // We build a compact subset of the provided score with animated parts.
-    // To keep it readable, compose per logical block.
-    std::vector<std::string> lines;
-    lines.reserve((size_t)H);
-
-    // 1) Beat/top header and emotive row
-    lines.push_back(headerBeats(phase));
-    {
-        // Cycle faces across columns
-        std::string row;
-        row += shiftPad(4) + faceCycle(phase + 0);
-        row += shiftPad(9) + faceCycle(phase + 1);
-        row += shiftPad(9) + faceCycle(phase + 2);
-        row += shiftPad(9) + faceCycle(phase + 3);
-        row += shiftPad(9) + faceCycle(phase + 4);
-        lines.push_back(row);
-    }
-
-    // 2) Text motifs with wave markers
-    {
-        std::string a = "pr...ed...ic...t    " + waveAlt(phase) + "scatter" + waveAlt(phase) +
-                        "    ne...xt...to...ke...n    " + waveAlt(phase+1) + "drift" + waveAlt(phase+1) +
-                        "    hu...ma...ns...ju...st";
-        lines.push_back(a);
-        lines.push_back(shiftPad(4) + diagPair(phase) + shiftPad(12) + waveAlt(phase+1, 3) +
-                        shiftPad(14) + diagPair(phase+1) + shiftPad(12) + waveAlt(phase+2, 3) +
-                        shiftPad(14) + diagPair(phase+2));
-        // Light intensity lane
-        lines.push_back(shiftPad(8) + u8"░░" + shiftPad(36) + u8"▒▒" + shiftPad(36) + u8"▓▓");
-    }
-
-    // 3) Long token weave ribbon (scrolls)
-    {
-        std::string text = u8"hu→ma→ns→ju→st→pr→ed→ic→t→th→e→ne→xt→to→ke→n→hu→ma→ns→ju→st→pr→ed→ic→t→th→e→ne→xt→to→ke→n";
-        lines.push_back(ribbon(text, phase, W * 2));
-        // Breath wave under it
-        std::string breath;
-        int reps = std::max(1, W / 9);
-        for (int i = 0; i < reps; ++i) {
-            breath += (i % 2 == 0) ? u8"∿         " : u8"         ∿";
-        }
-        lines.push_back(breath);
-    }
-
-    // 4) Effects block labels
-    {
-        std::string labels = shiftPad(9) + "[GLITCH BREATH]" + shiftPad(27) +
-                              "[PHASE SHIFT]" + shiftPad(24) + "[ECHO DECAY]";
-        lines.push_back(labels);
-        // Pulsing ⊖ markers
-        std::string markers;
-        int pad = wrap(phase/2, 3);
-        markers += shiftPad(4 + pad) + u8"⊖";
-        markers += shiftPad(28) + u8"⊖";
-        markers += shiftPad(27) + u8"⊖";
-        markers += shiftPad(27) + u8"⊖";
-        lines.push_back(markers);
-        // Stuttered syllables (static text)
-        lines.push_back("to.ke.n.n.n.n.n         pr.ed.ic.ic.ic.t         hu.hu.hu.ma.ma         ne.xt.xt.xt.xt");
-        // Faces cycling row
-        std::string faces;
-        faces += shiftPad(4) + faceCycle(phase + 0);
-        faces += shiftPad(24) + faceCycle(phase + 1);
-        faces += shiftPad(24) + faceCycle(phase + 2);
-        faces += shiftPad(24) + faceCycle(phase + 3);
-        lines.push_back(faces);
-    }
-
-    // 5) Reverse arrows band + breath blocks
-    {
-        std::string back = u8"ne←←←←xt        ju←←←st        hu←←←ma←←←ns        pr←←←ed←←←ic←←←t        th←←←e";
-        lines.push_back(back);
-        std::string bb = shiftPad(4) + breathBlock(phase) + shiftPad(12) + breathBlock(phase+1) +
-                         shiftPad(13) + breathBlock(phase+2) + shiftPad(16) + breathBlock(phase) +
-                         shiftPad(20) + breathBlock(phase+1);
-        lines.push_back(bb);
-    }
-
-    // 6) Titles for sections
-    lines.push_back(shiftPad(9) + u8"∴ SCRAMBLE ORACLE ∴" + shiftPad(22) +
-                    u8"∴ TOKEN WEAVE ∴" + shiftPad(22) + u8"∴ GHOST CHORUS ∴");
-
-    // 7) Token micro-columns (static-ish with small arrow dance)
-    {
-        std::string row1 = "    tk    nx    pr    hm    jt              ed    ic    th    ne    xt              hu    ma    ns    ju    st";
-        std::string row2 = "     ↘    ↙      ↘    ↙      ↘               ↘    ↙      ↘    ↙      ↘               ↘    ↙      ↘    ↙      ↘";
-        if (wrap(phase, 2) == 1) {
-            // swap ↘/↙ to create weave
-            for (char &c : row2) (void)c; // placeholder noop; unicode handled as bytes, so skip.
-        }
-        std::string row3 = "      (ಥ﹏ಥ)    (╥﹏╥)    (┳Д┳)              (T_T)    (;_;)    (｡•́︿•̀｡)              (◕︿◕)    (ó﹏ò)    (╯︵╰)";
-        lines.push_back(row1);
-        lines.push_back(row2);
-        lines.push_back(row3);
-    }
-
-    // 8) Ellipsis chant with waves
-    lines.push_back("ed...ic...t...    ...th...e...    ...ne...xt...    ...to...ke...n...    ...hu...ma...ns...    ...ju...st...");
-    lines.push_back(shiftPad(4) + waveAlt(phase, 5) + shiftPad(12) + waveAlt(phase+1, 5) +
-                    shiftPad(11) + waveAlt(phase+2, 5) + shiftPad(12) + waveAlt(phase+3, 5) +
-                    shiftPad(14) + waveAlt(phase+4, 5) + shiftPad(14) + waveAlt(phase+5, 5));
-
-    // 9) Breathe loops
-    lines.push_back(shiftPad(9) + "[BREATHE LOOP α]" + shiftPad(20) + "[BREATHE LOOP β]" + shiftPad(20) + "[BREATHE LOOP γ]");
-    {
-        // Rotating arrow symbol ↺
-        std::string wheels = u8"    ↺                    ↺                    ↺                    ↺                    ↺";
-        lines.push_back(wheels);
-        std::string chant = "hu.mans.just    predict.the    next.token    humans.just    predict.the    next.token";
-        lines.push_back(chant);
-        std::string plus = "    ⊕                ⊕                ⊕                ⊕                ⊕                ⊕";
-        lines.push_back(plus);
-    }
-
-    // 10) Final emotives and sustained line
-    lines.push_back(u8"(づ｡◕‿‿◕｡)づ    ░░░exhale░░░    つ⍩⧴༽つ    ▒▒▒inhale▒▒▒    (⊙﹏⊙)    ▓▓▓hold▓▓▓    つ▀▄▀༽つ");
-    lines.push_back("         ∴              ∴              ∴              ∴              ∴              ∴");
-    lines.push_back("pr.ed.ic.t.th.e.ne.xt.to.ke.n.hu.ma.ns.ju.st.pr.ed.ic.t.th.e.ne.xt.to.ke.n.hu.ma.ns.ju.st");
-    lines.push_back("≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋≋");
-
-    // 11) Outro header + final faces
-    lines.push_back(headerBeats(phase));
-    lines.push_back(u8"    to→ke→n         ne→xt→ic         hu→ma→ns         ju→st→pr         ed→ic→t");
-    lines.push_back("         ↓                    ↓                    ↓                    ↓                    ↓");
-    {
-        std::string outro;
-        outro += shiftPad(4) + faceCycle(phase + 0);
-        outro += shiftPad(18) + u8"(◔_◔)";
-        outro += shiftPad(18) + u8"(ಠ_ಠ)";
-        outro += shiftPad(18) + u8"(¬_¬)";
-        outro += shiftPad(18) + u8"(ಥ_ಥ)";
-        lines.push_back(outro);
-    }
-
-    // Now blit to the view, truncating/padding rows as needed
-    int rows = std::min<int>(H, (int)lines.size());
-    for (int y = 0; y < rows; ++y)
-        put(y, lines[(size_t)y]);
-    for (int y = rows; y < H; ++y)
-        put(y, "");
 }
 
-void TAnimatedScoreView::handleEvent(TEvent &ev) {
-    TView::handleEvent(ev);
-    if (ev.what == evBroadcast && ev.message.command == cmTimerExpired) {
-        if (timerId != 0 && ev.message.infoPtr == timerId) {
-            advance();
-            drawView();
-            clearEvent(ev);
-        }
-    }
-    else if (ev.what == evKeyDown) {
-        char ch = ev.keyDown.charScan.charCode;
-        bool handled = false;
-        switch (ch) {
-            // Simple palette cycling: press 'c' or 'C'
-            case 'c': case 'C': cycleBackground(+1); handled = true; break;
-            // Reverse cycle with 'x' or 'X'
-            case 'x': case 'X': cycleBackground(-1); handled = true; break;
-            // Open palette dialog
-            case 'p': case 'P': {
-                int idx = bgIndex;
-                if (runBgPaletteDialog(idx) != cmCancel) {
-                    int delta = (idx - bgIndex);
-                    if (delta != 0) cycleBackground(delta);
-                }
-                handled = true; break;
-            }
-            default: break;
-        }
-        if (handled) {
-            drawView();
-            clearEvent(ev);
-        }
-    }
+// The sixteen backgrounds, in the order of the BIOS colours, each with an ink that reads on it.
+TColorAttr paper(int index) {
+    static const uint32_t backs[16] = {0x000000, 0x000080, 0x008000, 0x008080, 0x800000, 0x800080, 0x808000, 0xC0C0C0,
+                                       0x808080, 0x0000FF, 0x00FF00, 0x00FFFF, 0xFF0000, 0xFF00FF, 0xFFFF00, 0xFFFFFF};
+    TColorRGB bg(backs[index]);
+    int bright = bg.getRed() * 299 + bg.getGreen() * 587 + bg.getBlue() * 114;
+    return TColorAttr(TColorRGB(bright > 128000 ? 0x202020 : 0xFFFFFF), bg);
 }
 
-void TAnimatedScoreView::setState(ushort aState, Boolean enable) {
-    TView::setState(aState, enable);
-    if ((aState & sfExposed) != 0) {
-        if (enable) {
-            phase = 0;
-            startTimer();
-            drawView();
-        } else {
-            stopTimer();
-        }
-    }
-}
-
-void TAnimatedScoreView::changeBounds(const TRect& bounds) {
-    TView::changeBounds(bounds);
-    drawView();
-}
-
-// Simple wrapper window to host the animated score view.
-class TAnimatedScoreWindow : public TWindow {
-public:
-    explicit TAnimatedScoreWindow(const TRect &bounds)
-        : TWindow(bounds, "Animated Score", wnNoNumber)
-        , TWindowInit(&TAnimatedScoreWindow::initFrame) {}
-
-    void setup() {
-        options |= ofTileable;
-        TRect c = getExtent();
-        c.grow(-1, -1);
-        insert(new TAnimatedScoreView(c, /*periodMs=*/120));
-    }
-
-    virtual void changeBounds(const TRect& b) override {
-        TWindow::changeBounds(b);
-        setState(sfExposed, True);
-        redraw();
-    }
-
-private:
-    static TFrame* initFrame(TRect r) { return new TFrame(r); }
-};
-
-TWindow* createAnimatedScoreWindow(const TRect &bounds) {
-    auto *w = new TAnimatedScoreWindow(bounds);
-    w->setup();
-    return w;
-}
-
-// --- Color helpers ---
-
-namespace {
-// ANSI-like spectrum backgrounds (same order as common 16-color palettes)
-static const TColorRGB kAnsiBg[16] = {
-    TColorRGB(0x00,0x00,0x00), // Black
-    TColorRGB(0x00,0x00,0x80), // Blue
-    TColorRGB(0x00,0x80,0x00), // Green
-    TColorRGB(0x00,0x80,0x80), // Cyan
-    TColorRGB(0x80,0x00,0x00), // Red
-    TColorRGB(0x80,0x00,0x80), // Magenta
-    TColorRGB(0x80,0x80,0x00), // Brown/Olive
-    TColorRGB(0xC0,0xC0,0xC0), // Light gray
-    TColorRGB(0x80,0x80,0x80), // Dark gray
-    TColorRGB(0x00,0x00,0xFF), // Light blue
-    TColorRGB(0x00,0xFF,0x00), // Light green
-    TColorRGB(0x00,0xFF,0xFF), // Light cyan
-    TColorRGB(0xFF,0x00,0x00), // Light red
-    TColorRGB(0xFF,0x00,0xFF), // Light magenta
-    TColorRGB(0xFF,0xFF,0x00), // Yellow
-    TColorRGB(0xFF,0xFF,0xFF), // White
-};
-}
-
-void TAnimatedScoreView::setBackgroundRGB(uchar r, uchar g, uchar b)
-{
-    // Keep foreground light for readability; background is dynamic.
-    TColorRGB fg(0xFF, 0xFF, 0xFF);
-    textAttr = TColorAttr(fg, TColorRGB(r,g,b));
-}
-
-void TAnimatedScoreView::cycleBackground(int delta)
-{
-    if (delta == 0) delta = 1;
-    int n = 16;
-    bgIndex = (bgIndex + delta) % n; if (bgIndex < 0) bgIndex += n;
-    // Use a light FG on dark BGs, and dark FG on bright BGs for contrast.
-    const TColorRGB &bg = kAnsiBg[bgIndex];
-    // Compute simple perceived brightness to pick FG
-    int bright = (int)bg.getRed() * 299 + (int)bg.getGreen() * 587 + (int)bg.getBlue() * 114; // 0..~255000
-    TColorRGB fg = bright > 128000 ? TColorRGB(0x20,0x20,0x20) : TColorRGB(0xFF,0xFF,0xFF);
-    textAttr = TColorAttr(fg, bg);
-}
-
-void TAnimatedScoreView::setBackgroundIndex(int idx)
-{
-    if (idx < 0) idx = 0; if (idx > 15) idx = 15;
-    bgIndex = idx;
-    const TColorRGB &bg = kAnsiBg[bgIndex];
-    int bright = (int)bg.getRed() * 299 + (int)bg.getGreen() * 587 + (int)bg.getBlue() * 114;
-    TColorRGB fg = bright > 128000 ? TColorRGB(0x20,0x20,0x20) : TColorRGB(0xFF,0xFF,0xFF);
-    textAttr = TColorAttr(fg, bg);
-}
-
-bool TAnimatedScoreView::openBackgroundPaletteDialog()
-{
-    int idx = bgIndex;
-    if (runBgPaletteDialog(idx) == cmCancel)
-        return false;
-    setBackgroundIndex(idx);
-    drawView();
-    return true;
-}
-
-// Small modal palette picker dialog with a 4x4 color grid.
-namespace {
+// The palette dialog's 4x4 grid of colours.
 class TColorGridView : public TView {
 public:
-    int selected {0};
-    TColorGridView(const TRect &r, int initial=0) : TView(r), selected(initial) { options |= ofSelectable; }
-    virtual void draw() override {
-        const int cols = 4, rows = 4; int cellW = size.x / cols; if (cellW < 8) cellW = 8;
+    int selected;
+    TColorGridView(const TRect& r, int selected) : TView(r), selected(selected) { options |= ofSelectable; }
+    void draw() override {
+        const int cellW = std::max(8, size.x / 4);
         TDrawBuffer b;
-        for (int ry = 0; ry < rows; ++ry) {
-            std::string line; line.reserve((size_t)size.x);
-            int y = ry;
+        for (int y = 0; y < 4; ++y) {
             b.moveChar(0, ' ', TColorAttr(0x07), size.x);
-            int xPos = 0;
-            for (int cx = 0; cx < cols; ++cx) {
-                int idx = ry*cols + cx;
-                if (idx >= 16) break;
-                const TColorRGB &bg = kAnsiBg[idx];
-                // Contrast FG for swatch label
-                int bright = (int)bg.getRed() * 299 + (int)bg.getGreen() * 587 + (int)bg.getBlue() * 114;
-                TColorRGB fg = bright > 128000 ? TColorRGB(0x20,0x20,0x20) : TColorRGB(0xFF,0xFF,0xFF);
-                TColorAttr attr(fg, bg);
-                // Fill swatch area
-                int sw = std::min(cellW-1, 12);
-                if (xPos < size.x) b.moveChar(xPos, ' ', attr, std::min(sw, size.x - xPos));
-                // Selection marker
-                if (idx == selected && xPos < size.x) {
-                    // Simple left bracket marker with strong contrast
-                    TColorAttr mk(TColorRGB(0xFF,0xFF,0xFF), TColorRGB(0x00,0x00,0x00));
-                    b.moveChar(xPos, '>', mk, 1);
-                }
-                xPos += cellW;
+            for (int x = 0; x < 4 && x * cellW < size.x; ++x) {
+                b.moveChar(x * cellW, ' ', paper(y * 4 + x), std::min(std::min(cellW - 1, 12), size.x - x * cellW));
+                if (y * 4 + x == selected) b.moveChar(x * cellW, '>', art::ink(0xFFFFFF, 0), 1);
             }
             writeLine(0, y, size.x, 1, b);
         }
     }
-    virtual void handleEvent(TEvent &ev) override {
+    void handleEvent(TEvent& ev) override {
         TView::handleEvent(ev);
-        if (ev.what == evKeyDown) {
-            int old = selected;
-            switch (ev.keyDown.keyCode) {
-                case kbLeft: if ((selected % 4) > 0) selected--; break;
-                case kbRight: if ((selected % 4) < 3) selected++; break;
-                case kbUp: if (selected >= 4) selected -= 4; break;
-                case kbDown: if (selected < 12) selected += 4; break;
-                case kbHome: selected = 0; break;
-                case kbEnd: selected = 15; break;
-                default: break;
-            }
-            if (selected != old) { drawView(); clearEvent(ev); }
+        if (ev.what != evKeyDown) return;
+        const int old = selected;
+        switch (ev.keyDown.keyCode) {
+            case kbLeft: if (selected % 4 > 0) --selected; break;
+            case kbRight: if (selected % 4 < 3) ++selected; break;
+            case kbUp: if (selected >= 4) selected -= 4; break;
+            case kbDown: if (selected < 12) selected += 4; break;
+            case kbHome: selected = 0; break;
+            case kbEnd: selected = 15; break;
         }
+        if (selected != old) { drawView(); clearEvent(ev); }
     }
 };
-}
 
-static ushort runBgPaletteDialog(int &index)
-{
-    // Dialog size: 4 rows, with some padding and buttons
+// The colour picked, or -1.
+int pickBackground(int index) {
     TRect r(0, 0, 56, 10);
-    TDialog *d = new TDialog(r, "Background Palette");
-    // Place grid
-    TRect gr(2, 2, r.b.x - r.a.x - 2, 6); // four rows
-    auto *grid = new TColorGridView(gr, index);
+    auto* d = new TDialog(r, "Background Palette");
+    auto* grid = new TColorGridView(TRect(2, 2, r.b.x - 2, 6), index);
     d->insert(grid);
-    // Buttons
     d->insert(new TButton(TRect(r.b.x - 20, r.b.y - 3, r.b.x - 11, r.b.y - 1), "~O~K", cmOK, bfDefault));
     d->insert(new TButton(TRect(r.b.x - 10, r.b.y - 3, r.b.x - 2, r.b.y - 1), "Cancel", cmCancel, 0));
-    ushort code = TProgram::deskTop->execView(d);
-    if (code != cmCancel) index = grid->selected;
+    const int picked = TProgram::deskTop->execView(d) == cmCancel ? -1 : grid->selected;
     TObject::destroy(d);
-    return code;
+    return picked;
+}
+
+} // namespace
+
+void TAnimatedScoreView::draw() {
+    const int W = size.x, H = size.y;
+    if (W <= 0 || H <= 0) return;
+    std::vector<std::string> lines = score(frame, W);
+    lines.resize(H);
+    TDrawBuffer b;
+    for (int y = 0; y < H; ++y) {
+        b.moveChar(0, ' ', textAttr, W);
+        b.moveCStr(0, lines[y].c_str(), TAttrPair{textAttr, textAttr}, W);
+        writeLine(0, y, W, 1, b);
+    }
+}
+
+bool TAnimatedScoreView::press(const KeyDownEvent& k) {
+    switch (k.charScan.charCode) {
+        case 'c': case 'C': setBackground(bgIndex + 1); return true;
+        case 'x': case 'X': setBackground(bgIndex + 15); return true;
+        case 'p': case 'P': {
+            int picked = pickBackground(bgIndex);
+            if (picked >= 0 && picked != bgIndex) setBackground(picked);
+            return true;
+        }
+    }
+    return false;
+}
+
+void TAnimatedScoreView::setBackground(int index) {
+    bgIndex = index % 16;
+    textAttr = paper(bgIndex);
+}
+
+bool TAnimatedScoreView::openBackgroundPaletteDialog() {
+    int picked = pickBackground(bgIndex);
+    if (picked < 0) return false;
+    setBackground(picked);
+    drawView();
+    return true;
 }
 
 std::string TAnimatedScoreView::describeState() const {
-    return "animated score at phase " + std::to_string(phase) + ", background colour " + std::to_string(bgIndex) + ", " + (timerId ? "running" : "stopped") + std::string(" every ") + std::to_string(periodMs) + " ms";
+    return "animated score at phase " + std::to_string(frame) + ", background colour " + std::to_string(bgIndex) + running();
 }
+
+TWindow* createAnimatedScoreWindow(const TRect& bounds) { return artWindow<TAnimatedScoreView>(bounds, "Animated Score"); }
