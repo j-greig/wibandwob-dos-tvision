@@ -224,7 +224,8 @@ def main():
             d.ipc("close_all")
             lines.append(f"# {kind}")
             if kind == "ascii_grid":
-                ask("inject_command", command=232)
+                ask("inject_command", cmd_id=132)
+                resized(json.loads(d.ipc("get_state"))["windows"][0]["id"])
             else:
                 ask("create_window", type=kind, x=3, y=2, w=70, h=22)
         lines.append(f"alive {d.alive()}")

@@ -9,13 +9,15 @@ Quickstart
   - Run: `./build/ascii_dump path/to/image.png [cols rows]`
 
 Notes
-- `stb_image.h` is vendored at `test-tui/stb_image.h` for PNG/JPG loading.
+- `stb_image.h` is vendored at `app/stb_image.h` for PNG/JPG loading.
 - Controls (UI): `+/-` zoom, `d` toggle dithering, `g` cycle glyph ramp.
 - Default grid: 80×24; pass `[cols rows]` to override.
 - Ramps: Blocks, Unicode, ASCII. Unicode output requires a font with coverage.
 
 Files
-- `tvision_ascii_view_poc.cpp` — single-file renderer + optional Turbo Vision view.
+- `image_to_text.cpp` — the renderer.
+- `ascii_image_view.cpp` — the view and window, also File > Open Image in the desktop.
+- `tvision_ascii_view_poc.cpp` — the two programs above.
 - `stb_image.h` — image decoder dependency.
 
 See also
