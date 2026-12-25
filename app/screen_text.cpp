@@ -122,10 +122,13 @@ void ScreenCast::close() {
     file = nullptr;
 }
 
+void (*beforeDeskRecord)() = nullptr;
+
 std::string deskRecord(const std::string& action, const std::string& file, int fps) {
     if (action == "start") {
         if (file.empty()) return "err missing file";
         if (fps < 1 || fps > 30) return "err fps goes from 1 to 30";
+        if (beforeDeskRecord) beforeDeskRecord();
         std::string err = g_desk.open(file, "WibWob-DOS");
         if (!err.empty()) return err;
         g_deskStart = std::chrono::steady_clock::now();

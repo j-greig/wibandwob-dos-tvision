@@ -55,7 +55,10 @@ def _outcome(cmd: str, resp: str) -> str:
 
 def send_cmd(cmd: str, kv: Optional[Dict[str, str]] = None) -> Optional[str]:
     """Run one command in the app; None when no app listens (the next call then looks for the socket again)."""
-    print(f"[IPC] → {cmd}({', '.join(_shown(k, v) for k, v in (kv or {}).items()) or '(no params)'})")
+    # A notebook's text is a resident's own (docs/leave-and-notebook.md): the log says only that there was some.
+    private = (kv or {}).get("name") == "notebook"
+    shown = ", ".join("text=(a resident's own)" if private and k == "text" else _shown(k, v) for k, v in (kv or {}).items())
+    print(f"[IPC] → {cmd}({shown or '(no params)'})")
     try:
         resp = deskipc.send(get_sock_path(), deskipc.api_line(cmd, kv), errors="ignore")
     except (FileNotFoundError, ConnectionRefusedError) as e:

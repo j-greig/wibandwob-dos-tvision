@@ -15,9 +15,12 @@
 //   an "ok" answer after a window was registered becomes {"ok":true,"id":...} like every other command.
 // - A command name must be new: built-in commands and earlier features win, and a clash is refused at start
 //   (stderr) rather than silently shadowed.
-// - A menu item runs its line through the socket's dispatcher in process, as the person (source=console).
+// - A menu item runs its line through the socket's dispatcher in process, as the person.
 // - Window types join create_window, the capabilities manifest and the taught grammar; each window class
 //   still needs a describer (app/describe.h).
+// - says writes the act log's line for a call, for arguments the log should not hold or reads it need not
+//   mention; without it the log shows the command and its first arguments.
+// - A window that embeds a paint canvas derives from ww::CanvasHost, and the paint_* commands reach it by id.
 // - tick runs once per TWwdosApp::idle(); afterEvent sees every event after the base getEvent and the
 //   residents' hooks, and may read it but should not clear it unless the event is its own.
 #pragma once
@@ -30,6 +33,7 @@
 #include "window_type_registry.h"
 
 class TWwdosApp;
+class TPaintCanvasView;
 struct TEvent;
 
 namespace ww {
@@ -44,6 +48,9 @@ struct DeskFeature {
     std::vector<CommandCapability> commands;
     std::string (*exec)(TWwdosApp&, const std::string& name,
                         const std::map<std::string, std::string>& kv, bool* handled) = nullptr;
+    // How a call reads in the act log. "" is a call that only reads: it is not logged, and WITNESS and FOLLOW
+    // do not hold it back. The answers of a feature that sets this stay out of the stderr log too.
+    std::string (*says)(const std::string& name, const std::map<std::string, std::string>& kv) = nullptr;
     std::vector<WindowTypeSpec> windowTypes;
     std::vector<DeskMenuItem> menu;
     void (*start)(TWwdosApp&) = nullptr;                 // once, after the desktop and the socket exist
@@ -55,6 +62,13 @@ struct DeskFeature {
     // residents read the desk without the layer. Both may be called twice running.
     void (*screenShow)() = nullptr;
     void (*screenLift)() = nullptr;
+};
+
+// A window that is not a paint window but holds a paint canvas.
+class CanvasHost {
+public:
+    virtual ~CanvasHost() = default;
+    virtual TPaintCanvasView* paintCanvas() const = 0;
 };
 
 // The features in registration order. A feature registers before main() through WW_DESK_FEATURE.
@@ -70,6 +84,8 @@ void featuresScreenShow();
 void featuresScreenLift();   // in reverse order, so stacked layers come off as they went on
 std::string featuresExec(TWwdosApp& app, const std::string& name,
                          const std::map<std::string, std::string>& kv, bool* handled);
+// True when a feature writes this command's act line itself (DeskFeature::says); line receives it.
+bool featuresSay(const std::string& name, const std::map<std::string, std::string>& kv, std::string& line);
 void featuresAppendCommands(std::vector<CommandCapability>& out);
 void featuresAppendWindowTypes(std::vector<WindowTypeSpec>& out);
 // Menu: every feature's items in order; command id = kFeatureMenuBase + index.

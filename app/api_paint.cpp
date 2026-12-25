@@ -1,5 +1,6 @@
 // The api_paint_* functions: open a paint window and draw in it by id. command_registry.cpp declares them.
 
+#include "desk_feature.h"
 #include "wwdos_app.h"
 
 #include "core/file_text.h"
@@ -38,7 +39,9 @@ std::string api_paint_bare(TWwdosApp& app, const std::string& id, bool on)
 
 TPaintCanvasView* api_find_paint_canvas(TWwdosApp& app, const std::string& id)
 {
-    auto* pw = dynamic_cast<TPaintWindow*>(app.findWindowById(id));
+    TWindow* w = app.findWindowById(id);
+    if (auto* host = dynamic_cast<ww::CanvasHost*>(w)) return host->paintCanvas();   // a window that embeds a canvas
+    auto* pw = dynamic_cast<TPaintWindow*>(w);
     return pw ? pw->getCanvas() : nullptr;
 }
 

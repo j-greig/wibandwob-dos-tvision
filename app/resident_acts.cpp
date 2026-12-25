@@ -21,6 +21,7 @@
 #include "resident_senses.h"
 #include "resident_overlay.h"
 #include "desk_mosh.h"
+#include "desk_feature.h"
 
 #include <algorithm>
 #include <chrono>
@@ -737,11 +738,14 @@ bool readOnly(const std::string& name, const KV& kv) {
     if (name == "cast_state" || (name == "terminal_record" && (str(kv, "action").empty() || str(kv, "action") == "state"))) return true;
     if (name == "midi") { std::string a = str(kv, "action"); return a.empty() || a == "state" || a == "log"; }
     if (name == "resident_manners") return !has(kv, "clear");
-    return false;
+    std::string line;
+    return ww::featuresSay(name, kv, line) && line.empty();
 }
 
 std::string describeCmd(const std::string& name, const KV& kv) {
-    std::string s = name;
+    std::string s;
+    if (ww::featuresSay(name, kv, s)) return s;   // a feature that keeps its arguments to itself
+    s = name;
     int n = 0;
     for (const auto& p : kv) {
         if (p.first == "id" || p.first == "actor" || p.first == "source" || p.first == "name" || p.first == "window_id")
@@ -770,8 +774,17 @@ std::vector<IpcFrame> g_ipc;
 
 }  // namespace
 
+static bool g_personsLine = false;
+void nextLineIsThePersons() { g_personsLine = true; }
+
 void ipcBegin(const std::string& cmd, const KV& kv) {
     std::string name = cmd == "exec_command" ? str(kv, "name") : cmd;
+    if (g_personsLine) {
+        g_personsLine = false;
+        g_stack.push_back(personWho());
+        g_ipc.push_back(IpcFrame{name, true});
+        return;
+    }
     Who w;
     w.actor = str(kv, "actor");
     bool resident = name.rfind("resident_", 0) == 0;

@@ -42,6 +42,7 @@ private:
 
 // The desk filming itself: the desk_record command, fed by the app's idle loop.
 std::string deskRecord(const std::string& action, const std::string& file, int fps);
+extern void (*beforeDeskRecord)();   // called before the first frame: a view may put away what is not for a film
 void deskRecordTick();
 void deskRecordMark(const std::string& what);   // does nothing unless the desk is being filmed
 

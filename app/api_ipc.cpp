@@ -11,6 +11,7 @@
 #include "paint/paint_window.h"
 #include "resident_room.h"
 #include "resident_senses.h"
+#include "desk_feature.h"
 #include "resident_teach.h"
 #include "room_chat_view.h"
 #include "window_type_registry.h"
@@ -454,7 +455,8 @@ std::string execCommand(Call& c) {
     const std::string name = c.str("name");
     fprintf(stderr, "[ipc] exec_command name=%s\n", name.c_str());
     std::string resp = exec_registry_command(c.app, name, c.kv);
-    fprintf(stderr, "[ipc] exec_command result: %.80s\n", resp.c_str());
+    std::string said;   // a feature that words its own act keeps its answer off stderr too (a notebook's page)
+    if (!ww::featuresSay(name, c.kv, said)) fprintf(stderr, "[ipc] exec_command result: %.80s\n", resp.c_str());
     return resp;
 }
 

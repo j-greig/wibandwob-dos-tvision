@@ -39,13 +39,21 @@ void featuresScreenLift() {
     for (auto f = all.rbegin(); f != all.rend(); ++f) if (f->screenLift) f->screenLift();
 }
 
+static bool ownsCommand(const DeskFeature& f, const std::string& name) {
+    for (const auto& c : f.commands) if (name == c.name) return true;
+    return false;
+}
+
+bool featuresSay(const std::string& name, const std::map<std::string, std::string>& kv, std::string& line) {
+    for (auto& f : deskFeatures())
+        if (f.says && ownsCommand(f, name)) { line = f.says(name, kv); return true; }
+    return false;
+}
+
 std::string featuresExec(TWwdosApp& app, const std::string& name,
                          const std::map<std::string, std::string>& kv, bool* handled) {
     for (auto& f : deskFeatures()) {
-        if (!f.exec) continue;
-        bool owns = false;
-        for (const auto& c : f.commands) if (name == c.name) { owns = true; break; }
-        if (!owns) continue;
+        if (!f.exec || !ownsCommand(f, name)) continue;
         bool h = false;
         std::string r = f.exec(app, name, kv, &h);
         if (h) { *handled = true; return r; }

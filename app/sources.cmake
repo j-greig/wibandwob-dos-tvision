@@ -122,6 +122,8 @@ set(WWDOS_SOURCES
     warm_spot.cpp
     sound/tune.cpp
     desk_weather.cpp
+    leave_window.cpp
+    notebook_window.cpp
 )
 
 # Left out of the browser build.
