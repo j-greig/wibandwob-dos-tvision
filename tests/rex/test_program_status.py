@@ -18,26 +18,10 @@ import time
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "tools"))
-from rexdesk import Desk, rex_bin  # noqa: E402
+from rexdesk import Desk  # noqa: E402
+from isolated_rex import backends, wait  # noqa: E402
 
 ST = os.path.join(os.path.dirname(__file__), "st.sh")
-
-
-def wait(pred, timeout=5.0, every=0.1):
-    t0 = time.time()
-    while time.time() - t0 < timeout:
-        v = pred()
-        if v:
-            return v
-        time.sleep(every)
-    return pred()
-
-
-def backends():
-    want = os.environ.get("REXDESK_BACKENDS")
-    if want:
-        return want.split(",")
-    return ["pty"] + (["rex"] if rex_bin() else [])
 
 
 class ProgramStatus(unittest.TestCase):
@@ -112,7 +96,7 @@ class ProgramStatus(unittest.TestCase):
             self.assertLess(abs(int(kv["time"]) - time.time()), 30)
 
     def test_backends(self):
-        for b in backends():
+        for b in backends("REXDESK_BACKENDS"):
             with self.subTest(backend=b):
                 self.run_backend(b)
 
