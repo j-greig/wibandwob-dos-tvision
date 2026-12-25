@@ -119,6 +119,9 @@ set(WWDOS_SOURCES
     script_view.cpp
     paint/paint_panels.cpp
     chat_speech.cpp
+    wild.cpp
+    when_place.cpp
+    when_window.cpp
     warm_spot.cpp
     sound/tune.cpp
     desk_weather.cpp
@@ -142,8 +145,10 @@ set(WWDOS_NATIVE_ONLY
 #   tvterm_stub: a placeholder window; tvterm_view.cpp itself compiles to nothing there (no PTY).
 #   cast_player_stub: the cast player needs tvterm's emulator.
 #   micropolis_stub: replaces micropolis_bridge, the engine library the native target links.
+#   page_bridge: files and commands from the page around the desktop, and what it hears.
 set(WWDOS_WEB_STUBS
     web/tvterm_stub.cpp
     web/cast_player_stub.cpp
     web/micropolis_stub.cpp
+    web/page_bridge.cpp
 )

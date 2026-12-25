@@ -56,6 +56,12 @@
 #include <unistd.h>
 #include <algorithm>
 #include <csignal>
+#include "wild.h"
+#include "when_window.h"
+#ifdef __EMSCRIPTEN__
+#include "web/page_bridge.h"
+#endif
+
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
@@ -128,6 +134,12 @@ TWwdosApp::TWwdosApp() :
     // so they appear in the TV dialog and the CLI can resolve them immediately.
     syncModulePrimers();
 
+    auto openHerbarium = [this](const std::string& path, const std::string& title) {
+        TRect r(0, 0, 46, 22);
+        r.move(std::max(0, (deskTop->size.x - 46) / 2), std::max(0, (deskTop->size.y - 22) / 2));
+        api_open_text_view_path(*this, path, &r);
+        api_window_title(*this, lastRegisteredWindowId_, title);
+    };
 #ifdef __EMSCRIPTEN__
     // Browser build: no Unix socket API, no LLM engine, no saved layout. Open four
     // primers from the embedded library as the start screen and stop here.
@@ -138,9 +150,15 @@ TWwdosApp::TWwdosApp() :
         {"Wib&Wob",      "/modules/wibwob-2026/primers/face-wib-and-wob-small-pair.txt", 75, 5, 18, 11},
         {"the wibblers", "/modules/wibwob-2026/primers/being-wibblers-im-happy.txt",     20, 23, 24, 9},
     };
-    for (const auto &bw : bootScene)
+    page::takeFiles();
+    if (!page::startsEmpty()) for (const auto &bw : bootScene)
         openAnimationFilePath(bw.file, TRect(bw.x, bw.y, bw.x + bw.w, bw.y + bw.h), false, false, bw.title);
     wireSound();   // the machine's sound plays in the browser too (WebAudio, started on the first key or click)
+    sprites::findWindow = [this](const std::string& id) { return findWindowById(id); };
+    wild::openText = openHerbarium;
+    wild::heard = page::heard;
+    when::heard = page::heard;
+    wild::wake();
     return;
 #endif
 
@@ -168,6 +186,8 @@ TWwdosApp::TWwdosApp() :
 
     // The residents wake last, so the boot screen is in front (resident_life.cpp).
     life::wake();
+    wild::openText = openHerbarium;
+    wild::wake();
 }
 
 TDeskTop* TWwdosApp::initDeskTop(TRect r)
@@ -196,6 +216,7 @@ void TWwdosApp::run()
 {
     TApplication::run();
     ww::featuresStop(*this);
+    wild::close();
     life::close("exit");   // the self goes back to disk while the desktop still exists
     deskstatus::shutdown(g_closeHow);
 }
@@ -240,6 +261,7 @@ void TWwdosApp::getEvent(TEvent& event)
     // The key that wakes the residents or closes the boot screen is used up here, before it is
     // logged as the person's typing: it is logged once, as what it did.
     if (!fromPut && (event.what & (evKeyDown | evMouseDown))) deskstatus::personSeen();
+    if (!fromPut && (event.what & (evKeyDown | evMouseDown | evMouseWheel))) wild::personSeen();
     if (!fromPut && (event.what & (evKeyDown | evMouse))) life::consoleInput(event);
     resident::noteOrigin(event, fromPut);
     resident::afterBase(event);
@@ -260,6 +282,20 @@ void TWwdosApp::idle()
     ww::featuresScreenLift();   // idle work reads and draws the true screen
     TApplication::idle();
     stepSweep();
+#ifdef __EMSCRIPTEN__
+    page::poll([this](const std::string& name, const std::map<std::string, std::string>& kv) -> std::string {
+        if (name == "get_state") return api_get_state(*this);
+        if (name == "open_text") {
+            auto at = [&](const char* k) { auto it = kv.find(k); return it == kv.end() ? 0 : std::atoi(it->second.c_str()); };
+            TRect r(at("x"), at("y"), at("x") + std::max(12, at("w")), at("y") + std::max(5, at("h")));
+            std::string path = kv.count("path") ? kv.at("path") : "";
+            api_open_text_view_path(*this, path, &r);
+            return api_window_title(*this, lastRegisteredWindowId_, path.substr(path.rfind('/') + 1));
+        }
+        return exec_registry_command(*this, name, kv);
+    });
+#endif
+    wild::tick();         // before the sprites: it supplies their layer
     sprites::tick();
     deskmosh::tick();
     life::tick();
@@ -268,6 +304,7 @@ void TWwdosApp::idle()
     sound::poll();   // MIDI input to the synth (app/sound)
     if (g_quitSignal) {
         ww::featuresStop(*this);
+        wild::close();
         life::close(g_quitSignal == SIGTERM ? "SIGTERM" : "SIGHUP");
         g_closeHow = g_quitSignal == SIGTERM ? "SIGTERM" : "SIGHUP";
         g_quitSignal = 0;
@@ -296,6 +333,7 @@ void TWwdosApp::idle()
 // Menu commands that open a window by type. margin: cells left free at the sides and at the
 // top and bottom of the desk; 0 is the type's own size, centred.
 static const struct { ushort command; const char* type; int marginX, marginY; } kWindowMenu[] = {
+    {cmWhen, "when", 0, 0},
     {cmAnimatedBlocks, "blocks", 10, 5},
     {cmAnimatedGradient, "animated_gradient", 10, 5},
     {cmAnimatedScore, "score", 12, 6},
@@ -378,6 +416,7 @@ bool TWwdosApp::runCommand(ushort cmd, const TEvent& event)
     const TRect wide = deskInset(2, 1);
     std::string file;
     switch (cmd) {
+        case wild::cmWild: wild::handleCommand(cmd); break;
         // File
         case cmNewWindow: newTestWindow(); break;
         case cmNewGradientH: newGradientWindow(TGradientWindow::gtHorizontal); break;

@@ -25,6 +25,7 @@
 
 #include "desk_sprites.h"
 #include "ega_theme.h"
+#include "screen_text.h"
 
 #include <algorithm>
 #include <chrono>
@@ -44,6 +45,7 @@ extern int api_pan_y();
 namespace sprites {
 
 std::function<TWindow*(const std::string&)> findWindow;
+std::function<void(std::vector<LayerCell>&)> layer;
 
 namespace {
 
@@ -96,6 +98,8 @@ struct Sprite {
 
 std::vector<Sprite> g_sprites;           // draw order: later sprites are in front
 std::vector<TRun*> g_pool;
+std::vector<LayerCell> g_layer;
+std::vector<TScreenCell> g_under;
 std::string g_sig;
 long g_layouts = 0, g_ticks = 0;
 
@@ -142,7 +146,7 @@ const Frame& frameOf(const Sprite& s, Clock::time_point now) {
     return s.frames[(size_t)(secs * s.fps) % s.frames.size()];
 }
 
-struct Cell { int x, y; const std::string* ch; int fg, bg; };
+struct Cell { int x, y; const std::string* ch; int fg, bg; const std::string* expect = nullptr; };
 
 // The colour a cell shows when its glyph is a shade or a full block: the terminal draws ░ ▒ ▓ █ as the foreground
 // laid over the background at 25, 50, 75 and 100 percent. A sprite cell over one takes that mix as its background,
@@ -272,6 +276,11 @@ std::vector<Cell> wanted(Clock::time_point now) {
     TDeskTop* desk = TProgram::deskTop;
     if (!desk) return out;
     auto wins = windowsFrontToBack();
+    g_layer.clear();
+    if (layer) layer(g_layer);
+    for (auto& c : g_layer)
+        if (c.x >= 0 && c.y >= 0 && c.x < desk->size.x && c.y < desk->size.y)
+            out.push_back({c.x, c.y, &c.ch, c.fg, c.bg, c.expect.empty() ? nullptr : &c.expect});
     for (auto& s : g_sprites) {
         if (!s.shown || s.frames.empty()) continue;
         if (s.win && std::find(wins.begin(), wins.end(), s.win) == wins.end()) continue;   // closed or hidden
@@ -322,7 +331,7 @@ void place(bool force) {
     }
     auto cells = wanted(now);
     std::string sig;
-    for (auto& c : cells) { sig += std::to_string(c.x) + "," + std::to_string(c.y) + "," + *c.ch + "," + std::to_string(c.fg) + "," + std::to_string(c.bg) + ";"; }
+    for (auto& c : cells) { sig += std::to_string(c.x) + "," + std::to_string(c.y) + "," + *c.ch + (c.expect ? "?" : ",") + std::to_string(c.fg) + "," + std::to_string(c.bg) + ";"; }
     if (!force && sig == g_sig) return;
     g_sig = sig;
     ++g_layouts;
@@ -330,6 +339,9 @@ void place(bool force) {
     // Take every run down (hide redraws what was under it): the screen buffer then holds the cells
     // underneath, which give each sprite cell its background colour.
     for (auto* v : g_pool) if (v->state & sfVisible) v->hide();
+
+    if (layer && TScreen::screenBuffer)
+        g_under.assign(TScreen::screenBuffer, TScreen::screenBuffer + (size_t)TScreen::screenWidth * TScreen::screenHeight);
 
     int ox = desk->origin.x, oy = desk->origin.y;
     size_t used = 0;
@@ -348,6 +360,14 @@ void place(bool force) {
             const Cell& c = cells[k];
             int sx = c.x + ox, sy = c.y + oy;
             TColorAttr a;
+            if (c.expect) {
+                const TScreenCell& under = TScreen::screenBuffer[sy * TScreen::screenWidth + sx];
+                if (ww::cellText(under) != *c.expect) {   // the text has moved on: leave the cell as it is
+                    v->cells.push_back(ww::cellText(under));
+                    v->attrs.push_back(under.attribute);
+                    continue;
+                }
+            }
             if (c.bg >= 0) a = TColorAttr(TColorBIOS(c.fg & 15), TColorBIOS(c.bg & 15));
             else {
                 const TScreenCell& under = TScreen::screenBuffer[sy * TScreen::screenWidth + sx];
@@ -408,7 +428,23 @@ bool backgroundUnder(const TScreenCell& cell, TColorRGB& out) {
     return shadeMix(cell, out) || rgbOf(cell.attribute.getBackground(), out);
 }
 
-void layout() { if (!g_sprites.empty() || !g_sig.empty()) place(false); }
+const std::vector<TScreenCell>& underneath() {
+    size_t n = (size_t)TScreen::screenWidth * TScreen::screenHeight;
+    if (!TScreen::screenBuffer) return g_under;
+    if (g_under.size() != n) g_under.assign(TScreen::screenBuffer, TScreen::screenBuffer + n);
+    // The screen has the truth except where a run covers it; there the last layout's copy stands.
+    std::vector<TScreenCell> now(TScreen::screenBuffer, TScreen::screenBuffer + n);
+    for (auto* v : g_pool)
+        if (v->state & sfVisible)
+            for (int x = v->origin.x; x < v->origin.x + v->size.x; ++x) {
+                size_t i = (size_t)v->origin.y * TScreen::screenWidth + x;
+                if (i < n) now[i] = g_under[i];
+            }
+    g_under.swap(now);
+    return g_under;
+}
+
+void layout() { if (!g_sprites.empty() || !g_sig.empty() || layer) place(false); }
 
 void tick() { ++g_ticks; layout(); }
 

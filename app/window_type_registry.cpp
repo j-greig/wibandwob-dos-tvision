@@ -2,6 +2,7 @@
 // Keeps api_ipc.cpp free of per-type knowledge: adding a new type only requires
 // a new entry in the k_specs table below.
 
+#include "when_window.h"
 #include "window_type_registry.h"
 #include "app_api.h"
 #include "command_params.h"
@@ -68,6 +69,14 @@ static const char* spawn_frame_player(TWwdosApp& app, const KV& kv) {
     TRect r;
     api_open_animation_path(app, p.str("path"), p.bounds(r), p.on("frameless"), p.on("shadowless"), p.str("title"));
     return nullptr;
+}
+
+static const char* spawn_when(TWwdosApp& app, const KV& kv) {
+    TRect r;
+    const std::string age = Params(kv).str("age");
+    if (!age.empty() && !when::isAge(age)) return when::kNoAge;
+    TWindow* w = api_open_window_type(app, *find_window_type_by_name("when"), opt_bounds(kv, r));
+    return age.empty() ? nullptr : when::setAge(w, age);
 }
 
 static const char* spawn_hill(TWwdosApp& app, const KV& kv) {
@@ -184,6 +193,7 @@ static const WindowTypeSpec k_specs[] = {
     { "generative_lab", nullptr, holds<TGenerativeLabView>, createGenerativeLabWindow, 96, 30 },
     { "monster_portal", nullptr, nullptr, createGenerativeMonsterPortalWindow, 96, 30 },
     { "hill", spawn_hill, nullptr, createHillWindow, 80, 48 },
+    { "when", spawn_when, nullptr, createWhenWindow, 44, 26 },
     { "paint", spawns<api_spawn_paint>, isA<TPaintWindow> },
     { "micropolis_ascii", nullptr, holds<TMicropolisAsciiView>, createMicropolisAsciiWindow, 110, 34 },
     { "terminal", spawns<api_spawn_terminal>, isA<TWibWobTerminalWindow> },

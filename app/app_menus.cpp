@@ -23,6 +23,7 @@
 #include "room_chat_view.h"
 #include "terminal_transport.h"
 #include "tvterm_view.h"
+#include "wild.h"
 
 #include <algorithm>
 
@@ -100,6 +101,7 @@ TMenuBar* TWwdosApp::initMenuBar(TRect r)
             figletFontMenu() +
         *new TSubMenu("~V~iew", kbAltV) +
             *new TMenuItem("Pan Home", cmPanHome, kbAltHome, hcNoContext, "Alt-Home") +
+            *new TMenuItem("Leave It Alone", wild::cmWild, kbNoKey) +
             *new TMenuItem("ASCII Grid ~D~emo", cmAsciiGridDemo, kbNoKey) +
             *new TMenuItem("~A~nimated Blocks", cmAnimatedBlocks, kbNoKey) +
             *new TMenuItem("Animated Gradie~n~t", cmAnimatedGradient, kbNoKey) +
@@ -112,6 +114,7 @@ TMenuBar* TWwdosApp::initMenuBar(TRect r)
             *new TMenuItem("C~u~be Spinner (Generative)", cmCubeField, kbNoKey) +
             *new TMenuItem("Monster ~P~ortal (Generative)", cmMonsterPortal, kbNoKey) +
             *new TMenuItem("The Hill", cmHill, kbNoKey) +
+            *new TMenuItem("The Same Spot, Another Time", cmWhen, kbNoKey) +
             *new TMenuItem("Monster Ve~r~se (Generative)", cmMonsterVerse, kbNoKey) +
             *new TMenuItem("Monster Cam (Emo~j~i)", cmMonsterCam, kbNoKey) +
             *new TMenuItem("~B~ackrooms TV", cmBackroomsTv, kbNoKey) +

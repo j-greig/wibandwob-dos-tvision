@@ -1,0 +1,154 @@
+<!-- The wild as a page (docs/wild.md): kernel/tools/make_page.py wild puts this in front of the built desktop. -->
+<title>Back in five minutes</title>
+<meta name="claude:search" content="A small text-mode desktop with a few notes open on it that goes back to nature when nobody touches it. Words come loose from the notes and grow into grass, flowers, vines and trees, and it keeps growing between visits. Write a note, leave, and come back to see what it has become. A generative garden, a screensaver and an idle game in one.">
+<style>
+  :root { color-scheme: dark; }
+  body { background: #0000aa !important; }
+  #term { image-rendering: auto !important; }
+  #boot { display: none; }
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; height: 56px; display: flex; gap: 1px; background: #000; z-index: 3; }
+  #bar button { flex: 1 1 0; min-width: 0; border: 0; background: #aaa; color: #000; font: 16px/1.1 ui-monospace, Menlo, Consolas, monospace; padding: 0 4px; cursor: pointer; }
+  #bar button:active, #bar button[aria-pressed=true] { background: #00aa00; color: #000; }
+  #bar button:focus-visible, #paper button:focus-visible, #paper textarea:focus-visible { outline: 3px solid #ffff55; outline-offset: -3px; }
+  #bar button:disabled { color: #555; }
+  #paper { position: fixed; inset: 0; z-index: 4; display: none; place-items: center; background: rgba(0,0,0,.55); padding: 12px; box-sizing: border-box; }
+  #paper.open { display: grid; }
+  #paper form { width: min(440px, 100%); background: #aaa; color: #000; border: 4px double #000; padding: 12px; box-sizing: border-box; font: 16px/1.4 ui-monospace, Menlo, Consolas, monospace; }
+  #paper textarea { width: 100%; height: 9.5em; box-sizing: border-box; border: 0; background: #fff; color: #000; font: inherit; padding: 8px; resize: none; }
+  #paper div { display: flex; gap: 8px; margin-top: 10px; }
+  #paper button { flex: 1; min-height: 44px; border: 0; background: #0000aa; color: #fff; font: inherit; cursor: pointer; }
+</style>
+<div id="bar">
+  <button id="leave" type="button">leave a note</button>
+  <button id="month" type="button">go out for a month</button>
+  <button id="sound" type="button" aria-pressed="false">sound</button>
+</div>
+<div id="paper"><form id="noteform">
+  <label for="notetext">What does the note say?</label>
+  <textarea id="notetext" maxlength="400" autocomplete="off"></textarea>
+  <div><button type="submit">leave it here</button><button type="button" id="keep">never mind</button></div>
+</form></div>
+<script>
+(function () {
+  var KEY = 'back-in-five-minutes', HOME = '/home/web_user/.wwdos/', BAR = 56;
+  var $ = function (id) { return document.getElementById(id); };
+  var kept = null;
+  try { kept = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+  if (!kept || !kept.notes) kept = null;
+
+  // ---- the size: at least 60 cells across and about 46 down, whatever the screen ----
+  var w = Math.max(320, innerWidth), h = Math.max(400, innerHeight - BAR);
+  var across = Math.max(60, Math.ceil(w * 92 / h)), down = Math.floor(h / (w / across * 2));
+  var notes = kept ? kept.notes : [
+    { name: 'BACK IN FIVE MINUTES.TXT', x: 3, y: down * .16, w: 42, h: 9, text: 'we have gone out for five minutes.\nthe kettle is on. please do not touch\nanything, it is all exactly where we\nwant it. if the telephone rings it is\nonly the moon, tell her we said yes.\nscramble has been fed. scramble will\nsay she has not been fed.\n' },
+    { name: 'THINGS TO DO.TXT', x: across - 33, y: down * .42, w: 31, h: 9, text: 'mend the ladder\nwrite to the lighthouse\nlearn the names of birds\nask the river about tuesday\nstop making lists\n' },
+    { name: 'SHOPPING.TXT', x: 5, y: down * .66, w: 22, h: 7, text: 'butter\nstring\neleven eggs\na longer afternoon\n' }
+  ];
+  notes.forEach(function (n) { n.x = Math.round(n.x); n.y = Math.round(n.y); });
+  function open(n) {
+    n.x = Math.max(0, Math.min(across - n.w, n.x)); n.y = Math.max(0, Math.min(down - 3 - n.h, n.y));
+    return ['open_text', { path: '/desk/' + n.name, x: n.x, y: n.y, w: n.w, h: n.h }];
+  }
+  var files = {};
+  notes.forEach(function (n) { files['/desk/' + n.name] = n.text; });
+  files[HOME + 'WILD.TXT'] = kept && kept.wild || '';
+  var queue = [['set_theme_variant', { variant: 'ega' }]].concat(notes.map(open), [['wild', { on: 1, still: 5, speed: 1 }]]);
+
+  function send(name, args) { var m = window.wwdosModule; if (m) { m.wwdosCommands.push([name, args || {}]); if (m.wwdosWake) m.wwdosWake(); } }
+  function answer(name, text) {
+    if (name === '@read' && text.indexOf('wild\t') > 0) { state.wild = text; keep(); }
+    if (name === 'get_state') try {
+      (JSON.parse(text).windows || []).forEach(function (o) {
+        notes.forEach(function (n) { if (String(o.title).indexOf(n.name) === 0) { n.x = o.x; n.y = o.y; n.w = o.width || o.w || n.w; n.h = o.height || o.h || n.h; } });
+      });
+    } catch (e) {}
+    if (window.wildAnswers) window.wildAnswers.push([name, text]);
+  }
+  var state = { wild: kept && kept.wild || '' };
+  function keep() { try { localStorage.setItem(KEY, JSON.stringify({ notes: notes, wild: state.wild })); } catch (e) {} }
+  function save() { send('get_state'); send('wild'); send('@read', { path: HOME + 'WILD.TXT' }); }
+  setInterval(save, 15000);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) save(); });
+
+  window.wwdosOpts = { scale: 2, below: BAR, fit: { cols: across }, empty: true, files: files, commands: queue, answer: answer, heard: heard };
+
+  // ---- the buttons ----
+  var away = 0;
+  $('month').onclick = function () {
+    if (away) return;
+    var b = this; b.disabled = true; b.textContent = 'out'; canvasOnly(true);
+    send('wild', { speed: 172800 });                       // thirty days in fifteen seconds
+    away = setTimeout(function () { away = 0; send('wild', { speed: 1 }); b.disabled = false; b.textContent = 'go out for a month'; save(); }, 15000);
+  };
+  function canvasOnly() { var a = document.activeElement; if (a && a.blur) a.blur(); }
+  $('leave').onclick = function () { $('paper').classList.add('open'); $('notetext').focus(); };
+  function shut() { $('paper').classList.remove('open'); $('notetext').value = ''; $('term').focus(); }
+  $('keep').onclick = shut;
+  $('paper').addEventListener('keydown', function (e) { if (e.key === 'Escape') shut(); });
+  // The desktop listens for keys on the window; while a note is being written they are the note's.
+  ['keydown', 'keyup', 'paste'].forEach(function (k) { window.addEventListener(k, function (e) { if (e.target.closest && e.target.closest('#paper, #bar')) e.stopImmediatePropagation(); }); });
+  $('noteform').onsubmit = function (e) {
+    e.preventDefault();
+    var text = $('notetext').value.replace(/[^\x20-\x7e\n]/g, function (c) { return { '\u2019': "'", '\u2018': "'", '\u201c': '"', '\u201d': '"' }[c] || ''; }).trim();
+    if (!text) { shut(); return; }
+    var width = 32, lines = [];
+    text.split('\n').forEach(function (l) {
+      var cur = '';
+      l.split(/\s+/).forEach(function (word) {
+        while (word.length > width) { if (cur) lines.push(cur); lines.push(word.slice(0, width)); word = word.slice(width); cur = ''; }
+        if ((cur + ' ' + word).length > width) { lines.push(cur); cur = word; } else cur = cur ? cur + ' ' + word : word;
+      });
+      lines.push(cur);
+    });
+    var name, k = 1;
+    do { name = (k > 1 ? 'NOTE ' + k : 'NOTE') + '.TXT'; k++; } while (notes.some(function (n) { return n.name === name; }));
+    var n = { name: name, text: lines.join('\n') + '\n', w: width + 5, h: Math.min(14, lines.length + 2) };
+    var best = 1e9;                                        // the spot that covers the least of the other notes
+    for (var tries = 0; tries < 60; tries++) {
+      var x = Math.round(Math.random() * (across - n.w)), y = Math.round(down * .12 + Math.random() * (down * .75 - n.h)), over = 0;
+      notes.forEach(function (o) { over += Math.max(0, Math.min(x + n.w, o.x + o.w) - Math.max(x, o.x)) * Math.max(0, Math.min(y + n.h, o.y + o.h) - Math.max(y, o.y)); });
+      if (over < best) { best = over; n.x = x; n.y = y; }
+    }
+    notes.push(n);
+    if (notes.length > 8) { notes.splice(3, 1); }
+    send('@write', { path: '/desk/' + name, text: n.text });
+    var o = open(n); send(o[0], o[1]);
+    shut(); save();
+  };
+
+  // ---- the sound: only what happens on the desk ----
+  var ac = null, out = null, SCALE = [0, 2, 4, 7, 9], count = 0;
+  $('sound').onclick = function () {
+    if (!ac) {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      var comp = ac.createDynamicsCompressor(), echo = ac.createDelay(2), back = ac.createGain();
+      out = ac.createGain(); out.gain.value = 0; echo.delayTime.value = .47; back.gain.value = .42;
+      out.connect(comp); out.connect(echo); echo.connect(back); back.connect(echo); back.connect(comp); comp.connect(ac.destination);
+    }
+    ac.resume();
+    var on = this.getAttribute('aria-pressed') !== 'true';
+    this.setAttribute('aria-pressed', on);
+    out.gain.setTargetAtTime(on ? .7 : 0, ac.currentTime, .1);
+  };
+  function tone(f, len, vol, type, bend) {
+    var o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + Math.random() * .03;
+    o.type = type || 'sine'; o.frequency.setValueAtTime(f, t); if (bend) o.frequency.exponentialRampToValueAtTime(f * bend, t + len * .6);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .008); g.gain.exponentialRampToValueAtTime(.0001, t + len);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + len + .05);
+  }
+  function note(i) { return 146.83 * Math.pow(2, (SCALE[((i % 5) + 5) % 5] + 12 * Math.floor(i / 5)) / 12); }
+  setInterval(function () { count = 0; }, 250);
+  function heard(what) {
+    var a = what.split(' ');
+    if (window.wildHeard) window.wildHeard.push(what);
+    if (!ac || $('sound').getAttribute('aria-pressed') !== 'true' || count++ > 5) return;
+    var n = 0, s = a[1] || ''; for (var i = 0; i < s.length; i++) n += s.charCodeAt(i);
+    if (a[0] === 'sow') tone(note(n % 10), 1.6, .16, 'triangle');
+    else if (a[0] === 'bloom') { tone(note(10 + n % 5), 2.4, .1); tone(note(12 + n % 5), 2.4, .07); }
+    else if (a[0] === 'cross') [0, 2, 4].forEach(function (k) { tone(note(8 + n % 5 + k), 3, .08); });
+    else if (a[0] === 'home') tone(note(n % 5), 1.2, .08, 'sine', .75);
+    else if (a[0] === 'drip') tone(2400 / Math.sqrt(Math.max(6, +a[3] || 20)), .16, .05, 'sine', 1.5);
+    else if (a[0] === 'bird') [0, .09, .2].forEach(function (d) { setTimeout(function () { tone(2100 + n % 5 * 170, .1, .035, 'sine', 1.35); }, d * 1000); });
+  }
+})();
+</script>

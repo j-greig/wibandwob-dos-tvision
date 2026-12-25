@@ -48,6 +48,7 @@ const ushort cmTorusField = 152;
 const ushort cmCubeField = 153;
 const ushort cmMonsterPortal = 154;
 const ushort cmHill = 157;
+const ushort cmWhen = 9979;              // View > The Same Spot, Another Time (when_window.cpp)
 const ushort cmMonsterVerse = 155;
 const ushort cmMonsterCam   = 156;
 

@@ -1,5 +1,7 @@
 // The commands a person, a resident or an agent runs by name. One table: a command is declared once, with its
 // description, what it needs and what runs it. To add one from outside, see desk_feature.h.
+#include "wild.h"
+#include "when_window.h"
 #include "command_registry.h"
 
 #include "app_api.h"
@@ -99,14 +101,15 @@ std::string patternMode(Call& c) {
 }
 
 // open_<type> for every window that needs only its bounds (window_type_registry.cpp), named in the table or not.
-std::string openTypeNamed(TWwdosApp& app, const std::string& type) {
+// A type with arguments of its own gets them; the rest open at their own size.
+std::string openTypeNamed(TWwdosApp& app, const std::string& type, const std::map<std::string, std::string>& kv) {
     const WindowTypeSpec* spec = find_window_type_by_name(type);
     if (!spec || !spec->create) return "err unknown command";
-    spec->open(app, {});
-    return "ok";
+    const char* err = spec->open(app, spec->spawn ? kv : std::map<std::string, std::string>{});
+    return err ? err : "ok";
 }
-std::string openType(Call& c) { return openTypeNamed(c.app, c.name.substr(5)); }
-std::string openApps(Call& c) { return openTypeNamed(c.app, "app_launcher"); }
+std::string openType(Call& c) { return openTypeNamed(c.app, c.name.substr(5), c.kv); }
+std::string openApps(Call& c) { return openTypeNamed(c.app, "app_launcher", c.kv); }
 
 std::string openHill(Call& c) {
     const char* err = find_window_type_by_name("hill")->open(c.app, c.kv);
@@ -292,6 +295,12 @@ const Command kCommands[] = {
     {"open_monster_verse", "", openType, false, "Open Monster Verse eldritch poetry"},
     {"open_hill", "", openHill, false, "Open the Hill: a sentence Wib&Wob climb by taking words out of it (path=FILE climbs your own text, [brackets] marking what can go)"},
     {"open_monster_portal", "", openType, false, "Open Monster Portal dimensional rift"},
+    {"open_when", "", openType, false, "Open a window onto one place at another time (docs/when.md): age= one of when_state's ages; moving the window looks along the place"},
+    {"when_state", "", named<when::command>, false, "The windows onto the place, the words left there and who is waiting, and the names of the ages"},
+    {"when_turn", "", named<when::command>, false, "Turn a window (id=, or the one in front) to another age=, or by=N ages"},
+    {"when_leave", "", named<when::command>, false, "Leave a word= of up to 10 letters at an age= (x= along the place): every later age has always known it"},
+    {"when_put", "", named<when::command>, false, "Put who=wib|wob at an age= and x=, with says= and walking=1; gone=1 takes them away"},
+    {"when_clear", "", named<when::command>, false, "Nobody is waiting and no word was ever left"},
     {"open_browser", "", opens<api_spawn_browser>, false, "Open the in-terminal web browser"},
     {"open_figlet_text", "", openFigletText, false, "Open a FIGlet text window (optional text, font params; defaults to 'Hello' in 'standard')"},
     {"open_text_editor", "", openTextEditor, false, "Open a text editor window (optional title param)"},
@@ -376,6 +385,13 @@ const Command kCommands[] = {
     {"sprite", "", named<api_sprite_command>, true, "Put or change a desk sprite (docs/desk-sprites.md): name=, text= rows (primer form: optional FPS=n line, frames split by a ---- line), win= window id (x,y are then cells inside its frame) or none (world cells), x= y=, to_x= to_y= ms= arc= to move, fg= bg=, air=0|1|2, loop=, show=, front=1; returns sprite_state"},
     {"sprite_clear", "", named<api_sprite_command>, false, "Remove the desk sprite name=, or every sprite"},
     {"sprite_state", "", named<api_sprite_command>, false, "Every desk sprite: name, win, x, y, w, h, frames, moving, air"},
+    {"wild", "", named<wild::command>, false, "The wild (docs/wild.md): a desktop left alone goes back to nature. on=1|0; speed=N (days pass N times faster), skip=DAYS, date=YYYY-MM-DD (the season), sky=clear|rain|snow|wind|auto, still=SECONDS of nobody before words come loose, seed=N; returns wild_state"},
+    {"wild_state", "", named<wild::command>, false, "What is growing: days alone, date, sky, every plant with its word, kind, source window, place and share grown, and the creatures"},
+    {"wild_loose", "", named<wild::command>, false, "Let one word go from a window's text (word=, id= window, row= col= in it, now=1 with no flight, to= window id or floor, at= column there, as=grass|mushroom|flower|fern|vine|tree|pine)"},
+    {"wild_home", "", named<wild::command>, false, "Send words home, their plants gone: word=, id= the window they left, row= col= where they were in it (wild_state gives them); all of them with nothing named"},
+    {"wild_visit", "", named<wild::command>, false, "Send a creature: who=bird|bee|snail|deer"},
+    {"wild_harvest", "", named<wild::command>, false, "Write what has flowered, and the words crossed from two, to HERBARIUM.TXT and open it"},
+    {"wild_clear", "", named<wild::command>, false, "Every word goes home and nothing is growing"},
     {"pan_state", "", [](Call&) { return api_pan_state(); }, false,
         "Camera offset {x,y}, the viewport rect and the world bounding box of all windows (world = screen + offset)"},
     {"look_glance", "", reads<resident::cmdGlance>, false, "Every window, one line each: id, type, title, rect, z, owner, whether the person can see it (seen all|part|none), one sentence of state; reader= adds what changed since that reader last looked. Changes nothing"},
