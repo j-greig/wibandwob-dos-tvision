@@ -1,4 +1,4 @@
-// The image viewer by itself, as two programs (ASCII_IMAGE_VIEWER.md):
+// The image viewer by itself, as two programs:
 //   tv_ascii_view <image.(png|jpg)>              ascii_image_view.cpp filling the screen
 //   ascii_dump <image.(png|jpg)> [cols rows]     the picture on stdout; built without TVISION_AVAILABLE
 #ifdef TVISION_AVAILABLE

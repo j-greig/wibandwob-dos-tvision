@@ -139,8 +139,7 @@ template <typename WindowType>
 static bool isA(TWindow* w) { return dynamic_cast<WindowType*>(w) != nullptr; }
 
 static bool match_test_pattern(TWindow*) {
-    // TTestPatternWindow/TTestPatternView are local to wwdos_app.cpp.
-    // The app falls back to this registry's first entry when no matcher hits.
+    // Not matched here: the app falls back to this registry's first entry when no matcher hits.
     return false;
 }
 

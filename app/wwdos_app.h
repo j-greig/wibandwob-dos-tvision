@@ -12,8 +12,7 @@
 //   api_desktop.cpp     theme, texture and gallery mode
 //   game_terminals.cpp  the shells Rogue and Deep Signal open
 //   pan_mode.cpp        the camera over the desk
-// An api_* function is declared where it is called (command_registry.cpp, api_ipc.cpp,
-// window_type_registry.cpp), so its signature must match there; the ones below are shared by these files.
+// The api_* functions are declared in app_api.h; the ones below are shared by these files alone.
 #pragma once
 
 #define Uses_TApplication

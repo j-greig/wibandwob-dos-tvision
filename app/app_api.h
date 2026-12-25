@@ -1,5 +1,5 @@
 // What the desktop does for the command registry, the socket and the window types: every api_ function is
-// defined in wwdos_app.cpp. One that returns a string answers as its command does ("ok", "err ...", or JSON).
+// defined in api_*.cpp, or beside what it opens. One that returns a string answers as its command does ("ok", "err ...", or JSON).
 #pragma once
 
 #include <cstdint>

@@ -7,7 +7,7 @@ part works.
 
 | you want | look in |
 |---|---|
-| the application, menus, workspaces, the event loop | `app/wwdos_app.cpp` |
+| the application and its event loop; which file holds menus, workspaces and the rest | `app/wwdos_app.cpp`; the list at the top of `app/wwdos_app.h` |
 | which files are built | `app/sources.cmake`, one list for the terminal and browser builds |
 | every command and its description | `app/command_registry.cpp` |
 | the Unix socket: reading, authentication, dispatch | `app/api_ipc.cpp` |
@@ -15,10 +15,12 @@ part works.
 | palettes and window colours | `app/ega_theme.cpp` |
 | the screen as text, screenshots, `desk_record` | `app/screen_text.cpp` |
 | terminals: the window, pause and resume, casts | `app/tvterm_view.cpp`, `app/terminal_transport.cpp`, `app/cast_record.cpp`, `app/cast_player.cpp` |
-| the camera over an unbounded desk | `app/wwdos_app.cpp` (`pan`), `docs/pan-mode.md` |
+| the camera over an unbounded desk | `app/pan_mode.cpp`, `docs/pan-mode.md` |
 | what the desk tells its host terminal and hears from Rex | `app/program_status.cpp`, `app/desk_status.cpp`, `app/rex_sense.cpp` |
 | the desktop broken in time with a beat | `app/desk_mosh.cpp` |
 | text figures walking over the desk | `app/desk_sprites.cpp` |
+| Scramble asleep on the warm window; weather; undo; what moved while you were away; the layout check | `app/warm_spot.cpp`, `app/desk_weather.cpp`, `app/desk_undo.cpp`, `app/came_back.cpp`, `app/layout_check.cpp` |
+| a drawing left for the next person, the residents' notebooks | `app/leave_window.cpp`, `app/notebook_window.cpp` |
 | paint, Micropolis | `app/paint/`, `app/micropolis/` |
 | chat with a model: providers, the Node bridge | `app/llm/`, `app/wibwob_view.cpp`, `docs/architecture/chat-message-flow.md` |
 | Scramble the cat | `app/scramble_engine.cpp`, `app/scramble_view.cpp` |

@@ -12,7 +12,7 @@
 
 #include "wibwob_background.h"
 
-// Must match constants in wwdos_app.cpp
+// The numbers app_commands.h gives them
 static const ushort cmDeskPresetBase = 260;
 static const ushort cmDeskGallery = 271;   // 260..270 are the presets (ega_solid is 270)
 

@@ -17,7 +17,7 @@
 
 namespace {
 
-// The values wwdos_app.cpp gives them.
+// The values app_commands.h gives them.
 const ushort cmCtxToggleShadow = 250, cmCtxClearTitle = 251, cmCtxToggleFrame = 252, cmCtxGalleryToggle = 253;
 
 TMenuItem* item(const char* name, ushort command, TMenuItem* next = nullptr) {
