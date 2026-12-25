@@ -344,6 +344,18 @@ def tilde(d):
     R.check(on_screen(d, "cd ~/desk ~tilde~ end"), "the editor draws every ~")
 
 
+def apikey(d):
+    d.person_keys("M-t")
+    time.sleep(0.3)
+    d.person_keys("k")
+    R.check(on_screen(d, "Anthropic API key"), "the API Key dialog opens")
+    d.person_type("typed-at-once")
+    R.check(on_screen(d, "typed-at-once"), "what is typed at once goes into the key line")
+    d.person_keys("Escape")
+    time.sleep(0.8)
+    R.check(answers(d, "get_canvas_size").startswith("{"), "Esc closes it")
+
+
 def menu(d):
     d.person_keys("M-v")
     time.sleep(0.3)
@@ -360,7 +372,7 @@ def menu(d):
     R.check("snake" in [w["type"] for w in d.j("look_glance")["windows"]], "View, Games, S is Snake")
 
 
-ONE_WINDOW = {f.__name__: f for f in (hill, snake, paint, launcher, tilde)}
+ONE_WINDOW = {f.__name__: f for f in (hill, snake, paint, launcher, tilde, apikey)}
 
 if __name__ == "__main__":
     named = {"shell": group_shell, "workspace": group_workspace, "signal": group_signal,

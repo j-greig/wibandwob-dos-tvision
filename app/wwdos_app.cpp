@@ -628,6 +628,7 @@ void TWwdosApp::showApiKeyDialog()
     dlg->insert(new TStaticText(TRect(3, 8, 53, 9), "See Help > API Key Help for details."));
     dlg->insert(new TButton(TRect(12, 10, 24, 12), "~O~K", cmOK, bfDefault));
     dlg->insert(new TButton(TRect(30, 10, 42, 12), "Cancel", cmCancel, bfNormal));
+    input->select();   // or the last one inserted has the keys
     const bool chosen = deskTop->execView(dlg) == cmOK;
     char typed[256] = "";
     if (chosen) input->getData(typed);
