@@ -12,6 +12,10 @@ set(TV_COMMON_SOURCES
     api_ipc.cpp
     command_registry.cpp
     desk_feature.cpp
+    desk_arrange.cpp
+    desk_undo.cpp
+    came_back.cpp
+    layout_check.cpp
     resident_input.cpp
     resident_senses.cpp
     resident_acts.cpp
