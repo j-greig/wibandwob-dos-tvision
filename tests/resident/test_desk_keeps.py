@@ -10,7 +10,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from resident_lib import REPO, Desk  # noqa: E402
+from resident_lib import REPO, Desk, no_model_env  # noqa: E402
 
 bad = 0
 
@@ -27,8 +27,7 @@ def newest(pattern, since):
 
 
 name = os.environ.get("KEEPS_TEST_NAME", f"keepstest{os.getpid()}")
-path = ":".join(p for p in os.environ["PATH"].split(":") if not os.path.exists(os.path.join(p, "claude")))
-d = Desk(name, env={"PATH": path, "WWDOS_SOUND_OUT": "null"}).start()
+d = Desk(name, env={"PATH": no_model_env()["PATH"], "WWDOS_SOUND_OUT": "null"}).start()
 made = []
 try:
     # Close All leaves Scramble; anyone can close her window by name, and the app must not go on talking to it.

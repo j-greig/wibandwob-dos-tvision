@@ -78,7 +78,7 @@ def main():
                      "text": "HELLO"}
             for label, bounds in (("default", {}), ("bounds", {"x": 7, "y": 3, "w": 60, "h": 20}), ("small", {"x": 1, "y": 1, "w": 5, "h": 3})):
                 say(f"create {t['type']} {label}", d.ipc("create_window", type=t["type"], **extra, **bounds))
-                say(f"  windows", json.dumps(windows()))
+                say("  windows", json.dumps(windows()))
             clear()
 
         # The menus' own way of opening windows: a command number in the event queue.

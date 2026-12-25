@@ -12,12 +12,65 @@ import shlex
 import subprocess
 import sys
 import time
+import traceback
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(REPO, "tools"))
 import deskipc  # noqa: E402
 
 DEFAULT_BIN = os.path.join(REPO, "build-resident", "app", "wwdos")
+SYS_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
+# A desktop that cannot reach a model: no claude CLI on PATH and no key.
+NO_LLM = {"PATH": SYS_PATH, "ANTHROPIC_API_KEY": ""}
+
+FAKE_CLAUDE = r"""#!/bin/sh
+# A stand-in for the claude CLI: says it is logged in, logs each call, answers with a canned reply.
+if [ "$1" = "auth" ]; then echo '{"loggedIn": true, "email": "test@example.invalid", "authMethod": "test"}'; exit 0; fi
+for a in "$@"; do printf '%s\n' "<$a>"; done > "$FAKE_DIR/args.txt"
+cat "$FAKE_DIR/reply.txt"
+"""
+
+
+def wait(cond, timeout=10.0, step=0.1):
+    """Ask cond until it answers something true (returned) or the time is up (None)."""
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        v = cond()
+        if v:
+            return v
+        time.sleep(step)
+    return None
+
+
+def no_model_env():
+    """This shell's PATH without the claude CLI, for a desktop that needs the rest of it."""
+    path = ":".join(p for p in os.environ.get("PATH", "").split(":")
+                    if not os.path.exists(os.path.join(p, "claude")))
+    return {"PATH": path, "ANTHROPIC_API_KEY": ""}
+
+
+class FakeClaude:
+    """A stand-in claude CLI in a directory of its own; env puts it first on a desktop's PATH."""
+    def __init__(self, name, script=FAKE_CLAUDE):
+        self.dir = f"/tmp/wibwob_{name}_fake"
+        os.makedirs(self.dir, exist_ok=True)
+        self.write("claude", script)
+        os.chmod(f"{self.dir}/claude", 0o755)
+        self.reply("nothing yet\n")
+        self.env = {**NO_LLM, "PATH": f"{self.dir}:{SYS_PATH}", "FAKE_DIR": self.dir}
+
+    def write(self, name, text):
+        with open(f"{self.dir}/{name}", "w") as f:
+            f.write(text)
+
+    def reply(self, text):
+        """What the next call answers."""
+        self.write("reply.txt", text)
+
+    def args(self):
+        """The arguments of the last call, one <...> a line."""
+        path = f"{self.dir}/args.txt"
+        return open(path).read() if os.path.exists(path) else ""
 
 
 class Desk:
@@ -41,25 +94,20 @@ class Desk:
                f"{self.binary} 2>{self.log}")
         subprocess.run(["tmux", "-L", self.name, "new-session", "-d", "-s", self.name,
                         "-x", str(self.cols), "-y", str(self.rows), cmd], check=True)
-        t0 = time.time()
-        while time.time() - t0 < timeout:
+
+        def answers():
             try:
-                if self.ipc("get_canvas_size"):
-                    return self
+                return self.ipc("get_canvas_size")
             except OSError:
-                pass
-            time.sleep(0.1)
+                return None
+        if wait(answers, timeout):
+            return self
         raise RuntimeError(f"desktop {self.name} did not start ({self.binary})")
 
     def quit(self, timeout=10.0):
         """The person chooses Exit (Alt+X); returns True when the app has ended."""
         self.person_keys("M-x")
-        t0 = time.time()
-        while time.time() - t0 < timeout:
-            if not self.alive():
-                return True
-            time.sleep(0.1)
-        return False
+        return bool(wait(lambda: not self.alive(), timeout))
 
     def stop(self):
         subprocess.run(["tmux", "-L", self.name, "kill-server"],
@@ -131,6 +179,21 @@ class Desk:
             time.sleep(0.05)
         raise AssertionError(f"resident items {sorted(want - set(got))[:10]}... not done in {timeout}s")
 
+    def queue(self, cmd, **kv):
+        """Queue a resident command and wait for every item it queued; return (reply, log entries by seq)."""
+        r = self.ipc(cmd, **kv)
+        j = json.loads(r) if r.startswith("{") else {}
+        if not j.get("ok"):
+            return r, {}
+        return j, self.wait_seqs(j["first"], j["last"])
+
+    def wait_text(self, wid, needle, timeout=6.0):
+        """Wait until a line of the window holds needle."""
+        def holds():
+            r = self.ipc("window_text", id=wid)
+            return r.startswith("{") and any(needle in l for l in json.loads(r)["lines"])
+        return bool(wait(holds, timeout, 0.15))
+
     # ---------------------------------------------------------------- the person
     def person_text(self, text):
         subprocess.run(["tmux", "-L", self.name, "send-keys", "-t", self.name, "-l", text], check=True)
@@ -151,10 +214,23 @@ class Desk:
         end = "m" if kind == "up" else "M"
         self.person_text(f"\x1b[<{code};{x + 1};{y + 1}{end}")
 
+    def console_menu(self, letter):
+        """The person chooses an item of Tools > Residents (Alt+T, s, then its letter)."""
+        for key in ("M-t", "s"):
+            self.person_keys(key)
+            time.sleep(0.3)
+        self.person_keys(letter)
+
+    def _capture(self, *flags):
+        return subprocess.run(["tmux", "-L", self.name, "capture-pane", "-p", "-N", *flags, "-t", self.name],
+                              capture_output=True, text=True).stdout
+
     def screen(self):
-        r = subprocess.run(["tmux", "-L", self.name, "capture-pane", "-p", "-N", "-t", self.name],
-                           capture_output=True, text=True)
-        return r.stdout.split("\n")
+        return self._capture().split("\n")
+
+    def screen_with_colours(self):
+        """Every cell with its colours (-e keeps the escape sequences)."""
+        return self._capture("-e")
 
 
 class Results:
@@ -170,3 +246,28 @@ class Results:
             self.failed += 1
             print(f"  FAIL: {msg}")
         return cond
+
+    def finish(self):
+        print(f"\n{self.passed} passed, {self.failed} failed")
+        sys.exit(1 if self.failed else 0)
+
+
+def run_suite(results, groups, desk=None):
+    """Run the groups named on the command line (all without a name), print the count and exit.
+
+    With desk, one desktop is started for every group and must still run at the end. Without it each group
+    starts its own, so a group that breaks does not stop the next."""
+    names = [g.lower() for g in sys.argv[1:]] or list(groups)
+    args = (desk.start(),) if desk else ()
+    for g in names:
+        try:
+            groups[g](*args)
+        except Exception as e:  # noqa: BLE001
+            traceback.print_exc()
+            results.check(False, f"{g}: exception: {e!r}")
+            if desk:
+                break
+    if desk:
+        results.check(desk.alive(), "the desktop is still running")
+        desk.stop()
+    results.finish()

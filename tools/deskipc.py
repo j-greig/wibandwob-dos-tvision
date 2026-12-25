@@ -13,9 +13,14 @@ import socket
 from urllib.parse import quote
 
 
+def encode(v):
+    """One value, percent-encoded: the app splits a line at its blanks."""
+    return quote(str(v), safe="")
+
+
 def line(cmd, /, **kv):
     """One command line; every value is percent-encoded, so it may hold anything."""
-    return " ".join([f"cmd:{cmd}"] + [f"{k}={quote(str(v), safe='')}" for k, v in kv.items()])
+    return " ".join([f"cmd:{cmd}"] + [f"{k}={encode(v)}" for k, v in kv.items()])
 
 
 def api_line(cmd, kv=None, percent=False):

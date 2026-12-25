@@ -28,7 +28,6 @@ import json
 import os
 import sys
 import time
-from typing import Any
 
 
 class TUIExited(Exception):
@@ -43,7 +42,6 @@ def _check_socket_alive(sock_path: str) -> None:
 from state_diff import (
     windows_from_state,
     compute_delta,
-    apply_delta,
     apply_delta_to_ipc,
     ipc_get_state,
     ipc_command,
@@ -53,7 +51,6 @@ from state_diff import (
 
 # websockets imported lazily in run() so pure functions remain importable in tests.
 
-import hashlib
 import hmac as _hmac_mod
 
 
@@ -255,7 +252,6 @@ class PartyKitBridge:
 
     async def event_subscribe_loop(self) -> None:
         """Open a persistent IPC connection and react to push events immediately."""
-        import contextlib
         while True:
             writer = None
             try:
@@ -364,7 +360,7 @@ class PartyKitBridge:
                         new_windows = windows_from_state(canonical)
                         delta = compute_delta(self.last_windows, new_windows)
                         if delta:
-                            self.log(f"applying state_sync delta")
+                            self.log("applying state_sync delta")
                             applied = await asyncio.to_thread(
                                 apply_delta_to_ipc, self.sock_path, delta, id_map=self.id_map
                             )

@@ -15,12 +15,9 @@ import json
 import os
 import secrets
 import socket
-import sys
 import threading
 import uuid
-from pathlib import Path
 
-import pytest
 
 
 def short_sock_path(name: str) -> str:

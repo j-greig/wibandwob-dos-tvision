@@ -12,7 +12,6 @@ describe, terminal_status and the Feed.
 The pty backend parses the bytes the desk wrote; the Rex backend asks Rex itself (block method
 program_status), so it checks what Rex's tab and session picker show.
 """
-import json
 import os
 import sys
 import time

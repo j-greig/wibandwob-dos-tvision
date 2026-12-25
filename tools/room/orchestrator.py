@@ -104,7 +104,7 @@ class Orchestrator:
             "--port", str(config.ttyd_port),
             "--writable",
             "-t", "fontSize=14",
-            "-t", f'theme={{"background":"#000000"}}',
+            "-t", 'theme={"background":"#000000"}',
             "--",
             "bash", "-c",
             f"cd {self.project_root} && exec {app_path} 2>{log_path}",
@@ -249,7 +249,7 @@ class Orchestrator:
         signal.signal(signal.SIGTERM, handle_signal)
 
         print(f"[orch] Running with {len(self.rooms)} room(s). Health check every {health_interval}s.")
-        print(f"[orch] Ctrl+C to stop.")
+        print("[orch] Ctrl+C to stop.")
 
         while self._running:
             time.sleep(health_interval)

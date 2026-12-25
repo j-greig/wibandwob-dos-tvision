@@ -6,7 +6,6 @@ including the `batch` message.
 """
 import base64
 import json
-import os
 import sys
 import time
 import unittest

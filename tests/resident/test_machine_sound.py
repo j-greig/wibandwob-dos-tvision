@@ -18,12 +18,12 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(__file__))
-from resident_lib import REPO, Desk, Results  # noqa: E402
+from resident_lib import NO_LLM, REPO, Desk, FakeClaude, Results, run_suite, wait  # noqa: E402
 
 R = Results()
-QUIET = {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "ANTHROPIC_API_KEY": "", "WWDOS_SYNTH_AUDIO": "0",
-         "WWDOS_SOUND_OUT": "null", "WWDOS_MIDI": "null",
-         "WWDOS_SAY": os.path.join(REPO, "tests", "resident", "fake_say.py")}   # a stand-in for macOS say   # the stream runs on the clock and plays nowhere
+# The stream runs on the clock and plays nowhere; fake_say.py stands in for macOS say.
+QUIET = {**NO_LLM, "WWDOS_SYNTH_AUDIO": "0", "WWDOS_SOUND_OUT": "null", "WWDOS_MIDI": "null",
+         "WWDOS_SAY": os.path.join(REPO, "tests", "resident", "fake_say.py")}
 
 
 def q(desk, cmd, **kv):
@@ -314,26 +314,11 @@ def test_score(desk):
 
 # ---------------------------------------------------------------------------- hands
 
-FAKE_CLAUDE = r"""#!/bin/sh
-# A stand-in for the claude CLI: says it is logged in, logs each call, answers with a canned reply.
-if [ "$1" = "auth" ]; then echo '{"loggedIn": true, "email": "test@example.invalid", "authMethod": "test"}'; exit 0; fi
-for a in "$@"; do printf '%s\n' "<$a>"; done > "$FAKE_DIR/args.txt"
-cat "$FAKE_DIR/reply.txt"
-"""
-
-
 def test_hands(_desk):
     print("\n[hands] Scramble's paws and the chat's tools reach the synth and the ears")
     name = os.environ.get("SOUND_TEST_NAME", "soundtest") + "_hands"
-    fake = f"/tmp/wibwob_{name}_fake"
-    os.makedirs(fake, exist_ok=True)
-    with open(f"{fake}/claude", "w") as f:
-        f.write(FAKE_CLAUDE)
-    os.chmod(f"{fake}/claude", 0o755)
-    with open(f"{fake}/reply.txt", "w") as f:
-        f.write("nothing yet\n")
-    env = {**QUIET, "PATH": f"{fake}:/usr/bin:/bin:/usr/sbin:/sbin", "FAKE_DIR": fake}
-    desk = Desk(name, env=env).start()
+    fake = FakeClaude(name)
+    desk = Desk(name, env={**QUIET, **fake.env}).start()
     try:
         time.sleep(0.8)
         syn = x(desk, "open_synth", x=2, y=1, w=68, h=18, actor="setup")["id"]
@@ -342,22 +327,16 @@ def test_hands(_desk):
                 "the chat's tui_list_commands (get_capabilities) lists synth, open_synth and hear")
         desk.ipc("open_scramble", actor="setup")
         time.sleep(0.5)
-        with open(f"{fake}/reply.txt", "w") as f:
-            f.write('a little tune. (=^..^=)\n'
-                    'ACT: synth action=notes notes="E-5 . C-5 G-4" step=90 patch=chip\n'
-                    'ACT: hear seconds=2\n')
+        fake.reply('a little tune. (=^..^=)\n'
+                   'ACT: synth action=notes notes="E-5 . C-5 G-4" step=90 patch=chip\n'
+                   'ACT: hear seconds=2\n')
         desk.ipc("scramble_say", text="play me something", actor="eri", source="guest")
-        t0 = time.time()
-        st = {}
-        while time.time() - t0 < 8:
-            st = x(desk, "synth", id=syn, action="state")
-            if any(r["who"] == "scramble" for r in st["recent"]):
-                break
-            time.sleep(0.2)
+        wait(lambda: any(r["who"] == "scramble" for r in x(desk, "synth", id=syn, action="state")["recent"]), step=0.2)
+        st = x(desk, "synth", id=syn, action="state")
         mine = [r["note"] for r in st.get("recent", []) if r["who"] == "scramble"]
         R.check(mine == ["G-4", "C-5", "E-5"] and st["recent"][0]["patch"] == "chip",
                 f"Scramble's ACT line plays the synth as scramble ({mine})")
-        args = open(f"{fake}/args.txt").read() if os.path.exists(f"{fake}/args.txt") else ""
+        args = fake.args()
         R.check("synth action=notes" in args and "hear seconds=" in args, "her prompt names synth and hear among her paws")
         R.check("<--tools>\n<>" in args, "her model call still has no tools")
         sacts = desk.j("acts", by="scramble")["acts"]
@@ -383,8 +362,7 @@ def test_hands(_desk):
                 "the log has wob playing through the chat's tool")
 
         # The jam with a model present: a confined call chooses the answer.
-        with open(f"{fake}/reply.txt", "w") as f:
-            f.write("G-4 . E-4 C-4\n")
+        fake.reply("G-4 . E-4 C-4\n")
         st = x(desk, "jam", action="start", **{"as": "wob"}, wait_ms=500)
         R.check(st["model"] is True, "the jam finds the model CLI on PATH")
         desk.ipc("focus_window", id=syn)
@@ -393,11 +371,10 @@ def test_hands(_desk):
         st = wait_answers(desk, 1)
         a = st["answers"][0] if st["answers"] else {}
         R.check(a.get("answer") == "G-4 . E-4 C-4" and a.get("chose") == "model", f"the model chose wob's answer ({a})")
-        args = open(f"{fake}/args.txt").read() if os.path.exists(f"{fake}/args.txt") else ""
+        args = fake.args()
         R.check("<--tools>\n<>" in args and "<--strict-mcp-config>" in args and "<--setting-sources>\n<>" in args
                 and "<DATA>C-4 E-4</DATA>" in args, "the call has no tools, no MCP, no settings, and the phrase as data")
-        with open(f"{fake}/reply.txt", "w") as f:
-            f.write("ACT: close_all\n")
+        fake.reply("ACT: close_all\n")
         n_win = len(desk.state()["windows"])
         time.sleep(1.8)
         desk.person_type("v", gap=0.15)
@@ -688,13 +665,10 @@ def test_midi(desk):
 # ---------------------------------------------------------------------------- jam
 
 def wait_answers(desk, n, timeout=8.0):
-    t0 = time.time()
-    while time.time() - t0 < timeout:
+    def answered():
         st = x(desk, "jam", action="state")
-        if len(st["answers"]) >= n:
-            return st
-        time.sleep(0.1)
-    return x(desk, "jam", action="state")
+        return st if len(st["answers"]) >= n else None
+    return wait(answered, timeout) or x(desk, "jam", action="state")
 
 
 def test_jam(desk):
@@ -1006,23 +980,12 @@ GROUPS = {"jam2": test_jam2, "midiin": test_midiin, "voice": test_voice, "patter
 
 
 def main():
-    groups = [g.lower() for g in sys.argv[1:]] or list(GROUPS)
     name = os.environ.get("SOUND_TEST_NAME", "soundtest")
     QUIET["FAKE_SAY_LOG"] = f"/tmp/wibwob_{name}_say.log"
     QUIET["TMPDIR"] = f"/tmp/wibwob_{name}_tmp"            # a fresh voice cache for each run
-    subprocess.run(["rm", "-rf", QUIET["TMPDIR"]])
+    subprocess.run(["rm", "-rf", QUIET["TMPDIR"], QUIET["FAKE_SAY_LOG"]])
     os.makedirs(QUIET["TMPDIR"])
-    if os.path.exists(QUIET["FAKE_SAY_LOG"]):
-        os.remove(QUIET["FAKE_SAY_LOG"])
-    desk = Desk(name, env=QUIET).start()
-    try:
-        for g in groups:
-            GROUPS[g](desk)
-    finally:
-        alive = desk.alive()
-        desk.stop()
-    print(f"\n{R.passed} passed, {R.failed} failed" + ("" if alive else " (the desktop stopped during the test)"))
-    sys.exit(1 if R.failed or not alive else 0)
+    run_suite(R, GROUPS, Desk(name, env=QUIET))
 
 
 if __name__ == "__main__":

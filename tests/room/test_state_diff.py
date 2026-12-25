@@ -7,8 +7,6 @@ import threading
 from pathlib import Path
 from unittest.mock import patch, MagicMock
 
-import pytest
-
 sys.path.insert(0, str(Path(__file__).parent.parent.parent / "tools" / "room"))
 from state_diff import (
     windows_from_state,
@@ -16,9 +14,9 @@ from state_diff import (
     compute_delta,
     apply_delta,
     apply_delta_to_ipc,
-    _encode_param,
     ipc_command,
 )
+from deskipc import encode as _encode_param
 
 
 def win(wid: str, **kw) -> dict:
@@ -501,7 +499,7 @@ class TestIpcAuthHandshake:
 
     def _make_auth_server(self, secret: str) -> tuple:
         """Create a real Unix socket pair that performs the HMAC handshake server-side."""
-        import hmac, hashlib, tempfile, os
+        import hmac, tempfile, os
         sock_path = tempfile.mktemp(suffix=".sock")
         server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         server.bind(sock_path)

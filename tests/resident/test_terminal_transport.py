@@ -20,7 +20,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(__file__))
-from resident_lib import Desk, Results  # noqa: E402
+from resident_lib import Desk, Results, run_suite, wait  # noqa: E402
 
 R = Results()
 MARK = f"ttc{os.getpid()}"
@@ -53,9 +53,7 @@ def state(desk, wid):
 def open_counter(desk, **kv):
     r = desk.j("open_terminal", exec=COUNTER, x=2, y=1, w=60, h=30, title="counter", **kv)
     wid = r["id"]
-    t0 = time.time()
-    while time.time() - t0 < 5 and last_n(desk, wid)[0] < 3:
-        time.sleep(0.1)
+    wait(lambda: last_n(desk, wid)[0] >= 3, 5)
     return wid
 
 
@@ -219,9 +217,7 @@ def test_shell(desk):
     time.sleep(1.5)
     desk.ipc("terminal_write", window_id=wid,
              text=f"( i=0; while :; do echo {MARK} n=$i; i=$((i+1)); sleep 0.1; done ) | cat\n")
-    t0 = time.time()
-    while time.time() - t0 < 6 and last_n(desk, wid)[0] < 3:
-        time.sleep(0.1)
+    wait(lambda: last_n(desk, wid)[0] >= 3, 6)
     R.check(last_n(desk, wid)[0] >= 3, "the job runs in the shell")
     s = desk.j("terminal_pause", id=wid)
     R.check(s.get("state") == "paused", f"paused ({s})")
@@ -395,18 +391,5 @@ def test_casts(desk):
 GROUPS = {"commands": test_commands, "casts": test_casts, "keyboard": test_keyboard, "shell": test_shell, "person": test_person, "focus": test_focus, "close": test_close}
 
 
-def main():
-    want = sys.argv[1:] or list(GROUPS)
-    desk = Desk(os.environ.get("TERM_TEST_NAME", "termtest"))
-    desk.start()
-    try:
-        for g in want:
-            GROUPS[g](desk)
-    finally:
-        desk.stop()
-    print(f"\n{R.passed} passed, {R.failed} failed")
-    sys.exit(1 if R.failed else 0)
-
-
 if __name__ == "__main__":
-    main()
+    run_suite(R, GROUPS, Desk(os.environ.get("TERM_TEST_NAME", "termtest")))

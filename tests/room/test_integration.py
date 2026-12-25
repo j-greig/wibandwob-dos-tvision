@@ -27,7 +27,6 @@ EXAMPLE_CONFIG = PROJECT_ROOT / "rooms" / "example.md"
 
 sys.path.insert(0, str(PROJECT_ROOT / "tools" / "room"))
 
-from room_config import parse_room_config
 
 
 def ttyd_available() -> bool:
