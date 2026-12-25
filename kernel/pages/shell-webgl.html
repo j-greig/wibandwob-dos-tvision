@@ -90,6 +90,7 @@
 
   // ---- grid size follows the window; cells are 8x16 font pixels at an integer device scale ----
   // URL: ?scale=1..4 (css px per font px). A host page may set window.wwdosOpts = {scale: N} instead.
+  // opts.fit = {cols: N}: at least N columns across, cells shrunk to fit a narrow screen (a phone).
   // F3 or Alt+Enter toggles fullscreen (handled by the page, not the app).
   var q = new URLSearchParams(location.search), opts = window.wwdosOpts || {};
   var dpr = window.devicePixelRatio || 1;
@@ -98,7 +99,8 @@
   var cols = 80, rows = 25, cellCssW = GW * devScale / dpr, cellCssH = GH * devScale / dpr;
   var glyphs, fgs, bgs, last = null, lastCols = 0, lastRows = 0;
   function measure() {
-    var w = window.innerWidth, h = window.innerHeight;
+    var w = window.innerWidth, h = window.innerHeight - (opts.below || 0);
+    if (opts.fit) cellCssW = Math.min(GW * devScale / dpr, w / opts.fit.cols), cellCssH = cellCssW * 2;
     var c = Math.max(20, Math.floor(w / cellCssW)), r = Math.max(5, Math.floor(h / cellCssH));
     if (c * r > 65535) r = Math.floor(65535 / c);
     var changed = (c !== cols || r !== rows);
@@ -155,7 +157,7 @@
   // ---- the module: same queue contract as the xterm page (wasmcon.cpp) ----
   var enc = new TextEncoder();
   var M = {
-    wwdosOpts: opts,
+    wwdosOpts: opts, wwdosFiles: opts.files, wwdosCommands: opts.commands || [], wwdosAnswer: opts.answer, wwdosHeard: opts.heard,
     wwdosQueue: [], wwdosResized: false, wwdosWake: null,
     wwdosWrite: function () {},           // ANSI mode-set sequences from TermIO: nothing to do here
     wwdosCols: function () { return cols; },
@@ -217,7 +219,7 @@
   });
 
   // ---- mouse -> SGR 1006 reports ----
-  var buttons = 0;
+  var buttons = 0, touch = null;
   function cellAt(e) {
     var r = canvas.getBoundingClientRect();
     return [Math.max(1, Math.min(cols, Math.floor((e.clientX - r.left) / cellCssW) + 1)),
@@ -232,6 +234,12 @@
     var b = buttons & 1 ? 0 : buttons & 4 ? 2 : 1;   // bit 2 of the mask is the right button
     report(32 + b + mods(e), e, false);
   });
+  // One finger is the left button: a tap is a click and a drag moves a window.
+  canvas.addEventListener('touchstart', function (e) { if (e.touches.length === 1) { canvas.focus(); report(0, e.touches[0], false); touch = e.touches[0]; } e.preventDefault(); }, { passive: false });
+  canvas.addEventListener('touchmove', function (e) { if (touch) { touch = e.touches[0]; report(32, touch, false); } e.preventDefault(); }, { passive: false });
+  function lift(e) { if (touch) report(0, touch, true); touch = null; e.preventDefault(); }
+  canvas.addEventListener('touchend', lift, { passive: false });
+  canvas.addEventListener('touchcancel', lift, { passive: false });
   canvas.addEventListener('wheel', function (e) { report((e.deltaY < 0 ? 64 : 65) + mods(e), e, false); e.preventDefault(); }, { passive: false });
   canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
