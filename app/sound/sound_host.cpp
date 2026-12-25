@@ -381,6 +381,11 @@ static bool readTrack(const std::string& name, std::string& text, std::string& o
     return false;
 }
 
+bool trackText(const std::string& name, std::string& text) {
+    std::string origin;
+    return validName(name) && readTrack(name, text, origin);
+}
+
 static bool writeTrack(const std::string& name, const std::string& text, std::string& where) {
     std::string dir;
     struct stat st;

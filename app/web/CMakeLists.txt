@@ -8,7 +8,7 @@ set(APP ${CMAKE_CURRENT_SOURCE_DIR}/..)
 set(WWDOS_WEB_SOURCES
     wwdos_app.cpp
     test_pattern.cpp gradient.cpp screen_text.cpp api_ipc.cpp
-    command_registry.cpp desk_feature.cpp resident_input.cpp wibwob_background.cpp window_type_registry.cpp theme_manager.cpp
+    command_registry.cpp desk_feature.cpp warm_spot.cpp resident_input.cpp wibwob_background.cpp window_type_registry.cpp theme_manager.cpp
     ega_theme.cpp wibwob_view.cpp wibwob_engine.cpp room_chat_view.cpp
     llm/base/auth_config.cpp llm/base/llm_config.cpp llm/base/llm_provider_factory.cpp
     llm/base/tool_executor.cpp llm/providers/claude_code_sdk_provider.cpp
@@ -33,7 +33,7 @@ set(WWDOS_WEB_SOURCES
     resident_teach.cpp resident_listen.cpp resident_room.cpp describe.cpp feed_view.cpp desk_mosh.cpp
     terminal_transport.cpp cast_record.cpp desk_sprites.cpp program_status.cpp desk_status.cpp rex_sense.cpp
     # the machine's sound: in the browser the stream is WebAudio (sound/stream.cpp)
-    sound/synth.cpp sound/mixer.cpp sound/stream.cpp sound/sound_host.cpp sound/synth_view.cpp sound/ears.cpp
+    sound/synth.cpp sound/mixer.cpp sound/stream.cpp sound/sound_host.cpp sound/tune.cpp sound/synth_view.cpp sound/ears.cpp
     sound/score.cpp sound/score_view.cpp sound/tracker.cpp sound/tracker_view.cpp sound/midi.cpp sound/midi_view.cpp
     sound/jam.cpp sound/jam_rule.cpp sound/voice.cpp
 )
@@ -53,6 +53,8 @@ target_link_options(wwdos PRIVATE ${WWDOS_WEB_LINK_FLAGS} -fexceptions
     "SHELL:--embed-file ${APP}/../modules/wibwob-2026/primers@/modules/wibwob-2026/primers")
 # the TR-808's recordings (13 short WAVs), mixed by the sound stream through WebAudio; a PDF plays no sound
 if(NOT WWDOS_PDF)
-    target_link_options(wwdos PRIVATE "SHELL:--embed-file ${APP}/../modules/tr808/samples@/modules/tr808/samples")
+    target_link_options(wwdos PRIVATE "SHELL:--embed-file ${APP}/../modules/tr808/samples@/modules/tr808/samples"
+        # Scramble's theme (app/sound/tune.cpp); without it she arrives in silence
+        "SHELL:--embed-file ${APP}/../tracks/scramble-theme.trk@/tracks/scramble-theme.trk")
 endif()
 set_target_properties(wwdos PROPERTIES SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})

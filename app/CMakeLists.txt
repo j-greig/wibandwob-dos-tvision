@@ -12,6 +12,7 @@ set(TV_COMMON_SOURCES
     api_ipc.cpp
     command_registry.cpp
     desk_feature.cpp
+    warm_spot.cpp
     resident_input.cpp
     resident_senses.cpp
     resident_acts.cpp
@@ -64,6 +65,7 @@ add_executable(wwdos
     sound/mixer.cpp
     sound/stream.cpp
     sound/sound_host.cpp
+    sound/tune.cpp
     sound/synth_view.cpp
     sound/ears.cpp
     sound/score.cpp
