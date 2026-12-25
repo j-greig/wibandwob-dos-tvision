@@ -1,5 +1,6 @@
 #include "wild.h"
 #include "sun.h"
+#include "carry.h"
 #include "when_window.h"
 #include "command_registry.h"
 #include "window_type_registry.h"
@@ -247,6 +248,11 @@ const std::vector<CommandCapability>& get_command_capabilities() {
         {"sun_state", "The hour, how far shadows reach, the snowman's water, the flowers, and who is where and how much of them is in the shade", false},
         {"sun_put", "Put who=snowman|wib|wob|cat on the floor at x= y=, says=; gone=1 takes them away; water=0..100 (with drip=1 what he loses comes up as flowers); walking=1; asleep=1 for the cat", false},
         {"sun_clear", "Nobody on the floor and no flowers", false},
+        {"carry", "Moving house (docs/carry.md): Wib and Wob carry every window on a plank between them. on=1|0 (0 puts every window back where it was), wib= wob= how far each lifts their end (0..14), pace=cells a second, at=how far along, auto=0 waits for carry_step, down=1 puts the plank down, asleep=0|1 the cat; returns carry_state", false},
+        {"carry_state", "How far they are, the slope, whether they can see each other, and where each window is: carried, falling, behind or ahead", false},
+        {"carry_step", "Move everything on by n= steps of a 25th of a second", false},
+        {"carry_push", "Push a window on the plank: id=, vx= vy= cells a second; drop=1 lets it fall off the front", false},
+        {"carry_say", "who=wib|wob|cat says=", false},
         {"wild", "The wild (docs/wild.md): a desktop left alone goes back to nature. on=1|0; speed=N (days pass N times faster), skip=DAYS, date=YYYY-MM-DD (the season), sky=clear|rain|snow|wind|auto, still=SECONDS of nobody before words come loose, seed=N; returns wild_state", false},
         {"wild_state", "What is growing: days alone, date, sky, every plant with its word, kind, source window, place and share grown, and the creatures", false},
         {"wild_loose", "Let one word go from a window's text (word=, id= window, row= col= in it, now=1 with no flight, to= window id or floor, at= column there, as=grass|mushroom|flower|fern|vine|tree|pine)", false},
@@ -870,6 +876,7 @@ static std::string exec_registry_command_inner(
         return os.str();
     }
     if (sun::isCommand(name)) return sun::command(name, kv);
+    if (carry::isCommand(name)) return carry::command(name, kv);
     if (wild::isCommand(name)) return wild::command(name, kv);
     if (when::isCommand(name)) return when::command(name, kv);
     if (name == "sprite" || name == "sprite_clear" || name == "sprite_state") return api_sprite_command(name, kv);
