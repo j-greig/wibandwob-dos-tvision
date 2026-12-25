@@ -16,7 +16,6 @@ import json
 import os
 import secrets
 import signal
-import socket
 import subprocess
 import sys
 import time
@@ -24,6 +23,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+import deskipc  # noqa: E402
 from room_config import RoomConfig, parse_room_config
 
 # Project root (orchestrator runs from repo root)
@@ -162,14 +163,8 @@ class Orchestrator:
     def probe_socket(self, sock_path: str) -> bool:
         """Check if a WibWob IPC socket is responding."""
         try:
-            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            s.settimeout(2.0)
-            s.connect(sock_path)
-            s.sendall(b"cmd:get_state\n")
-            data = s.recv(4096)
-            s.close()
-            return len(data) > 0
-        except (ConnectionRefusedError, FileNotFoundError, OSError, TimeoutError):
+            return bool(deskipc.send(sock_path, "cmd:get_state", timeout=2.0, one_line=True))
+        except OSError:
             return False
 
     def health_check(self) -> dict[str, bool]:

@@ -17,7 +17,6 @@ import base64
 import json
 import os
 import time
-import unicodedata
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -25,8 +24,12 @@ from typing import Any, Dict, List, Optional, Tuple
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
+from .. import deskipc
 from . import show as show_mod
 from . import show_stage as stage_mod
+from .ipc_client import get_sock_path
+from .show import cw
+from .show_stage import parse_id
 
 ROOT = Path(os.environ.get("WIBWOB_REPO_ROOT", Path(__file__).resolve().parents[2]))
 SHELF = ROOT / "modules" / "wibwob-2026" / "primers"
@@ -48,44 +51,12 @@ class OpError(Exception):
 
 def wire(cmd: str, kv: Dict[str, Any]) -> str:
     """One IPC command line, same format as ipc_client.send_cmd (and % is escaped so text survives)."""
-    parts = [f"cmd:{cmd}"]
-    for k, v in kv.items():
-        if v is None:
-            continue
-        v = str(v)
-        if k == "content" and any(c in v for c in "\n\r "):
-            parts.append(f"{k}=base64:" + base64.b64encode(v.encode("utf-8")).decode("ascii"))
-        else:
-            parts.append(f"{k}=" + v.replace("%", "%25").replace(" ", "%20").replace("\n", "%0A")
-                         .replace("\r", "%0D"))
-    return " ".join(parts)
+    return deskipc.api_line(cmd, {k: v for k, v in kv.items() if v is not None}, percent=True)
 
 
 def _raw(line: str, sock: Optional[str]) -> str:
     """Send one already-encoded command line to a socket and read the reply (retries a dropped socket)."""
-    import socket as _socket
-    from .ipc_client import get_sock_path
-    path = sock or get_sock_path()
-    for attempt in range(4):
-        s = _socket.socket(_socket.AF_UNIX, _socket.SOCK_STREAM)
-        s.settimeout(10.0)
-        try:
-            s.connect(path)
-            s.sendall((line + "\n").encode("utf-8"))
-            chunks = []
-            while True:
-                c = s.recv(65536)
-                if not c:
-                    break
-                chunks.append(c)
-            return b"".join(chunks).decode("utf-8", errors="ignore").strip()
-        except OSError:
-            if attempt == 3:
-                raise
-            time.sleep(0.05 * (attempt + 1))
-        finally:
-            s.close()
-    return ""
+    return show_mod.retrying(lambda: deskipc.send(sock or get_sock_path(), line, timeout=10.0, errors="ignore"))
 
 
 def send_lines(lines: List[str], sock: Optional[str] = None) -> List[str]:
@@ -107,18 +78,7 @@ def is_err(resp: str) -> bool:
     return r.startswith("err") or r.startswith('{"error"')
 
 
-def parse_id(resp: str) -> Optional[str]:
-    try:
-        return json.loads(resp).get("id")
-    except (json.JSONDecodeError, AttributeError, TypeError):
-        return None
-
-
 # ───────────────────────────── desk model ─────────────────────────────
-
-def cw(ch: str) -> int:
-    return 2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1
-
 
 @lru_cache(maxsize=512)
 def primer_size(path: str) -> Tuple[int, int, bool]:

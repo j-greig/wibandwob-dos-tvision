@@ -1,38 +1,12 @@
+"""The API server's calls to the app: tools/deskipc.py with the server's own line format, a cached socket path and
+one log line per call."""
 from __future__ import annotations
 
+import json
 import os
-import socket
-import base64
 from typing import Dict, Optional
 
-
-def resolve_sock_path() -> str:
-    """Resolve IPC socket path.
-
-    Priority:
-    1. WIBWOB_INSTANCE env var → /tmp/wibwob_{instance}.sock
-    2. Auto-discover: find any live /tmp/wibwob_*.sock
-    3. Fallback: /tmp/wwdos.sock
-    """
-    instance = os.environ.get("WIBWOB_INSTANCE")
-    if instance:
-        return f"/tmp/wibwob_{instance}.sock"
-
-    # Auto-discover: find any live wibwob socket
-    import glob
-    candidates = glob.glob("/tmp/wibwob_*.sock")
-    for sock in candidates:
-        try:
-            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            s.settimeout(0.5)
-            s.connect(sock)
-            s.close()
-            return sock
-        except (ConnectionRefusedError, OSError):
-            continue
-
-    return "/tmp/wwdos.sock"
-
+from .. import deskipc
 
 _SOCK_PATH_CACHE: Optional[str] = None
 
@@ -41,7 +15,7 @@ def get_sock_path() -> str:
     """Lazy-resolve and cache the socket path."""
     global _SOCK_PATH_CACHE
     if _SOCK_PATH_CACHE is None:
-        _SOCK_PATH_CACHE = resolve_sock_path()
+        _SOCK_PATH_CACHE = deskipc.find()
     return _SOCK_PATH_CACHE
 
 
@@ -51,98 +25,45 @@ def reset_sock_path():
     _SOCK_PATH_CACHE = None
 
 
-def send_cmd(cmd: str, kv: Optional[Dict[str, str]] = None) -> str:
-    path = get_sock_path()
+def _shown(k: str, v: str) -> str:
+    """One parameter as the log shows it."""
+    if k == "content":
+        cut = f"... ({len(v)} chars total)" if len(v) > 50 else ""
+        return "content='" + v[:50].replace("\n", "\\n") + cut + "'"
+    if k == "path":
+        v = os.path.basename(v) or "?"
+    return f"{k}={v}" if k in ("type", "path", "id", "font", "gradient") else f"{k}={v[:30]}"
 
-    # Build human-readable summary for logging
-    params_summary = []
-    for k, v in (kv or {}).items():
-        if k == "content":
-            # Truncate long content for readability
-            preview = v[:50].replace("\n", "\\n")
-            if len(v) > 50:
-                preview += f"... ({len(v)} chars total)"
-            params_summary.append(f"{k}='{preview}'")
-        elif k == "type":
-            params_summary.append(f"{k}={v}")
-        elif k in ("id", "x", "y", "w", "h", "width", "height", "gradient", "font"):
-            params_summary.append(f"{k}={v}")
-        elif k == "path":
-            # Show just filename for paths
-            filename = os.path.basename(v) if v else "?"
-            params_summary.append(f"{k}={filename}")
-        else:
-            params_summary.append(f"{k}={v[:30]}")
 
-    params_str = ", ".join(params_summary) if params_summary else "(no params)"
-    print(f"[IPC] → {cmd}({params_str})")
-
-    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    s.settimeout(5.0)  # 5 second timeout
-    s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 65536)
+def _outcome(cmd: str, resp: str) -> str:
+    if resp.startswith("err"):
+        return f"✗ {cmd} FAILED: {resp}"
+    if resp == "ok":
+        return f"✓ {cmd} succeeded"
     try:
-        s.connect(path)
+        data = json.loads(resp) if resp.startswith("{") else None
+    except json.JSONDecodeError:
+        data = None
+    if data is None:
+        return f"✓ {cmd} → {resp[:80]}"
+    if "windows" in data:
+        return f"✓ {cmd} → {len(data['windows'])} windows"
+    if "width" in data and "height" in data:
+        return f"✓ {cmd} → {data['width']}×{data['height']}"
+    return f"✓ {cmd} → " + (f"id={data['id']}" if "id" in data else f"JSON ({len(resp)} bytes)")
+
+
+def send_cmd(cmd: str, kv: Optional[Dict[str, str]] = None) -> Optional[str]:
+    """Run one command in the app; None when no app listens (the next call then looks for the socket again)."""
+    print(f"[IPC] → {cmd}({', '.join(_shown(k, v) for k, v in (kv or {}).items()) or '(no params)'})")
+    try:
+        resp = deskipc.send(get_sock_path(), deskipc.api_line(cmd, kv), errors="ignore")
     except (FileNotFoundError, ConnectionRefusedError) as e:
-        s.close()
-        # Force re-discovery next call (socket may have moved or come up)
         reset_sock_path()
         print(f"[IPC] ✗ socket unavailable: {e}")
         return None
-    try:
-        parts = [f"cmd:{cmd}"]
-        for k, v in (kv or {}).items():
-            # Base64 encode values that might contain newlines or special chars
-            # Special handling for "content" parameter which often has multiline text
-            if k == "content" and ("\n" in v or "\r" in v or " " in v):
-                # Base64 encode and add marker prefix
-                encoded = base64.b64encode(v.encode("utf-8")).decode("ascii")
-                parts.append(f"{k}=base64:{encoded}")
-            else:
-                # Escape spaces in other values
-                escaped = v.replace(" ", "%20").replace("\n", "%0A").replace("\r", "%0D")
-                parts.append(f"{k}={escaped}")
-        line = " ".join(parts) + "\n"
-        s.sendall(line.encode("utf-8"))
-        chunks = []
-        while True:
-            chunk = s.recv(65536)
-            if not chunk:
-                break
-            chunks.append(chunk)
-        data = b"".join(chunks)
-
-        # Parse response and show meaningful summary
-        response = data.decode("utf-8", errors="ignore").strip()
-        if response.startswith("err"):
-            print(f"[IPC] ✗ {cmd} FAILED: {response}")
-        elif response == "ok":
-            print(f"[IPC] ✓ {cmd} succeeded")
-        elif response.startswith("{"):
-            # JSON response - try to parse and show key info
-            try:
-                import json
-                resp_data = json.loads(response)
-                if "windows" in resp_data:
-                    win_count = len(resp_data["windows"])
-                    print(f"[IPC] ✓ {cmd} → {win_count} windows")
-                elif "width" in resp_data and "height" in resp_data:
-                    print(f"[IPC] ✓ {cmd} → {resp_data['width']}×{resp_data['height']}")
-                elif "id" in resp_data:
-                    print(f"[IPC] ✓ {cmd} → id={resp_data['id']}")
-                else:
-                    print(f"[IPC] ✓ {cmd} → JSON ({len(response)} bytes)")
-            except:
-                print(f"[IPC] ✓ {cmd} → {response[:60]}")
-        else:
-            print(f"[IPC] ✓ {cmd} → {response[:80]}")
-
-        return response
-    except socket.timeout:
-        print(f"[IPC] ERROR: Timeout waiting for response!")
-        raise
     except Exception as e:
         print(f"[IPC] ERROR: {e}")
         raise
-    finally:
-        s.close()
-        print(f"[IPC] Socket closed")
+    print(f"[IPC] {_outcome(cmd, resp)}")
+    return resp

@@ -15,7 +15,9 @@
 Positions are cells inside a window's frame (0,0 is the first cell inside it). Each call returns when
 the move has ended. Text is in the primer-file form: optional first line FPS=n, frames split by ----.
 """
-import random, json, re, socket, subprocess, threading, time, urllib.parse
+import json, random, re, subprocess, threading, time
+
+import deskipc
 
 
 class Desk:
@@ -24,22 +26,7 @@ class Desk:
         self.sock, self.sound = sock, sound
 
     def ipc(self, cmd, **kv):
-        parts = ["cmd:" + cmd] + [f"{k}={urllib.parse.quote(str(v), safe='')}" for k, v in kv.items()]
-        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        s.settimeout(5)
-        s.connect(self.sock)
-        s.sendall((" ".join(parts) + "\n").encode())
-        out = b""
-        try:
-            while True:
-                b = s.recv(65536)
-                if not b:
-                    break
-                out += b
-        except socket.timeout:
-            pass
-        s.close()
-        return out.decode("utf-8", "replace").strip()
+        return deskipc.call(self.sock, cmd, partial=True, **kv)
 
     def window(self, wid):
         """World position and size of a window: {x, y, w, h} (x,y the frame's top-left cell)."""

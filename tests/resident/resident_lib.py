@@ -9,12 +9,14 @@ keyboard and mouse reach the app; the resident's goes through the socket.
 import json
 import os
 import shlex
-import socket
 import subprocess
+import sys
 import time
-import urllib.parse
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path.insert(0, os.path.join(REPO, "tools"))
+import deskipc  # noqa: E402
+
 DEFAULT_BIN = os.path.join(REPO, "build-resident", "app", "wwdos")
 
 
@@ -71,22 +73,7 @@ class Desk:
 
     # ---------------------------------------------------------------- socket
     def ipc(self, cmd, timeout=5.0, **kv):
-        parts = [f"cmd:{cmd}"] + [f"{k}={urllib.parse.quote(str(v), safe='')}" for k, v in kv.items()]
-        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        s.settimeout(timeout)
-        s.connect(self.sock)
-        s.sendall((" ".join(parts) + "\n").encode())
-        chunks = []
-        while True:
-            try:
-                b = s.recv(65536)
-            except socket.timeout:
-                break
-            if not b:
-                break
-            chunks.append(b)
-        s.close()
-        return b"".join(chunks).decode("utf-8", "replace").strip()
+        return deskipc.call(self.sock, cmd, timeout=timeout, partial=True, **kv)
 
     def j(self, cmd, **kv):
         r = self.ipc(cmd, **kv)

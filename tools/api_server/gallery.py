@@ -16,7 +16,9 @@ Constants:
 """
 from __future__ import annotations
 
+import glob
 import math
+import os
 
 # ─── Gallery constants ────────────────────────────────────────────────────────
 
@@ -92,6 +94,28 @@ def _get_primer_metadata(path: str) -> dict:
     if path not in _primer_meta_cache:
         _primer_meta_cache[path] = _measure_primer(path)
     return _primer_meta_cache[path]
+
+
+def primer_files() -> list[str]:
+    """Every primer file: modules-private, then modules, then the old app/primers. The first of a name wins."""
+    seen: set = set()
+    out = []
+    for folder in _primer_dirs():
+        for path in sorted(glob.glob(os.path.join(folder, "*.txt"))):
+            if os.path.basename(path) not in seen:
+                seen.add(os.path.basename(path))
+                out.append(path)
+    return out
+
+
+def find_primer(filename: str) -> str | None:
+    return next((p for p in (os.path.join(d, filename) for d in _primer_dirs()) if os.path.isfile(p)), None)
+
+
+def _primer_dirs() -> list[str]:
+    modules = [os.path.join(base, m, "primers") for base in ("modules-private", "modules") if os.path.isdir(base)
+               for m in sorted(os.listdir(base))]
+    return [d for d in modules + [os.path.join("app", "primers")] if os.path.isdir(d)]
 
 
 # ─── Layout helpers ───────────────────────────────────────────────────────────

@@ -18,13 +18,11 @@ Events go through the show bus (GET /events), same envelope as every other show 
 from __future__ import annotations
 
 import asyncio
-import base64
 import contextlib
 import json
 import os
 import shlex
 import signal
-import socket
 import subprocess
 import time
 from pathlib import Path
@@ -33,6 +31,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
+from .. import deskipc
 from . import show as show_mod
 
 ROOT = Path(os.environ.get("WIBWOB_REPO_ROOT", Path(__file__).resolve().parents[2]))
@@ -60,27 +59,7 @@ def sock_path(instance: str) -> str:
 
 def ipc_at(sock: str, cmd: str, kv: Optional[Dict[str, Any]] = None, timeout: float = 5.0) -> str:
     """One IPC call to a specific instance's socket (same wire format as ipc_client.send_cmd)."""
-    parts = [f"cmd:{cmd}"]
-    for k, v in (kv or {}).items():
-        v = str(v)
-        if k == "content" and ("\n" in v or "\r" in v or " " in v):
-            parts.append(f"{k}=base64:" + base64.b64encode(v.encode("utf-8")).decode("ascii"))
-        else:
-            parts.append(f"{k}=" + v.replace(" ", "%20").replace("\n", "%0A").replace("\r", "%0D"))
-    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    s.settimeout(timeout)
-    try:
-        s.connect(sock)
-        s.sendall((" ".join(parts) + "\n").encode("utf-8"))
-        chunks = []
-        while True:
-            c = s.recv(65536)
-            if not c:
-                break
-            chunks.append(c)
-        return b"".join(chunks).decode("utf-8", errors="ignore").strip()
-    finally:
-        s.close()
+    return deskipc.send(sock, deskipc.api_line(cmd, kv), timeout=timeout, errors="ignore")
 
 
 def exec_at(sock: str, name: str, **args: Any) -> str:
@@ -90,15 +69,7 @@ def exec_at(sock: str, name: str, **args: Any) -> str:
 
 
 def sock_alive(sock: str) -> bool:
-    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    s.settimeout(0.3)
-    try:
-        s.connect(sock)
-        return True
-    except OSError:
-        return False
-    finally:
-        s.close()
+    return deskipc.alive(sock, 0.3)
 
 
 def state_at(sock: str) -> Dict[str, Any]:
@@ -119,7 +90,7 @@ def desk_at(sock: str) -> tuple:
 def parse_id(resp: str) -> Optional[str]:
     try:
         return json.loads(resp).get("id")
-    except (json.JSONDecodeError, AttributeError):
+    except (json.JSONDecodeError, AttributeError, TypeError):
         return None
 
 

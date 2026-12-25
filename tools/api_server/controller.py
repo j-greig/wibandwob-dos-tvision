@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 from typing import Any, Dict, List, Optional
 from pathlib import Path
@@ -68,6 +69,30 @@ def _copy_text_to_system_clipboard(text: str) -> Dict[str, Any]:
     return {"ok": False, "error": last_err}
 
 
+def _tell(cmd: str, kv: Optional[Dict[str, str]] = None) -> None:
+    """Send a command when the app is there; the caller reads the outcome from the next state."""
+    try:
+        send_cmd(cmd, kv)
+    except Exception:
+        pass
+
+
+def _is_err(resp: Any) -> bool:
+    return isinstance(resp, str) and resp.lower().startswith("err")
+
+
+def _rect(r: Any) -> Dict[str, int]:
+    return {"x": r.x, "y": r.y, "w": r.w, "h": r.h}
+
+
+def _window_type(name: str) -> Any:
+    """The enum member, or the raw name for a C++ type the enum does not know, so agents see the real type."""
+    try:
+        return WindowType(name)
+    except ValueError:
+        return name
+
+
 class Controller:
     """In-memory controller for the API MVP.
 
@@ -109,7 +134,6 @@ class Controller:
                 if isinstance(data, dict):
                     return data
         except Exception as exc:
-            import logging
             logging.warning(f"[controller] get_registry_capabilities failed: {exc} (resp len={len(resp) if resp else 0})")
         return {"version": "v1", "commands": []}
 
@@ -153,74 +177,45 @@ class Controller:
         }
 
     async def _sync_state(self) -> None:
-        """Sync in-memory state with the real C++ app via IPC"""
+        """Sync in-memory state with the real C++ app via IPC. If that fails, the existing state stays."""
         try:
+            st = self._state
             resp = send_cmd("get_state")
-            if resp and resp.strip():
-                # Parse JSON response
-                state_data = json.loads(resp.strip())
-                
-                async with self._lock:
-                    # Update theme state from C++
-                    self._state.theme_mode = state_data.get("theme_mode", "light")
-                    self._state.theme_variant = state_data.get("theme_variant", "monochrome")
-
-                    # Update windows list with real IDs from C++
-                    new_windows = []
-                    for win_data in state_data.get("windows", []):
-                        raw_type = win_data.get("type", "test_pattern")
-                        try:
-                            wtype = WindowType(raw_type)
-                        except ValueError:
-                            # Unknown C++ type not yet in Python enum.
-                            # Preserve raw string so agents see the real type
-                            # instead of misleading "test_pattern".
-                            import logging
-                            logging.getLogger(__name__).warning(
-                                "Unknown window type from C++: %r — add to WindowType enum", raw_type
-                            )
-                            wtype = raw_type  # type: ignore[assignment]
-                        # Carry through any props the C++ side emits (e.g. path for
-                        # frame_player / text_view windows) while preserving any
-                        # Python-side props already attached to the same window id.
-                        existing = next((w for w in self._state.windows if w.id == win_data["id"]), None)
-                        props: Dict[str, Any] = dict(existing.props) if existing else {}
-                        if "path" in win_data:
-                            props["path"] = win_data["path"]
-                        win = Window(
-                            id=win_data["id"],
-                            type=wtype,
-                            title=win_data["title"],
-                            rect=Rect(
-                                x=win_data["x"],
-                                y=win_data["y"],
-                                w=win_data.get("width", win_data.get("w", 40)),
-                                h=win_data.get("height", win_data.get("h", 12))
-                            ),
-                            z=int(win_data.get("z", 0)),
-                            focused=bool(win_data.get("focused", False)),
-                            props=props,
-                        )
-                        new_windows.append(win)
-
-                    self._state.windows = new_windows
-                    
-            # Parse desktop size from C++ state if available
-            desktop_data = state_data.get("desktop")
-            if desktop_data:
-                self._state.desktop_w = desktop_data.get("w", 80)
-                self._state.desktop_h = desktop_data.get("h", 25)
-                self._state.cell_aspect = desktop_data.get("cell_aspect", 2.0)
-
-            # Get canvas size separately
-            canvas_resp = send_cmd("get_canvas_size")
-            if canvas_resp and canvas_resp.strip():
-                canvas_data = json.loads(canvas_resp.strip())
-                self._state.canvas_width = canvas_data.get("width", 80)
-                self._state.canvas_height = canvas_data.get("height", 25)
+            data = json.loads(resp) if resp and resp.strip() else None
+            if data is None:
+                return
+            async with self._lock:
+                st.theme_mode = data.get("theme_mode", "light")
+                st.theme_variant = data.get("theme_variant", "monochrome")
+                old = {w.id: w for w in reversed(st.windows)}
+                st.windows = [self._window_from_app(w, old.get(w["id"])) for w in data.get("windows", [])]
+            desktop = data.get("desktop")
+            if desktop:
+                st.desktop_w = desktop.get("w", 80)
+                st.desktop_h = desktop.get("h", 25)
+                st.cell_aspect = desktop.get("cell_aspect", 2.0)
+            canvas = send_cmd("get_canvas_size")
+            if canvas and canvas.strip():
+                size = json.loads(canvas)
+                st.canvas_width = size.get("width", 80)
+                st.canvas_height = size.get("height", 25)
         except Exception:
-            # If sync fails, keep existing state
             pass
+
+    @staticmethod
+    def _window_from_app(w: Dict[str, Any], known: Optional[Window]) -> Window:
+        """One get_state window; props kept here for the same id survive, and the app's path joins them."""
+        wtype = _window_type(w.get("type", "test_pattern"))
+        if not isinstance(wtype, WindowType):
+            logging.getLogger(__name__).warning("Unknown window type from C++: %r — add to WindowType enum", wtype)
+        props: Dict[str, Any] = dict(known.props) if known else {}
+        if "path" in w:
+            props["path"] = w["path"]
+        return Window(
+            id=w["id"], type=wtype, title=w["title"],
+            rect=Rect(x=w["x"], y=w["y"], w=w.get("width", w.get("w", 40)), h=w.get("height", w.get("h", 12))),
+            z=int(w.get("z", 0)), focused=bool(w.get("focused", False)), props=props,
+        )
 
     # ----- Windows -----
     async def create_window(
@@ -307,10 +302,7 @@ class Controller:
                 self._state.windows.append(win)
 
         # Auto-focus the new window so it becomes deskTop->current immediately.
-        try:
-            send_cmd("focus_window", {"id": win.id})
-        except Exception:
-            pass
+        _tell("focus_window", {"id": win.id})
 
         await self._events.emit("window.created", self._serialize_window(win))
         self._append_state_event("window.created", {"window_id": win.id, "type": win.type.value}, actor="api")
@@ -338,29 +330,19 @@ class Controller:
         
         # Sync state again and return updated window
         await self._sync_state()
-        try:
-            win = self._require(win_id)
-            await self._events.emit("window.updated", self._serialize_window(win))
-            self._append_state_event("window.moved_or_resized", {"window_id": win_id}, actor="api")
-            return win
-        except KeyError:
-            raise KeyError(win_id)
+        win = await self._updated(win_id)
+        self._append_state_event("window.moved_or_resized", {"window_id": win_id}, actor="api")
+        return win
+
+    async def _updated(self, win_id: str) -> Window:
+        win = self._require(win_id)
+        await self._events.emit("window.updated", self._serialize_window(win))
+        return win
 
     async def focus(self, win_id: str) -> Window:
-        # Send focus command to C++ app
-        try:
-            send_cmd("focus_window", {"id": win_id})
-        except Exception:
-            pass
-        
-        # Sync state and return focused window
+        _tell("focus_window", {"id": win_id})
         await self._sync_state()
-        try:
-            win = self._require(win_id)
-            await self._events.emit("window.updated", self._serialize_window(win))
-            return win
-        except KeyError:
-            raise KeyError(win_id)
+        return await self._updated(win_id)
 
     async def clone(self, win_id: str) -> Window:
         async with self._lock:
@@ -397,10 +379,7 @@ class Controller:
         self._append_state_event("window.closed", {"window_id": win_id}, actor="api")
 
     async def close_all(self) -> None:
-        try:
-            send_cmd("close_all")
-        except Exception:
-            pass
+        _tell("close_all")
         async with self._lock:
             ids = [w.id for w in self._state.windows]
             self._state.windows.clear()
@@ -409,10 +388,7 @@ class Controller:
             self._append_state_event("window.closed", {"window_id": wid}, actor="api")
 
     async def cascade(self) -> None:
-        try:
-            send_cmd("cascade")
-        except Exception:
-            pass
+        _tell("cascade")
         async with self._lock:
             x, y = 3, 2
             for w in self._state.windows:
@@ -423,10 +399,7 @@ class Controller:
         self._append_state_event("layout.cascade", {}, actor="api")
 
     async def tile(self, cols: int = 2) -> None:
-        try:
-            send_cmd("tile", {"cols": str(cols)})
-        except Exception:
-            pass
+        _tell("tile", {"cols": str(cols)})
         async with self._lock:
             if not self._state.windows:
                 return
@@ -452,7 +425,7 @@ class Controller:
             resp = send_cmd("exec_command", {
                 "name": "window_colour", "actor": "api", "id": win_id,
                 "colour": str(props.get("colour") or ""), "ink": str(props.get("ink", "") if props.get("ink") is not None else "")})
-            if isinstance(resp, str) and resp.lower().startswith("err"):
+            if _is_err(resp):
                 raise ValueError(resp)
         async with self._lock:
             win = self._require(win_id)
@@ -461,62 +434,43 @@ class Controller:
         return win
 
     # ----- Paint IPC -----
-    async def paint_cell(self, win_id: str, x: int, y: int, fg: int = 15, bg: int = 0) -> str:
-        return send_cmd("paint_cell", {"id": win_id, "x": str(x), "y": str(y), "fg": str(fg), "bg": str(bg)})
-
-    async def paint_text(self, win_id: str, x: int, y: int, text: str, fg: int = 15, bg: int = 0) -> str:
-        return send_cmd("paint_text", {"id": win_id, "x": str(x), "y": str(y), "text": text, "fg": str(fg), "bg": str(bg)})
-
-    async def paint_line(self, win_id: str, x0: int, y0: int, x1: int, y1: int, erase: bool = False) -> str:
-        return send_cmd("paint_line", {"id": win_id, "x0": str(x0), "y0": str(y0), "x1": str(x1), "y1": str(y1), "erase": "1" if erase else "0"})
-
-    async def paint_rect(self, win_id: str, x0: int, y0: int, x1: int, y1: int, erase: bool = False) -> str:
-        return send_cmd("paint_rect", {"id": win_id, "x0": str(x0), "y0": str(y0), "x1": str(x1), "y1": str(y1), "erase": "1" if erase else "0"})
-
-    async def paint_clear(self, win_id: str) -> str:
-        return send_cmd("paint_clear", {"id": win_id})
-
-    # ----- Generative Lab IPC -----
-    async def gen_lab_action(self, win_id: str, action: str, params: Dict[str, Any] = None) -> Any:
-        """Send an action to a Generative Lab window. Returns parsed JSON response."""
-        kv = {"id": win_id, "action": action}
-        if params:
-            for k, v in params.items():
-                kv[k] = str(v)
-        resp = send_cmd("gen_lab", kv)
-        if isinstance(resp, str) and resp.lower().startswith("err"):
-            return {"ok": False, "error": resp}
-        try:
-            return json.loads(resp)
-        except Exception:
-            return {"ok": True, "raw": resp}
+    async def paint(self, op: str, win_id: str, **kv: Any) -> Any:
+        """Send paint_<op>: cell, line, rect, clear or export."""
+        return send_cmd(f"paint_{op}", {"id": win_id, **{k: str(int(v) if isinstance(v, bool) else v)
+                                                         for k, v in kv.items()}})
 
     async def paint_export(self, win_id: str) -> Any:
-        resp = send_cmd("paint_export", {"id": win_id})
-        if isinstance(resp, str) and resp.lower().startswith("err"):
+        resp = await self.paint("export", win_id)
+        if _is_err(resp):
             return resp
         try:
             return json.loads(resp)
         except Exception:
             return {"text": resp}
 
+    # ----- Generative Lab IPC -----
+    async def gen_lab_action(self, win_id: str, action: str, params: Dict[str, Any] = None) -> Any:
+        """Send an action to a Generative Lab window. Returns parsed JSON response."""
+        resp = send_cmd("gen_lab", {"id": win_id, "action": action, **{k: str(v) for k, v in (params or {}).items()}})
+        if _is_err(resp):
+            return {"ok": False, "error": resp}
+        try:
+            return json.loads(resp)
+        except Exception:
+            return {"ok": True, "raw": resp}
+
     async def send_text(self, win_id: str, content: str, mode: str = "append", position: str = "end") -> Dict[str, Any]:
         """Send text to a text editor window"""
         try:
-            print(f"[DEBUG] send_text called: win_id={win_id}, content_len={len(content)}, mode={mode}, position={position}")
-            print(f"[DEBUG] Content has {content.count(chr(10))} newlines")
 
-            # Forward to the live app via IPC
-            print(f"[DEBUG] Calling send_cmd...")
             resp = send_cmd("send_text", {
                 "id": win_id,
                 "content": content,
                 "mode": mode,
                 "position": position
             })
-            if isinstance(resp, str) and resp.lower().startswith("err"):
+            if _is_err(resp):
                 raise RuntimeError(resp)
-            print(f"[DEBUG] send_cmd completed successfully")
 
             # Persist injected content for debugging/traceability
             self._maybe_write_spawn_log(win_id, content)
@@ -559,7 +513,6 @@ class Controller:
             target = self._repo_root / fname
             with open(target, "w", encoding="utf-8") as f:
                 f.write(content)
-            print(f"[DEBUG] spawn log written: {target}")
         except Exception as e:
             print(f"[WARN] failed to write spawn log: {e}")
 
@@ -574,7 +527,7 @@ class Controller:
                 "width": str(width) if width > 0 else "",
                 "mode": mode
             })
-            if isinstance(resp, str) and resp.lower().startswith("err"):
+            if _is_err(resp):
                 raise RuntimeError(resp)
             
             # Update in-memory state (simplified)
@@ -599,7 +552,7 @@ class Controller:
             payload[key] = str(value)
         try:
             resp = send_cmd("exec_command", payload)
-            if isinstance(resp, str) and resp.lower().startswith("err"):
+            if _is_err(resp):
                 handled["ok"] = False
                 handled["error"] = resp
             else:
@@ -616,10 +569,7 @@ class Controller:
         return handled
 
     async def set_pattern_mode(self, mode: str) -> None:
-        try:
-            send_cmd("pattern_mode", {"mode": mode})
-        except Exception:
-            pass
+        _tell("pattern_mode", {"mode": mode})
         async with self._lock:
             self._state.pattern_mode = mode
         await self._events.emit("pattern.mode", {"mode": mode})
@@ -666,7 +616,7 @@ class Controller:
 
         try:
             resp = send_cmd("screenshot")
-            if isinstance(resp, str) and resp.lower().startswith("err"):
+            if _is_err(resp):
                 return {"ok": False, "error": "screenshot_command_failed", "detail": resp}
         except Exception as exc:
             return {"ok": False, "error": "screenshot_ipc_failed", "detail": str(exc)}
@@ -797,27 +747,20 @@ class Controller:
         self._append_state_event("browser.opened", {"window_id": win.id, "url": url}, actor="api")
         return {"ok": True, "window_id": win.id, "url": url, "title": bundle.get("title", url), "bundle": bundle}
 
-    async def browser_back(self, window_id: str) -> Dict[str, Any]:
+    async def _browser_step(self, window_id: str, step: int, error: str) -> Dict[str, Any]:
         win = self._require(window_id)
         history = list(win.props.get("history", []))
-        idx = int(win.props.get("history_index", 0))
-        if idx <= 0:
-            return {"ok": False, "error": "no_back_history"}
-        idx -= 1
+        idx = int(win.props.get("history_index", 0)) + step
+        if idx < 0 or idx >= len(history):
+            return {"ok": False, "error": error}
         win.props["history_index"] = idx
-        url = history[idx]
-        return await self.browser_open(url, window_id=window_id, mode="same", record_history=False)
+        return await self.browser_open(history[idx], window_id=window_id, mode="same", record_history=False)
+
+    async def browser_back(self, window_id: str) -> Dict[str, Any]:
+        return await self._browser_step(window_id, -1, "no_back_history")
 
     async def browser_forward(self, window_id: str) -> Dict[str, Any]:
-        win = self._require(window_id)
-        history = list(win.props.get("history", []))
-        idx = int(win.props.get("history_index", 0))
-        if idx >= len(history) - 1:
-            return {"ok": False, "error": "no_forward_history"}
-        idx += 1
-        win.props["history_index"] = idx
-        url = history[idx]
-        return await self.browser_open(url, window_id=window_id, mode="same", record_history=False)
+        return await self._browser_step(window_id, 1, "no_forward_history")
 
     async def browser_refresh(self, window_id: str) -> Dict[str, Any]:
         win = self._require(window_id)
@@ -1001,7 +944,7 @@ class Controller:
             return {"ok": False, "error": "invalid_format"}
         try:
             resp = send_cmd("export_state", {"path": path, "format": fmt})
-            if isinstance(resp, str) and resp.lower().startswith("err"):
+            if _is_err(resp):
                 raise RuntimeError(resp)
             return {"ok": True, "path": path, "format": fmt}
         except Exception:
@@ -1019,7 +962,7 @@ class Controller:
             return {"ok": False, "error": "invalid_mode"}
         try:
             resp = send_cmd("import_state", {"path": path, "mode": mode})
-            if isinstance(resp, str) and resp.lower().startswith("err"):
+            if _is_err(resp):
                 raise RuntimeError(resp)
             await self._sync_state()
             return {"ok": True, "path": path, "mode": mode}
@@ -1043,7 +986,7 @@ class Controller:
             "id": w.id,
             "type": w.type.value,
             "title": w.title,
-            "rect": {"x": w.rect.x, "y": w.rect.y, "w": w.rect.w, "h": w.rect.h},
+            "rect": _rect(w.rect),
             "z": w.z,
             "focused": w.focused,
             "zoomed": w.zoomed,
@@ -1080,7 +1023,7 @@ class Controller:
                     "id": w.id,
                     "type": w.type.value,
                     "title": w.title,
-                    "rect": {"x": w.rect.x, "y": w.rect.y, "w": w.rect.w, "h": w.rect.h},
+                    "rect": _rect(w.rect),
                     "z": w.z,
                     "focused": w.focused,
                     "props": dict(w.props),
@@ -1110,11 +1053,7 @@ class Controller:
 
         for item in payload.get("windows", []):
             rect = item.get("rect", {})
-            wtype_raw = item.get("type", "test_pattern")
-            try:
-                wtype = WindowType(wtype_raw)
-            except ValueError:
-                wtype = wtype_raw  # type: ignore[assignment]
+            wtype = _window_type(item.get("type", "test_pattern"))
             win = Window(
                 id=item.get("id", new_id("win")),
                 type=wtype,
@@ -1140,7 +1079,6 @@ class Controller:
             return self._requests[req.request_id]
 
         results: List[BatchOpResult] = []
-        warnings: List[str] = []
         expanded_ops: List[BatchOp] = []
 
         # Macro expansion (grid only in MVP)
@@ -1155,125 +1093,62 @@ class Controller:
                     ))
                     continue
                 
-                # Expand grid macro into individual create operations
-                idx = 0
-                if g.order == "row_major":
-                    for r in range(g.rows):
-                        for c in range(g.cols):
-                            x = g.origin.x + c * (g.cell_w + g.gap_x)
-                            y = g.origin.y + r * (g.cell_h + g.gap_y)
-                            expanded_ops.append(BatchOp(
-                                op="create",
-                                view_type=vt,
-                                title=(op.title or f"{vt} #{idx+1}"),
-                                bounds=BoundsModel(x=x, y=y, w=g.cell_w, h=g.cell_h),
-                                options=dict(op.options or {}),
-                                schedule=op.schedule,
-                            ))
-                            idx += 1
-                else:  # col_major
-                    for c in range(g.cols):
-                        for r in range(g.rows):
-                            x = g.origin.x + c * (g.cell_w + g.gap_x)
-                            y = g.origin.y + r * (g.cell_h + g.gap_y)
-                            expanded_ops.append(BatchOp(
-                                op="create",
-                                view_type=vt,
-                                title=(op.title or f"{vt} #{idx+1}"),
-                                bounds=BoundsModel(x=x, y=y, w=g.cell_w, h=g.cell_h),
-                                options=dict(op.options or {}),
-                                schedule=op.schedule,
-                            ))
-                            idx += 1
+                rows, cols = range(g.rows), range(g.cols)
+                cells = [(c, r) for r in rows for c in cols] if g.order == "row_major" else \
+                    [(c, r) for c in cols for r in rows]
+                for n, (c, r) in enumerate(cells, 1):
+                    expanded_ops.append(BatchOp(
+                        op="create",
+                        view_type=vt,
+                        title=(op.title or f"{vt} #{n}"),
+                        bounds=BoundsModel(x=g.origin.x + c * (g.cell_w + g.gap_x),
+                                           y=g.origin.y + r * (g.cell_h + g.gap_y), w=g.cell_w, h=g.cell_h),
+                        options=dict(op.options or {}),
+                        schedule=op.schedule,
+                    ))
             else:
                 # Pass through non-macro operations
                 expanded_ops.append(op)
 
         # MVP: apply operations immediately (ignore schedule fields for now)
-        if not req.dry_run:
-            for eop in expanded_ops:
-                try:
-                    if eop.op == "create" and eop.view_type:
-                        # Map view_type string to WindowType enum
-                        try:
-                            wtype = WindowType(eop.view_type)
-                        except ValueError:
-                            results.append(BatchOpResult(
-                                status="rejected",
-                                reason=f"unsupported view_type: {eop.view_type}"
-                            ))
-                            continue
-                        
-                        rect = None
-                        if eop.bounds:
-                            rect = Rect(eop.bounds.x, eop.bounds.y, eop.bounds.w, eop.bounds.h)
-                        
-                        win = await self.create_window(wtype, eop.title, rect, eop.options or {})
-                        results.append(BatchOpResult(
-                            status="applied",
-                            window_id=win.id,
-                            final_bounds=BoundsModel(x=win.rect.x, y=win.rect.y, w=win.rect.w, h=win.rect.h)
-                        ))
-                    
-                    elif eop.op == "move_resize" and eop.window_id and eop.bounds:
-                        win = await self.move_resize(
-                            eop.window_id, 
-                            x=eop.bounds.x, 
-                            y=eop.bounds.y, 
-                            w=eop.bounds.w, 
-                            h=eop.bounds.h
-                        )
-                        results.append(BatchOpResult(
-                            status="applied",
-                            window_id=win.id,
-                            final_bounds=BoundsModel(x=win.rect.x, y=win.rect.y, w=win.rect.w, h=win.rect.h)
-                        ))
-                    
-                    elif eop.op == "close" and eop.window_id:
-                        await self.close(eop.window_id)
-                        results.append(BatchOpResult(
-                            status="applied",
-                            window_id=eop.window_id
-                        ))
-                    
-                    else:
-                        results.append(BatchOpResult(
-                            status="rejected",
-                            reason=f"unsupported or invalid operation: {eop.op}"
-                        ))
-                        
-                except Exception as ex:
-                    results.append(BatchOpResult(
-                        status="rejected",
-                        reason=str(ex)
-                    ))
-        else:
-            # Dry run: simulate operations without applying
-            for eop in expanded_ops:
-                if eop.op == "create":
-                    results.append(BatchOpResult(
-                        status="scheduled",
-                        reason="dry_run simulation",
-                        final_bounds=eop.bounds
-                    ))
-                else:
-                    results.append(BatchOpResult(
-                        status="scheduled", 
-                        reason="dry_run simulation"
-                    ))
+        for eop in expanded_ops:
+            if req.dry_run:
+                results.append(BatchOpResult(status="scheduled", reason="dry_run simulation",
+                                             final_bounds=eop.bounds if eop.op == "create" else None))
+                continue
+            try:
+                results.append(await self._apply_op(eop))
+            except Exception as ex:
+                results.append(BatchOpResult(status="rejected", reason=str(ex)))
 
         resp = BatchLayoutResponse(
             dry_run=req.dry_run,
             applied=(not req.dry_run),
             group_id=req.group_id,
             op_results=results,
-            warnings=warnings,
+            warnings=[],
             timeline_summary=TimelineSummary(counts={"ops": len(results)})
         )
         
         # Cache response for idempotency
         self._requests[req.request_id] = resp
         return resp
+
+    async def _apply_op(self, op: BatchOp) -> BatchOpResult:
+        b = op.bounds
+        if op.op == "close" and op.window_id:
+            await self.close(op.window_id)
+            return BatchOpResult(status="applied", window_id=op.window_id)
+        if op.op == "create" and op.view_type:
+            wtype = _window_type(op.view_type)
+            if not isinstance(wtype, WindowType):
+                return BatchOpResult(status="rejected", reason=f"unsupported view_type: {op.view_type}")
+            win = await self.create_window(wtype, op.title, Rect(b.x, b.y, b.w, b.h) if b else None, op.options or {})
+        elif op.op == "move_resize" and op.window_id and b:
+            win = await self.move_resize(op.window_id, x=b.x, y=b.y, w=b.w, h=b.h)
+        else:
+            return BatchOpResult(status="rejected", reason=f"unsupported or invalid operation: {op.op}")
+        return BatchOpResult(status="applied", window_id=win.id, final_bounds=BoundsModel(**_rect(win.rect)))
 
     async def cancel_timeline(self, group_id: str) -> Dict[str, Any]:
         """Cancel scheduled timeline operations (MVP stub)"""
@@ -1333,7 +1208,6 @@ class Controller:
 
             # ROUTE: Text Editor Import
             if target == "text_editor":
-                print(f"[DEBUG] Text editor import: {len(layers)} layers, target={target}, flatten={flatten}")
 
                 if flatten:
                     # Compose layers onto 2D canvas (spatial layout preserved)
@@ -1345,20 +1219,16 @@ class Controller:
                     # Sequential flattening (legacy, for simple text-only exports)
                     document_text = self._flatten_layers(layers, insert_header, file_path)
 
-                print(f"[DEBUG] Composed text: {len(document_text)} chars, {document_text.count(chr(10))} newlines")
-                print(f"[DEBUG] First 100 chars: {document_text[:100]!r}")
 
                 # Calculate metadata
                 lines = document_text.count('\n') + 1
                 width = max(len(line) for line in document_text.split('\n')) if document_text else 0
 
-                print(f"[DEBUG] About to call send_text with win_id='auto', mode={mode}")
 
                 # TODO: Send to text editor via IPC
                 # For now, use send_text to "auto" which finds/creates text editor
                 result = await self.send_text("auto", document_text, mode, insert_position)
 
-                print(f"[DEBUG] send_text result: {result}")
 
                 return {
                     "ok": True,
