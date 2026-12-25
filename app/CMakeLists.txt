@@ -17,6 +17,7 @@ set(TV_COMMON_SOURCES
     resident_acts.cpp
     desk_sprites.cpp
     desk_mosh.cpp
+    desk_weather.cpp
     resident_life.cpp
     resident_tool.cpp
     describe.cpp

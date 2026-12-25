@@ -404,6 +404,10 @@ std::string stateJson() {
 
 }  // namespace
 
+bool backgroundUnder(const TScreenCell& cell, TColorRGB& out) {
+    return shadeMix(cell, out) || rgbOf(cell.attribute.getBackground(), out);
+}
+
 void layout() { if (!g_sprites.empty() || !g_sig.empty()) place(false); }
 
 void tick() { ++g_ticks; layout(); }

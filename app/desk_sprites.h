@@ -8,6 +8,8 @@
 #include <string>
 
 class TWindow;
+struct TScreenCell;
+class TColorRGB;
 
 namespace sprites {
 
@@ -22,6 +24,10 @@ std::string command(const std::string& name, const std::map<std::string, std::st
 void readTermPalette();
 // "terminal": the 16 colours came from the terminal or the variable. "ega": the EGA table stands in for them.
 const char* paletteSource();
+
+// What the terminal shows behind a glyph drawn in the place of cell: the cell's background, or for a shade glyph
+// (░ ▒ ▓ █) the mix of its two colours. false when the colour has no RGB value.
+bool backgroundUnder(const TScreenCell& cell, TColorRGB& out);
 
 void layout();   // place every sprite now (call after the windows moved, e.g. a pan step)
 void tick();     // advance moves and frame cycles; call from idle
