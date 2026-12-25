@@ -108,6 +108,11 @@ std::string openTypeNamed(TWwdosApp& app, const std::string& type) {
 std::string openType(Call& c) { return openTypeNamed(c.app, c.name.substr(5)); }
 std::string openApps(Call& c) { return openTypeNamed(c.app, "app_launcher"); }
 
+std::string openHill(Call& c) {
+    const char* err = find_window_type_by_name("hill")->open(c.app, c.kv);
+    return err ? err : "ok";
+}
+
 std::string openFeed(Call& c) {
     TRect box;
     api_spawn_feed(c.app, c.bounds(box), c.str("by"));
@@ -285,7 +290,7 @@ const Command kCommands[] = {
     {"open_monster_cam", "", openType, false, "Open Monster Camera window"},
     {"open_backrooms_tv", "", openBackroomsTv, false, "Open Backrooms TV — live streaming ASCII art generator (optional params: theme, turns, primers, model; omit theme to show config dialog)"},
     {"open_monster_verse", "", openType, false, "Open Monster Verse eldritch poetry"},
-    {"open_hill", "", openType, false, "Open the Hill: a sentence Wib&Wob climb by taking words out of it (path=FILE climbs your own text, [brackets] marking what can go)"},
+    {"open_hill", "", openHill, false, "Open the Hill: a sentence Wib&Wob climb by taking words out of it (path=FILE climbs your own text, [brackets] marking what can go)"},
     {"open_monster_portal", "", openType, false, "Open Monster Portal dimensional rift"},
     {"open_browser", "", opens<api_spawn_browser>, false, "Open the in-terminal web browser"},
     {"open_figlet_text", "", openFigletText, false, "Open a FIGlet text window (optional text, font params; defaults to 'Hello' in 'standard')"},

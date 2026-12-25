@@ -265,6 +265,25 @@ def alone(name):
     return group
 
 
+def hill(d):
+    text = write("climb.txt", "the lamp [slowly] hums\n")
+
+    def words(**kv):
+        ids = set(d.windows())
+        got = answers(d, "exec_command", name="open_hill", **kv)
+        new = set(d.windows()) - ids
+        wid = new.pop() if new else None
+        d.ipc("resize_window", id=wid, width=80, height=30)
+        time.sleep(0.4)
+        return got, "\n".join(d.screen()) if wid else ""
+    got, said = words(path=text)
+    R.check('"ok":true' in got and "hums" in said, f"open_hill path= climbs the file ({got!r} {said[:160]})")
+    got, said = words(path=f"{DIR}/nowhere.txt")
+    R.check("cannot read path" in got, f"open_hill with a file that is not there answers err ({got!r})")
+    got, said = words()
+    R.check('"ok":true' in got and "hums" not in said and said, "open_hill alone climbs its own")
+
+
 def menu(d):
     d.person_keys("M-v")
     time.sleep(0.3)
@@ -281,7 +300,7 @@ def menu(d):
     R.check("snake" in [w["type"] for w in d.j("look_glance")["windows"]], "View, Games, S is Snake")
 
 
-ONE_WINDOW = {f.__name__: f for f in ()}
+ONE_WINDOW = {f.__name__: f for f in (hill,)}
 
 if __name__ == "__main__":
     named = {"shell": group_shell, "workspace": group_workspace, "signal": group_signal,
