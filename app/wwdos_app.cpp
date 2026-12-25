@@ -138,6 +138,7 @@ class TWindow; TWindow* createAsciiGridDemoWindow(const TRect &bounds);
 #include <algorithm>
 // Local API IPC bridge (Unix domain socket)
 #include "api_ipc.h"
+#include "desk_feature.h"
 #include "command_registry.h"
 #include "desk_status.h"
 #include "rex_sense.h"
@@ -1237,6 +1238,10 @@ private:
     ApiIpcServer* ipcServer = nullptr;
     
     // Friend API helper functions implemented below to bridge IPC calls.
+    friend std::string ww::deskInsert(TWwdosApp&, TWindow*);
+    friend TWindow* ww::deskFind(TWwdosApp&, const std::string&);
+    friend std::string ww::deskIdOf(TWwdosApp&, TWindow*);
+    friend std::string ww::deskRun(TWwdosApp&, const std::string&);
     friend void api_spawn_test(TWwdosApp&);
     friend void api_spawn_gradient(TWwdosApp&, const std::string&);
     friend void api_open_animation_path(TWwdosApp&, const std::string&);
@@ -1587,6 +1592,7 @@ TWwdosApp::TWwdosApp() :
     }
     tr808_app = this;
     tr808SetEventSink(&tr808_event_sink);
+    ww::featuresStart(*this);   // desk_feature.h
     {
         sound::Host sh;
         sh.insert = [this](TWindow* w) { deskTop->insert(w); return registerWindow(w); };
@@ -1677,6 +1683,14 @@ void TWwdosApp::handleEvent(TEvent& event)
     }
     // Its logbook and guestbook (resident_life.cpp).
     if (event.what == evCommand && life::handleCommand(event.message.command)) {
+        clearEvent(event);
+        return;
+    }
+    // A desk feature's menu item runs its command line as the person (desk_feature.h).
+    if (event.what == evCommand && event.message.command >= ww::kFeatureMenuBase &&
+        event.message.command < ww::kFeatureMenuBase + ww::featureMenuItems().size()) {
+        if (ipcServer)
+            ipcServer->runLine(std::string("cmd:") + ww::featureMenuItems()[event.message.command - ww::kFeatureMenuBase].line + " source=console");
         clearEvent(event);
         return;
     }
@@ -2942,6 +2956,20 @@ static TMenuItem& buildFigletFontSubMenu() {
     return *new TMenuItem("FIGlet ~F~ont", kbNoKey, fontMenu, hcNoContext, nullptr);
 }
 
+// Tools > Desk things: every desk feature's menu items (desk_feature.h); a line when there are none.
+static TMenuItem& deskFeatureMenu()
+{
+    const auto& items = ww::featureMenuItems();
+    if (items.empty()) return newLine();
+    TMenuItem* chain = nullptr;
+    for (size_t i = items.size(); i-- > 0;) {
+        TMenuItem* m = new TMenuItem(items[i].label, ushort(ww::kFeatureMenuBase + i), kbNoKey);
+        m->next = chain;
+        chain = m;
+    }
+    return *new TMenuItem("~D~esk things", kbNoKey, new TMenu(*chain));
+}
+
 TMenuBar* TWwdosApp::initMenuBar(TRect r)
 {
     r.b.y = r.a.y + 1;
@@ -3042,6 +3070,7 @@ TMenuBar* TWwdosApp::initMenuBar(TRect r)
             *new TMenuItem("~F~eed (who did what)", cmFeed, kbNoKey) +
             newLine() +
             *new TMenuItem("~Q~uantum Printer", cmQuantumPrinter, kbF11) +
+            deskFeatureMenu() +
             newLine() +
             *new TMenuItem("API ~K~ey...", cmApiKey, kbNoKey) +
             newLine() +
@@ -3158,6 +3187,7 @@ void TWwdosApp::run()
 {
     // Call parent run to initialize everything first
     TApplication::run();
+    ww::featuresStop(*this);
     life::close("exit");   // the self goes back to disk while the desktop still exists
     deskstatus::shutdown(g_closeHow);
 }
@@ -3301,6 +3331,7 @@ void TWwdosApp::getEvent(TEvent& event)
     resident::afterBase(event);
     deskmosh::noteEvent(event);   // Esc twice stops a desk mosh
     pan::handleInput(event);      // Alt+drag / Alt+wheel pan the camera (docs/pan-mode.md)
+    ww::featuresAfterEvent(*this, event);   // desk_feature.h
 }
 
 void TWwdosApp::putEvent(TEvent& event)
@@ -3321,6 +3352,7 @@ void TWwdosApp::idle()
     deskstatus::tick();   // the desk's OSC 7501 status to the terminal it runs in
     sound::poll();   // MIDI input to the synth (app/sound)
     if (g_quitSignal) {
+        ww::featuresStop(*this);
         life::close(g_quitSignal == SIGTERM ? "SIGTERM" : "SIGHUP");
         g_closeHow = g_quitSignal == SIGTERM ? "SIGTERM" : "SIGHUP";
         g_quitSignal = 0;
@@ -3340,6 +3372,7 @@ void TWwdosApp::idle()
     resident::tickListen();
     resident::tickRoom();
     TFeedView::tickAll();   // feeds follow the act log
+    ww::featuresTick(*this);   // desk_feature.h
 
     // DISABLED: Update animated kaomoji in menu bar (causing crashes + freezes)
     // if (menuBar) {
@@ -6079,3 +6112,11 @@ std::string api_preview_figlet(const std::string& text, const std::string& font,
     }
     return result;
 }
+
+// --- What a desk feature needs from the app (desk_feature.h) ---
+namespace ww {
+std::string deskInsert(TWwdosApp& app, TWindow* w) { app.deskTop->insert(w); return app.registerWindow(w); }
+TWindow* deskFind(TWwdosApp& app, const std::string& id) { return app.findWindowById(id); }
+std::string deskIdOf(TWwdosApp& app, TWindow* w) { auto it = app.winToId.find(w); return it == app.winToId.end() ? std::string() : it->second; }
+std::string deskRun(TWwdosApp& app, const std::string& line) { return app.ipcServer ? app.ipcServer->runLine(line) : std::string("err no socket"); }
+}  // namespace ww

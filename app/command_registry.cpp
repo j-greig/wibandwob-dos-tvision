@@ -1,5 +1,6 @@
 #include "command_registry.h"
 #include "window_type_registry.h"
+#include "desk_feature.h"
 
 #include "api_ipc.h"
 #include "backrooms_tv_view.h"
@@ -128,8 +129,8 @@ extern std::string api_raise_window(TWwdosApp& app, const std::string& id);
 extern std::string api_lower_window(TWwdosApp& app, const std::string& id);
 extern std::string api_close_window(TWwdosApp& app, const std::string& id);
 
-const std::vector<CommandCapability>& get_command_capabilities() {
-    static const std::vector<CommandCapability> capabilities = {
+static std::vector<CommandCapability> builtin_command_capabilities() {
+    return {
         {"cascade", "Cascade all windows on desktop", false},
         {"tile", "Tile all windows on desktop", false},
         {"close_all", "Close all windows", false},
@@ -340,6 +341,15 @@ const std::vector<CommandCapability>& get_command_capabilities() {
         {"lower_window", "Send window to back of z-order (id param)", true},
         {"close_window", "Close a window by ID (id param)", true},
     };
+}
+
+// The built-in commands, then each desk feature's (desk_feature.h).
+const std::vector<CommandCapability>& get_command_capabilities() {
+    static const std::vector<CommandCapability> capabilities = [] {
+        std::vector<CommandCapability> all = builtin_command_capabilities();
+        ww::featuresAppendCommands(all);
+        return all;
+    }();
     return capabilities;
 }
 
@@ -394,6 +404,11 @@ static std::string exec_registry_command_inner(
     if (terminal_registry_command && (name.rfind("terminal_", 0) == 0 || name.rfind("cast_", 0) == 0 || name == "open_cast")) {
         bool handled = false;
         std::string r = terminal_registry_command(name, kv, &handled);
+        if (handled) return r;
+    }
+    {
+        bool handled = false;
+        std::string r = ww::featuresExec(app, name, kv, &handled);
         if (handled) return r;
     }
     if (name == "cascade") {

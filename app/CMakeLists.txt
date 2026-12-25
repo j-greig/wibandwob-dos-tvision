@@ -11,6 +11,7 @@ set(TV_COMMON_SOURCES
     screen_text.cpp
     api_ipc.cpp
     command_registry.cpp
+    desk_feature.cpp
     resident_input.cpp
     resident_senses.cpp
     resident_acts.cpp

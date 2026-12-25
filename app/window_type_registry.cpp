@@ -3,6 +3,7 @@
 // a new entry in the k_specs table below.
 
 #include "window_type_registry.h"
+#include "desk_feature.h"
 #include "gradient.h"
 #include "frame_file_player_view.h"
 #include "transparent_text_view.h"
@@ -291,8 +292,11 @@ const char* WindowTypeSpec::open(TWwdosApp& app, const std::map<std::string, std
 // ── Lookup implementations ────────────────────────────────────────────────────
 
 const std::vector<WindowTypeSpec>& all_window_type_specs() {
-    static std::vector<WindowTypeSpec> specs(
-        k_specs, k_specs + sizeof(k_specs) / sizeof(k_specs[0]));
+    static const std::vector<WindowTypeSpec> specs = [] {
+        std::vector<WindowTypeSpec> all(k_specs, k_specs + sizeof(k_specs) / sizeof(k_specs[0]));
+        ww::featuresAppendWindowTypes(all);   // desk_feature.h
+        return all;
+    }();
     return specs;
 }
 
