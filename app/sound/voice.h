@@ -3,6 +3,7 @@
 // (English (UK)); another English voice when one is absent), cached, pitched to the note by
 // resampling against the word's own measured pitch, cut to the gate, and mixed on the one
 // stream like a drum sample. WWDOS_SAY names a stand-in for 'say' (tests). No Turbo Vision.
+// Where there is no 'say' (Linux, a browser) the small voice speaks and sings instead: docs/voices.md.
 // Commands and limits: docs/machine-sound.md.
 #pragma once
 
@@ -35,6 +36,19 @@ double pitchOf(const std::vector<int16_t>& pcm);
 // The word sung on midi for durMs: resampled from its own pitch to the note's, cut to durMs
 // with a 10 ms fade. Cached per (singer, word, note, length).
 Pcm sung(const std::string& who, const std::string& word, int midi, double durMs, std::string* err = nullptr);
+
+// Plain speech, as said, at 22050 Hz: ASCII words of any length, not cached. May run off the main thread (not in
+// the browser). who is wib, wob, or scramble where canSpeak says she has a voice.
+Pcm speech(const std::string& who, const std::string& words, std::string* err = nullptr);
+bool canSpeak(const std::string& who);
+
+// The voice in use: "say", "small" or "none". In the browser the small voice has to load first: prepare() starts
+// that, ready() says how far it is, whyNot() what is wrong when it is not Yes.
+enum class Ready { No, Loading, Yes };
+std::string engine();
+Ready ready();
+void prepare();
+std::string whyNot();
 
 long renders();     // how many times 'say' has run
 std::string sayPath();

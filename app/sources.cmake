@@ -137,6 +137,7 @@ set(WWDOS_SOURCES
     came_back.cpp
     layout_check.cpp
     sound/soft.cpp
+    speak.cpp
     garden.cpp
     door_window.cpp
     crossing.cpp
