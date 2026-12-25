@@ -1,0 +1,13 @@
+; The picture is the doorway of the disk's first room, unaltered; the words are cut from its text.
+name: the Gate of New Alexandria
+says: You stand in the open door of the Gate. The stone is warm.
+art: tools/door/disks/GATE/GAME.JSON
+sound: wind air A-2,C-3 every=9000-18000 for=6500 vel=20
+sound: lamp hum D-3 every=12000-20000 for=5000 vel=12
+---
+        |WWW
+        |
+    _  _|_  __
+   |;|_|;|_|;||
+    \ .    .//
+     |  :||
