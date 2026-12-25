@@ -1,3 +1,4 @@
+#include "wild.h"
 #include "command_registry.h"
 #include "window_type_registry.h"
 
@@ -234,6 +235,12 @@ const std::vector<CommandCapability>& get_command_capabilities() {
         {"pan_home", "Return the camera to world offset 0,0; returns pan_state", true},
         {"sprite", "Put or change a desk sprite (docs/desk-sprites.md): name=, text= rows (primer form: optional FPS=n line, frames split by a ---- line), win= window id (x,y are then cells inside its frame) or none (world cells), x= y=, to_x= to_y= ms= arc= to move, fg= bg=, air=0|1|2, loop=, show=, front=1; returns sprite_state", true},
         {"sprite_clear", "Remove the desk sprite name=, or every sprite", false},
+        {"wild", "The wild (docs/wild.md): a desktop left alone goes back to nature. on=1|0; speed=N (days pass N times faster), skip=DAYS, date=YYYY-MM-DD (the season), sky=clear|rain|snow|wind|auto, still=SECONDS of nobody before words come loose, seed=N; returns wild_state", false},
+        {"wild_state", "What is growing: days alone, date, sky, every plant with its word, kind, source window, place and share grown, and the creatures", false},
+        {"wild_loose", "Let one word go from a window's text (word=, id= window, to= window id or floor, at= column there, as=grass|mushroom|flower|fern|vine|tree|pine)", false},
+        {"wild_visit", "Send a creature: who=bird|bee|snail|deer", false},
+        {"wild_harvest", "Write what has flowered, and the words crossed from two, to HERBARIUM.TXT and open it", false},
+        {"wild_clear", "Every word goes home and nothing is growing", false},
         {"sprite_state", "Every desk sprite: name, win, x, y, w, h, frames, moving, air", false},
         {"pan_state", "Camera offset {x,y}, the viewport rect and the world bounding box of all windows (world = screen + offset)", false},
         {"look_glance", "Every window, one line each: id, type, title, rect, z, owner, whether the person can see it (seen all|part|none), one sentence of state; reader= adds what changed since that reader last looked. Changes nothing", false},
@@ -848,6 +855,7 @@ static std::string exec_registry_command_inner(
            << "}";
         return os.str();
     }
+    if (wild::isCommand(name)) return wild::command(name, kv);
     if (name == "sprite" || name == "sprite_clear" || name == "sprite_state") return api_sprite_command(name, kv);
     if (name == "pan" || name == "pan_to" || name == "pan_home" || name == "pan_state") {
         auto num = [&](const char* k, int def) { auto it = kv.find(k); return it == kv.end() ? def : std::atoi(it->second.c_str()); };
