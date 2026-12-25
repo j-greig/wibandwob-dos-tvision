@@ -156,7 +156,11 @@ function alone() {
   if (saved) told = Math.max(0, ...saved.receipts.map(r => r.n));
   const flat = s => ({ order: s.order, desks: s.desks, receipts: s.receipts, things: Object.values(s.things) });
   gap = window.gap = new Gap({ saved, save: s => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* it lives as long as the page */ } }, changed: s => show(flat(s)) });
-  for (const o of desks) { const d = nodes.get(o.name).desk; gap.add(o.name, (c, a) => d.command(c, a), { wake: () => d.play() }); }
+  for (const o of desks) { const d = nodes.get(o.name).desk; gap.add(o.name, async (c, a) => {
+    const was = gap.ledger.state.desks[o.name];
+    if (c === 'gap_join' && was && !was.open) await d.command('gap_door', { open: 0 });     // it was shut when it fell asleep
+    return d.command(c, a);
+  }, { wake: () => d.play() }); }
   claim = id => { const to = gap.ledger.state.order.find(o => gap.ledger.open(o)); if (to) gap.ledger.claim(id, to, Date.now()); };
   setInterval(() => gap.step(), 300);
   if (q.get('lives') !== '0') for (const o of desks) {
@@ -218,7 +222,7 @@ desks = await which();
 const extra = desks.filter(o => o.beside);
 desks = desks.filter(o => !o.beside);
 for (const o of desks) o.ready = await boot(o);
-WibwobEmbed.maxLive = +(q.get('live') || desks.length);
+WibwobEmbed.maxLive = +(q.get('live') || desks.length + extra.length);     // a film beside them takes no desk's place
 if (q.get('room')) together(q.get('room'));
 else { for (const o of desks) place(o, true); alone(); }
 extra.forEach(beside);
