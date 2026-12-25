@@ -31,11 +31,11 @@
     all: () => [...desks],
     live: () => [...desks].filter(d => d._frame),
     settle,
-    // create({stage: 'a.txt', loop: true, scene: {...}, poster: 'text'}): attributes by name, plus the two properties
+    // create({stage: 'a.txt', loop: true, scene: {...}, boot: {...}, poster: 'text'}): attributes by name, plus these three
     create(o) {
       const el = document.createElement('wibwob-desk');
       for (const k in o || {}) {
-        if (k === 'scene') el.scene = o[k];
+        if (k === 'scene' || k === 'boot') el[k] = o[k];
         else if (k === 'poster') { const p = document.createElement('pre'); p.textContent = o[k]; el.append(p); }
         else if (o[k] !== false && o[k] != null) el.setAttribute(k, o[k] === true ? '' : o[k]);
       }
@@ -57,6 +57,8 @@
   function hook(o) {
     window.wwdosOpts = Object.assign(window.wwdosOpts || {}, o.opts);
     if (o.scene) window.wwdosScene = o.scene;
+    const asked = ((o.boot || {}).commands || []).map(() => 0);        // who asked for each command in the queue; 0: the start
+    if (!o.scene) Object.assign(window.wwdosOpts, { empty: false, files: {}, commands: [] }, o.boot, { answer: (name, text) => { const n = asked.shift(); if (n) say({ wwdos: 'answer', n, text }); } });
     const say = m => parent.postMessage(m, '*'), focus = HTMLElement.prototype.focus;
     HTMLElement.prototype.focus = function (f) { focus.call(this, f || { preventScroll: true }); };
     addEventListener('keydown', e => { if (e.key === 'Escape') say({ wwdos: 'release' }); }, true);
@@ -64,6 +66,7 @@
       const d = e.data, M = window.wwdosModule, c = document.getElementById('term');
       if (e.source !== parent || !d) return;
       if (d.wwdos === 'still') { let url = ''; try { url = c.toDataURL(); } catch (x) {} say({ wwdos: 'still', url }); }
+      else if (d.wwdos === 'command') { if (M && M.wwdosCommands) { asked.push(d.n); M.wwdosCommands.push([d.name, d.args || {}]); if (M.wwdosWake) M.wwdosWake(); } }
       else if (d.wwdos === 'mute') { if (M && M.wwdosSound) M.wwdosSound(d.on ? '!mute' : '!unmute'); }
       else if (d.wwdos === 'soft') { if (c) c.style.setProperty('image-rendering', d.on ? 'auto' : 'pixelated', 'important'); }
       else if (d.wwdos === 'unlock') ['pointerdown', 'pointerup'].forEach(t => dispatchEvent(new PointerEvent(t)));
@@ -107,8 +110,9 @@
       // Enter or Space (detail 0) does not enter a page without the hook: its Esc never comes out, and Tab would be caught.
       this._btn.addEventListener('click', e => { this._byKey = !e.detail; this.play(); this.enter(); });
       root.querySelector('slot').addEventListener('slotchange', () => { this._poster(); this._layout(); this._show(); });
+      this.boot = null;        // the browser desktop only: {empty, files: {path: text}, commands: [[name, {key: value}], ...]} at its start
       this.scene = null;       // a whole window.wwdosScene ({files, scene, sounds, ...}) in place of a stage text
-      this._state = 'poster'; this._frame = null; this._asks = {};
+      this._state = 'poster'; this._frame = null; this._asks = {}; this._calls = new Map(); this._n = 0;
       this._want = false;      // it should run when there is room
       this._asked = 0;         // when a person or a script last asked for it (autoplay alone leaves 0)
       this._hold = false;      // paused by play()/pause(), not by the manager
@@ -155,6 +159,15 @@
     seek(t) { this._t = +t || 0; if (this._up) { this._send({ wwdos: 'seek', t: this._t }); this._set(this._paused ? 'paused' : 'playing'); } }
     // One stage command now, as wwdosStage.run: resolves to '' or the reason it cannot run.
     run(line) { return this._up ? this._ask({ wwdos: 'run', line }, 'state').then(s => s ? s.error : 'no answer') : Promise.resolve('the desk is not live'); }
+    // One desktop command now (docs/architecture/MAP.md says where they are listed): resolves to its answer. The browser desktop only.
+    command(name, args) {
+      if (!this._up || !this._hooked) return Promise.reject(new Error('the desk is not live'));
+      return new Promise((done, fail) => {
+        const n = ++this._n, late = setTimeout(() => { this._calls.delete(n); fail(new Error('no answer')); }, 4000);
+        this._calls.set(n, text => { clearTimeout(late); done(text); });
+        this._send({ wwdos: 'command', n, name, args });
+      });
+    }
     windows() { return this._up ? this._ask({ wwdos: 'windows' }).then(d => d ? d.windows : []) : Promise.resolve([]); }
     // The screen as text: of this moment when live, else the last one seen (or the poster).
     text() { return this._up ? this._read() : Promise.resolve(this._pre.textContent); }
@@ -242,7 +255,7 @@
           this._drawn = this._fit;
           opts.scale = this._drawn / (devicePixelRatio || 1);
           this._layout();
-          const js = `<base href="${src.replace(/"/g, '%22')}"><script>(${hook})(${JSON.stringify({ opts, scene }).replace(/</g, '\\u003c')})</` + 'script>\n';
+          const js = `<base href="${src.replace(/"/g, '%22')}"><script>(${hook})(${JSON.stringify({ opts, scene, boot: this.boot }).replace(/</g, '\\u003c')})</` + 'script>\n';
           const i = Math.max(0, page.indexOf('<canvas id="term"'));   // after a baked scene, before the page's first script that reads it
           frame.srcdoc = i ? page.slice(0, i) + js + page.slice(i) : page.replace(/(<head>|<meta charset[^>]*>|^)/i, m => m + js);
         } else frame.src = src + (src.includes('?') ? '&' : '?') + new URLSearchParams(opts);
@@ -316,6 +329,7 @@
     }
     _hear(d) {
       if (d.wwdos === 'time') this._hears = true;
+      else if (d.wwdos === 'answer') { const done = this._calls.get(d.n); this._calls.delete(d.n); if (done) done(d.text); return; }
       else if (d.wwdos === 'release') this.release();
       else if (d.wwdos === 'exit') this.stop();                     // File > Exit hands back to the page
       const q = this._asks[d.wwdos];

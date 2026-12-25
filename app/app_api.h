@@ -63,6 +63,7 @@ std::string api_send_figlet(TWwdosApp& app, const std::string& id, const std::st
 // Opening windows (no bounds: the window's own size, centred)
 TWindow* api_open_window_type(TWwdosApp& app, const WindowTypeSpec& spec, const TRect* bounds);
 std::string findPrimerDir();
+bool api_open_ascii_image(TWwdosApp& app, const std::string& path, const std::string& title, const TRect* bounds);   // false: not a readable PNG or JPEG
 void api_open_animation_path(TWwdosApp& app, const std::string& path, const TRect* bounds,
                              bool frameless, bool shadowless, const std::string& title);
 void api_open_text_view_path(TWwdosApp& app, const std::string& path, const TRect* bounds);

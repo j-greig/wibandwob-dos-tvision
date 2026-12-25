@@ -29,6 +29,7 @@
 #include "scramble_view.h"
 #include "sound/sound_host.h"
 #include "sound/tune.h"
+#include "warm_spot.h"
 
 #include <algorithm>
 #include <cmath>
@@ -177,8 +178,11 @@ uint64_t g_seenRev = 0, g_seenN = 0;
 long long g_seenMs = -1;
 TView* g_mark = nullptr;
 
-enum Doing { Away, InHerWindow, Walking, Settling, Asleep, Waking, PutDown };
-const char* const kDoing[] = {"away", "in her window", "walking", "settling", "asleep", "waking", "being put down"};
+enum Doing { Away, InHerWindow, Walking, Settling, Asleep, Waking, PutDown, Leaving };
+const char* const kDoing[] = {"away", "in her window", "walking", "settling", "asleep", "waking", "being put down", "leaving"};
+bool g_elsewhere = false;                // on another desk, or on her way to one (docs/crossings.md)
+bool g_wentRight = false;                // the edge she leaves by
+int g_comesFrom = 0;                     // -1 left, 1 right: the edge she comes in by, once
 
 struct Cat {
     Doing doing = Away;
@@ -407,7 +411,9 @@ void walkIn(TWwdosApp& app, TWindow* w) {
     const Perch p = perchOn(w);
     const int width = TProgram::deskTop->size.x;
     g_cat.on.clear();
-    g_cat.x = (p.x + kCatW / 2 > width / 2 ? 1 - kCatW : width - 1) + api_pan_x();
+    const bool fromRight = g_comesFrom ? g_comesFrom > 0 : p.x + kCatW / 2 <= width / 2;
+    g_comesFrom = 0;
+    g_cat.x = (fromRight ? width - 1 : 1 - kCatW) + api_pan_x();
     g_cat.feet = p.feet + api_pan_y();
     begin(Walking);
     say("comes in and walks to " + named(app, g_cat.to), g_cat.to);
@@ -472,6 +478,7 @@ TWindow* herWindow() {
 
 void live(TWwdosApp& app) {
     const double now = nowS();
+    if (g_elsewhere) return;
     if (herWindow()) {
         if (g_cat.doing == InHerWindow) return;
         if (g_cat.doing == Away) arrives();
@@ -540,6 +547,18 @@ void live(TWwdosApp& app) {
             begin(Asleep);
             show(kAsleep);
             break;
+        case Leaving: {
+            if (now < g_cat.stepAt) break;
+            g_cat.stepAt = now + rate("step_ms") / 1000;
+            g_cat.x += (g_wentRight ? 1 : -1) * (int)rate("stride");
+            ++g_cat.steps;
+            const int at = g_cat.x - api_pan_x();
+            if (at > -kCatW && at < TProgram::deskTop->size.x) { show(g_cat.steps % 2 ? kStep.c_str() : kSitting); break; }
+            takeOff();
+            g_cat = Cat();
+            g_elsewhere = true;
+            break;
+        }
         case PutDown:
             if (now < g_cat.stepAt) break;
             g_cat.stepAt = now + rate("step_ms") / 1000;
@@ -561,11 +580,13 @@ std::string one(double v) {
 }
 
 std::string whereSheIs(TWwdosApp& app) {
+    if (g_elsewhere) return "Scramble is on another desk";
     switch (g_cat.doing) {
         case Away: return g_cat.resting ? "Scramble is at home until she is called" : "Scramble is not on the desk";
         case InHerWindow: return "Scramble is in her own window";
         case Walking: return "Scramble is walking to " + named(app, g_cat.to);
         case PutDown: return "Scramble is being put down on the desk";
+        case Leaving: return "Scramble is leaving for another desk";
         default: break;
     }
     const std::string on = g_cat.on.empty() ? " on the bare desk"
@@ -608,6 +629,7 @@ std::string stateJson(TWwdosApp& app) {
 }
 
 std::string call(TWwdosApp& app, const KV& kv) {
+    if (g_elsewhere || g_cat.doing == Leaving) return "err she is on another desk; she comes back when it is warmer here";
     std::string id = str(kv, "id");
     const resident::Who who = resident::currentWho();
     if (id == "front") {
@@ -649,6 +671,7 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
     }
     if (name == "scramble_call") return call(app, kv);
     if (name == "scramble_home") {
+        if (g_elsewhere || g_cat.doing == Leaving) return "err she is on another desk";
         if (g_cat.doing == InHerWindow) return "err she is in her own window";
         if (g_cat.doing != Away) { takeOff(); say("goes home", ""); }
         g_cat = Cat();
@@ -687,6 +710,41 @@ void tick(TWwdosApp& app) {
 }
 
 }  // namespace
+
+namespace warm {
+
+bool on() { return g_on; }
+double warmest() {
+    double most = 0;
+    for (const auto& h : g_heat) most = std::max(most, heatOf(h.first));
+    return most;
+}
+bool catRests() { return g_on && !g_elsewhere && (g_cat.doing == Asleep || g_cat.doing == Away) && !herWindow() && g_cat.called.empty(); }
+bool catLeaving() { return g_cat.doing == Leaving; }
+bool catGone() { return g_elsewhere; }
+void catElsewhere(bool away) {
+    if (away == g_elsewhere && g_cat.doing != Leaving) return;
+    if (g_cat.doing != Away && g_cat.doing != InHerWindow) takeOff();
+    if (away || g_cat.doing == Leaving) g_cat = Cat();
+    g_elsewhere = away;
+}
+void catLeaves(bool right) {
+    g_wentRight = right;
+    if (g_cat.doing == Away) { g_elsewhere = true; return; }   // she was not out: she goes from where nobody saw
+    say("gets up and leaves: the desk next door is warmer", "");
+    g_cat.on.clear();
+    g_cat.to.clear();
+    begin(Leaving);
+}
+void catComes(bool right) {
+    catElsewhere(false);
+    g_cat = Cat();
+    g_comesFrom = right ? 1 : -1;
+    g_cat.wantSince = -1e9;                                    // she has made up her mind already
+    g_cat.want = g_spot;
+}
+
+}  // namespace warm
 
 WW_DESK_FEATURE(warm_spot) {
     f.commands = {

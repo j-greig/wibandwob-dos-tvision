@@ -3,6 +3,7 @@
 
 #include "wwdos_app.h"
 
+#include "ascii_image_view.h"
 #include "backrooms_tv_view.h"
 #include "browser_view.h"
 #include "feed_view.h"
@@ -43,6 +44,16 @@ void api_spawn_gradient(TWwdosApp& app, const std::string& kind, const TRect* bo
 }
 
 void api_spawn_browser(TWwdosApp& app, const TRect* bounds) { app.newBrowserWindow(bounds); }
+
+bool api_open_ascii_image(TWwdosApp& app, const std::string& path, const std::string& title, const TRect* bounds)
+{
+    try {
+        app.openOnDesk(createAsciiImageWindow(bounds ? *bounds : app.nextCascade(68, 24), path, title));
+        return true;
+    } catch (const std::exception&) {
+        return false;
+    }
+}
 
 void api_open_animation_path(TWwdosApp& app, const std::string& path, const TRect* bounds,
                              bool frameless, bool shadowless, const std::string& title)

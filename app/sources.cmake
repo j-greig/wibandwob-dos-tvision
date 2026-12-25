@@ -134,6 +134,7 @@ set(WWDOS_SOURCES
     sound/soft.cpp
     garden.cpp
     door_window.cpp
+    crossing.cpp
 )
 
 # Left out of the browser build.

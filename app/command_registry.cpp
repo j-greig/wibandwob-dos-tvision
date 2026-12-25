@@ -333,6 +333,8 @@ const Command kCommands[] = {
     {"gallery_list", "", [](Call& c) { return api_gallery_list(c.app, c.str("tab")); }, false,
         "List available primer filenames (optional tab param: 1/#-C, 2/D-L, 3/M, 4/N-S, 5/T-Z, 6/Find with search param)"},
     {"open_primer", "path!", openPrimer, true, "Open a primer file by name in a viewer window (requires path param, e.g. 'wibwob-faces.txt'; optional x, y, w, h, title, frameless, shadowless, colour, ink)"},
+    {"open_ascii_image", "path!", [](Call& c) { const char* err = find_window_type_by_name("ascii_image")->open(c.app, c.kv); return std::string(err ? err : "ok"); }, true,
+        "Open a picture (PNG or JPEG) drawn in cells (requires path param; optional x, y, w, h, title)"},
     {"window_colour", "id!", [](Call& c) { return api_window_colour(c.app, c.str("id"), c.str("colour"), c.str("ink")); }, true,
         "Colour a window: id, colour (blue|cyan|grey|black|magenta|red|green|brown|default), ink (0-15)"},
     {"open_terminal", "", openTerminal, false, "Open a terminal emulator window (optional x, y, w, h, title; exec=<command> runs it instead of a shell, no prompt or echo; hold=1 keeps the last screen after it exits)"},

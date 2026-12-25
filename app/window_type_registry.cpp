@@ -71,6 +71,14 @@ static const char* spawn_frame_player(TWwdosApp& app, const KV& kv) {
     return nullptr;
 }
 
+static const char* spawn_ascii_image(TWwdosApp& app, const KV& kv) {
+    const Params p(kv);
+    if (p.str("path").empty()) return "err missing path";
+    TRect r;
+    return api_open_ascii_image(app, p.str("path"), p.str("title", "ASCII Image"), p.bounds(r)) ? nullptr
+           : "err not a picture that can be read (PNG or JPEG)";
+}
+
 static const char* spawn_when(TWwdosApp& app, const KV& kv) {
     TRect r;
     const std::string age = Params(kv).str("age");
@@ -214,7 +222,7 @@ static const WindowTypeSpec k_specs[] = {
     { "event_score", spawn_event_score, isA<TScoreWindow> },
     { "tracker", spawn_tracker, isA<TTrackerWindow> },
     { "midi", spawn_midi, isA<TMidiWindow> },
-    { "ascii_image", nullptr, match_ascii_image },
+    { "ascii_image", spawn_ascii_image, match_ascii_image },
     { "feed", spawn_feed, isA<TFeedWindow> },
     { "cast_player", nullptr, isA<TCastPlayerWindow> },   // open_cast file=
 };

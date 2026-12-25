@@ -56,15 +56,19 @@ private:
 
 class TAsciiImageWindow : public TTileWindow {
 public:
-    TAsciiImageWindow(const TRect& bounds, const std::string& path)
-        : TWindowInit(&TWindow::initFrame), TTileWindow(bounds, "ASCII Image") { insert(createAsciiImageView(inside(), path)); }
+    TAsciiImageWindow(const TRect& bounds, const std::string& path, const std::string& title)
+        : TWindowInit(&TWindow::initFrame), TTileWindow(bounds, title.c_str()) { insert(createAsciiImageView(inside(), path)); }
 };
 
 TView* createAsciiImageView(const TRect& bounds, const std::string& path) { return new TAsciiImageView(bounds, path); }
 
+TWindow* createAsciiImageWindow(const TRect& bounds, const std::string& path, const std::string& title) {
+    return new TAsciiImageWindow(bounds, path, title);
+}
+
 TWindow* createAsciiImageWindowFromFile(const TRect& bounds, const std::string& path) {
     try {
-        return new TAsciiImageWindow(bounds, path);
+        return createAsciiImageWindow(bounds, path);
     } catch (const std::exception& e) {
         messageBox(e.what(), mfError | mfOKButton);
         return nullptr;

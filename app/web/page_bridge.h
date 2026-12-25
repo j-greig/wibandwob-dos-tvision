@@ -1,6 +1,6 @@
 // The page around the browser desktop: files it hands over at the start, commands it sends, what it hears.
 // Module.wwdosOpts.empty   start with no windows
-// Module.wwdosFiles        {path: text} written before the desktop opens
+// Module.wwdosFiles        {path: text} written before the desktop opens; bytes go as "base64:..."
 // Module.wwdosCommands     [["name", {key: value}], ...] run from the idle loop; the answer goes to
 //                          Module.wwdosAnswer(name, text). ["@read", {path}] answers with a file's text;
 //                          ["@write", {path, text}] writes one.
