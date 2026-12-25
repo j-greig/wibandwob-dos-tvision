@@ -67,6 +67,7 @@ public:
     TTileWindow(const TRect& bounds, const char* title)
         : TWindowInit(&TWindow::initFrame), TWindow(bounds, title, wnNoNumber) { options |= ofTileable; }
     void changeBounds(const TRect& bounds) override;
+    void setTitle(const std::string& text);     // "" is none
 protected:
     TRect inside() { TRect r = getExtent(); r.grow(-1, -1); return r; }
     TScrollBar* sideBar(TRect& rest);       // inserted down the right side of rest, which loses that column

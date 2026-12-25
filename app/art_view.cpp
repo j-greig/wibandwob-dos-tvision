@@ -50,6 +50,12 @@ void TTileWindow::changeBounds(const TRect& b) {
     redraw();
 }
 
+void TTileWindow::setTitle(const std::string& text) {
+    delete[] (char*)title;
+    title = text.empty() ? nullptr : newStr(text);
+    if (frame) frame->drawView();
+}
+
 TScrollBar* TTileWindow::sideBar(TRect& rest) {
     TRect r = rest;
     r.a.x = --rest.b.x;
