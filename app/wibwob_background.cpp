@@ -38,14 +38,6 @@ void TWibWobBackground::setColor(uchar fg, uchar bg)
     drawView();
 }
 
-void TWibWobBackground::setColorRgb(uint32_t fg, uint32_t bg)
-{
-    rgbFg_ = fg;
-    rgbBg_ = bg;
-    useRgb_ = true;
-    drawView();
-}
-
 void TWibWobBackground::setPreset(const std::string& name, bool draw)
 {
     for (auto& p : getDesktopPresets()) {

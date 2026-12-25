@@ -402,6 +402,7 @@ private:
 // -----------------------------------------------------------------------------
 // [9] CLI fallback main
 // -----------------------------------------------------------------------------
+#ifndef TVISION_AVAILABLE
 static void dumpGridToStdout(const Grid &g) {
     auto setfg = [](int idx){ std::printf("\x1b[%dm", (idx<8?30+idx:90+(idx-8))); };
     auto reset = [](){ std::printf("\x1b[0m"); };
@@ -422,6 +423,7 @@ static void dumpGridToStdout(const Grid &g) {
     }
     reset();
 }
+#endif
 
 int main(int argc, char** argv) {
     setlocale(LC_ALL, "");

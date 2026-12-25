@@ -309,7 +309,7 @@ static void testScore() {
 
 static void testTracker() {
     std::printf("[tracker]\n");
-    TrackChannel fm{ChanKind::Fm, patchIndex("bass")}, sp{ChanKind::Speaker, 0}, dr{ChanKind::Drums, 0};
+    TrackChannel fm{ChanKind::Fm, patchIndex("bass"), ""}, sp{ChanKind::Speaker, 0, ""}, dr{ChanKind::Drums, 0, ""};
     TrackCell c;
     std::string err;
     check(parseCell(fm, "C-4 06 A37", c, err) && c.note == 60 && c.instr == 6 && c.fx == 'A' && c.fxv == 0x37, "a cell parses: C-4 06 A37");
@@ -366,7 +366,7 @@ static void testPatterns() {
           "an order naming a missing pattern is refused");
     check(!parseSong("channels fm:bass\npattern 1\n00 C-4\n", bad, err) && err.find("line 2") == 0, "patterns are numbered from 0 in order");
     TrackCell c;
-    check(!parseCell(TrackChannel{ChanKind::Fm, 0}, "C-4 .. F00", c, err), "F00 is refused");
+    check(!parseCell(TrackChannel{ChanKind::Fm, 0, ""}, "C-4 .. F00", c, err), "F00 is refused");
 }
 
 static void testVoice() {
