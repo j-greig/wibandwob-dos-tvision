@@ -45,6 +45,8 @@ public:
     std::string getPresetName() const;
 
     virtual void draw() override;
+    // Draws one row in place of the pattern when it answers true (sun.cpp).
+    static bool (*floor)(int y, TScreenCell* row, int width);
     virtual void handleEvent(TEvent& event) override;
 
     uchar getFg() const { return fgColor; }

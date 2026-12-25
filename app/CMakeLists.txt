@@ -16,6 +16,7 @@ set(TV_COMMON_SOURCES
     resident_acts.cpp
     desk_sprites.cpp
     wild.cpp
+    sun.cpp
     when_place.cpp
     when_window.cpp
     desk_mosh.cpp

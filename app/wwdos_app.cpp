@@ -78,6 +78,7 @@
 #include "transparent_text_view.h"
 #include "desk_sprites.h"
 #include "wild.h"
+#include "sun.h"
 #include "when_window.h"
 #ifdef __EMSCRIPTEN__
 #include "web/page_bridge.h"
@@ -1397,6 +1398,7 @@ TWwdosApp::TWwdosApp() :
     wild::openText = openHerbarium;
     wild::heard = page::heard;
     when::heard = page::heard;
+    sun::heard = page::heard;
     wild::wake();
     return;
 #endif
@@ -1798,6 +1800,10 @@ void TWwdosApp::handleEvent(TEvent& event)
                 break;
             case wild::cmWild:
                 wild::handleCommand(event.message.command);
+                break;
+            case sun::cmSun:
+                sun::toggle();
+                clearEvent(event);
                 break;
             case cmPanHome:
                 pan::panTo(0, 0);
@@ -3010,6 +3016,7 @@ TMenuBar* TWwdosApp::initMenuBar(TRect r)
         *new TSubMenu("~V~iew", kbAltV) +
             *new TMenuItem("Pan Home", cmPanHome, kbAltHome, hcNoContext, "Alt-Home") +
             *new TMenuItem("Leave It Alone", wild::cmWild, kbNoKey) +
+            *new TMenuItem("Put The Sun On", sun::cmSun, kbNoKey) +
             *new TMenuItem("ASCII Grid ~D~emo", cmAsciiGridDemo, kbNoKey) +
             *new TMenuItem("~A~nimated Blocks", cmAnimatedBlocks, kbNoKey) +
             *new TMenuItem("Animated Gradie~n~t", cmAnimatedGradient, kbNoKey) +
@@ -3170,6 +3177,7 @@ TDeskTop* TWwdosApp::initDeskTop(TRect r)
         TRect bgBounds = desktop->background->getBounds();
         desktop->remove(desktop->background);
         destroy(desktop->background);
+        TWibWobBackground::floor = sun::paint;
         auto* bg = new TWibWobBackground(bgBounds, '\xB1', 7, 1);
         if (ww::isEga()) bg->setPreset("ega");
         bg->growMode = gfGrowHiX | gfGrowHiY;
@@ -3356,6 +3364,7 @@ void TWwdosApp::idle()
         return exec_registry_command(*this, name, kv);
     });
 #endif
+    sun::tick();          // the floor, before anything that stands on it
     wild::tick();         // before the sprites: it supplies their layer
     sprites::tick();
     deskmosh::tick();
