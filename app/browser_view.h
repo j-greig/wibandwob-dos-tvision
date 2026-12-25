@@ -8,17 +8,12 @@
 #ifndef BROWSER_VIEW_H
 #define BROWSER_VIEW_H
 
-#define Uses_TView
 #define Uses_TRect
-#define Uses_TEvent
-#define Uses_TKeys
-#define Uses_TDrawBuffer
 #define Uses_TWindow
 #define Uses_TFrame
-#define Uses_TScrollBar
-#define Uses_TScroller
+#include "chat_parts.h"
 #include "describe.h"
-#include <tvision/tv.h>
+#include "llm/base/command_pipe.h"
 
 #include <string>
 #include <vector>
@@ -30,7 +25,7 @@ enum FetchState { Idle, Fetching, Ready, Error };
 /*  TBrowserContentView - Scrollable content pane          */
 /*  Renders wrapped text lines with scroll offset          */
 /*---------------------------------------------------------*/
-class TBrowserContentView : public TScroller {
+class TBrowserContentView : public ww::LinePane {
 public:
     TBrowserContentView(const TRect& bounds, TScrollBar* hScroll, TScrollBar* vScroll);
 
@@ -44,28 +39,20 @@ public:
         int length = 0;
     };
 
-    virtual void draw() override;
-    virtual void changeBounds(const TRect& bounds) override;
+    void draw() override;
 
     // Content management
     void setContent(const std::vector<std::string>& newLines);
     void clear();
 
-    // Scrolling
-    void scrollToTop();
-    void scrollLineUp();
-    void scrollLineDown();
-    void scrollPageUp();
-    void scrollPageDown();
     std::string getPlainText() const;
 
-private:
+protected:
+    void rebuild() override;
 
+private:
     std::vector<std::string> sourceLines;
     std::vector<StyledLine> styledLines;
-
-    void rebuildWrappedLines();
-
 };
 
 /*---------------------------------------------------------*/
@@ -108,12 +95,11 @@ private:
     std::string pageTitle;
     std::string errorMessage;
 
-    // Async fetch via popen
-    FILE* fetchPipe = nullptr;
-    std::string fetchBuffer;
+    // The curl that asks the API server for the page
+    CommandPipe fetch;
     TTimerId pollTimerId {0};
 
-    void startFetch(const std::string& url);
+    void load(const std::string& url);
     void finishFetch();
     void cancelFetch();
     void startPollTimer();
@@ -122,18 +108,12 @@ private:
     // History
     std::vector<std::string> urlHistory;
     int historyIndex = -1;
-    void navigateBack();
-    void navigateForward();
+    void navigate(int step);
     void pushHistory(const std::string& url);
 
     // URL input dialog
     void promptForUrl();
     void cycleImageMode();
-
-    // JSON parsing (reuses extractJsonStringField pattern)
-    static std::string extractJsonStringField(const std::string& json, const std::string& key);
-    static std::vector<std::string> extractJsonStringValues(const std::string& json, const std::string& key);
-    void refreshCopyPayload(const std::string& rawJson);
 
     // Draw helpers
     void drawUrlBar();

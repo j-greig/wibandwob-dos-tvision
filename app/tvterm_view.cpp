@@ -21,6 +21,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <sstream>
 #include <unistd.h>
 #include <signal.h>
 #include <sys/wait.h>
@@ -107,21 +108,17 @@ void TWibWobTerminalWindow::sizeLimits(TPoint &min, TPoint &max)
     }
 }
 
+// The window's TerminalView, which has the terminal's controller; null when it is gone.
+static tvterm::TerminalView *terminalView(TGroup &window)
+{
+    return static_cast<tvterm::TerminalView *>(window.firstThat([](TView *v, void *) -> Boolean {
+        return Boolean(dynamic_cast<tvterm::TerminalView *>(v) != nullptr);
+    }, nullptr));
+}
+
 void TWibWobTerminalWindow::sendText(const std::string &text)
 {
-    // Find the TerminalView child to access its controller.
-    tvterm::TerminalView *termView = nullptr;
-    TView *start = first();
-    if (start) {
-        TView *v = start;
-        do {
-            if (auto *tv = dynamic_cast<tvterm::TerminalView*>(v)) {
-                termView = tv;
-                break;
-            }
-            v = v->next;
-        } while (v != start);
-    }
+    tvterm::TerminalView *termView = terminalView(*this);
     if (!termView) return;
 
     // Send each byte as a KeyDown event through the terminal controller.
@@ -147,19 +144,7 @@ void TWibWobTerminalWindow::sendText(const std::string &text)
 
 std::string TWibWobTerminalWindow::getOutputText() const
 {
-    // Find the TerminalView child to access its controller.
-    tvterm::TerminalView *termView = nullptr;
-    TView *start = const_cast<TWibWobTerminalWindow*>(this)->first();
-    if (start) {
-        TView *v = start;
-        do {
-            if (auto *tv = dynamic_cast<tvterm::TerminalView*>(v)) {
-                termView = tv;
-                break;
-            }
-            v = v->next;
-        } while (v != start);
-    }
+    tvterm::TerminalView *termView = terminalView(const_cast<TWibWobTerminalWindow&>(*this));
     if (!termView) return "";
 
     std::string result;
@@ -215,9 +200,8 @@ void TWibWobTerminalWindow::shutDown()
         paused_ = false;
     }
     if (!childPidFile_.empty())
-        unlink((childPidFile_ + ".exit").c_str());
-    if (!childPidFile_.empty())
     {
+        unlink((childPidFile_ + ".exit").c_str());
         pid_t pid = 0;
         if (FILE *f = fopen(childPidFile_.c_str(), "r"))
         {
@@ -297,6 +281,31 @@ struct ProcInfo
     std::string name;
 };
 
+#ifndef __APPLE__
+// The fields of /proc/<pid>/stat this file uses; zombies included.
+bool procStat(pid_t pid, ProcInfo &out, char &st, int &ppid)
+{
+    char path[64];
+    snprintf(path, sizeof path, "/proc/%d/stat", (int) pid);
+    FILE *f = fopen(path, "r");
+    if (!f) return false;
+    char buf[1024] = {0};
+    fread(buf, 1, sizeof buf - 1, f);
+    fclose(f);
+    // The name stands in brackets and may itself hold any character.
+    char *lp = strchr(buf, '('), *rp = strrchr(buf, ')');
+    if (!lp || !rp) return false;
+    int pgrp = 0, sess = 0, tty = 0, tpgid = 0;
+    if (sscanf(rp + 2, "%c %d %d %d %d %d", &st, &ppid, &pgrp, &sess, &tty, &tpgid) != 6) return false;
+    out.pid = pid;
+    out.name.assign(lp + 1, rp - lp - 1);
+    out.pgid = pgrp;
+    out.tpgid = tpgid;
+    out.tdev = tty ? tty : -1;
+    return true;
+}
+#endif
+
 bool procInfo(pid_t pid, ProcInfo &out)
 {
     if (pid <= 0) return false;
@@ -312,26 +321,9 @@ bool procInfo(pid_t pid, ProcInfo &out)
     out.name = bi.pbi_name[0] ? bi.pbi_name : bi.pbi_comm;
     return true;
 #else
-    char path[64];
-    snprintf(path, sizeof path, "/proc/%d/stat", (int) pid);
-    FILE *f = fopen(path, "r");
-    if (!f) return false;
-    char buf[1024] = {0};
-    size_t n = fread(buf, 1, sizeof buf - 1, f);
-    fclose(f);
-    buf[n] = 0;
-    char *lp = strchr(buf, '('), *rp = strrchr(buf, ')');
-    if (!lp || !rp) return false;
-    out.pid = pid;
-    out.name.assign(lp + 1, rp - lp - 1);
     char st = 0;
-    int ppid = 0, pgrp = 0, sess = 0, tty = 0, tpgid = 0;
-    if (sscanf(rp + 2, "%c %d %d %d %d %d", &st, &ppid, &pgrp, &sess, &tty, &tpgid) != 6) return false;
-    if (st == 'Z') return false;
-    out.pgid = pgrp;
-    out.tpgid = tpgid;
-    out.tdev = tty ? tty : -1;
-    return true;
+    int ppid = 0;
+    return procStat(pid, out, st, ppid) && st != 'Z';
 #endif
 }
 
@@ -389,19 +381,10 @@ std::vector<pid_t> termChildPids()
     pid_t me = getpid();
     for (pid_t p : allPids())
     {
-        char path[64];
-        snprintf(path, sizeof path, "/proc/%d/stat", (int) p);
-        if (FILE *f = fopen(path, "r"))
-        {
-            char buf[512] = {0};
-            size_t n = fread(buf, 1, sizeof buf - 1, f);
-            fclose(f);
-            buf[n] = 0;
-            char *rp = strrchr(buf, ')');
-            char st;
-            int ppid = 0;
-            if (rp && sscanf(rp + 2, "%c %d", &st, &ppid) == 2 && ppid == me) v.push_back(p);
-        }
+        ProcInfo pi;
+        char st = 0;
+        int ppid = 0;
+        if (procStat(p, pi, st, ppid) && ppid == me) v.push_back(p);
     }
 #endif
     return v;
@@ -485,12 +468,8 @@ bool TWibWobTerminalWindow::startRecording(const std::string &path, std::string 
 {
     if (!recorder_) { err = "this terminal cannot record"; return false; }
     std::vector<std::string> screen;
-    std::string text = getOutputText(), line;
-    for (char ch : text)
-    {
-        if (ch == '\n') { screen.push_back(line); line.clear(); }
-        else line += ch;
-    }
+    std::istringstream text(getOutputText());
+    for (std::string line; std::getline(text, line);) screen.push_back(line);
     while (!screen.empty() && screen.back().empty()) screen.pop_back();
     const char *t = getTitle(0);
     if (!recorder_->start(path, std::max(1, size.x - 2), std::max(1, size.y - 2), t ? t : "", screen, err))
@@ -789,11 +768,26 @@ std::string findTermExecWrapper()
     return "";
 }
 
+// Starts the factory's program on a pty and opens its window; null (after onError) when it cannot start.
+TWibWobTerminalWindow *makeWindow(const TRect &bounds, tvterm::TerminalEmulatorFactory &factory,
+                                  void (&onError)(const char *), std::shared_ptr<ww::CastRecorder> rec,
+                                  std::shared_ptr<pstatus::SharedStore> status)
+{
+    std::vector<pid_t> before = termChildPids();
+    auto *termCtrl = tvterm::TerminalController::create(tvterm::BasicTerminalWindow::viewSize(bounds), factory, onError);
+    if (!termCtrl)
+        return nullptr;
+    auto *w = new TWibWobTerminalWindow(bounds, *termCtrl);
+    w->setLeaderPid(newChild(before));
+    w->setRecorder(rec);
+    w->setStatusStore(status);
+    return w;
+}
+
 } // namespace
 
 TWindow* createTerminalWindowExec(const TRect &bounds, const std::string &exec, bool hold)
 {
-    using namespace tvterm;
     std::string wrapper = findTermExecWrapper();
     if (wrapper.empty())
         return nullptr;
@@ -804,41 +798,21 @@ TWindow* createTerminalWindowExec(const TRect &bounds, const std::string &exec, 
     auto rec = std::make_shared<ww::CastRecorder>();
     auto status = std::make_shared<pstatus::SharedStore>();
     ExecEmulatorFactory factory(wrapper, exec, hold, pidFile, rec, status);
-    TPoint viewSize = BasicTerminalWindow::viewSize(bounds);
     // No message box: this runs from the API with nobody at the keyboard.
-    std::vector<pid_t> before = termChildPids();
-    auto *termCtrl = TerminalController::create(viewSize, factory, onTermErrorQuiet);
-    if (!termCtrl)
-        return nullptr;
-    auto *w = new TWibWobTerminalWindow(bounds, *termCtrl);
-    w->setChildPidFile(pidFile);
-    w->setLeaderPid(newChild(before));
-    w->setRecorder(rec);
-    w->setStatusStore(status);
+    auto *w = makeWindow(bounds, factory, onTermErrorQuiet, rec, status);
+    if (w) w->setChildPidFile(pidFile);
     return w;
 }
 
 TWindow* createTerminalWindow(const TRect &bounds)
 {
-    using namespace tvterm;
     auto rec = std::make_shared<ww::CastRecorder>();
     auto status = std::make_shared<pstatus::SharedStore>();
     RecordingEmulatorFactory factory(rec, status);
-    TPoint viewSize = BasicTerminalWindow::viewSize(bounds);
-    std::vector<pid_t> before = termChildPids();
-    auto *termCtrl = TerminalController::create(viewSize, factory, onTermError);
-    if (!termCtrl)
-        return nullptr;
-    auto *w = new TWibWobTerminalWindow(bounds, *termCtrl);
-    w->setLeaderPid(newChild(before));
-    w->setRecorder(rec);
-    w->setStatusStore(status);
-    return w;
+    return makeWindow(bounds, factory, onTermError, rec, status);
 }
 
-#endif // __EMSCRIPTEN__
-
-#ifndef __EMSCRIPTEN__   // the browser's stand-in window describes itself (tvterm_view.h)
+// The browser's stand-in window describes itself (tvterm_view.h).
 std::string TWibWobTerminalWindow::describeState() const {
     const char* t = const_cast<TWibWobTerminalWindow*>(this)->getTitle(0);
     auto lines = ww::splitText(getOutputText());
@@ -846,7 +820,6 @@ std::string TWibWobTerminalWindow::describeState() const {
     for (auto it = lines.rbegin(); it != lines.rend(); ++it) if (!it->empty()) { last = ww::clipText(*it, 50); break; }
     std::string s = std::string("terminal") + (t && *t ? std::string(" \"") + t + "\"" : "") + " showing " +
            std::to_string(lines.size()) + " lines of output" + (last.empty() ? "" : "; last line: \"" + last + "\"");
-#ifndef __EMSCRIPTEN__
     auto *self = const_cast<TWibWobTerminalWindow*>(this);
     std::string prog = self->programName();
     switch (self->runState()) {
@@ -861,11 +834,10 @@ std::string TWibWobTerminalWindow::describeState() const {
     pstatus::Record head;
     std::string app;
     if (statusHeadline(head, app)) s += "; " + pstatus::sentence(head, app);
-#endif
     return s;
 }
 bool TWibWobTerminalWindow::describeText(std::vector<std::string>& out) const {
     out = ww::splitText(getOutputText());
     return true;
 }
-#endif
+#endif // __EMSCRIPTEN__

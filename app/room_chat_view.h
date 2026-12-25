@@ -11,21 +11,11 @@
 #ifndef ROOM_CHAT_VIEW_H
 #define ROOM_CHAT_VIEW_H
 
-#define Uses_TView
 #define Uses_TRect
-#define Uses_TEvent
-#define Uses_TKeys
-#define Uses_TDrawBuffer
 #define Uses_TWindow
 #define Uses_TFrame
-#define Uses_TScrollBar
-#define Uses_TScroller
-#define Uses_TGroup
-#define Uses_TProgram
-#define Uses_TDeskTop
-#define Uses_TWindowInit
+#include "chat_parts.h"
 #include "describe.h"
-#include <tvision/tv.h>
 
 #include <string>
 #include <vector>
@@ -72,28 +62,21 @@ private:
 // Right panel: scrolling message log.
 // Each entry: "[HH:MM] sender  text" — sender coloured by hash.
 
-struct WrappedRoomLine {
-    std::string text;
-    bool isSenderLine = false;
-    std::string sender;   // carried for colour lookup
-};
-
-class TRoomMessageView : public TScroller {
+class TRoomMessageView : public ww::LinePane {
 public:
     TRoomMessageView(const TRect& bounds, TScrollBar* vScroll);
 
-    virtual void draw() override;
-    virtual void changeBounds(const TRect& bounds) override;
-
+    void draw() override;
     void addMessage(const RoomChatMessage& msg);
-    void scrollToBottom();
     const std::vector<RoomChatMessage>& messages() const { return messages_; }
 
-private:
-    std::vector<RoomChatMessage> messages_;
-    std::vector<WrappedRoomLine> lines_;
+protected:
+    void rebuild() override;
 
-    void rebuild();
+private:
+    struct Line { std::string text; bool header; std::string sender; };
+    std::vector<RoomChatMessage> messages_;
+    std::vector<Line> lines_;
 };
 
 // ── TRoomChatWindow ────────────────────────────────────────────────────────
@@ -124,14 +107,9 @@ public:
 
 private:
     bool handleSlashCommand(const std::string& text);
+    void say(const std::string& sender, const std::string& text);   // a line of this window's own, stamped now
     TRoomParticipantStrip* strip_ = nullptr;
     TRoomMessageView*      msgView_ = nullptr;
-
-    // Simple inline input state (no TInputLine — avoids focus complexities)
-    std::string inputBuf_;
-    TView*      inputView_ = nullptr;
-
-    void drawInput();
 };
 
 // ── Factory ────────────────────────────────────────────────────────────────

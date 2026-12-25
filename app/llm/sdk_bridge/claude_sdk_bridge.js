@@ -453,16 +453,6 @@ class ClaudeSDKBridge {
         }
     }
     
-    async* createMessageGenerator(userQuery) {
-        yield {
-            type: "user",
-            message: {
-                role: "user",
-                content: userQuery
-            }
-        };
-    }
-
     async* buildPromptStream(messages) {
         if (!Array.isArray(messages)) return;
         for (const msg of messages) {

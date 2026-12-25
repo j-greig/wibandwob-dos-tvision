@@ -33,12 +33,8 @@ set(WWDOS_SOURCES
     room_chat_view.cpp
     llm/base/auth_config.cpp
     llm/base/llm_config.cpp
-    llm/base/llm_provider_factory.cpp
-    llm/base/tool_executor.cpp
     llm/providers/claude_code_sdk_provider.cpp
     llm/providers/anthropic_api_provider.cpp
-    llm/tools/time_tools.cpp
-    llm/tools/tui_tools.cpp
     ascii_grid_view.cpp
     ascii_image_view.cpp
     frame_file_player_view.cpp
@@ -122,6 +118,7 @@ set(WWDOS_SOURCES
     image_to_text.cpp
     script_view.cpp
     paint/paint_panels.cpp
+    chat_speech.cpp
 )
 
 # Left out of the browser build.
