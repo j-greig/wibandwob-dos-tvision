@@ -62,21 +62,16 @@ add_executable(mycelium_pc
 )
 target_link_libraries(mycelium_pc PRIVATE tvision)
 
-# tvision_listbox_min (isolated scroll test used during tuiforge_viewer
-# debugging — standalone TListBox in a TWindow to rule out env issues.)
-add_executable(tvision_listbox_min tvision_listbox_min.cpp)
-target_link_libraries(tvision_listbox_min PRIVATE tvision)
-
 # paint_tui (painting MVP)
 add_executable(paint_tui
     paint/paint_app.cpp
     paint/paint_canvas.cpp
-    paint/paint_palette.cpp
-    paint/paint_status.cpp
+    paint/paint_panels.cpp
     paint/paint_wwp_codec.cpp
     paint/paint_window.cpp
     paint/figlet_stamp_dialog.cpp
     figlet_utils.cpp
+    art_view.cpp
 )
 target_include_directories(paint_tui PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(paint_tui PRIVATE tvision)
@@ -84,6 +79,9 @@ target_link_libraries(paint_tui PRIVATE tvision)
 # tv_ascii_view (POC: Turbo Vision image→ASCII viewer)
 add_executable(tv_ascii_view
     tvision_ascii_view_poc.cpp
+    ascii_image_view.cpp
+    image_to_text.cpp
+    art_view.cpp
 )
 target_compile_definitions(tv_ascii_view PRIVATE TVISION_AVAILABLE)
 target_include_directories(tv_ascii_view PRIVATE ${CMAKE_CURRENT_LIST_DIR})
@@ -92,6 +90,7 @@ target_link_libraries(tv_ascii_view PRIVATE tvision)
 # ascii_dump (POC fallback: stdout-only)
 add_executable(ascii_dump
     tvision_ascii_view_poc.cpp
+    image_to_text.cpp
 )
 target_include_directories(ascii_dump PRIVATE ${CMAKE_CURRENT_LIST_DIR})
 
