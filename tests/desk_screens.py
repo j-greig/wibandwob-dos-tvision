@@ -3,11 +3,12 @@
 
     python3 tests/desk_screens.py build/app/wwdos /tmp/after.txt [name]
 
-The editor, the text viewer, FIGlet, paint, the primer gallery, the launcher and the ASCII grid:
+The editor, the text viewer, FIGlet, paint, the primer gallery, the launcher, the ASCII grid and Backrooms TV:
 what desk_record.py asks by command, this does with keys and the mouse. tests/compare_builds.sh runs it
-on two builds and compares them. figlet is a stand-in that prints its arguments, so a machine without
-figlet answers the same.
+on two builds and compares them. figlet and the npx that runs the backrooms
+are stand-ins that print their arguments, so a machine without them answers the same.
 """
+import glob
 import json
 import os
 import re
@@ -24,23 +25,40 @@ FIGLET = """#!/bin/bash
 [ "$1" = -I2 ] && { echo /nowhere; exit 0; }
 printf '\\n %s\\n  /\\\\ ~ "art" \\n\\n end\\n\\n' "$*"
 """
-MASK = [(r"\b\d\d:\d\d(:\d\d)?\b", "<clock>"), (r"/tmp/[\w./-]+", "<tmp>")]
+NPX = """#!/bin/bash
+printf 'npx %s\\n' "$*"
+printf '\\033[1mbold\\033[0m line\\r\\n```\\n **not shown**\\n[dotenv@1] nor this\\n   art ░▒▓ é\\n'
+for i in $(seq 1 60); do echo "line $i"; done
+printf 'no line end'
+case "$*" in *brief*) exit;; esac
+sleep 60
+"""
+MASK = [(r"\b\d{8}T\d{6}_", "<stamp>_"), (r"\b\d\d:\d\d(:\d\d)?\b", "<clock>"), (r"/tmp/[\w./-]+", "<tmp>")]
+LOGS = f"{REPO}/logs/backrooms-tv/*.txt"
 PRIMER = "modules/example-primers/primers/ascii-portrait.txt"
 
 
 def main():
     binary, out = sys.argv[1], sys.argv[2]
     name = sys.argv[3] if len(sys.argv) > 3 else f"screens{os.getpid()}"
+    logs_before = set(glob.glob(LOGS))
     stand_in = tempfile.mkdtemp(prefix="screens")
-    with open(f"{stand_in}/figlet", "w") as f:
-        f.write(FIGLET)
-    os.chmod(f"{stand_in}/figlet", 0o755)
-    path = ":".join([stand_in] + [p for p in os.environ["PATH"].split(":") if not os.path.exists(f"{p}/claude")])
-    d = Desk(name, binary, cols=100, rows=34, env={"PATH": path, "WWDOS_SOUND_OUT": "null"}).start()
+    for tool, script in (("figlet", FIGLET), ("npx", NPX)):
+        with open(f"{stand_in}/{tool}", "w") as f:
+            f.write(script)
+        os.chmod(f"{stand_in}/{tool}", 0o755)
+    # A backrooms checkout with three primers, and a module next to it with two more, one by a name already taken.
+    for path, text in (("rooms/primers/moon.txt", "a moon\n ( )\n"), ("rooms/primers/apple.txt", "an apple\n" * 30), ("rooms/primers/zebra.txt", "z\n"),
+                       ("desk/modules-private/m/primers/module.txt", "from a module\n"), ("desk/modules-private/m/primers/moon.txt", "not this moon\n")):
+        os.makedirs(os.path.dirname(f"{stand_in}/{path}"), exist_ok=True)
+        with open(f"{stand_in}/{path}", "w") as f:
+            f.write(text)
+    path_ = ":".join([stand_in] + [p for p in os.environ["PATH"].split(":") if not os.path.exists(f"{p}/claude")])
+    d = Desk(name, binary, cols=100, rows=34, env={"PATH": path_, "WWDOS_SOUND_OUT": "null"}).start()
     lines = []
 
     def shot():
-        r = subprocess.run(["tmux", "-L", name, "capture-pane", "-p", "-e", "-N", "-t", name], capture_output=True, text=True)
+        r = subprocess.run(["tmux", "-L", d.name, "capture-pane", "-p", "-e", "-N", "-t", d.name], capture_output=True, text=True)
         return "\n".join(r.stdout.split("\n")[1:])       # without the menu bar, where the time is
 
     def say(what):
@@ -210,8 +228,60 @@ def main():
             else:
                 ask("create_window", type=kind, x=3, y=2, w=70, h=22)
         lines.append(f"alive {d.alive()}")
+
+        # Backrooms TV: its dialog holds the socket while it is open, so the menu's way in is a command nobody waits for.
+        d.stop()
+        d = Desk(name + "b", binary, cols=110, rows=60, env={"PATH": path_, "WWDOS_SOUND_OUT": "null", "WIBWOB_BACKROOMS_PATH": f"{stand_in}/rooms",
+                                                             "WIBWOB_REPO_ROOT": f"{stand_in}/desk"}).start()
+        rooms = f"{stand_in}/rooms/primers"
+        lines.append(f"# backrooms_tv\n{sorted(os.listdir(rooms))}")
+        ask("exec_command", name="open_backrooms_tv", theme="screens brief", turns=2, primers="moon, module", model="haiku")
+        w = json.loads(d.ipc("get_state"))["windows"][0]["id"]
+        keys("Up", "Up", "PPage", "End", "Space", "Space", "n", "Home")
+        told(w)
+        ask("resize_window", id=w, width=50, height=12)
+        ask("resize_window", id=w, width=90, height=30)
+        try:
+            d.ipc("create_window", timeout=0.5, type="backrooms_tv", x=3, y=2, w=100, h=24)
+        except OSError:
+            pass
+        say("the dialog")
+        top = next(i for i, row in enumerate(d.screen()) if "Available" in row)
+        button = next(i for i, row in enumerate(d.screen()) if "Clear" in row)
+        editor = next(i for i, row in enumerate(d.screen()) if "Custom primer text" in row)
+        edge = d.screen()[top].index("Available") - 1
+        plays = d.screen()[button + 3].index("Play")
+        click(edge + 3, top + 2)
+        keys("Down", "Down", "Up")
+        for x in (3, 3):
+            click(edge + x, button)
+        click(edge + 3, top + 1)
+        keys("S-Down", "S-Down")
+        click(edge + 3, button)
+        click(edge + 60, top + 1)
+        keys("Down", "Down", "Up")
+        click(edge + 14, button)
+        click(edge + 61, button)
+        click(edge + 3, top + 4)
+        click(edge + 3, button)
+        click(edge + 3, editor + 3)
+        for text in ("one", "---", " two", "-- -", "three"):
+            write(text)
+            keys("Enter")
+        click(edge + 62, editor)
+        write("left over")
+        lines.append(f"{sorted(os.listdir(rooms))}")
+        click(plays, button + 3)
+        time.sleep(0.5)
+        say("playing")
+        lines.append(f"{sorted((n, open(f'{rooms}/{n}').read()) for n in os.listdir(rooms))}")
+        keys("Space", "Up", "Space", "r", "Escape")
+        lines.append(f"alive {d.alive()}")
     finally:
         d.stop()
+        for log in set(glob.glob(LOGS)) - logs_before:
+            if os.path.exists(log):
+                os.remove(log)
         with open(out, "w") as f:
             text = "\n".join(lines) + "\n"
             for pattern, instead in MASK:
