@@ -79,7 +79,8 @@ async function reload() {
   const p = await open('/embed/gap.html?desks=2&lives=0', { viewport: { width: 1500, height: 900 } });
   await up(p, 2);
   const [stays, goes, held] = [await make(p, 'wob'), await make(p, 'wib'), await make(p, 'wib')];
-  await cmd(p, 'wib', 'thing_send', { id: goes, to: 'wob' });
+  // The desk hears of the row a round after the page does.
+  for (let i = 0, a = ''; i < 20 && !a.startsWith('{'); i++) { a = await cmd(p, 'wib', 'thing_send', { id: goes, to: 'wob' }); if (i) console.log('     sent again after:', a.slice(0, 70)); if (!a.startsWith('{')) await sleep(200); }
   await where(p, goes, 'gap');
   await cmd(p, 'wib', 'thing_send', { id: held, to: 'wob' });     // and one that has only just set out
   await sleep(300); await cmd(p, 'wib', 'gap_door', { open: 0 }); await p.until(() => /"open":false/.test(localStorage['wibwob-gap:wib,wob']));

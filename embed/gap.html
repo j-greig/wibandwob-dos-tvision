@@ -19,7 +19,8 @@
   .plain { display: block; width: 576px; max-width: 100%; }
   .bar { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
   button, select { min-height: 32px; padding: 0 10px; border: 0; border-radius: 0; background: #aaa; color: #000; font: inherit; cursor: pointer; }
-  button:hover { background: #fff; }
+  button:disabled { color: #555; background: #222; cursor: default; }
+  button:not(:disabled):hover { background: #fff; }
   button:focus-visible, select:focus-visible { outline: 2px solid #5ff; outline-offset: 2px; }
   pre { margin: 0; font: inherit; }
   .thing, .cursor { position: absolute; left: 0; top: 0; color: #fff; white-space: pre; pointer-events: none; }

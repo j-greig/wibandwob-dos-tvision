@@ -20,6 +20,8 @@ part works.
 | the desktop broken in time with a beat | `app/desk_mosh.cpp` |
 | text figures walking over the desk | `app/desk_sprites.cpp` |
 | Scramble asleep on the warm window; weather; undo; what moved while you were away; the layout check | `app/warm_spot.cpp`, `app/desk_weather.cpp`, `app/desk_undo.cpp`, `app/came_back.cpp`, `app/layout_check.cpp` |
+| Things that cross between windows, desks and pages; shared values; Scramble's one place among desks | `app/crossing.cpp`, `embed/gap/`, `tools/gap/hub.mjs`, `docs/crossings.md` |
+| The message board, for agents and people | `app/board.cpp`, `tools/board.py`, `tools/api_server/board.py`, `docs/board.md` |
 | a drawing left for the next person, the residents' notebooks | `app/leave_window.cpp`, `app/notebook_window.cpp` |
 | paint, Micropolis | `app/paint/`, `app/micropolis/` |
 | chat with a model: providers, the Node bridge | `app/llm/`, `app/wibwob_view.cpp`, `docs/architecture/chat-message-flow.md` |

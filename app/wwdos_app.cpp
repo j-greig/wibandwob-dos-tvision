@@ -717,5 +717,5 @@ namespace ww {
 std::string deskInsert(TWwdosApp& app, TWindow* w) { return app.openOnDesk(w); }
 TWindow* deskFind(TWwdosApp& app, const std::string& id) { return app.findWindowById(id); }
 std::string deskIdOf(TWwdosApp& app, TWindow* w) { return app.idOf(w); }
-std::string deskRun(TWwdosApp& app, const std::string& line) { return app.ipcServer ? app.ipcServer->runLine(line) : std::string("err no socket"); }
+std::string deskRun(TWwdosApp& app, const std::string& line) { return app.ipcServer ? app.ipcServer->runLine(line) : run_line_without_socket(app, line); }
 }  // namespace ww

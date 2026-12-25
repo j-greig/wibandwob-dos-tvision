@@ -38,18 +38,18 @@ async function boot(o) {
       let bin = '';
       for (const b of new Uint8Array(await r.arrayBuffer())) bin += String.fromCharCode(b);
       files[path] = 'base64:' + btoa(bin); commands.push(['open_ascii_image', args]);
-    } else { files[path] = await r.text(); commands.push(['open_primer', args]); }
+    } else { files[path] = (await r.text()).replace(/\u00a0/g, ' '); commands.push(['open_primer', args]); }
   }
   return { empty: true, files, commands: [['set_theme_variant', { variant: 'ega' }], ...((o.boot || {}).commands || []), ...commands] };
 }
 
-// Beside the desks, and not in the row: a built film page, a video file or a picture as it is.
+// Beside the desks, and not in the row: a built film page, a video file (with a poster) or a picture as it is.
 function beside(o) {
   const box = el('section', 'desk'), kind = /\.(mp4|webm)$/i.test(o.beside) ? 'video' : /\.(png|jpe?g|gif|webp)$/i.test(o.beside) ? 'img' : '';
   const at = new URL(o.beside, listAt).href;
   box.append(el('h2', '', o.label || o.beside.split('/').pop()));
   if (!kind) box.append(WibwobEmbed.create({ label: o.label || 'a film', cols: o.cols || 80, rows: o.rows || 32, cell: 8, src: at }));
-  else { const m = el(kind, 'plain'); m.src = at; if (kind === 'video') { m.controls = true; m.playsInline = true; } else m.alt = o.label || ''; box.append(m); }
+  else { const m = el(kind, 'plain'); m.src = at; if (kind === 'video') { if (o.poster) m.poster = new URL(o.poster, listAt).href; m.preload = 'metadata'; m.controls = true; m.playsInline = true; } else m.alt = o.label || ''; box.append(m); }
   $('#desks').append(box);
 }
 
@@ -69,7 +69,7 @@ function place(o, live) {
     box.append(n.desk);
     const to = el('select'), bar = el('div', 'bar');
     to.setAttribute('aria-label', 'send it to');
-    n.to = to;
+    n.to = to; n.sends = [];
     const send = kind => async () => {
       const run = (c, a) => n.desk.command(c, a);
       try {
@@ -82,7 +82,9 @@ function place(o, live) {
         }
       } catch { /* the desk is not running */ }
     };
-    bar.append(button('seed', send('seed')), button('rain', send('rain')), button('beat', send('beat')), el('span', '', 'to'), to,
+    bar.append(button('seed', send('seed')), button('rain', send('rain')), button('beat', send('beat'))); n.sends.push(...bar.children);
+    for (const b of n.sends) { b.disabled = true; b.title = 'no other desk is here yet'; }
+    bar.append(el('span', '', 'to'), to,
       button('door', () => n.desk.command('gap_door', { toggle: 1 }).catch(() => {}), 'open or shut this desk to things from outside'));
     box.append(bar);
   }
@@ -136,7 +138,7 @@ function show(v) {
     n.state.textContent = d && d.here ? `door ${d.open ? 'open' : 'shut'}, ${here.length} ${here.length === 1 ? 'thing' : 'things'}${here.some(t => t.id === 'scramble') ? ', and the cat is here' : ''}` : 'not here yet';
     if (n.to) {
       const others = v.order.filter(o => o !== name && v.desks[o]), was = n.to.value;
-      if (others.join() !== n.names) { n.names = others.join(); n.to.replaceChildren(...others.map(o => new Option(o))); if (others.includes(was)) n.to.value = was; }
+      if (others.join() !== n.names) { n.names = others.join(); n.to.replaceChildren(...others.map(o => new Option(o))); if (others.includes(was)) n.to.value = was; for (const b of n.sends) { b.disabled = !others.length; b.title = others.length ? '' : 'no other desk is here yet'; } }
     }
   }
   for (const r of v.receipts) if (r.n > told) {
@@ -302,12 +304,11 @@ function together(url) {
 }
 
 desks = await which();
-const extra = desks.filter(o => o.beside);
+const all = desks, extra = desks.filter(o => o.beside);
 desks = desks.filter(o => !o.beside);
 for (const o of desks) o.ready = await boot(o);
 WibwobEmbed.maxLive = +(q.get('live') || desks.length + extra.length);     // a film beside them takes no desk's place
-if (q.get('room')) together(q.get('room'));
-else { for (const o of desks) place(o, true); alone(); }
-extra.forEach(beside);
+if (q.get('room')) { together(q.get('room')); extra.forEach(beside); }
+else { for (const o of all) if (o.beside) beside(o); else place(o, true); alone(); }     // in the order of the list
 setInterval(fly, 125);
 document.body.dataset.ready = '1';

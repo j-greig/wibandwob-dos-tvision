@@ -638,6 +638,12 @@ std::string ApiIpcServer::runBatch(const std::string& lines) {
 
 // One command line -> its response (with trailing newline). It runs as the caller it names (actor=, source=) and is
 // logged as an act.
+std::string run_line_without_socket(TWwdosApp& app, const std::string& line) {
+    std::string cmd;
+    const KV kv = parse_line(line, cmd);
+    return exec_registry_command(app, cmd, kv);
+}
+
 std::string ApiIpcServer::dispatch(const std::string& line, std::string& cmd) {
     KV kv = parse_line(line, cmd);
     resident::ipcBegin(cmd, kv);
