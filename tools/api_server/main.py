@@ -228,7 +228,7 @@ def make_app() -> FastAPI:
         combined_text = ""
         for segment in payload.segments:
             combined_text += f"[Font: {segment.font}] {segment.text}{payload.separator}"
-        
+
         # Use the first font as default for the combined text
         first_font = payload.segments[0].font if payload.segments else "standard"
         return await ctl.send_figlet(win_id, combined_text, first_font, 0, payload.mode)
@@ -446,7 +446,7 @@ def make_app() -> FastAPI:
         """Spawn up to 20 primer windows at specified positions"""
         windows = []
         skipped = []
-        
+
         for primer_spec in payload.primers:
             try:
                 # Create text_view window with primer path
@@ -460,7 +460,7 @@ def make_app() -> FastAPI:
                 windows.append(_window_state(win))
             except Exception as e:
                 skipped.append(f"{primer_spec.primer_path}: {str(e)}")
-                
+
         return BatchPrimersResponse(windows=windows, skipped=skipped)
 
     @app.get("/primers/list", response_model=PrimersListResponse)
