@@ -1066,8 +1066,13 @@ std::string stateJson() {
         int x = -1, y = -1, d;
         bool shows = foot(p.host, p.at, x, y, d);
         o << (i ? "," : "") << "{\"word\":" << q(p.word) << ",\"kind\":" << q(kKindNames[p.kind]) << ",\"from\":" << q(p.from) << ",\"on\":" << q(p.host.empty() ? "floor" : p.host)
-          << ",\"at\":" << p.at << ",\"x\":" << x << ",\"y\":" << y << ",\"shows\":" << (shows ? "true" : "false") << ",\"grown\":" << std::lround(grown(p) * 100) / 100.0
+          << ",\"row\":" << p.holeY << ",\"col\":" << p.holeX << ",\"at\":" << p.at << ",\"x\":" << x << ",\"y\":" << y << ",\"shows\":" << (shows ? "true" : "false") << ",\"grown\":" << std::lround(grown(p) * 100) / 100.0
           << ",\"flower\":" << (blooming(p) ? "true" : "false") << (p.parents.empty() ? "" : ",\"parents\":" + q(p.parents)) << "}";
+    }
+    o << "],\"flying\":[";
+    for (size_t i = 0; i < g_air.size(); ++i) {
+        const Plant& p = g_air[i].plant;
+        o << (i ? "," : "") << "{\"word\":" << q(p.word) << ",\"from\":" << q(p.from) << ",\"row\":" << p.holeY << ",\"col\":" << p.holeX << "}";
     }
     o << "]}";
     return o.str();
@@ -1214,7 +1219,7 @@ std::string command(const std::string& name, const KV& kv) {
     if (name == "wild_harvest") return harvest();
     if (name == "wild_clear") {
         g_plants.clear(); g_air.clear(); g_motes.clear(); g_creatures.clear(); g_snow.clear(); g_floorSnow.clear(); g_herbarium.clear();
-        g_flood = 0; g.alone = g.now = 0; g.crossed = g.home = 0;
+        g_flood = g_catchUp = 0; g.alone = g.now = 0; g.crossed = g.home = 0;
         sprites::layout();
         save();
         return stateJson();
@@ -1225,21 +1230,34 @@ std::string command(const std::string& name, const KV& kv) {
             if (str("who") == names[k]) return visit((Creature::What)k) ? stateJson() : "err nowhere for a " + str("who") + " to go (a bee needs two flowers)";
         return "err who is bird, bee, snail or deer";
     }
+    std::string from;
+    auto keyOf = [&](const std::string& id) { TWindow* w = sprites::findWindow ? sprites::findWindow(id) : nullptr; for (auto& h : g_hosts) if (h.win == w) return h.key; return std::string(); };
+    if (has("id") && (from = keyOf(str("id"))).empty()) return "err no window " + str("id");
+    if (name == "wild_home") {
+        auto fits = [&](const Plant& p) {
+            return (from.empty() || p.from == from) && (!has("word") || p.word == str("word")) && (!has("row") || p.holeY == (int)num("row", 0)) && (!has("col") || p.holeX == (int)num("col", 0));
+        };
+        int n = 0;
+        for (size_t i = 0; i < g_plants.size();) if (fits(g_plants[i])) { mark("home", g_plants[i]); g_plants.erase(g_plants.begin() + i); ++n; } else ++i;
+        for (size_t i = 0; i < g_air.size();) if (fits(g_air[i].plant)) { g_air.erase(g_air.begin() + i); ++n; } else ++i;
+        g.home += n;
+        sprites::layout();
+        return n ? stateJson() : "err no such word is out";
+    }
     if (name == "wild_loose") {
-        std::string from, to;
-        auto keyOf = [&](const std::string& id) { TWindow* w = sprites::findWindow ? sprites::findWindow(id) : nullptr; for (auto& h : g_hosts) if (h.win == w) return h.key; return std::string(); };
-        if (has("id") && (from = keyOf(str("id"))).empty()) return "err no window " + str("id");
+        std::string to;
         bool placed = has("to");
         if (placed && str("to") != "floor" && (to = keyOf(str("to"))).empty()) return "err no window " + str("to");
         std::vector<Found> words;
         for (auto& h : g_hosts) if (from.empty() || h.key == from) wordsIn(h, words);
         std::vector<Found> fit;
-        for (auto& f : words) if (!has("word") || f.word == str("word")) fit.push_back(f);
+        for (auto& f : words)
+            if ((!has("word") || f.word == str("word")) && (!has("row") || f.hy == (int)num("row", 0)) && (!has("col") || f.hx == (int)num("col", 0))) fit.push_back(f);
         if (fit.empty()) return "err no such word in view";
         const Found& f = fit[has("word") ? 0 : pick((int)fit.size())];
         Kind k = kindFor(f.word);
         for (int i = 0; i < kKinds; ++i) if (str("as") == kKindNames[i]) k = (Kind)i;
-        if (!loosen(f, k, placed ? &to : nullptr, (int)num("at", 0) + (placed && to.empty() ? api_pan_x() : 0), false, g.now)) return "err no room to grow";
+        if (!loosen(f, k, placed ? &to : nullptr, (int)num("at", 0) + (placed && to.empty() ? api_pan_x() : 0), num("now", 0) != 0, g.now)) return "err no room to grow";
         return stateJson();
     }
     return "err unknown wild command";

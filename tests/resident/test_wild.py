@@ -72,6 +72,14 @@ def main():
         R.check(st["gone_home"] > 0 and st["crossed"] > 0, f"words went home ({st['gone_home']}) and crossed ({st['crossed']})")
         R.check("\"path\"" in desk.ipc("wild_harvest") and "in flower" in open(os.path.join(home, "HERBARIUM.TXT")).read(), "the herbarium names what flowered")
 
+        print("\n[home] a word can be sent home")
+        desk.ipc("wild_clear")
+        desk.ipc("wild_loose", word="kettle", id=wid, now=1)
+        R.check("the        is on" in picture(desk), "it is out")
+        desk.ipc("wild_home", word="kettle", id=wid)
+        R.check(not desk.j("wild_state")["plants"] and "the kettle is on" in picture(desk), "the note is whole and the plant is gone")
+        R.check(desk.ipc("wild_home", word="kettle").startswith("err"), "a word that is not out cannot be sent home")
+
         print("\n[closed] it goes on while the program is shut")
         desk.ipc("wild_clear")
         desk.ipc("wild_loose", word="birds", to=wid, at=5, **{"as": "grass"})
