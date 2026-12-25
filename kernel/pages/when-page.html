@@ -1,0 +1,134 @@
+<!-- One place at every time, as a page (docs/when.md): kernel/tools/make_page.py when puts this in front of the built desktop. -->
+<title>Meet you here</title>
+<meta name="claude:search" content="A small text-mode desktop where every window looks at the same spot at a different time, from hot rock to after the last sun. Drag a window to look around, turn it earlier or later, leave a word in an old one and find out what it became. Two friends agreed where to meet and forgot to say when. A time toy, a hide and seek game and an ASCII picture in one.">
+<style>
+  :root { color-scheme: dark; }
+  body { background: #000 !important; }
+  #term { image-rendering: auto !important; }
+  #boot { display: none; }
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; height: 56px; display: flex; gap: 1px; background: #000; z-index: 3; }
+  #bar button { flex: 1 1 0; min-width: 0; border: 0; background: #aaa; color: #000; font: 16px/1.1 ui-monospace, Menlo, Consolas, monospace; padding: 0 4px; cursor: pointer; }
+  #bar button:active, #bar button[aria-pressed=true] { background: #00aa00; color: #000; }
+  #bar button:focus-visible, #paper button:focus-visible, #paper input:focus-visible { outline: 3px solid #ffff55; outline-offset: -3px; }
+  #bar button:disabled { color: #555; }
+  #paper { position: fixed; inset: 0; z-index: 4; display: none; place-items: center; background: rgba(0,0,0,.55); padding: 12px; box-sizing: border-box; }
+  #paper.open { display: grid; }
+  #paper form { width: min(440px, 100%); background: #aaa; color: #000; border: 4px double #000; padding: 12px; box-sizing: border-box; font: 16px/1.4 ui-monospace, Menlo, Consolas, monospace; }
+  #paper input { width: 100%; height: 48px; box-sizing: border-box; border: 0; background: #fff; color: #000; font: inherit; padding: 8px; }
+  #paper div { display: flex; gap: 8px; margin-top: 10px; }
+  #paper button { flex: 1; min-height: 44px; border: 0; background: #0000aa; color: #fff; font: inherit; cursor: pointer; }
+</style>
+<div id="bar">
+  <button id="earlier" type="button">earlier</button>
+  <button id="later" type="button">later</button>
+  <button id="word" type="button">leave a word</button>
+  <button id="window" type="button">another window</button>
+  <button id="sound" type="button" aria-pressed="false">sound</button>
+</div>
+<div id="paper"><form id="wordform">
+  <label for="wordtext" id="ask">Leave a word here.</label>
+  <input id="wordtext" maxlength="10" autocomplete="off" autocapitalize="none" spellcheck="false">
+  <div><button type="submit">leave it</button><button type="button" id="keep">never mind</button></div>
+</form></div>
+<script>
+(function () {
+  var BAR = 56, $ = function (id) { return document.getElementById(id); };
+  var AGES = 'hot swamp neck light ice stones castle halt tuesday now minute flood forest sand sun after'.split(' ');
+  // Sixty cells across at least; the two who are meeting stand right of the middle, a little below it.
+  var w = Math.max(320, innerWidth), h = Math.max(400, innerHeight - BAR);
+  var across = Math.max(60, Math.ceil(w * 92 / h)), down = Math.floor(h / (w / across * 2));
+  var mid = Math.floor(across / 2), ground = Math.floor((down - 2) * 5 / 8), state = null, front = 'castle';
+  function open(age, x, y, ww, hh) { return ['open_when', { age: age, x: Math.round(Math.max(0, x)), y: Math.round(Math.max(0, y)), w: ww, h: Math.min(hh, down - 3) }]; }
+  var queue = [['set_theme_variant', { variant: 'ega' }],
+    open('neck', mid - 26, ground - 31, 30, 17),
+    open('halt', mid - 4, ground - 14, 34, 25),
+    open('castle', mid - 30, ground - 12, 36, 26)];
+
+  function send(name, args) { var m = window.wwdosModule; if (m) { m.wwdosCommands.push([name, args || {}]); if (m.wwdosWake) m.wwdosWake(); } }
+  function put(who, age, says) { var a = { who: who, says: says || '' }; if (age) a.age = age; send('when_put', a); }
+  function answer(name, text) {
+    if (name.indexOf('when_') === 0 && text[0] === '{') try { state = JSON.parse(text); } catch (e) {}
+    if (window.whenAnswers) window.whenAnswers.push([name, text]);
+  }
+
+  // ---- the two of them: one is easy to find, the other is at the same spot at some other time ----
+  var wib = 'halt', wob = 'flood', met = false, line = 0, turns = 0;
+  var WIB = ['we said here.', 'this is here.', 'we did not say when.', '', 'it looks right.', '', 'try another window.', '', 'over here. put it over here.', ''];
+  var WOB = ['here. as agreed.', '', 'we are exactly on time.', '', 'the time was not specified.', ''];
+  queue.push(['when_put', { who: 'wib', age: wib, says: WIB[0] }], ['when_put', { who: 'wob', age: wob, says: WOB[0] }]);
+  setInterval(function () { if (met) return; line++; put('wib', wib, WIB[line % WIB.length]); put('wob', wob, WOB[line % WOB.length]); }, 4200);
+  var ENDS = [['there you are.', 'we have been here all along.', 'us too.', 'same time tomorrow?'], ['you moved.', 'we did not. everything else did.', 'soup?', 'at once. in a minute.'], ['how long was that?', 'about five minutes.', 'it felt like ice.', 'there was some ice.']];
+  function meet() {
+    if (met) return;
+    met = true;
+    var e = ENDS[turns++ % ENDS.length], t = 300;
+    [['wib', 0], ['wob', 1], ['wib', 2], ['wob', 3]].forEach(function (s) {
+      setTimeout(function () { put('wib', wib, s[0] === 'wib' ? e[s[1]] : ''); put('wob', wob, s[0] === 'wob' ? e[s[1]] : ''); }, t);
+      t += 2600;
+    });
+    setTimeout(function () {                                // and they do it again
+      var a = wib, b = wob;
+      while (a === wib) a = AGES[Math.floor(Math.random() * AGES.length)];
+      while (b === wob || b === a) b = AGES[Math.floor(Math.random() * AGES.length)];
+      wib = a; wob = b; line = 0; met = false;
+      put('wib', wib, WIB[0]); put('wob', wob, WOB[0]);
+    }, t + 1500);
+  }
+
+  // ---- the buttons ----
+  function done() { var a = document.activeElement; if (a && a.blur) a.blur(); }
+  $('earlier').onclick = function () { send('when_turn', { by: -1 }); };
+  $('later').onclick = function () { send('when_turn', { by: 1 }); };
+  $('window').onclick = function () {
+    var x = Math.random() * (across - 30), y = 1 + Math.random() * Math.max(1, down - 28);
+    var o = open(AGES[Math.floor(Math.random() * AGES.length)], x, y, 30, 22);
+    send(o[0], o[1]); done();
+  };
+  $('word').onclick = function () { send('when_state'); setTimeout(function () { $('paper').classList.add('open'); $('wordtext').focus(); }, 60); };
+  function shut() { $('paper').classList.remove('open'); $('wordtext').value = ''; $('term').focus(); }
+  $('keep').onclick = shut;
+  $('paper').addEventListener('keydown', function (e) { if (e.key === 'Escape') shut(); });
+  ['keydown', 'keyup', 'paste'].forEach(function (k) { window.addEventListener(k, function (e) { if (e.target.closest && e.target.closest('#paper, #bar')) e.stopImmediatePropagation(); }); });
+  $('wordform').onsubmit = function (e) {
+    e.preventDefault();
+    var word = $('wordtext').value.toLowerCase().replace(/[^\x21-\x7e]/g, '');
+    if (word) send('when_leave', { word: word, age: state && state.front || 'now' });
+    shut();
+  };
+
+  // ---- the sound: a time is a note, the longer ago the lower ----
+  var ac = null, out = null, SCALE = [0, 2, 3, 7, 9];
+  $('sound').onclick = function () {
+    if (!ac) {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      var comp = ac.createDynamicsCompressor(), echo = ac.createDelay(2), back = ac.createGain();
+      out = ac.createGain(); out.gain.value = 0; echo.delayTime.value = .38; back.gain.value = .45;
+      out.connect(comp); out.connect(echo); echo.connect(back); back.connect(echo); back.connect(comp); comp.connect(ac.destination);
+    }
+    ac.resume();
+    var on = this.getAttribute('aria-pressed') !== 'true';
+    this.setAttribute('aria-pressed', on);
+    out.gain.setTargetAtTime(on ? .7 : 0, ac.currentTime, .1);
+  };
+  function tone(f, len, vol, type, wait) {
+    var o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + (wait || 0);
+    o.type = type || 'triangle'; o.frequency.value = f;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + len);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + len + .05);
+  }
+  function note(age, up) { var i = Math.max(0, AGES.indexOf(age)) + (up || 0); return 73.42 * Math.pow(2, (SCALE[i % 5] + 12 * Math.floor(i / 5)) / 12); }
+  function heard(what) {
+    var a = what.split(' ');
+    if (window.whenHeard) window.whenHeard.push(what);
+    if (a[0] === 'meet') meet();
+    if (!ac || $('sound').getAttribute('aria-pressed') !== 'true') return;
+    if (a[0] === 'turn') { tone(note(a[1]), 2.4, .16); tone(note(a[1], 5), 1.6, .05, 'sine', .05); }
+    else if (a[0] === 'leave') for (var i = 0; i < a[1].length; i++) tone(note(a[2], 3 + a[1].charCodeAt(i) % 7), 1.1, .07, 'square', i * .11);
+    else if (a[0] === 'meet') [0, 2, 3, 5, 7].forEach(function (k, i) { tone(note('halt', k), 4, .09, 'triangle', i * .14); });
+    else if (a[0] === 'part') tone(note('ice'), 1.4, .08);
+    else if (a[0] === 'cat') { tone(880, .12, .05, 'sine'); tone(660, .3, .05, 'sine', .1); }
+  }
+
+  window.wwdosOpts = { scale: 2, below: BAR, fit: { cols: across }, empty: true, files: {}, commands: queue, answer: answer, heard: heard };
+})();
+</script>

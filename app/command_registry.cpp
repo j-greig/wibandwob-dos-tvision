@@ -1,4 +1,5 @@
 #include "wild.h"
+#include "when_window.h"
 #include "command_registry.h"
 #include "window_type_registry.h"
 
@@ -164,6 +165,12 @@ const std::vector<CommandCapability>& get_command_capabilities() {
         {"open_monster_cam", "Open Monster Camera window", false},
         {"open_backrooms_tv", "Open Backrooms TV — live streaming ASCII art generator (optional params: theme, turns, primers, model; omit theme to show config dialog)", false},
         {"open_monster_verse", "Open Monster Verse eldritch poetry", false},
+        {"open_when", "Open a window onto one place at another time (docs/when.md): age= one of when_state's ages; moving the window looks along the place", false},
+        {"when_state", "The windows onto the place, the words left there and who is waiting, and the names of the ages", false},
+        {"when_turn", "Turn a window (id=, or the one in front) to another age=, or by=N ages", false},
+        {"when_leave", "Leave a word= of up to 10 letters at an age= (x= along the place): every later age has always known it", false},
+        {"when_put", "Put who=wib|wob at an age= and x=, with says= and walking=1; gone=1 takes them away", false},
+        {"when_clear", "Nobody is waiting and no word was ever left", false},
         {"open_hill", "Open the Hill: a sentence Wib&Wob climb by taking words out of it (path=FILE climbs your own text, [brackets] marking what can go)", false},
         {"open_monster_portal", "Open Monster Portal dimensional rift", false},
         {"open_browser", "Open the in-terminal web browser", false},
@@ -525,8 +532,9 @@ static std::string exec_registry_command_inner(
     if (name.compare(0, 5, "open_") == 0) {
         const WindowTypeSpec* spec = find_window_type_by_name(name == "open_apps" ? "app_launcher" : name.substr(5));
         if (spec && spec->create) {
-            spec->open(app, {});
-            return "ok";
+            // A type with arguments of its own gets them; the rest open at their own size.
+            const char* err = spec->open(app, spec->spawn ? kv : std::map<std::string, std::string>{});
+            return err ? err : "ok";
         }
     }
     if (name == "open_gradient") {
@@ -857,6 +865,7 @@ static std::string exec_registry_command_inner(
         return os.str();
     }
     if (wild::isCommand(name)) return wild::command(name, kv);
+    if (when::isCommand(name)) return when::command(name, kv);
     if (name == "sprite" || name == "sprite_clear" || name == "sprite_state") return api_sprite_command(name, kv);
     if (name == "pan" || name == "pan_to" || name == "pan_home" || name == "pan_state") {
         auto num = [&](const char* k, int def) { auto it = kv.find(k); return it == kv.end() ? def : std::atoi(it->second.c_str()); };
