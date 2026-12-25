@@ -19,6 +19,7 @@ set(TV_COMMON_SOURCES
     sun.cpp
     carry.cpp
     carry_country.cpp
+    dive.cpp
     when_place.cpp
     when_window.cpp
     desk_mosh.cpp

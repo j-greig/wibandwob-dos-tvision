@@ -1,0 +1,163 @@
+<!-- Breathe in, as a page (docs/dive.md): kernel/tools/make_page.py dive puts this in front of the built desktop. -->
+<title>Breathe in</title>
+<meta name="claude:search" content="A small text-mode sea. Wib and Wob sit in a window full of air. Hold a button to take them down: the room gets smaller by the real law of air under water, and what they say has to fit, so any sentence you type loses its words until only the last one is left. There is somebody at the bottom. An ASCII journey for a phone.">
+<style>
+  :root { color-scheme: dark; }
+  body { background: #000 !important; }
+  #term { image-rendering: auto !important; }
+  #boot { display: none; }
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; height: 122px; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 72px 48px; gap: 1px; background: #000; z-index: 3; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #bar button, #bar input { min-width: 0; border: 0; border-radius: 0; margin: 0; background: #aaa; color: #000; font: 16px/1.1 ui-monospace, Menlo, Consolas, monospace; padding: 0 8px; }
+  #bar button { cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #bar .go { font-size: 20px; background: #000; color: #55ffff; border: 2px solid; }
+  #bar .go.held { background: #55ffff; color: #000; }
+  #bar .go:disabled { color: #555; cursor: default; }
+  #small { grid-column: 1 / 3; display: flex; gap: 1px; }
+  #small input { flex: 3 1 0; background: #fff; }
+  #small button { flex: 1 1 0; }
+  #small button[aria-pressed=true] { background: #ffff55; }
+  #bar button:focus-visible, #bar input:focus-visible { outline: 3px solid #ff55ff; outline-offset: -5px; }
+</style>
+<div id="bar">
+  <button id="down" class="go" type="button">hold to go down</button>
+  <button id="up" class="go" type="button">hold to go up</button>
+  <form id="small">
+    <input id="words" type="text" maxlength="140" autocomplete="off" aria-label="Say something long" placeholder="say something long">
+    <button type="submit">say it</button>
+    <button id="sound" type="button" aria-pressed="false">sound</button>
+  </form>
+</div>
+<script>
+(function () {
+  var BAR = 122, $ = function (id) { return document.getElementById(id); };
+  var w = Math.max(320, innerWidth), h = Math.max(400, innerHeight - BAR);
+  var across = Math.max(60, Math.ceil(w * 64 / h)), BOTTOM = 270;
+  var NICE = "it's ever so nice to be going somewhere with you for once", ELBOW = 'yes, although strictly speaking it is mostly our elbow you are with';
+  var BUDGE = 'yes, of course there is, if somebody moves the table and we all budge up a bit';
+  var state = null, part = 'dive', theirs = '', timers = [], refused = 0, talked = false;
+
+  function send(name, args) { var m = window.wwdosModule; if (m) { m.wwdosCommands.push([name, args || {}]); if (m.wwdosWake) m.wwdosWake(); } }
+  function says(who, what, keep) { send('dive_say', { who: who, says: what || '', keep: keep || '' }); }
+  function answer(name, text) {
+    if (name === 'dive_state' && text[0] === '{') try { state = JSON.parse(text); watch(); } catch (e) {}
+    if (window.diveAnswers) window.diveAnswers.push([name, text]);
+  }
+  setInterval(function () { send('dive_state'); }, 300);
+
+  function after(seconds, what) { timers.push(setTimeout(what, seconds * 1000)); }
+  function script(lines) { lines.forEach(function (l) { after(l[0], l[1]); }); }
+  function wib() { says('wib', theirs || NICE, theirs ? '' : 'you with nice somewhere going'); }
+  function wob() { says('wob', ELBOW, 'yes mostly elbow our with'); }
+  function buttons(a, b, on) { $('down').textContent = a; $('up').textContent = b; $('down').disabled = $('up').disabled = !on; }
+
+  function start() {
+    timers.forEach(clearTimeout); timers = []; part = 'dive'; refused = 0; talked = false;
+    send('dive', { on: 1, at: 0, to: 0, air: 1, eye: 0, inside: 0, breath: 0, asleep: 1, auto: 1 });
+    ['wib', 'wob', 'cat', 'sea'].forEach(function (x) { says(x); });
+    buttons('hold to go down', 'hold to go up', true);
+    script([[.8, function () { says('wob', 'the deeper we go, the smaller this room gets.'); }], [3.6, function () { if (part === 'dive') { says('wob'); says('wib', 'how much smaller?'); } }],
+      [5.2, function () { if (part === 'dive') { says('wib'); says('wob', 'half, by ten metres.'); says('cat', "i'll hold the rope."); } }], [7.6, function () { if (part === 'dive') { talked = true; says('cat'); wib(); wob(); } }]]);
+  }
+
+  // ---- the bottom, and what lives there ----
+  function watch() {
+    if (part === 'dive' && !talked && state.depth > 14) { talked = true; wib(); wob(); }
+    if (part === 'dive' && state.depth > BOTTOM - 1) meet();
+    if (part === 'rise' && state.depth < 14) arrive();
+  }
+  function meet() {
+    part = 'meet'; let_go(); send('dive', { to: BOTTOM }); buttons('...', '...', false);
+    script([[1, function () { send('dive', { eye: .12 }); }], [2, function () { send('dive', { eye: 0 }); }], [3.2, function () { send('dive', { eye: 1 }); low(0); }],
+      [4.6, function () { sea('hello'); }], [7.6, function () { sea('what do you do in there'); }], [11.4, function () { sea(''); says('wob'); says('wib', 'talk'); }], [13.8, ask]]);
+  }
+  function ask() { part = 'ask'; sea('is there room for me'); says('wib'); says('wob'); after(2.2, function () { if (part === 'ask') buttons('yes', refused ? 'still no' : 'no', true); }); }
+  function yes() {
+    part = 'breath'; buttons('...', '...', false); sea('');
+    says('wob', BUDGE, 'yes room budge up table'); after(1.2, wib);
+    after(2.6, function () { send('dive', { breath: 1, air: 6 }); wind(); });
+    after(7, function () { send('dive', { eye: 0 }); }); after(8.5, function () { send('dive', { breath: 0 }); part = 'rise'; buttons('hold to go down', 'hold to go up', true); });
+  }
+  function no() {
+    refused++; buttons('...', '...', false); part = 'no'; sea('oh'); send('dive', { eye: .3 });
+    after(2.6, function () { send('dive', { eye: 1 }); });
+    if (refused < 2) after(4, ask); else after(4, function () { says('wob', 'yes'); after(1.5, yes); });
+  }
+  function arrive() {
+    part = 'there'; let_go(); buttons('...', '...', false); send('dive', { to: 0, rate: 24, inside: 1, eye: 0 });
+    script([[2, function () { says('wob'); says('wib', "it's bigger than the sea in here."); }], [4.6, function () { says('wib'); send('dive', { eye: 1 }); low(0); }], [6.4, function () { sea('small sea'); }],
+      [9.4, function () { sea(''); says('wob', 'mind the table.'); }], [12, function () { says('wob'); send('dive', { asleep: 0 }); says('cat', 'who let that in.'); }], [14, function () { part = 'end'; buttons('go again', 'go again', true); }]]);
+  }
+
+  // ---- the buttons ----
+  var held = '';
+  function let_go() { if (held) { $(held).classList.remove('held'); held = ''; if (part !== 'there') send('dive', { stay: 1 }); } }
+  function press(id) {
+    if ($(id).disabled) return;
+    if (part === 'ask') return id === 'down' ? yes() : no();
+    if (part === 'end') return start();
+    if (part !== 'dive' && part !== 'rise') return;
+    let_go(); held = id; $(id).classList.add('held');
+    send('dive', { to: id === 'down' ? BOTTOM : 0, rate: part === 'rise' ? 26 : 13 });
+  }
+  ['down', 'up'].forEach(function (id) {
+    var b = $(id);
+    b.addEventListener('pointerdown', function (e) { try { b.setPointerCapture(e.pointerId); } catch (x) {} press(id); e.preventDefault(); });
+    ['pointerup', 'pointercancel', 'lostpointercapture', 'blur'].forEach(function (k) { b.addEventListener(k, function () { if (held === id) let_go(); }); });
+    b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    b.addEventListener('keydown', function (e) { if (e.key === ' ' || e.key === 'Enter') { if (!e.repeat) press(id); e.preventDefault(); } });
+    b.addEventListener('keyup', function () { if (held === id) let_go(); });
+  });
+  addEventListener('blur', let_go);
+  // The desktop listens for keys on the whole page; the ones typed here are not for it.
+  ['keydown', 'keyup', 'keypress'].forEach(function (k) { $('bar').addEventListener(k, function (e) { e.stopPropagation(); }); });
+  $('small').addEventListener('submit', function (e) {
+    e.preventDefault();
+    theirs = $('words').value.replace(/\s+/g, ' ').trim(); $('words').blur();
+    if (part === 'dive' || part === 'rise') { talked = true; if (part === 'dive') { says('cat'); wob(); } wib(); }
+  });
+  function sea(what) { says('sea', what); if (what) what.split('').forEach(function (c, i) { if (c !== ' ') low(i * .12, c.charCodeAt(0)); }); }
+
+  // ---- the sound: the room is an instrument. The shorter it is, the higher it rings ----
+  var ac = null, out = null, room = [], beat = 0, TUNE = [0, 7, 4, 9, 7, 12, 4, 2, 0, 4, 7, 9, 12, 7, 4, -5];
+  $('sound').onclick = function () {
+    if (!ac) {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      var comp = ac.createDynamicsCompressor();
+      out = ac.createGain(); out.gain.value = 0; out.connect(comp); comp.connect(ac.destination);
+      [1, 1.5, 2].forEach(function (k, i) { var o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; g.gain.value = [.09, .04, .03][i]; o.connect(g); g.connect(out); o.start(); room.push([o, k]); });
+      setInterval(tick, 260); tick();
+    }
+    ac.resume();
+    var on = this.getAttribute('aria-pressed') !== 'true';
+    this.setAttribute('aria-pressed', on); out.gain.setTargetAtTime(on ? .7 : 0, ac.currentTime, .1); this.blur();
+  };
+  function tone(f, len, vol, type, wait, to) {
+    if (!ac) return;
+    var o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + (wait || 0);
+    o.type = type || 'triangle'; o.frequency.setValueAtTime(f, t);
+    if (to) o.frequency.exponentialRampToValueAtTime(to, t + len);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + len);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + len + .05);
+  }
+  function low(wait, c) { tone(55 * Math.pow(2, [0, 3, 5, 7, 10][(c || 0) % 5] / 12), 1.6, .4, 'triangle', wait); }
+  function wind() { for (var i = 0; i < 26; i++) tone(150 + 40 * i, .5, .04, 'sine', i * .16, 300 + 60 * i); }
+  function left() { var a = theirs || NICE; return state && state.wib && a.indexOf(state.wib.split(' ')[0]) >= 0 ? state.wib.split(' ').length / a.split(' ').length : 1; }
+  function tick() {
+    if (!state || document.hidden) return;
+    var base = 73.42 * 58 / Math.max(16, state.room[2]);
+    room.forEach(function (r) { r[0].frequency.setTargetAtTime(base * r[1], ac.currentTime, .3); });
+    // a note for every word that is left
+    if (beat % 16 < Math.max(1, Math.ceil(left() * 16))) tone(293.66 * Math.pow(2, TUNE[beat % 16] / 12), .9, .1);
+    beat++;
+  }
+  function heard(what) {
+    if (window.diveHeard) window.diveHeard.push(what);
+    var a = what.split(' ');
+    if (a[0] === 'lose') tone(a[1] === 'wib' ? 880 : 660, .4, .08, 'sine', 0, a[1] === 'wib' ? 330 : 247);
+    else if (a[0] === 'find') tone(a[1] === 'wib' ? 440 : 330, .3, .08, 'sine', 0, a[1] === 'wib' ? 880 : 660);
+  }
+
+  window.wwdosOpts = { scale: 2, below: BAR, fit: { cols: across }, empty: true, files: {}, commands: [['set_theme_variant', { variant: 'ega' }], ['dive', { on: 1, at: 0 }]], answer: answer, heard: heard };
+  var wait = setInterval(function () { if (state && state.on) { clearInterval(wait); start(); } }, 200);
+})();
+</script>
