@@ -3319,9 +3319,11 @@ void TWwdosApp::getEvent(TEvent& event)
     if (resident::takeEvent(event)) return;
     bool fromPut = pending.what != evNothing;
     deskmosh::screenBefore();   // the optional screen layer shows only while the screen flushes
+    ww::featuresScreenShow();    // the features' layers go over the mosh's and come off before it (desk_feature.h)
     pan::beforeEvent();
     TApplication::getEvent(event);
     pan::afterEvent();
+    ww::featuresScreenLift();
     deskmosh::screenAfter();
     // The key that wakes the residents or closes the boot screen is used up here, before it is
     // logged as the person's typing: it is logged once, as what it did.
@@ -3343,6 +3345,7 @@ void TWwdosApp::putEvent(TEvent& event)
 
 void TWwdosApp::idle()
 {
+    ww::featuresScreenLift();   // idle work reads and draws the true screen
     TApplication::idle();
     stepSweep();
     sprites::tick();

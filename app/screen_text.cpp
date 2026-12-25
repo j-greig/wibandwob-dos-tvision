@@ -1,5 +1,6 @@
 // The screen as text (screen_text.h).
 #include "screen_text.h"
+#include "desk_feature.h"
 #include "core/json_utils.h"
 #include <tvision/internal/codepage.h>
 
@@ -143,7 +144,9 @@ void deskRecordTick() {
     if (!g_desk.on()) return;
     double now = deskSeconds();
     if (now < g_deskNext) return;
+    featuresScreenShow();   // a film shows the layers over the screen too (desk_feature.h)
     g_desk.frame(now);
+    featuresScreenLift();
     while (g_deskNext <= now) g_deskNext += g_deskPeriod;
 }
 

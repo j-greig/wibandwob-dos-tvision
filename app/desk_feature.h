@@ -50,6 +50,11 @@ struct DeskFeature {
     void (*tick)(TWwdosApp&) = nullptr;                  // every idle()
     void (*afterEvent)(TWwdosApp&, TEvent&) = nullptr;   // every event
     void (*stop)(TWwdosApp&) = nullptr;                  // once, as the app closes cleanly
+    // A layer over the finished screen (docs/desk-weather.md). show writes its cells into the screen buffer just
+    // before a flush; lift puts back the true ones just after it, and before idle work, so the socket and the
+    // residents read the desk without the layer. Both may be called twice running.
+    void (*screenShow)() = nullptr;
+    void (*screenLift)() = nullptr;
 };
 
 // The features in registration order. A feature registers before main() through WW_DESK_FEATURE.
@@ -61,6 +66,8 @@ void featuresStart(TWwdosApp& app);
 void featuresTick(TWwdosApp& app);
 void featuresAfterEvent(TWwdosApp& app, TEvent& event);
 void featuresStop(TWwdosApp& app);
+void featuresScreenShow();
+void featuresScreenLift();   // in reverse order, so stacked layers come off as they went on
 std::string featuresExec(TWwdosApp& app, const std::string& name,
                          const std::map<std::string, std::string>& kv, bool* handled);
 void featuresAppendCommands(std::vector<CommandCapability>& out);
