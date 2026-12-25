@@ -154,6 +154,74 @@ def group_shell():
         d.stop()
 
 
+# ---------------------------------------------------------------- workspaces
+
+def group_workspace():
+    print("workspace: opening one answers, and gives the desk back as it was")
+    d = desk()
+    try:
+        for name, path in (("no file", f"{DIR}/nowhere.json"), ("a directory", DIR), ("not a workspace", write("bad.json", "{ hm")),
+                           ("a workspace without a list", write("nolist.json", '{"version": 1, "windows": 3}'))):
+            for cmd in ("open_workspace", "import_state"):
+                got = answers(d, cmd, path=path)
+                R.check(got.startswith("err"), f"{cmd} with {name} answers err ({got[:50]!r})")
+            R.check(answers(d, "get_canvas_size").startswith("{") and not on_screen(d, "Error", 0.3), "and leaves no dialog")
+        lost = write("lost.json", json.dumps({"version": 1, "windows": [
+            {"type": "frame_player", "title": "gone", "bounds": {"x": 1, "y": 1, "w": 30, "h": 9}, "zoomed": False,
+             "props": {"path": "/nowhere/at/all.txt"}}]}))
+        R.check(answers(d, "open_workspace", path=lost) == "ok" and answers(d, "get_canvas_size").startswith("{"),
+                "a workspace whose picture is gone does not stop the desk")
+        d.ipc("close_all")
+
+        a = opened(d, "text_editor", title="one", w=40, h=12)
+        opened(d, "gradient", x=10, y=4, w=40, h=12)
+        opened(d, "text_editor", title="three", x=20, y=7, w=40, h=12)
+        opened(d, "verse", x=30, y=10, w=40, h=12)
+        d.ipc("focus_window", id=a)
+        time.sleep(0.3)
+
+        def order():
+            return [(w["type"], w["x"], w["y"]) for w in d.j("look_glance")["windows"]]
+
+        def front():
+            return d.windows()[d.focused()]["title"]
+        was, focus = order(), front()
+        path = f"{DIR}/desk.json"
+        d.ipc("save_workspace", path=path)
+        d.ipc("export_state", path=path)
+        R.check(answers(d, "open_workspace", path=path) == "ok", "a saved workspace opens")
+        time.sleep(0.3)
+        R.check(order() == was, f"the windows are stacked as they were ({order()} for {was})" if order() != was
+                else "the windows are stacked as they were")
+        R.check(front() == focus == "one", "the window that had the focus has it")
+
+        # A type nobody knows is skipped; the number of the focused window counts it.
+        saved = json.loads(read(path))
+        saved["windows"].insert(0, {"type": "no_such_type", "title": "", "bounds": {"x": 0, "y": 0, "w": 20, "h": 8}})
+        three = [w["title"] for w in saved["windows"]].index("three")
+        saved["focusedIndex"] = three
+        write("skip.json", json.dumps(saved))
+        answers(d, "open_workspace", path=f"{DIR}/skip.json")
+        time.sleep(0.3)
+        R.check(front() == "three", f"focusedIndex is the window's place in the file ({front()!r})")
+
+        # File > Open Workspace, then Esc: nothing opens.
+        n = len(d.windows())
+        ids = set(d.windows())
+        d.person_keys("M-f")
+        time.sleep(0.3)
+        d.person_keys("w")
+        R.check(on_screen(d, "Open Workspace"), "the menu opens the dialog")
+        d.person_keys("Escape")
+        time.sleep(1.2)
+        shown = "\n".join(d.screen())
+        R.check("Workspace loaded" not in shown and "Failed to open" not in shown, "Cancel opens no workspace")
+        R.check(answers(d, "get_state").startswith("{") and set(d.windows()) == ids and len(ids) == n, "and the desk is as it was")
+        R.check(d.alive(), "the desktop is still running")
+    finally:
+        d.stop()
+
+
 # ---------------------------------------------------------------- a hang-up with a dialog open
 
 def app_pid(d):
@@ -191,6 +259,6 @@ def alone(name):
 ONE_WINDOW = {f.__name__: f for f in ()}
 
 if __name__ == "__main__":
-    named = {"shell": group_shell, 
+    named = {"shell": group_shell, "workspace": group_workspace, 
              **{n: alone(n) for n in ONE_WINDOW}}
     run_suite(R, named)

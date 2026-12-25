@@ -141,8 +141,8 @@ TWwdosApp::TWwdosApp() :
     const char* layoutPath = std::getenv("WIBWOB_LAYOUT_PATH");
     if (layoutPath && layoutPath[0] != '\0') {
         fprintf(stderr, "[wibwob] Restoring layout from WIBWOB_LAYOUT_PATH=%s\n", layoutPath);
-        if (!loadWorkspaceFromFile(layoutPath))
-            fprintf(stderr, "[wibwob] WARNING: Failed to restore layout from %s\n", layoutPath);
+        const std::string why = loadWorkspaceFromFile(layoutPath);
+        if (!why.empty()) fprintf(stderr, "[wibwob] WARNING: Failed to restore layout from %s: %s\n", layoutPath, why.c_str());
     }
 
     scrambleEngine.init(".");
@@ -361,7 +361,7 @@ bool TWwdosApp::runCommand(ushort cmd, const TEvent& event)
     }
     if (cmd >= cmRecentWorkspace && cmd < cmRecentWorkspace + kMaxRecentWorkspaces) {
         const size_t i = cmd - cmRecentWorkspace;
-        if (i < recentWorkspaces_.size()) loadWorkspaceFromFile(std::string(recentWorkspaces_[i]));
+        if (i < recentWorkspaces_.size()) openWorkspaceFile(std::string(recentWorkspaces_[i]));
         return true;
     }
 
