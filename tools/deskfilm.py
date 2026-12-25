@@ -14,7 +14,7 @@ A film is one function of time that returns what the desk shows:
 
 - Cells of one colour pair go to the desk as one see-through sprite, so two marks never fight for a cell.
 - Windows are real ones, moved, named and coloured by command. Every window must be in every frame: put it at x=90 to
-  hide it. Its size is fixed by scene(0).
+  hide it. Its size is fixed by scene(0). cells.front = "letter" makes one the active window.
 - play() films in real time, so a scene must take less than one frame (40 ms) to work out. It returns the late frames.
 - Colours are the 16 EGA numbers. The picture is 80 x 48; row 0 is under the menu bar.
 
@@ -45,6 +45,7 @@ class Cells:
 
     def __init__(self):
         self.c = {}
+        self.front = None       # the name of the window that is active, if the film changes it
 
     def put(self, x, y, ch, fg, bg=None):
         """With no ground given, the mark keeps the ground already there."""
@@ -104,7 +105,7 @@ class _Player:
     def __init__(self, desk, scene, blank):
         self.desk, self.scene = desk, scene
         self.ids, self.windows, self.shown = {}, {}, {}
-        self.ground = self.status = None
+        self.ground = self.status = self.front = None
         for name, (x, y, w, h, *_) in scene(0)[1].items():
             before = self._window_ids()
             desk.ipc("create_window", type="text_view", path=blank, x=x, y=y, w=w, h=h)
@@ -131,6 +132,9 @@ class _Player:
             if old is None or old[:2] != (x, y):
                 lines.append(f"move_window id={wid} x={x} y={y}")
             self.windows[name] = (x, y, w, h, title, colour, ink)
+        if cells.front != self.front:
+            lines.append(f"focus_window id={self.ids[cells.front]}")
+            self.front = cells.front
         sprites = cells.sprites()
         for name in [n for n in self.shown if n not in sprites]:
             lines.append(f"sprite_clear name={name}")
