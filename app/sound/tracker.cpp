@@ -29,15 +29,15 @@ std::string chanName(const TrackChannel& c) {
 bool parseChan(const std::string& s0, TrackChannel& out) {
     std::string s;
     for (char c : s0) s += (char)std::tolower((unsigned char)c);
-    if (s == "speaker" || s == "pcspk" || s == "s") { out = {ChanKind::Speaker, 0}; return true; }
-    if (s == "drums" || s == "tr808" || s == "d") { out = {ChanKind::Drums, 0}; return true; }
-    if (s == "fm" || s == "f") { out = {ChanKind::Fm, 0}; return true; }
+    if (s == "speaker" || s == "pcspk" || s == "s") { out = {ChanKind::Speaker, 0, ""}; return true; }
+    if (s == "drums" || s == "tr808" || s == "d") { out = {ChanKind::Drums, 0, ""}; return true; }
+    if (s == "fm" || s == "f") { out = {ChanKind::Fm, 0, ""}; return true; }
     if (s == "voice" || s == "voice:wib" || s == "v") { out = {ChanKind::Voice, 0, "wib"}; return true; }
     if (s == "voice:wob") { out = {ChanKind::Voice, 0, "wob"}; return true; }
     if (s.rfind("fm:", 0) == 0 || s.rfind("f:", 0) == 0) {
         const int p = patchIndex(s.substr(s.find(':') + 1));
         if (p < 0) return false;
-        out = {ChanKind::Fm, p};
+        out = {ChanKind::Fm, p, ""};
         return true;
     }
     return false;
