@@ -53,8 +53,8 @@ The native build (top-level `CMakeLists.txt`) does not read `kernel/` and is unc
 The same app also runs inside a PDF (asm.js, `kernel/build-pdf.sh`): see `docs/pdf-port.md`.
 
 The desktop page plays the machine's sound through WebAudio from the first key or click (`docs/machine-sound.md`
-§ In the browser). `app/web/CMakeLists.txt` keeps the wwdos target's source list; a source file added to
-`app/CMakeLists.txt` goes there too, or the page stops linking.
+§ In the browser). The page and the terminal build share one source list, `app/sources.cmake`; a file the
+browser cannot build is also named there as native-only, with a stand-in in `app/web/`.
 
 ### Turbo Vision patches
 

@@ -10,7 +10,7 @@
 //       f.menu = {{"~W~arm spot", "warm_spot action=show"}};
 //   }
 //
-// Add the file to app/CMakeLists.txt and app/web/CMakeLists.txt. Rules:
+// Add the file to app/sources.cmake (both builds read it). Rules:
 // - exec sets *handled = true for a command it owns and returns the answer ("ok", "err ...", or JSON);
 //   an "ok" answer after a window was registered becomes {"ok":true,"id":...} like every other command.
 // - A command name must be new: built-in commands and earlier features win, and a clash is refused at start

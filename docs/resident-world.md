@@ -55,7 +55,7 @@ classes whose sources the film engine compiles byte for byte (`windows/frame_ani
 `wwdos_app.cpp`. Dialogs are described by kind (`ww::dialogState`).
 
 **The audit**: `python3 tools/describe_audit.py` lists every `TWindow`/`TDialog` class compiled into
-`wwdos` (from `app/CMakeLists.txt`) with how it is described (`self`, `view`, `external`, `dialog`) and exits
+`wwdos` (from `app/sources.cmake`) with how it is described (`self`, `view`, `external`, `dialog`) and exits
 1 when one is `MISSING` or when a class a window-type matcher names is not covered. A new window class
 fails it until it has a describer.
 
