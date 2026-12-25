@@ -315,8 +315,7 @@ async sendQuery(data) {
 
 13. **Streaming response back to C++:**
     - Bridge emits deltas as `CONTENT_DELTA` messages
-    - C++ `processStreamingThread()` reads from pipe, queues chunks
-    - C++ `poll()` delivers chunks to UI callback on main thread
+    - C++ `poll()` reads whole lines from the pipe and hands each chunk to the UI callback, on the main thread
     - Streaming continues until `MESSAGE_COMPLETE` or error
 
 14. **Session End (cleanup):**
@@ -489,7 +488,7 @@ async sendQuery(data) {
 │  │ + startStreamingSession(customSystemPrompt)               │ │
 │  │ + sendStreamingQuery(query, callback, systemPrompt)       │ │
 │  │ + poll() — detect SESSION_STARTED, queue responses        │ │
-│  │ + processStreamingThread() — read from NodeBridge pipe    │ │
+│  │ + BridgeProcess — whole lines from the NodeBridge pipe    │ │
 │  └────────────────────────────────────────────────────────────┘ │
 └─────────────────────────────────────────────────────────────────┘
                            ↓ (spawn + pipe)
