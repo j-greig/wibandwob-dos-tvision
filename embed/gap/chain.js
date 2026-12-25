@@ -62,6 +62,7 @@ export class View {
     this.past = new Map();                                      // token -> its events, oldest first
     for (const e of past) { const h = this.past.get(e.token); if (h) h.push(e); else this.past.set(e.token, [e]); }
     this.ids = [...this.past].map(([token, h]) => [BigInt(token), h]).sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+    this.seat = new Map(this.ids.map(([, h], i) => [h[0].token, i]));
     this.rows = new Map(); this.counts = new Map();
     this.moved = []; this.near = new Map();                     // the lights everybody leaves; what the nearest one alone shows
     const give = (token, s) => { if (!token) return; const g = this.near.get(token); if (g) g.push(s); else this.near.set(token, [s]); };
@@ -95,7 +96,7 @@ export class View {
   // Was `token` the nearest to `other` after an earlier block? Looks out from `other` to the first one awake on each side, so asking
   // about a hundred blocks does not take a hundred rows.
   wasNearest(token, other, block) {
-    const n = BigInt(other), here = this.ids.findIndex(([m]) => m === n), row = [];
+    const here = this.seat.get(other), row = [];
     for (const way of [-1, 1]) { let i = here + way; while (this.ids[i] && !up(newest(this.ids[i][1], block))) i += way; if (this.ids[i]) row.push(this.ids[i][0].toString()); }
     return nearest(other, row) === token;
   }

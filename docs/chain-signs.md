@@ -1,8 +1,7 @@
 # Signs between tokens on chain
 
 `embed/gap/chain.js` turns the Transfer log of an ERC-721 contract, up to one block, into signs on each token's desk and
-an answer to each. No server, no transaction, no wallet. Page: `embed/chain.html` (an invented log), or with
-`?rpc=https://NODE&contract=0x...&from=BLOCK` a real contract, read only. `&tokens=1,2,3,7` picks the desks, `&block=N` the moment.
+an answer to each. No server, no transaction, no wallet. Page: `embed/chain.html` (an invented log); with `?rpc=https://NODE&contract=0x...&from=BLOCK` a real contract, read only. `&tokens=1,2,3,7` picks the desks, `&block=N` the moment.
 
 ## Rules (`RULES = 1`)
 
@@ -17,7 +16,7 @@ an answer to each. No server, no transaction, no wallet. Page: `embed/chain.html
   passes on if its keeper is burned too.
 - Now is the time of the block shown, never the visitor's clock. A hum lasts 60 s of block time.
 - An answer is derived, not sent: `View.answer(a, sign)` reads both histories and says something that is true in them, such as
-  "I have moved twice. you have not moved." No choice is random, and nobody has to be there.
+  "I have moved twice. you have not moved." Nothing is random.
 - Any other Transfer is a move, to oneself or to 0x...dead too.
 
 ## What a verifier can check
@@ -45,8 +44,7 @@ that a node told the truth or left nothing out. Ask a second one and compare sum
 
 Verified here: `tfilm/base/film.html`, which `docs/stage-driver.md` says is built like the on-chain page (not its copy), has no
 address of a node, and no Content-Security-Policy. Its `fetch` and `XMLHttpRequest` are the loader's own, for its files.
-It takes `{wwdos: 'run', line}` from the page that frames it. It has no `gap_sign`: that is in the desktop build only. `chain.js`
-is one file with no imports and does not need the desktop.
+It takes `{wwdos: 'run', line}` from the page that frames it. It has no `gap_sign`: only the desktop build does.
 Not verified: the deployed token and its contract (that repository was not read), and what a marketplace's frame allows.
 
 1. Likely, not built: a page around the frozen one reads the log and passes the signs in as stage lines. The token does not change.
