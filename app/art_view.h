@@ -3,6 +3,8 @@
 // A picture that moves derives from TArtView and writes draw(). The base keeps the timer, the
 // frame count, the palette and the keys every picture shares (space stops it, p and o change
 // the palette), and says so in the describe sentence. artWindow() puts it in a window.
+// A game is a picture too: it overrides press() to take whole key events, period() when its
+// speed changes, and draws on an art::Canvas. A period of 0 is a picture without a timer.
 // To add a window: write the class and its create function, declare it in art_windows.h, and
 // give it one row in window_type_registry.cpp.
 #ifndef WW_ART_VIEW_H
@@ -13,12 +15,14 @@
 #define Uses_TEvent
 #define Uses_TWindow
 #define Uses_TFrame
+#define Uses_TScrollBar
 #define Uses_TDrawBuffer
 #define Uses_TColorAttr
 #include "describe.h"
 #include <tvision/tv.h>
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <cstdint>
 #include <string>
@@ -40,7 +44,9 @@ protected:
     virtual void step() { ++frame; }            // one tick of the timer
     virtual void restart() { frame = 0; }       // the window has come into view, or changed size
     virtual bool key(char) { return false; }    // true when the picture took it
-    void start() { if (!timer) timer = setTimer(periodMs, (int)periodMs); }
+    virtual bool press(const KeyDownEvent& key);    // a whole key; the default is key(), space, p and o
+    virtual unsigned period() const { return periodMs; }
+    void start() { if (!timer && period()) timer = setTimer(period(), (int)period()); }
     void stop() { if (timer) { killTimer(timer); timer = 0; } }
     void setPeriod(unsigned ms) { periodMs = ms; stop(); start(); }
     std::string running() const;                // ", running every 50 ms"
@@ -52,6 +58,18 @@ protected:
 
 private:
     TTimerId timer {0};
+};
+
+// A tileable window that draws itself whole after a resize, and starts the timers of what is in it.
+// The most derived class names the frame: TWindowInit(&TWindow::initFrame).
+class TTileWindow : public TWindow {
+public:
+    TTileWindow(const TRect& bounds, const char* title)
+        : TWindowInit(&TWindow::initFrame), TWindow(bounds, title, wnNoNumber) { options |= ofTileable; }
+    void changeBounds(const TRect& bounds) override;
+protected:
+    TRect inside() { TRect r = getExtent(); r.grow(-1, -1); return r; }
+    TScrollBar* sideBar(TRect& rest);       // inserted down the right side of rest, which loses that column
 };
 
 // A tileable window with the picture filling it.
@@ -87,6 +105,38 @@ inline RGB sample(const Palette (&palettes)[N], int index, float t) {
     int i = (int)std::floor(x);
     return mix(p[i], p[std::min(4, i + 1)], x - i);
 }
+
+// Text colours as 0xRRGGBB.
+inline TColorAttr ink(uint32_t fg, uint32_t bg) { return TColorAttr(TColorRGB(fg), TColorRGB(bg)); }
+
+// Cells to draw on in any order; what falls outside is dropped. show() puts them in the view.
+class Canvas {
+public:
+    Canvas(TView& view, TColorAttr blank)
+        : w(std::max(0, view.size.x)), h(std::max(0, view.size.y)), view(view), cells((size_t)w * h, TScreenCell(' ', blank)) {}
+    const int w, h;
+    void put(int x, int y, char c, TColorAttr a) {
+        if (x >= 0 && x < w && y >= 0 && y < h) cells[(size_t)y * w + x] = TScreenCell(c, a);
+    }
+    // One cell for each byte. Text stops before column end; returns the column after it.
+    int text(int x, int y, const std::string& s, TColorAttr a, int end = INT_MAX) {
+        for (char c : s) if (x < end) put(x++, y, c, a);
+        return x;
+    }
+    // In the middle of the columns from x to x + width.
+    void centre(int x, int width, int y, const std::string& s, TColorAttr a) {
+        text(x + (width - (int)s.size()) / 2, y, s, a, x + width);
+    }
+    void row(int x, int y, int width, char c, TColorAttr a) { for (int i = 0; i < width; ++i) put(x + i, y, c, a); }
+    void box(int x, int y, int width, int height, TColorAttr a) {
+        for (int e : {y, y + height - 1}) { row(x, e, width, '-', a); put(x, e, '+', a); put(x + width - 1, e, '+', a); }
+        for (int i = 1; i < height - 1; ++i) { put(x, y + i, '|', a); put(x + width - 1, y + i, '|', a); }
+    }
+    void show() { for (int y = 0; y < h; ++y) view.writeLine(0, y, w, 1, &cells[(size_t)y * w]); }
+private:
+    TView& view;
+    std::vector<TScreenCell> cells;
+};
 
 // Light to dense.
 inline char shade(float v) { return " .:-=+*#%@"[std::min(9, std::max(0, (int)std::floor(clampf(v) * 9.999f)))]; }

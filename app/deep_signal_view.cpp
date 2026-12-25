@@ -1,889 +1,331 @@
-/*---------------------------------------------------------*/
-/*                                                         */
-/*   deep_signal_view.cpp - Deep Signal space scanner      */
-/*                                                         */
-/*---------------------------------------------------------*/
-
-#define Uses_TWindow
-#define Uses_TEvent
 #define Uses_TKeys
-#include <tvision/tv.h>
 #include "deep_signal_view.h"
 
-#include <algorithm>
-#include <cmath>
-#include <cstring>
+using art::ink;
 
-// cmDeepSignalTerminal defined in wwdos_app.cpp (= 220)
+namespace {
 
-// ── ASCII Art Definitions ────────────────────────────────
-// Art pieces embedded in the star field. Revealed through scanning.
-// Each piece is stored as rows of characters. ' ' = transparent.
-// Color index: 1=red, 2=blue, 3=purple, 4=cyan, 5=yellow, 6=green, 7=grey
-
-struct ArtDef {
-    const char* name;
-    int w, h;
-    const char* rows[16]; // max 16 rows
-    uint8_t baseColor;    // default nebula color
+// Drawings hidden in the stars. A space is see-through; * and # shine whatever the colour.
+struct Drawing { int x, y; uint32_t colour; std::vector<const char*> rows; };
+const Drawing kDrawings[] = {
+    {10, 5, 0xDC3C1E, {   // Nebula Vortex: a spiral
+        "       .~~.",
+        "     .~~~~*.",
+        "   .~~~~~~*~.",
+        "  ~~~~~~#*~~~.",
+        " ~~~~~##**~~~~.",
+        "~~~~~####*~~~~~",
+        " ~~~~~##**~~~~.",
+        "  ~~~~~~#*~~~.",
+        "   .~~~~~~*~.",
+        "     .~~~~*.",
+        "       .~~.",
+    }},
+    {55, 3, 0x325ADC, {   // Cosmic Eye: rings
+        "     .~~~~~.",
+        "   .~~.....~~.",
+        "  ~~..     ..~~",
+        " ~~.    *    .~~",
+        "~~.    ***    .~~",
+        " ~~.    *    .~~",
+        "  ~~..     ..~~",
+        "   .~~.....~~.",
+        "     .~~~~~.",
+    }},
+    {15, 28, 0x8C8C8C, {   // Derelict Fleet: wrecks
+        "  /==\\       /=\\",
+        " /|  |\\     /| |\\",
+        "< |==| >   < |=| >",
+        " \\|  |/     \\| |/",
+        "  \\==/       \\=/",
+        "       /=\\",
+        "      < * >    .  .",
+        "       \\=/",
+    }},
+    {60, 30, 0x28D2D2, {   // Crystal Array
+        "       *",
+        "      /|\\",
+        "     / | \\",
+        "    /  *  \\",
+        "   /  /|\\  \\",
+        "    \\  *  /",
+        "     \\ | /",
+        "      \\|/",
+        "       *",
+    }},
 };
 
-static const ArtDef ART_PIECES[] = {
-    // 0: Nebula Vortex — a spiral formation in red/orange
-    {
-        "Nebula Vortex", 19, 11,
-        {
-            "       .~~.        ",
-            "     .~~~~*.       ",
-            "   .~~~~~~*~.      ",
-            "  ~~~~~~#*~~~.     ",
-            " ~~~~~##**~~~~.    ",
-            "~~~~~####*~~~~~    ",
-            " ~~~~~##**~~~~.    ",
-            "  ~~~~~~#*~~~.     ",
-            "   .~~~~~~*~.      ",
-            "     .~~~~*.       ",
-            "       .~~.        ",
-        },
-        1 // red
-    },
-    // 1: Cosmic Eye — concentric rings in blue/purple
-    {
-        "Cosmic Eye", 17, 9,
-        {
-            "     .~~~~~.     ",
-            "   .~~.....~~.   ",
-            "  ~~..     ..~~  ",
-            " ~~.    *    .~~ ",
-            "~~.    ***    .~~",
-            " ~~.    *    .~~ ",
-            "  ~~..     ..~~  ",
-            "   .~~.....~~.   ",
-            "     .~~~~~.     ",
-        },
-        2 // blue
-    },
-    // 2: Derelict Fleet — destroyed ships in grey
-    {
-        "Derelict Fleet", 24, 8,
-        {
-            "  /==\\       /=\\       ",
-            " /|  |\\     /| |\\      ",
-            "< |==| >   < |=| >     ",
-            " \\|  |/     \\| |/      ",
-            "  \\==/       \\=/       ",
-            "       /=\\              ",
-            "      < * >    .  .     ",
-            "       \\=/              ",
-        },
-        7 // grey
-    },
-    // 3: Crystal Array — geometric formation in cyan
-    {
-        "Crystal Array", 15, 9,
-        {
-            "       *       ",
-            "      /|\\      ",
-            "     / | \\     ",
-            "    /  *  \\    ",
-            "   /  /|\\  \\   ",
-            "    \\  *  /    ",
-            "     \\ | /     ",
-            "      \\|/      ",
-            "       *       ",
-        },
-        4 // cyan
-    },
-};
-static constexpr int NUM_ART = 4;
+const uint32_t kTones[] = {0x3CDC50, 0xDC3C28, 0x5078C8, 0xDCC828};
 
-// ── Color helpers ────────────────────────────────────────
-static TColorRGB scaleRGB(uint8_t r, uint8_t g, uint8_t b, int pct) {
-    return TColorRGB(r * pct / 100, g * pct / 100, b * pct / 100);
+std::string num(int n) { return std::to_string(n); }
+
+// A colour of the map, dimmed to pct.
+TColorRGB dim(uint32_t rgb, int pct) {
+    TColorRGB c(rgb);
+    return TColorRGB(c.getRed() * pct / 100, c.getGreen() * pct / 100, c.getBlue() * pct / 100);
 }
 
-// Base foreground colors for art color indices
-static void artBaseRGB(uint8_t idx, uint8_t &r, uint8_t &g, uint8_t &b) {
-    switch (idx) {
-        case 1: r=220; g=60;  b=30;  break; // red nebula
-        case 2: r=50;  g=90;  b=220; break; // blue nebula
-        case 3: r=160; g=50;  b=210; break; // purple
-        case 4: r=40;  g=210; b=210; break; // cyan
-        case 5: r=220; g=220; b=60;  break; // yellow/bright
-        case 6: r=40;  g=200; b=60;  break; // green
-        case 7: r=140; g=140; b=140; break; // grey
-        default:r=180; g=180; b=180; break;
-    }
-}
+} // namespace
 
-// Brightness levels: 0=black, 1=25%, 2=50%, 3=75%, 4=100%
-static int scanBrightness(int lastScan, int curTurn) {
-    if (lastScan <= 0) return 0;
-    int delta = curTurn - lastScan;
-    if (delta <= 0)  return 4; // in scanner cone now
-    if (delta <= 12) return 3; // recent memory
-    if (delta <= 25) return 2; // fading
-    return 1;                  // very dim
-}
-
-static const TColorAttr C_BLACK = TColorAttr(TColorRGB(0,0,0), TColorRGB(0,0,0));
-
-// ── Constructor ──────────────────────────────────────────
-TDeepSignalView::TDeepSignalView(const TRect &bounds)
-    : TView(bounds)
-{
-    growMode = gfGrowHiX | gfGrowHiY;
-    options |= ofSelectable | ofFirstClick;
-    eventMask |= evBroadcast | evKeyDown;
-
-    rng.seed(std::random_device{}());
+TDeepSignalView::TDeepSignalView(const TRect& bounds) : TArtView(bounds, "deep_signal", 0) {
+    options |= ofFirstClick;
     generateMap();
-    updateScan();
-    addLog("Deep Signal v1.0 — Probe deployed", 3);
-    addLog("Arrow keys: move | Q/E: rotate scanner", 3);
-    addLog("D: deep scan (3 fuel) | F: refuel at depot", 3);
-    addLog("Find and decode all 5 signal sources!", 4);
+    look();
+    say("Deep Signal v1.0 — Probe deployed", Info);
+    say("Arrow keys: move | Q/E: rotate scanner", Info);
+    say("D: deep scan (3 fuel) | F: refuel at depot", Info);
+    say("Find and decode all 5 signal sources!", Found);
 }
 
-TDeepSignalView::~TDeepSignalView() {}
+// ── The map ─────────────────────────────────────────────────────────────────
 
-// ── Map Generation ───────────────────────────────────────
 void TDeepSignalView::generateMap() {
-    map.assign(MAP_W * MAP_H, SpaceTile::Empty);
-    lastScanned.assign(MAP_W * MAP_H, 0);
-    artChars.assign(MAP_W * MAP_H, '\0');
-    artColorIdx.assign(MAP_W * MAP_H, 0);
-
-    placeStars();
-
-    // Embed ASCII art nebulae/structures at specific locations
-    embedArt(0, 10, 5);   // Nebula Vortex — upper left
-    embedArt(1, 55, 3);   // Cosmic Eye — upper right
-    embedArt(2, 15, 28);  // Derelict Fleet — lower left
-    embedArt(3, 60, 30);  // Crystal Array — lower right
-
-    // Asteroid fields (block scanner, create navigation puzzles)
-    placeAsteroidField(35, 12, 25);
-    placeAsteroidField(50, 25, 20);
-    placeAsteroidField(25, 20, 15);
-
-    placeSignals();
-    placeFuel();
-    placeAnomalies();
-
-    // Ensure starting position is clear
-    setTile(probe.x, probe.y, SpaceTile::Empty);
-    for (int dy = -1; dy <= 1; dy++)
-        for (int dx = -1; dx <= 1; dx++)
-            if (probe.x+dx >= 0 && probe.x+dx < MAP_W &&
-                probe.y+dy >= 0 && probe.y+dy < MAP_H)
-                setTile(probe.x+dx, probe.y+dy, SpaceTile::Empty);
-
+    map.assign(MAP_W * MAP_H, Cell{Empty, 0, 0, 0});
+    things.clear();
+    for (Cell& c : map) {
+        const int r = roll(0, 100);
+        c.tile = r < 8 ? Star : r < 12 ? BrightStar : r < 14 ? LargeStar : Empty;
+    }
+    for (const Drawing& d : kDrawings)
+        for (int row = 0; row < (int)d.rows.size(); ++row)
+            for (int col = 0; d.rows[row][col]; ++col) {
+                const char ch = d.rows[row][col];
+                if (ch == ' ' || !onMap(d.x + col, d.y + row)) continue;
+                at(d.x + col, d.y + row) = {Nebula, ch, ch == '*' || ch == '#' ? 0xFFFFC8 : d.colour, 0};
+            }
+    asteroids(35, 12, 25);
+    asteroids(50, 25, 20);
+    asteroids(25, 20, 15);
+    place(Signal, {{18, 10}, {65, 8}, {12, 35}, {68, 34}, {55, 15}});
+    place(FuelDepot, {{30, 8}, {55, 20}, {20, 32}, {65, 38}});
+    place(Anomaly, {{45, 10}, {25, 25}, {60, 28}});
+    for (int dy = -1; dy <= 1; ++dy)             // room to start in
+        for (int dx = -1; dx <= 1; ++dx) at(probe.x + dx, probe.y + dy).tile = Empty;
     updateCamera();
 }
 
-void TDeepSignalView::placeStars() {
-    for (int i = 0; i < MAP_W * MAP_H; i++) {
-        int r = std::uniform_int_distribution<int>(0, 100)(rng);
-        if (r < 8)       map[i] = SpaceTile::Star1; // dim .
-        else if (r < 12) map[i] = SpaceTile::Star2; // bright *
-        else if (r < 14) map[i] = SpaceTile::Star3; // large +
+// A field that wanders from its first rock. They stop the scanner as well as the probe.
+void TDeepSignalView::asteroids(int x, int y, int count) {
+    while (count--) {
+        if (!at(x, y).art) at(x, y).tile = Asteroid;
+        switch (roll(0, 3)) {
+            case 0: ++x; break;
+            case 1: --x; break;
+            case 2: ++y; break;
+            case 3: --y; break;
+        }
+        x = std::max(1, std::min(x, MAP_W - 2));
+        y = std::max(1, std::min(y, MAP_H - 2));
     }
 }
 
-void TDeepSignalView::placeAsteroidField(int cx, int cy, int count) {
-    int ax = cx, ay = cy;
-    for (int i = 0; i < count; i++) {
-        if (ax >= 0 && ax < MAP_W && ay >= 0 && ay < MAP_H) {
-            // Don't overwrite art or special tiles
-            int idx = ay * MAP_W + ax;
-            if (artChars[idx] == '\0' && map[idx] != SpaceTile::FuelDepot &&
-                map[idx] != SpaceTile::SignalSource) {
-                map[idx] = SpaceTile::Asteroid;
+// One of a kind near each point, on the first free cell a short walk finds.
+void TDeepSignalView::place(Tile kind, std::initializer_list<TPoint> near) {
+    int id = 0;
+    for (TPoint p : near) {
+        for (int tries = 0; tries < 20; ++tries) {
+            Cell& c = at(p.x, p.y);
+            if (c.tile < Asteroid && !c.art) {
+                c.tile = kind;
+                things.push_back({kind, p.x, p.y, id, false});
+                break;
             }
+            p.x += roll(-2, 2);
+            p.y += roll(-2, 2);
+            p.x = std::max(1, std::min(p.x, MAP_W - 2));
+            p.y = std::max(1, std::min(p.y, MAP_H - 2));
         }
-        // Random walk
-        int dir = std::uniform_int_distribution<int>(0, 3)(rng);
-        if (dir == 0) ax++;
-        else if (dir == 1) ax--;
-        else if (dir == 2) ay++;
-        else ay--;
-        ax = std::max(1, std::min(ax, MAP_W - 2));
-        ay = std::max(1, std::min(ay, MAP_H - 2));
+        ++id;
     }
 }
 
-void TDeepSignalView::embedArt(int artIdx, int ox, int oy) {
-    if (artIdx < 0 || artIdx >= NUM_ART) return;
-    const ArtDef &art = ART_PIECES[artIdx];
-    for (int row = 0; row < art.h; row++) {
-        const char* line = art.rows[row];
-        int len = (int)strlen(line);
-        for (int col = 0; col < len && col < art.w; col++) {
-            char ch = line[col];
-            if (ch == ' ') continue; // transparent
-            int mx = ox + col, my = oy + row;
-            if (mx < 0 || mx >= MAP_W || my < 0 || my >= MAP_H) continue;
-            int idx = my * MAP_W + mx;
-            map[idx] = SpaceTile::Nebula;
-            artChars[idx] = ch;
-            // Determine color: * and # are bright, . is dim, others use base
-            if (ch == '*' || ch == '#')
-                artColorIdx[idx] = 5; // bright yellow/white
-            else if (ch == '.')
-                artColorIdx[idx] = art.baseColor; // same but will be dimmer
-            else
-                artColorIdx[idx] = art.baseColor;
-        }
+// ── The scanner ─────────────────────────────────────────────────────────────
+
+// A quarter of the circle ahead, as far as range, with no asteroid in the way.
+bool TDeepSignalView::inCone(int x, int y, int range) const {
+    const int dx = x - probe.x, dy = y - probe.y;
+    if (!dx && !dy) return true;
+    if (dx * dx + dy * dy > range * range) return false;
+    const int ahead = probe.facing == North ? -dy : probe.facing == South ? dy : probe.facing == East ? dx : -dx;
+    if (ahead <= 0 || std::max(std::abs(dx), std::abs(dy)) > ahead) return false;
+    const int w = std::abs(dx), h = std::abs(dy);
+    int cx = probe.x, cy = probe.y, err = w - h;
+    for (;;) {
+        const int e2 = 2 * err;
+        if (e2 > -h) { err -= h; cx += dx > 0 ? 1 : -1; }
+        if (e2 < w) { err += w; cy += dy > 0 ? 1 : -1; }
+        if (cx == x && cy == y) return true;
+        if (blocked(cx, cy)) return false;
     }
 }
 
-void TDeepSignalView::placeSignals() {
-    signals.clear();
-    // 5 signals spread across map quadrants + center
-    struct { int x, y; } positions[] = {
-        {18, 10}, {65, 8}, {12, 35}, {68, 34}, {55, 15}
-    };
-    for (int i = 0; i < 5; i++) {
-        int sx = positions[i].x, sy = positions[i].y;
-        // Find a clear spot near the target
-        for (int tries = 0; tries < 20; tries++) {
-            if (sx >= 0 && sx < MAP_W && sy >= 0 && sy < MAP_H) {
-                int idx = sy * MAP_W + sx;
-                if (map[idx] != SpaceTile::Asteroid && artChars[idx] == '\0') {
-                    map[idx] = SpaceTile::SignalSource;
-                    signals.push_back({sx, sy, false, i});
-                    break;
-                }
-            }
-            sx += std::uniform_int_distribution<int>(-2, 2)(rng);
-            sy += std::uniform_int_distribution<int>(-2, 2)(rng);
-            sx = std::max(1, std::min(sx, MAP_W - 2));
-            sy = std::max(1, std::min(sy, MAP_H - 2));
-        }
-    }
+void TDeepSignalView::look(int range) {
+    for (int y = 0; y < MAP_H; ++y)
+        for (int x = 0; x < MAP_W; ++x) if (inCone(x, y, range)) at(x, y).scanned = turn;
 }
 
-void TDeepSignalView::placeFuel() {
-    fuelStations.clear();
-    struct { int x, y; } positions[] = {
-        {30, 8}, {55, 20}, {20, 32}, {65, 38}
-    };
-    for (int i = 0; i < 4; i++) {
-        int fx = positions[i].x, fy = positions[i].y;
-        for (int tries = 0; tries < 20; tries++) {
-            if (fx >= 0 && fx < MAP_W && fy >= 0 && fy < MAP_H) {
-                int idx = fy * MAP_W + fx;
-                if (map[idx] != SpaceTile::Asteroid && map[idx] != SpaceTile::SignalSource &&
-                    artChars[idx] == '\0') {
-                    map[idx] = SpaceTile::FuelDepot;
-                    fuelStations.push_back({fx, fy, false});
-                    break;
-                }
-            }
-            fx += std::uniform_int_distribution<int>(-2, 2)(rng);
-            fy += std::uniform_int_distribution<int>(-2, 2)(rng);
-            fx = std::max(1, std::min(fx, MAP_W - 2));
-            fy = std::max(1, std::min(fy, MAP_H - 2));
-        }
-    }
-}
-
-void TDeepSignalView::placeAnomalies() {
-    anomalies.clear();
-    struct { int x, y; } positions[] = {
-        {45, 10}, {25, 25}, {60, 28}
-    };
-    for (int i = 0; i < 3; i++) {
-        int ax = positions[i].x, ay = positions[i].y;
-        for (int tries = 0; tries < 20; tries++) {
-            if (ax >= 0 && ax < MAP_W && ay >= 0 && ay < MAP_H) {
-                int idx = ay * MAP_W + ax;
-                if (map[idx] != SpaceTile::Asteroid && map[idx] != SpaceTile::SignalSource &&
-                    map[idx] != SpaceTile::FuelDepot && artChars[idx] == '\0') {
-                    map[idx] = SpaceTile::Anomaly;
-                    anomalies.push_back({ax, ay, false, i});
-                    break;
-                }
-            }
-            ax += std::uniform_int_distribution<int>(-2, 2)(rng);
-            ay += std::uniform_int_distribution<int>(-2, 2)(rng);
-            ax = std::max(1, std::min(ax, MAP_W - 2));
-            ay = std::max(1, std::min(ay, MAP_H - 2));
-        }
-    }
-}
-
-// ── Tile queries ─────────────────────────────────────────
-SpaceTile TDeepSignalView::tileAt(int x, int y) const {
-    if (x < 0 || x >= MAP_W || y < 0 || y >= MAP_H)
-        return SpaceTile::Asteroid; // edges block
-    return map[y * MAP_W + x];
-}
-
-void TDeepSignalView::setTile(int x, int y, SpaceTile t) {
-    if (x >= 0 && x < MAP_W && y >= 0 && y < MAP_H)
-        map[y * MAP_W + x] = t;
-}
-
-bool TDeepSignalView::isPassable(int x, int y) const {
-    SpaceTile t = tileAt(x, y);
-    return t != SpaceTile::Asteroid;
-}
-
-bool TDeepSignalView::blocksScanner(int x, int y) const {
-    return tileAt(x, y) == SpaceTile::Asteroid;
-}
-
-// ── Scanner ──────────────────────────────────────────────
-bool TDeepSignalView::isInCone(int tx, int ty) const {
-    return isInConeEx(tx, ty, SCAN_RANGE);
-}
-
-bool TDeepSignalView::isInConeEx(int tx, int ty, int range) const {
-    int dx = tx - probe.x;
-    int dy = ty - probe.y;
-    if (dx == 0 && dy == 0) return true; // probe position always visible
-
-    // Distance check
-    double dist = std::sqrt((double)(dx*dx + dy*dy));
-    if (dist > range) return false;
-
-    // 90-degree cone in facing direction
-    switch (probe.facing) {
-        case ScanDir::North: // dy < 0, |dx| <= |dy|
-            if (dy >= 0) return false;
-            if (std::abs(dx) > std::abs(dy)) return false;
-            break;
-        case ScanDir::South: // dy > 0, |dx| <= |dy|
-            if (dy <= 0) return false;
-            if (std::abs(dx) > std::abs(dy)) return false;
-            break;
-        case ScanDir::East: // dx > 0, |dy| <= dx
-            if (dx <= 0) return false;
-            if (std::abs(dy) > dx) return false;
-            break;
-        case ScanDir::West: // dx < 0, |dy| <= |dx|
-            if (dx >= 0) return false;
-            if (std::abs(dy) > std::abs(dx)) return false;
-            break;
-    }
-
-    // Line of sight check
-    return hasLineOfSight(probe.x, probe.y, tx, ty);
-}
-
-bool TDeepSignalView::hasLineOfSight(int fx, int fy, int tx, int ty) const {
-    int dx = std::abs(tx - fx), dy = std::abs(ty - fy);
-    int sx = fx < tx ? 1 : -1;
-    int sy = fy < ty ? 1 : -1;
-    int err = dx - dy;
-    int cx = fx, cy = fy;
-
-    while (cx != tx || cy != ty) {
-        int e2 = 2 * err;
-        if (e2 > -dy) { err -= dy; cx += sx; }
-        if (e2 < dx)  { err += dx; cy += sy; }
-        if (cx == tx && cy == ty) return true;
-        if (blocksScanner(cx, cy)) return false;
-    }
-    return true;
-}
-
-void TDeepSignalView::updateScan() {
-    int range = deepScanActive ? DEEP_SCAN_RANGE : SCAN_RANGE;
-    for (int y = std::max(0, probe.y - range);
-         y <= std::min(MAP_H - 1, probe.y + range); y++) {
-        for (int x = std::max(0, probe.x - range);
-             x <= std::min(MAP_W - 1, probe.x + range); x++) {
-            if (isInConeEx(x, y, range)) {
-                lastScanned[y * MAP_W + x] = turn;
-            }
-        }
-    }
-    // Probe's own cell always scanned
-    lastScanned[probe.y * MAP_W + probe.x] = turn;
-    deepScanActive = false;
-}
-
-// ── Actions ──────────────────────────────────────────────
-bool TDeepSignalView::tryMove(int dx, int dy) {
-    int nx = probe.x + dx, ny = probe.y + dy;
-    if (!isPassable(nx, ny)) {
-        addLog("Asteroid blocks path!", 2);
-        return false;
-    }
-    if (probe.fuel <= 0) {
-        addLog("OUT OF FUEL! Probe is stranded.", 2);
-        gameOver = true;
-        return false;
-    }
-
-    // Nebula costs 2 fuel, everything else costs 1
-    SpaceTile dest = tileAt(nx, ny);
-    int cost = (dest == SpaceTile::Nebula) ? 2 : 1;
-    probe.fuel -= cost;
-    probe.x = nx;
-    probe.y = ny;
-    turn++;
-
-    updateCamera();
-    updateScan();
+void TDeepSignalView::turnScanner(int by) {
+    static const char* const names[] = {"North", "East", "South", "West"};
+    probe.facing = (probe.facing + by + 4) % 4;
+    ++turn;
+    look();
     checkDiscoveries();
-
-    // Auto-pickup fuel
-    if (dest == SpaceTile::FuelDepot) {
-        interactFuel();
-    }
-
-    if (probe.fuel <= 0 && !victory) {
-        addLog("FUEL EXHAUSTED! Probe lost in deep space.", 2);
-        gameOver = true;
-    } else if (probe.fuel <= 20) {
-        addLog("WARNING: Fuel critically low! (" + std::to_string(probe.fuel) + ")", 2);
-    }
-
-    return true;
-}
-
-void TDeepSignalView::rotateCW() {
-    int d = (int)probe.facing;
-    probe.facing = (ScanDir)((d + 1) % 4);
-    turn++;
-    updateScan();
-    checkDiscoveries();
-    const char* dirs[] = {"North", "East", "South", "West"};
-    addLog(std::string("Scanner facing ") + dirs[(int)probe.facing], 3);
-}
-
-void TDeepSignalView::rotateCCW() {
-    int d = (int)probe.facing;
-    probe.facing = (ScanDir)((d + 3) % 4);
-    turn++;
-    updateScan();
-    checkDiscoveries();
-    const char* dirs[] = {"North", "East", "South", "West"};
-    addLog(std::string("Scanner facing ") + dirs[(int)probe.facing], 3);
+    say(std::string("Scanner facing ") + names[probe.facing], Info);
 }
 
 void TDeepSignalView::deepScan() {
-    if (probe.fuel < 3) {
-        addLog("Not enough fuel for deep scan! (need 3)", 2);
-        return;
-    }
+    if (probe.fuel < 3) return say("Not enough fuel for deep scan! (need 3)", Bad);
     probe.fuel -= 3;
-    deepScanActive = true;
-    turn++;
-    updateScan();
+    ++turn;
+    look(kDeepRange);
     checkDiscoveries();
-    addLog("DEEP SCAN: Extended range pulse!", 4);
-}
-
-void TDeepSignalView::interactFuel() {
-    for (auto &fs : fuelStations) {
-        if (fs.x == probe.x && fs.y == probe.y && !fs.used) {
-            int refuel = std::min(50, probe.maxFuel - probe.fuel);
-            probe.fuel += refuel;
-            fs.used = true;
-            addLog("Fuel depot: +" + std::to_string(refuel) +
-                   " fuel (now " + std::to_string(probe.fuel) + ")", 1);
-            return;
-        }
-    }
+    say("DEEP SCAN: Extended range pulse!", Found);
 }
 
 void TDeepSignalView::checkDiscoveries() {
-    // Check signals in scanner cone
-    for (auto &sig : signals) {
-        if (sig.decoded) continue;
-        if (lastScanned[sig.y * MAP_W + sig.x] == turn) {
-            sig.decoded = true;
-            signalsDecoded++;
-            addLog("SIGNAL DECODED! (" + std::to_string(signalsDecoded) +
-                   "/5 total) Spawning analyzer...", 4);
-
-            // Broadcast to app: spawn terminal with signal analysis
-            TEvent termEvent;
-            termEvent.what = evCommand;
-            termEvent.message.command = cmDeepSignalTerminal;
-            termEvent.message.infoInt = sig.signalId; // 0-4
-            termEvent.message.infoPtr = nullptr;
-            putEvent(termEvent);
-
-            if (signalsDecoded >= 5) {
-                victory = true;
-                addLog("=== ALL SIGNALS DECODED! MISSION COMPLETE! ===", 1);
-            }
-        }
-    }
-
-    // Check anomalies in scanner cone
-    for (auto &anom : anomalies) {
-        if (anom.scanned) continue;
-        if (lastScanned[anom.y * MAP_W + anom.x] == turn) {
-            anom.scanned = true;
-            addLog("Anomaly detected! Analyzing...", 4);
-
-            TEvent termEvent;
-            termEvent.what = evCommand;
-            termEvent.message.command = cmDeepSignalTerminal;
-            termEvent.message.infoInt = 10 + anom.anomalyId; // 10-12
-            termEvent.message.infoPtr = nullptr;
-            putEvent(termEvent);
+    for (Thing& t : things) {
+        if (t.kind == FuelDepot || t.done || at(t.x, t.y).scanned != turn) continue;
+        t.done = true;
+        if (t.kind == Signal) say("SIGNAL DECODED! (" + num(++decoded) + "/5 total) Spawning analyzer...", Found);
+        else say("Anomaly detected! Analyzing...", Found);
+        TEvent ev {};
+        ev.what = evCommand;
+        ev.message.command = cmDeepSignalTerminal;
+        ev.message.infoInt = t.kind == Signal ? t.id : 10 + t.id;
+        putEvent(ev);
+        if (t.kind == Signal && decoded >= 5) {
+            victory = true;
+            say("=== ALL SIGNALS DECODED! MISSION COMPLETE! ===", Good);
         }
     }
 }
 
-void TDeepSignalView::addLog(const std::string &msg, uint8_t color) {
-    logMessages.push_back({msg, color});
-    while ((int)logMessages.size() > LOG_LINES * 2)
-        logMessages.pop_front();
+void TDeepSignalView::tryMove(int dx, int dy) {
+    const int x = probe.x + dx, y = probe.y + dy;
+    if (blocked(x, y)) return say("Asteroid blocks path!", Bad);
+    if (probe.fuel <= 0) {                       // a deep scan can burn the last of it
+        gameOver = true;
+        return say("OUT OF FUEL! Probe is stranded.", Bad);
+    }
+    probe.fuel -= at(x, y).tile == Nebula ? 2 : 1;
+    probe.x = x;
+    probe.y = y;
+    ++turn;
+    updateCamera();
+    look();
+    checkDiscoveries();
+    for (Thing& t : things)
+        if (t.kind == FuelDepot && t.x == x && t.y == y && !t.done) {
+            const int refuel = std::min(50, kTank - probe.fuel);
+            probe.fuel += refuel;
+            t.done = true;
+            say("Fuel depot: +" + num(refuel) + " fuel (now " + num(probe.fuel) + ")", Good);
+        }
+    if (probe.fuel <= 0 && !victory) {
+        say("FUEL EXHAUSTED! Probe lost in deep space.", Bad);
+        gameOver = true;
+    } else if (probe.fuel <= 20) {
+        say("WARNING: Fuel critically low! (" + num(probe.fuel) + ")", Bad);
+    }
 }
+
+void TDeepSignalView::say(const std::string& text, Tone tone) {
+    log.push_back({text, tone});
+    if (log.size() > LOG_LINES * 2) log.pop_front();
+}
+
+// ── The screen ──────────────────────────────────────────────────────────────
 
 void TDeepSignalView::updateCamera() {
-    int viewW = size.x;
-    int viewH = size.y - LOG_LINES - 2; // leave room for HUD + log
-    camX = probe.x - viewW / 2;
-    camY = probe.y - viewH / 2;
-    camX = std::max(0, std::min(camX, MAP_W - viewW));
-    camY = std::max(0, std::min(camY, MAP_H - viewH));
+    const int viewW = size.x, viewH = size.y - LOG_LINES - 2;
+    camX = std::max(0, std::min(probe.x - viewW / 2, MAP_W - viewW));
+    camY = std::max(0, std::min(probe.y - viewH / 2, MAP_H - viewH));
 }
 
-// ── Drawing ──────────────────────────────────────────────
 void TDeepSignalView::draw() {
-    const int W = size.x;
-    const int H = size.y;
-    if (W <= 0 || H <= 0) return;
+    art::Canvas c(*this, ink(0, 0));
+    const int mapRows = c.h - LOG_LINES - 2;     // then the gauges, a line, and the log
 
-    if ((int)lineBuf.size() < W)
-        lineBuf.resize(W);
-
-    int mapRows = H - LOG_LINES - 2; // map area
-    int hudRow = mapRows;             // HUD separator
-    int logStart = mapRows + 2;       // log area
-
-    for (int screenY = 0; screenY < H; screenY++) {
-        // Clear line
-        for (int sx = 0; sx < W; sx++)
-            lineBuf[sx] = TScreenCell(' ', C_BLACK);
-
-        if (screenY < mapRows) {
-            drawMapLine(screenY, camY + screenY);
-        } else if (screenY == hudRow) {
-            drawHUD(screenY);
-        } else if (screenY == hudRow + 1) {
-            // Separator line
-            TColorAttr sepColor = TColorAttr(TColorRGB(0,0,0), TColorRGB(60,60,80));
-            for (int sx = 0; sx < W; sx++)
-                lineBuf[sx] = TScreenCell('-', sepColor);
-        } else if (screenY >= logStart) {
-            int logIdx = screenY - logStart;
-            drawLog(screenY, logIdx);
+    struct Look { char glyph; uint32_t colour; };
+    static const Look looks[] = {{'.', 0x141928}, {'.', 0x646478}, {'*', 0xC8C8DC}, {'+', 0xC8C878}, {0, 0}, {'o', 0x827864}};
+    for (int sy = 0; sy < mapRows; ++sy)
+        for (int sx = 0; sx < c.w; ++sx) {
+            const int x = camX + sx, y = camY + sy;
+            if (!onMap(x, y)) continue;
+            const Cell& cell = at(x, y);
+            const bool lit = inCone(x, y, kRange);
+            if (!lit && (!cell.scanned || cell.tile == Empty)) continue;
+            // What was seen fades with the turns since.
+            const int age = lit ? 0 : turn - cell.scanned;
+            const int pct = age <= 0 ? 100 : age <= 12 ? 70 : age <= 25 ? 45 : 20;
+            Look look = cell.art ? Look{cell.art, cell.colour} : cell.tile <= Asteroid ? looks[cell.tile] : Look{0, 0};
+            if (x == probe.x && y == probe.y) look = {"^>v<"[probe.facing], 0x00FF00};
+            else if (cell.tile > Asteroid) {
+                const bool done = std::any_of(things.begin(), things.end(), [&](const Thing& t) { return t.x == x && t.y == y && t.done; });
+                if (cell.tile == Signal) look = done ? Look{'S', 0x3C3C3C} : turn % 2 ? Look{'*', 0x00DC00} : Look{'S', 0xDCDC00};
+                else if (cell.tile == Anomaly) look = {'?', done ? 0x502864u : turn % 3 ? 0xA032DCu : 0xDC32DCu};
+                else look = {'F', done ? 0x3C3C3Cu : 0x00DCDCu};
+            }
+            c.put(sx, sy, look.glyph, TColorAttr(TColorRGB(lit ? 0x05080F : 0), dim(look.colour, pct)));
         }
 
-        writeLine(0, screenY, W, 1, lineBuf.data());
-    }
+    const int filled = std::max(0, probe.fuel * 15 / kTank);
+    std::string hud = " FUEL:[" + std::string(filled, '=') + std::string(15 - filled, ' ') + "] " + num(probe.fuel) + "/" + num(kTank) +
+                      "  DIR:" + "NESW"[probe.facing] + "  SIG:" + num(decoded) + "/5  T:" + num(turn) + "  [" + num(probe.x) + "," +
+                      num(probe.y) + "]" + (victory ? "  ** MISSION COMPLETE **" : gameOver ? "  ** GAME OVER — R to restart **" : "");
+    c.text(0, mapRows, hud, ink(0x0A0A14, victory ? 0x00FF64 : gameOver ? 0xFF3C28 : 0x8CA0C8));
+    c.text(7, mapRows, hud.substr(7, 17), ink(0x0A0A14, probe.fuel > 100 ? 0x00C864 : probe.fuel > 40 ? 0xC8C800 : 0xDC321E));
+    c.row(0, mapRows + 1, c.w, '-', ink(0, 0x3C3C50));
+    const int first = std::max(0, (int)log.size() - LOG_LINES);
+    for (int i = first; i < (int)log.size(); ++i) c.text(0, mapRows + 2 + i - first, log[i].text, ink(0, kTones[log[i].tone]));
+    c.show();
 }
 
-void TDeepSignalView::drawMapLine(int screenY, int mapY) {
-    const int W = size.x;
-    if (mapY < 0 || mapY >= MAP_H) return;
-
-    for (int sx = 0; sx < W; sx++) {
-        int mapX = camX + sx;
-        if (mapX < 0 || mapX >= MAP_W) continue;
-
-        int idx = mapY * MAP_W + mapX;
-        int ls = lastScanned[idx];
-
-        // Brightness based on scan recency
-        int bright = scanBrightness(ls, turn);
-        bool inConeNow = isInCone(mapX, mapY);
-        if (inConeNow) bright = 4;
-
-        if (bright == 0) continue; // never scanned — stay black
-
-        // Percentage for color scaling
-        int pct;
-        switch (bright) {
-            case 1: pct = 20; break;
-            case 2: pct = 45; break;
-            case 3: pct = 70; break;
-            default: pct = 100; break;
-        }
-
-        // Determine glyph and foreground color
-        char ch = ' ';
-        uint8_t fr = 180, fg = 180, fb = 180; // default dim white
-
-        // Check for player probe
-        if (mapX == probe.x && mapY == probe.y) {
-            const char dirGlyphs[] = {'^', '>', 'v', '<'};
-            ch = dirGlyphs[(int)probe.facing];
-            fr = 0; fg = 255; fb = 0; // bright green
-            pct = 100; // always full brightness
-        }
-        // Check for signal source
-        else if (map[idx] == SpaceTile::SignalSource) {
-            // Check if decoded
-            bool decoded = false;
-            for (const auto &sig : signals)
-                if (sig.x == mapX && sig.y == mapY && sig.decoded)
-                    decoded = true;
-            if (decoded) {
-                ch = 'S';
-                fr = 60; fg = 60; fb = 60; // dim — already decoded
-            } else {
-                // Pulsing beacon: alternate character based on turn
-                ch = (turn % 2 == 0) ? 'S' : '*';
-                fr = 220; fg = 220; fb = 0; // yellow
-                if (turn % 2 == 1) { fr = 0; fg = 220; fb = 0; } // green
-            }
-        }
-        // Check for anomaly
-        else if (map[idx] == SpaceTile::Anomaly) {
-            bool scanned = false;
-            for (const auto &a : anomalies)
-                if (a.x == mapX && a.y == mapY && a.scanned)
-                    scanned = true;
-            ch = '?';
-            if (scanned) {
-                fr = 80; fg = 40; fb = 100;
-            } else {
-                // Pulsing purple
-                int pulse = (turn % 3 == 0) ? 220 : 160;
-                fr = pulse; fg = 50; fb = 220;
-            }
-        }
-        // Fuel depot
-        else if (map[idx] == SpaceTile::FuelDepot) {
-            bool used = false;
-            for (const auto &fs : fuelStations)
-                if (fs.x == mapX && fs.y == mapY && fs.used)
-                    used = true;
-            ch = 'F';
-            if (used) {
-                fr = 60; fg = 60; fb = 60;
-            } else {
-                fr = 0; fg = 220; fb = 220; // cyan
-            }
-        }
-        // Art overlay (nebula, derelict, crystal)
-        else if (artChars[idx] != '\0') {
-            ch = artChars[idx];
-            artBaseRGB(artColorIdx[idx], fr, fg, fb);
-            // Brighten stars/highlights within art
-            if (ch == '*' || ch == '#') {
-                fr = 255; fg = 255; fb = 200;
-            }
-        }
-        // Asteroid
-        else if (map[idx] == SpaceTile::Asteroid) {
-            ch = 'o';
-            fr = 130; fg = 120; fb = 100;
-        }
-        // Stars
-        else if (map[idx] == SpaceTile::Star1) {
-            ch = '.';
-            fr = 100; fg = 100; fb = 120;
-        }
-        else if (map[idx] == SpaceTile::Star2) {
-            ch = '*';
-            fr = 200; fg = 200; fb = 220;
-        }
-        else if (map[idx] == SpaceTile::Star3) {
-            ch = '+';
-            fr = 200; fg = 200; fb = 120;
-        }
-        // Empty space — just show darkness
-        else {
-            if (inConeNow) {
-                // Show faint scan pattern in cone
-                ch = '.';
-                fr = 20; fg = 25; fb = 40;
-                pct = 100;
-            } else {
-                continue; // nothing to draw
-            }
-        }
-
-        // Apply brightness scaling (except player — always full)
-        TColorRGB fgc = (mapX == probe.x && mapY == probe.y)
-            ? TColorRGB(fr, fg, fb)
-            : scaleRGB(fr, fg, fb, pct);
-
-        // Scanner cone edge highlight
-        TColorRGB bgc = TColorRGB(0, 0, 0);
-        if (inConeNow) {
-            bgc = TColorRGB(5, 8, 15); // very subtle blue tint in cone
-        }
-
-        lineBuf[sx] = TScreenCell(ch, TColorAttr(bgc, fgc));
-    }
-}
-
-void TDeepSignalView::drawHUD(int screenY) {
-    const int W = size.x;
-    const char* dirNames[] = {"N", "E", "S", "W"};
-
-    // Build HUD string
-    std::string hud;
-
-    // Fuel gauge
-    hud += " FUEL:[";
-    int barW = 15;
-    int filled = probe.fuel * barW / probe.maxFuel;
-    for (int i = 0; i < barW; i++)
-        hud += (i < filled) ? '=' : ' ';
-    hud += "] " + std::to_string(probe.fuel) + "/" + std::to_string(probe.maxFuel);
-
-    // Direction
-    hud += "  DIR:" + std::string(dirNames[(int)probe.facing]);
-
-    // Signals decoded
-    hud += "  SIG:" + std::to_string(signalsDecoded) + "/5";
-
-    // Turn
-    hud += "  T:" + std::to_string(turn);
-
-    // Position
-    hud += "  [" + std::to_string(probe.x) + "," + std::to_string(probe.y) + "]";
-
-    // Game state
-    if (victory) hud += "  ** MISSION COMPLETE **";
-    else if (gameOver) hud += "  ** GAME OVER — R to restart **";
-
-    // Render
-    for (int i = 0; i < W && i < (int)hud.size(); i++) {
-        TColorRGB fgc;
-        // Color fuel gauge based on level
-        if (i >= 7 && i < 7 + barW + 2) {
-            if (probe.fuel > 100)      fgc = TColorRGB(0, 200, 100);
-            else if (probe.fuel > 40)  fgc = TColorRGB(200, 200, 0);
-            else                        fgc = TColorRGB(220, 50, 30);
-        } else if (victory) {
-            fgc = TColorRGB(0, 255, 100);
-        } else if (gameOver) {
-            fgc = TColorRGB(255, 60, 40);
-        } else {
-            fgc = TColorRGB(140, 160, 200);
-        }
-        lineBuf[i] = TScreenCell(hud[i], TColorAttr(TColorRGB(10, 10, 20), fgc));
-    }
-}
-
-void TDeepSignalView::drawLog(int screenY, int logIdx) {
-    const int W = size.x;
-    int total = (int)logMessages.size();
-    int startIdx = std::max(0, total - LOG_LINES);
-    int actualIdx = startIdx + logIdx;
-    if (actualIdx < 0 || actualIdx >= total) return;
-
-    const SignalLog &entry = logMessages[actualIdx];
-
-    TColorRGB fgc;
-    switch (entry.color) {
-        case 1: fgc = TColorRGB(60, 220, 80);  break; // good
-        case 2: fgc = TColorRGB(220, 60, 40);  break; // bad
-        case 3: fgc = TColorRGB(80, 120, 200);  break; // info
-        case 4: fgc = TColorRGB(220, 200, 40);  break; // signal
-        default: fgc = TColorRGB(140, 140, 140); break; // normal
-    }
-
-    TColorAttr attr = TColorAttr(TColorRGB(0, 0, 0), fgc);
-    for (int i = 0; i < W && i < (int)entry.text.size(); i++)
-        lineBuf[i] = TScreenCell(entry.text[i], attr);
-}
-
-// ── Input ────────────────────────────────────────────────
-void TDeepSignalView::handleEvent(TEvent &ev) {
-    TView::handleEvent(ev);
-
-    if (ev.what != evKeyDown) return;
-
-    const ushort key = ev.keyDown.keyCode;
-    const uchar ch = ev.keyDown.charScan.charCode;
-
+bool TDeepSignalView::press(const KeyDownEvent& k) {
+    const char ch = k.charScan.charCode;
     if (gameOver || victory) {
-        if (ch == 'r' || ch == 'R') {
-            probe = {40, 20, 150, 200, ScanDir::East};
-            signalsDecoded = 0;
-            turn = 1;
-            gameOver = false;
-            victory = false;
-            logMessages.clear();
-            generateMap();
-            updateScan();
-            addLog("Probe redeployed. Find all 5 signals!", 3);
-            drawView();
-            clearEvent(ev);
-        }
-        return;
+        if (ch != 'r' && ch != 'R') return false;
+        probe = Probe{};
+        decoded = 0;
+        turn = 1;
+        gameOver = victory = false;
+        log.clear();
+        generateMap();
+        look();
+        say("Probe redeployed. Find all 5 signals!", Info);
+        return true;
     }
-
-    bool moved = false;
-
-    if (key == kbUp)         moved = tryMove(0, -1);
-    else if (key == kbDown)  moved = tryMove(0, 1);
-    else if (key == kbLeft)  moved = tryMove(-1, 0);
-    else if (key == kbRight) moved = tryMove(1, 0);
-    else if (ch == 'q' || ch == 'Q') { rotateCCW(); moved = true; }
-    else if (ch == 'e' || ch == 'E') { rotateCW();  moved = true; }
-    else if (ch == 'd' || ch == 'D') { deepScan();  moved = true; }
-    else return; // unhandled key
-
-    if (moved) drawView();
-    clearEvent(ev);
+    switch (k.keyCode) {
+        case kbUp: tryMove(0, -1); return true;
+        case kbDown: tryMove(0, 1); return true;
+        case kbLeft: tryMove(-1, 0); return true;
+        case kbRight: tryMove(1, 0); return true;
+    }
+    switch (ch) {
+        case 'q': case 'Q': turnScanner(-1); return true;
+        case 'e': case 'E': turnScanner(1); return true;
+        case 'd': case 'D': deepScan(); return true;
+    }
+    return false;
 }
 
-// ── State management ─────────────────────────────────────
-void TDeepSignalView::setState(ushort aState, Boolean enable) {
-    TView::setState(aState, enable);
-}
-
-void TDeepSignalView::changeBounds(const TRect &bounds) {
+void TDeepSignalView::changeBounds(const TRect& bounds) {
     TView::changeBounds(bounds);
     updateCamera();
-    if ((int)lineBuf.size() < size.x)
-        lineBuf.resize(size.x);
-}
-
-// ── Window wrapper ───────────────────────────────────────
-class TDeepSignalWindow : public TWindow {
-public:
-    explicit TDeepSignalWindow(const TRect &bounds)
-        : TWindow(bounds, "Deep Signal", wnNoNumber)
-        , TWindowInit(&TDeepSignalWindow::initFrame) {}
-
-    void setup() {
-        options |= ofTileable;
-        TRect c = getExtent();
-        c.grow(-1, -1);
-        insert(new TDeepSignalView(c));
-    }
-
-    virtual void changeBounds(const TRect &b) override {
-        TWindow::changeBounds(b);
-        setState(sfExposed, True);
-        redraw();
-    }
-};
-
-TWindow* createDeepSignalWindow(const TRect &bounds) {
-    auto *w = new TDeepSignalWindow(bounds);
-    w->setup();
-    return w;
+    drawView();
 }
 
 std::string TDeepSignalView::describeState() const {
-    std::string s = std::string("deep signal game, ") + (victory ? "won" : gameOver ? "game over" : "playing") + ": turn " +
-                    std::to_string(turn) + ", fuel " + std::to_string(probe.fuel) + "/" + std::to_string(probe.maxFuel) + ", " +
-                    std::to_string(signalsDecoded) + " of " + std::to_string(signals.size()) + " signals decoded";
-    if (!logMessages.empty()) s += "; last message: " + ww::clipText(logMessages.back().text, 60);
+    std::string s = std::string("deep signal game, ") + (victory ? "won" : gameOver ? "game over" : "playing") + ": turn " + num(turn) +
+                    ", fuel " + num(probe.fuel) + "/" + num(kTank) + ", " + num(decoded) + " of " +
+                    num((int)std::count_if(things.begin(), things.end(), [](const Thing& t) { return t.kind == Signal; })) + " signals decoded";
+    if (!log.empty()) s += "; last message: " + ww::clipText(log.back().text, 60);
     return s;
 }
+
 bool TDeepSignalView::describeText(std::vector<std::string>& out) const {
-    out.clear();
-    for (const auto& m : logMessages) out.push_back(m.text);
+    for (const auto& m : log) out.push_back(m.text);
     return true;
 }
+
+TWindow* createDeepSignalWindow(const TRect& bounds) { return artWindow<TDeepSignalView>(bounds, "Deep Signal"); }
