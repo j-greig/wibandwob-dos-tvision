@@ -1,6 +1,7 @@
 /* The example page of the Gap (embed/gap.html): several live desks, and the dark between them where things are on their way. */
 import { Gap, says } from './gap.js';
 import { LIVES } from './lives.js';
+import { Board } from './board.js';
 
 const $ = s => document.querySelector(s), q = new URLSearchParams(location.search);
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -163,6 +164,11 @@ function alone() {
   }, { wake: () => d.play() }); }
   claim = id => { const to = gap.ledger.state.order.find(o => gap.ledger.open(o)); if (to) gap.ledger.claim(id, to, Date.now()); };
   setInterval(() => gap.step(), 300);
+  if (q.has('board') && q.get('board') !== '0') {                     // the desks' message boards are one (docs/board.md)
+    const board = window.board = new Board();
+    for (const o of desks) { const d = nodes.get(o.name).desk; board.add(o.name, (c, a) => d.command(c, a)); }
+    setInterval(() => board.step(), 1000);
+  }
   if (q.get('lives') !== '0') for (const o of desks) {
     if (!LIVES[o.life || o.name]) continue;
     const life = LIVES[o.life || o.name](), d = nodes.get(o.name).desk;
