@@ -70,7 +70,7 @@ int parseIntAfter(const std::string& s, size_t pos, const char* key)
     return v == std::string::npos ? -1 : std::atoi(s.c_str() + v);
 }
 
-static bool parseBoolAfter(const std::string& s, size_t pos, const char* key)
+bool parseBoolAfter(const std::string& s, size_t pos, const char* key)
 {
     const size_t v = s.find_first_not_of(' ', valueOf(s, pos, key));
     return v != std::string::npos && s[v] == 't';

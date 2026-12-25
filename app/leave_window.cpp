@@ -228,7 +228,6 @@ public:
 
     size_t at = 0;
     std::string id;
-    PaintContext ctx;
     TPaintCanvasView* canvas;
 private:
     void changed();
@@ -243,7 +242,7 @@ TLeaveWindow::TLeaveWindow(const TRect& r)
     : TWindowInit(&TWindow::initFrame),
       TWindow(TRect(r.a.x, r.a.y, r.a.x + kCols + 2, r.a.y + kRows + kBar + 2), "Left for you", wnNoNumber) {
     flags &= ~(wfGrow | wfZoom);
-    canvas = new TPaintCanvasView(TRect(1, 1, 1 + kCols, 1 + kRows), kCols, kRows, &ctx);
+    canvas = new TPaintCanvasView(TRect(1, 1, 1 + kCols, 1 + kRows));
     canvas->growMode = 0;
     canvas->options &= ~ofFramed;
     insert(canvas);
@@ -361,9 +360,9 @@ std::string plainName(std::string s) {
 void TLeaveWindow::press(char key) {
     keep("");
     switch (key) {
-        case 't': ctx.tool = ctx.tool == PaintContext::Text ? PaintContext::Pencil : PaintContext::Text; break;
-        case 'e': ctx.tool = ctx.tool == PaintContext::Eraser ? PaintContext::Pencil : PaintContext::Eraser; break;
-        case 'n': ctx.tool = PaintContext::Pencil; begin(); break;
+        case 't': canvas->tool = canvas->tool == PaintTool::Text ? PaintTool::Pencil : PaintTool::Text; break;
+        case 'e': canvas->tool = canvas->tool == PaintTool::Eraser ? PaintTool::Pencil : PaintTool::Eraser; break;
+        case 'n': canvas->tool = PaintTool::Pencil; begin(); break;
         case 's': {
             if (clean() || g_sheets[at].done) break;
             static char name[41] = "";   // the last name signed here is offered again
@@ -388,7 +387,7 @@ void TLeaveWindow::handleEvent(TEvent& ev) {
             clearEvent(ev);
             return;
         }
-        if (ctx.tool == PaintContext::Text) {
+        if (canvas->tool == PaintTool::Text) {
             if (ev.keyDown.keyCode == kbEsc) { press('t'); clearEvent(ev); return; }
         } else if (c && std::string("tens[]").find(c) != std::string::npos) {
             press(c);
@@ -435,7 +434,7 @@ void TLeaveBar::draw() {
         b.moveStr(ushort(kInkX + i), inHand ? "\xE2\x80\xA2" : i ? "\xE2\x96\x88" : "\xE2\x96\x91", a);
     }
     for (const auto& d : kDeeds) {
-        const bool on = (d.key == 't' && win->ctx.tool == PaintContext::Text) || (d.key == 'e' && win->ctx.tool == PaintContext::Eraser);
+        const bool on = (d.key == 't' && win->canvas->tool == PaintTool::Text) || (d.key == 'e' && win->canvas->tool == PaintTool::Eraser);
         b.moveStr(ushort(d.x), d.label, on ? lit : dim);
     }
     writeLine(0, 1, size.x, 1, b);
@@ -484,8 +483,7 @@ std::string stateJson() {
     std::vector<std::string> rows;
     if (g_window) rows = rowsOf(*g_window->canvas);
     else if (!clean) {
-        PaintContext ctx;
-        auto* c = new TPaintCanvasView(TRect(0, 0, kCols, kRows), kCols, kRows, &ctx);   // read, never shown
+        auto* c = new TPaintCanvasView(TRect(0, 0, kCols, kRows));   // read, never shown
         loadSheet(g_sheets[at], c);
         rows = rowsOf(*c);
         TObject::destroy(c);

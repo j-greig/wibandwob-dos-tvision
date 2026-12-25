@@ -65,11 +65,6 @@ void featuresScreenLift() {
     for (auto f = all.rbegin(); f != all.rend(); ++f) if (f->screenLift) f->screenLift();
 }
 
-static bool ownsCommand(const DeskFeature& f, const std::string& name) {
-    for (const auto& c : f.commands) if (name == c.name) return true;
-    return false;
-}
-
 bool featuresSay(const std::string& name, const std::map<std::string, std::string>& kv, std::string& line) {
     for (auto& f : deskFeatures())
         if (f.says && ownsCommand(f, name)) { line = f.says(name, kv); return true; }
@@ -144,7 +139,7 @@ const std::vector<DeskMenuItem>& featureMenuItems() {
         built = true;
         for (const auto& f : deskFeatures())
             for (const auto& m : f.menu)
-                if (items.size() < 20) items.push_back(m);
+                if (items.size() < 40) items.push_back(m);
     }
     return items;
 }

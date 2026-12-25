@@ -92,7 +92,7 @@ std::string featureRunAs(TWwdosApp& app, const std::string& line);
 void featuresAppendCommands(std::vector<CommandCapability>& out);
 void featuresAppendWindowTypes(std::vector<WindowTypeSpec>& out);
 // Menu: every feature's items in order; command id = kFeatureMenuBase + index.
-const unsigned short kFeatureMenuBase = 9980;   // 9980-9999 are the features' menu commands
+const unsigned short kFeatureMenuBase = 9800;   // 9800-9839 are the features' menu commands (9990-9994 are the terminal's)
 const std::vector<DeskMenuItem>& featureMenuItems();
 
 // What a feature needs from the app (defined in wwdos_app.cpp).
