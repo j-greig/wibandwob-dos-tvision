@@ -117,6 +117,12 @@ static const char* spawn_hill(TWwdosApp& app, const std::map<std::string, std::s
     return it == kv.end() || it->second.empty() ? nullptr : setHillText(w, it->second);
 }
 
+static const char* spawn_house(TWwdosApp& app, const std::map<std::string, std::string>& kv) {
+    TRect r; auto it = kv.find("path");
+    if (it == kv.end()) return "err missing path";
+    return setHouse(api_open_window_type(app, *find_window_type_by_name("house"), opt_bounds(kv, r)), it->second);
+}
+
 static const char* spawn_when(TWwdosApp& app, const std::map<std::string, std::string>& kv) {
     TRect r; auto it = kv.find("age");
     const bool aged = it != kv.end() && !it->second.empty();
@@ -261,6 +267,7 @@ static const WindowTypeSpec k_specs[] = {
     { "when", spawn_when, nullptr, createWhenWindow, 44, 26 },
     { "room", nullptr, dive::isRoom, dive::createRoom, 58, 26 },
     { "bus", nullptr, still::isBus, still::createBus, 46, 32 },
+    { "house", spawn_house, nullptr, createHouseWindow, 126, 90 },
     { "hill", spawn_hill, nullptr, createHillWindow, 80, 48 },
     { "paint", spawn_paint, isA<TPaintWindow> },
     { "micropolis_ascii", nullptr, holds<TMicropolisAsciiView>, createMicropolisAsciiWindow, 110, 34 },

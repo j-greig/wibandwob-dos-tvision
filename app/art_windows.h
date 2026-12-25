@@ -13,6 +13,8 @@ TWindow* createGenerativeMonsterCamWindow(const TRect& bounds);     // a face th
 TWindow* createGenerativeMonsterVerseWindow(const TRect& bounds);   // the verse field in emoji
 TWindow* createGenerativeMonsterPortalWindow(const TRect& bounds);  // tiled heads that come apart
 TWindow* createHillWindow(const TRect& bounds);                     // a sentence climbed by taking words out
+TWindow* createHouseWindow(const TRect& bounds);                    // a drawn house that opens onto the one beside it
+const char* setHouse(TWindow* house, const std::string& stem);      // which house; an error or nullptr
 const char* setHillText(TWindow* hill, const std::string& path);    // another text for it; an error or nullptr
 TWindow* createAnimatedBlocksWindow(const TRect& bounds);           // zigzag colour bars
 TWindow* createAnimatedGradientWindow(const TRect& bounds);         // one gradient, sliding

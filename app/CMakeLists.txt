@@ -57,6 +57,7 @@ add_executable(wwdos
     frame_file_player_view.cpp
     art_view.cpp
     hill_view.cpp
+    house_window.cpp
     animated_blocks_view.cpp
     animated_gradient_view.cpp
     animated_score_view.cpp
