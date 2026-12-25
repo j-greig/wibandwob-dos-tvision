@@ -78,6 +78,7 @@ private:
 
     bool pollOne();
     std::string dispatch(const std::string& line, std::string& cmd);
+    std::string runBatch(const std::string& lines);
 
     // Auth helpers
     bool auth_required() const { return !auth_secret_.empty(); }
