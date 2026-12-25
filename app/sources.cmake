@@ -121,6 +121,7 @@ set(WWDOS_SOURCES
     chat_speech.cpp
     warm_spot.cpp
     sound/tune.cpp
+    desk_weather.cpp
 )
 
 # Left out of the browser build.

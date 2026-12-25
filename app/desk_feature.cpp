@@ -31,6 +31,13 @@ void featuresAfterEvent(TWwdosApp& app, TEvent& event) {
 void featuresStop(TWwdosApp& app) {
     for (auto& f : deskFeatures()) if (f.stop) f.stop(app);
 }
+void featuresScreenShow() {
+    for (auto& f : deskFeatures()) if (f.screenShow) f.screenShow();
+}
+void featuresScreenLift() {
+    auto& all = deskFeatures();
+    for (auto f = all.rbegin(); f != all.rend(); ++f) if (f->screenLift) f->screenLift();
+}
 
 std::string featuresExec(TWwdosApp& app, const std::string& name,
                          const std::map<std::string, std::string>& kv, bool* handled) {
