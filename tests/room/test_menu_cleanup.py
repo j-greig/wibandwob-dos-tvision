@@ -6,7 +6,11 @@ by parsing the C++ source directly (static analysis).
 import re
 from pathlib import Path
 
-APP_CPP = Path(__file__).resolve().parents[2] / "app" / "wwdos_app.cpp"
+APP = Path(__file__).resolve().parents[2] / "app"
+APP_CPP = APP / "wwdos_app.cpp"          # what a menu command does
+COMMANDS_H = APP / "app_commands.h"      # the command numbers
+MENUS_CPP = APP / "app_menus.cpp"        # initMenuBar
+SPAWN_CPP = APP / "api_spawn.cpp"        # the functions that open windows
 SCRAMBLE_H = Path(__file__).resolve().parents[2] / "app" / "scramble_view.h"
 WINDOW_REG_CPP = Path(__file__).resolve().parents[2] / "app" / "window_type_registry.cpp"
 
@@ -15,9 +19,7 @@ def _parse_command_ids():
     """Extract all cmXxx = NNN constants from source files."""
     pattern = re.compile(r"const\s+ushort\s+(cm\w+)\s*=\s*(\d+)\s*;")
     ids = {}
-    for src in [APP_CPP, SCRAMBLE_H]:
-        if not src.exists():
-            continue
+    for src in [APP_CPP, COMMANDS_H, SCRAMBLE_H]:
         for line in src.read_text().splitlines():
             m = pattern.search(line)
             if m:
@@ -28,11 +30,10 @@ def _parse_command_ids():
 
 def _parse_menu_items():
     """Extract menu item labels from initMenuBar() in source."""
-    src = APP_CPP.read_text()
+    src = MENUS_CPP.read_text()
     # Find initMenuBar function
     start = src.find("TWwdosApp::initMenuBar")
-    if start == -1:
-        return []
+    assert start != -1, "initMenuBar not found"
     # Find next function definition (initStatusLine follows initMenuBar)
     end = src.find("\nTStatusLine*", start)
     if end == -1:
@@ -45,10 +46,9 @@ def _parse_menu_items():
 
 def _parse_menu_accelerators():
     """Extract per-menu accelerator keys from initMenuBar()."""
-    src = APP_CPP.read_text()
+    src = MENUS_CPP.read_text()
     start = src.find("TWwdosApp::initMenuBar")
-    if start == -1:
-        return {}
+    assert start != -1, "initMenuBar not found"
     end = src.find("\nTStatusLine*", start)
     if end == -1:
         end = src.find("\nvoid ", start + 100)
@@ -158,7 +158,7 @@ def test_text_editor_has_register_window():
 
 def test_text_editor_create_window_title_is_forwarded():
     """AC: create_window title propagates to text_editor window constructor."""
-    app_src = APP_CPP.read_text()
+    app_src = SPAWN_CPP.read_text()
     reg_src = WINDOW_REG_CPP.read_text()
     assert "void api_spawn_text_editor(" in app_src
     assert "const std::string& title" in app_src

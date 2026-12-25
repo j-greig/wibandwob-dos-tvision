@@ -6,7 +6,9 @@
 #   - no tvterm-core, libvterm or OpenSSL; api_ipc.cpp is compiled but the server never starts.
 set(APP ${CMAKE_CURRENT_SOURCE_DIR}/..)
 set(WWDOS_WEB_SOURCES
-    wwdos_app.cpp
+    wwdos_app.cpp app_chrome.cpp app_menus.cpp app_residents.cpp app_scramble.cpp app_workspace.cpp
+    api_spawn.cpp api_windows.cpp api_content.cpp api_paint.cpp api_desktop.cpp
+    game_terminals.cpp pan_mode.cpp pattern_windows.cpp
     test_pattern.cpp gradient.cpp screen_text.cpp api_ipc.cpp
     command_registry.cpp desk_feature.cpp resident_input.cpp wibwob_background.cpp window_type_registry.cpp theme_manager.cpp
     ega_theme.cpp wibwob_view.cpp wibwob_engine.cpp room_chat_view.cpp

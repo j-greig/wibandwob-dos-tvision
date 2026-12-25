@@ -44,6 +44,19 @@ set(TV_COMMON_SOURCES
 # wwdos app (primary playground)
 add_executable(wwdos
     wwdos_app.cpp
+    app_chrome.cpp
+    app_menus.cpp
+    app_residents.cpp
+    app_scramble.cpp
+    app_workspace.cpp
+    api_spawn.cpp
+    api_windows.cpp
+    api_content.cpp
+    api_paint.cpp
+    api_desktop.cpp
+    game_terminals.cpp
+    pan_mode.cpp
+    pattern_windows.cpp
     ${TV_COMMON_SOURCES}
     ascii_grid_view.cpp
     ascii_image_view.cpp
