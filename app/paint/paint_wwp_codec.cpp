@@ -53,32 +53,27 @@ bool saveWwpFile(const std::string& path, const std::string& json)
     return true;
 }
 
-int parseIntAfter(const std::string& s, size_t pos, const char* key)
+// Where the value of a key starts, the first one after pos.
+static size_t valueOf(const std::string& s, size_t pos, const char* key)
 {
-    std::string needle = std::string("\"") + key + "\":";
-    size_t k = s.find(needle, pos);
-    if (k == std::string::npos) {
-        needle = std::string("\"") + key + "\" :";
-        k = s.find(needle, pos);
+    for (const char* colon : {"\":", "\" :"}) {
+        const std::string name = std::string("\"") + key + colon;
+        const size_t k = s.find(name, pos);
+        if (k != std::string::npos) return k + name.size();
     }
-    if (k == std::string::npos) return -1;
-    size_t vStart = s.find_first_of("-0123456789", k + needle.size());
-    if (vStart == std::string::npos) return -1;
-    return std::atoi(s.c_str() + vStart);
+    return std::string::npos;
 }
 
-bool parseBoolAfter(const std::string& s, size_t pos, const char* key)
+int parseIntAfter(const std::string& s, size_t pos, const char* key)
 {
-    std::string needle = std::string("\"") + key + "\":";
-    size_t k = s.find(needle, pos);
-    if (k == std::string::npos) {
-        needle = std::string("\"") + key + "\" :";
-        k = s.find(needle, pos);
-    }
-    if (k == std::string::npos) return false;
-    size_t vStart = k + needle.size();
-    while (vStart < s.size() && s[vStart] == ' ') vStart++;
-    return (vStart < s.size() && s[vStart] == 't');
+    const size_t v = s.find_first_of("-0123456789", valueOf(s, pos, key));
+    return v == std::string::npos ? -1 : std::atoi(s.c_str() + v);
+}
+
+static bool parseBoolAfter(const std::string& s, size_t pos, const char* key)
+{
+    const size_t v = s.find_first_not_of(' ', valueOf(s, pos, key));
+    return v != std::string::npos && s[v] == 't';
 }
 
 bool loadWwpFromString(const std::string& data, TPaintCanvasView* cv)
@@ -109,14 +104,17 @@ bool loadWwpFromString(const std::string& data, TPaintCanvasView* cv)
             PaintCell& cell = cv->cellAt(cx, cy);
             cell.uOn = parseBoolAfter(data, objStart, "uOn");
             cell.lOn = parseBoolAfter(data, objStart, "lOn");
-            int v;
-            v = parseIntAfter(data, objStart, "uFg");     if (v >= 0) cell.uFg = (uint8_t)v;
-            v = parseIntAfter(data, objStart, "lFg");     if (v >= 0) cell.lFg = (uint8_t)v;
-            v = parseIntAfter(data, objStart, "qMask");   if (v >= 0) cell.qMask = (uint8_t)v;
-            v = parseIntAfter(data, objStart, "qFg");     if (v >= 0) cell.qFg = (uint8_t)v;
-            v = parseIntAfter(data, objStart, "textChar"); if (v >= 0) cell.textChar = (char)v;
-            v = parseIntAfter(data, objStart, "textFg");  if (v >= 0) cell.textFg = (uint8_t)v;
-            v = parseIntAfter(data, objStart, "textBg");  if (v >= 0) cell.textBg = (uint8_t)v;
+            auto number = [&](const char* key, uint8_t& to) {
+                const int v = parseIntAfter(data, objStart, key);
+                if (v >= 0) to = (uint8_t)v;
+            };
+            number("uFg", cell.uFg);
+            number("lFg", cell.lFg);
+            number("qMask", cell.qMask);
+            number("qFg", cell.qFg);
+            number("textChar", (uint8_t&)cell.textChar);
+            number("textFg", cell.textFg);
+            number("textBg", cell.textBg);
         }
         pos = objEnd + 1;
     }

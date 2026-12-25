@@ -97,9 +97,7 @@ add_executable(wwdos
     scramble_view.cpp
     scramble_engine.cpp
     paint/paint_canvas.cpp
-    paint/paint_palette.cpp
-    paint/paint_status.cpp
-    paint/paint_tools.cpp
+    paint/paint_panels.cpp
     paint/paint_wwp_codec.cpp
     paint/paint_window.cpp
     windows/frame_animation_window.cpp
@@ -179,13 +177,12 @@ target_link_libraries(mycelium_pc PRIVATE tvision)
 add_executable(paint_tui
     paint/paint_app.cpp
     paint/paint_canvas.cpp
-    paint/paint_palette.cpp
-    paint/paint_status.cpp
-    paint/paint_tools.cpp
+    paint/paint_panels.cpp
     paint/paint_wwp_codec.cpp
     paint/paint_window.cpp
     paint/figlet_stamp_dialog.cpp
     figlet_utils.cpp
+    art_view.cpp
 )
 target_include_directories(paint_tui PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(paint_tui PRIVATE tvision)
