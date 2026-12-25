@@ -58,11 +58,14 @@ A `<pre>` child is the poster. A child `script` of type `text/x-wibwob-stage` is
 ## Methods and events
 
 `play()`, `pause()`, `stop()` (back to the poster), `seek(seconds)`, `enter()`, `release()`, and, as promises,
+`command(name, args)` (one desktop command, the browser desktop only: its answer; refused when the desk is not live, and at once when it goes),
 `text()` (the screen, one line a row), `windows()` (the stage's windows), `run(line)` (one stage command now; `''` or why
 not). Read `state` (`poster`, `loading`, `playing`, `paused`, `ended`, `error`; also in `data-state` for CSS) and
 `entered`. Style `::part(box)`, `::part(enter)`, `::part(hint)`.
 
-`WibwobEmbed` has `create({stage, label, poster, scene, ...attributes})`, `all()`, `live()`, `maxLive` (set it at any
+Before it starts, the browser desktop takes a property `boot`: `{empty, files: {path: text}, commands: [[name, {key: value}], ...]}`.
+
+`WibwobEmbed` has `create({stage, label, poster, scene, boot, ...attributes})`, `all()`, `live()`, `maxLive` (set it at any
 time), `engine` and `settle()` (look again now rather than at the next half second).
 
 | event | when | `detail` |
@@ -70,6 +73,7 @@ time), `engine` and `settle()` (look again now rather than at the next half seco
 | `ready` | the screen has drawn, at every start | `bridge`: it answers messages; `hooked`: Esc, mute and stills work |
 | `state` | twice a second while it plays | `t`, `length`, `bar`, `bars`, `paused`, `sections`, `error` |
 | `ended` | the clock reached the end and `loop` is off | as `state` |
+| `sleep` | the frame is about to go, to make room or unseen | `waitUntil(promise)`: holds it for a last `command()`, 600 ms at most |
 | `enter`, `release` | the desk took or gave back the keys | |
 | `error` | it could not start | `message` |
 
@@ -102,8 +106,38 @@ with 6 and 43 with 12. Keep `data-max-live` at 3 or 4, 1 or 2 for phones. When t
 one asked for, then those already running, then the nearest to the middle of the window. Out of view a desk pauses, and
 after 4 seconds it goes: its picture, text and time stay and it resumes there. A desk with no stage starts afresh.
 
+The browser desktop, each 80 x 25 cells, all in view at `cell="4"`, `maxLive` raised to match; headless Chromium, software drawing
+(swiftshader, no GPU), a 4-core container with nothing else running, 25 December 2026. Memory is the whole browser's (Pss); 178 MB with no desk.
+Busy: a drum machine playing, and rain, on every desk. Not measured on a phone or with a GPU.
+
+| desks | all up after | still: frames a second, memory | busy: frames a second, longest frame, memory | a command's answer, still and busy |
+|---|---|---|---|---|
+| 4 | 1.9 s | 61, 397 MB | 60, 28 ms, 410 MB | 21, 28 ms |
+| 8 | 3.3 s | 61, 520 MB | 44, 81 ms, 548 MB | 20, 81 ms |
+| 12 | 4.5 s | 61, 645 MB | 16, 100 ms, 688 MB | 18, 133 ms |
+
+So a page can hold 12 quiet desks, or 4 to 6 busy ones. An unseen desk that is only paused still runs: a stage pauses, the desktop does not.
+
 `kernel/pages/film-host.js` is the other way to put many films on a page: it shares one compiled engine between
 players from a split build, and needs that build and its `.film.json` files. This script needs one built page.
+
+## Desks that send each other things: `embed/gap-map.html`
+
+Six browser desks, a film and a note on a map; three run at a time (`?live=N`). What crosses, and the ledger, are in
+`docs/crossings.md`; `embed/gap/map.js` adds the map. `?map=FILE.json` shows another one, in the form of `embed/gap/example/map.json`: nodes
+with a place in cells of 8 x 16, and `lines: [one, other, side]`.
+
+- **Only along lines.** Each desk is told only of the desks its lines reach, those that leave by its left side first. So it cannot send to any
+  other, and "left" and "right" on the desk are the sides the lines leave by. A dotted line leads to a node with no door and carries nothing.
+  A thing takes 9 s along a line, long or short, one cell at a time.
+- **Asleep.** A desk that made room keeps its last picture; under it stands what lies there and what waits outside. When something sets out
+  for it, it is woken, and is up in 2 to 4 s. If it cannot run (out of view, too small, another desk has the turn) the thing waits at the
+  end of the line, and its patience starts only when the desk is up. Then the ledger gives the desk its things back, and its door is as you left it.
+- **The turn.** Wib's and Wob's desks stay; the third place goes to whoever has something coming, for 10 to 40 s, or to the desk you clicked.
+- **Old things.** A desk keeps six; the oldest goes on along the lines to Niff's garden and is dug in there, so the map never fills up.
+- **Hands.** Drag or one finger moves, wheel or two fingers zoom, arrows, `+`, `-`, `0`, Tab and Enter do the same. Below the map: from
+  which desk, to which, and what. With reduced motion things do not walk, and nobody sends by rule (`?lives=1` lets them).
+- `mapText()` is the whole map as text. Tests: `node tests/gap/map.mjs`, `node tests/gap/page.mjs`.
 
 ## Limits by origin
 

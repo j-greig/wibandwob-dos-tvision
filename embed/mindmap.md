@@ -31,6 +31,12 @@ then the nearest to the middle. The others hold still. `maxLive = 0` stills the 
 end as a click on it: see the capturing `click` listener in the example. Moving a node to another parent with `append`
 reloads its frame, as with any iframe; `parent.moveBefore(node, null)` does not, where the browser has it.
 
+**Desks that talk along the edges.** `gap-map.html` is a map whose nodes send each other things, one cell at a time along the lines, asleep or
+awake: `docs/embedding.md` § Desks that send each other things. A map of your own is a JSON file (`gap-map.html?map=FILE.json`).
+
+**What a sleeping desk forgets.** A film resumes; a browser desktop starts afresh from its `boot`. Listen for `sleep` and call
+`e.detail.waitUntil(node.command(...))` to read what you want to keep, and put it back on `ready`.
+
 **For agents.** The desk is text. Three ways, all the same characters:
 
 - in the page: `node.querySelector('pre').textContent`, about a second old, there even for a node that never ran;

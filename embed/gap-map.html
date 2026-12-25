@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Gap, on a map</title>
+<!-- WibWob-DOS desks as the nodes of a mind map: what one sends another goes along the line between them. docs/embedding.md.
+     ?map=FILE.json another map   ?live=N desks running at once (3)   ?lives=0 nobody but you   ?fresh   ?page=ADDRESS another desktop -->
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #aaa; font: 13px/16px Menlo, Consolas, "DejaVu Sans Mono", monospace; }
+  body { display: flex; flex-direction: column; }
+  #map { position: relative; flex: 1; min-height: 0; overflow: hidden; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #map:focus-visible { outline: 2px solid #5ff; outline-offset: -2px; }
+  #world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  /* --up keeps names and things readable from afar: they shrink less than the desks do. */
+  svg { position: absolute; overflow: visible; pointer-events: none; }
+  path { fill: none; stroke: #aaa; stroke-width: 1px; vector-effect: non-scaling-stroke; shape-rendering: crispEdges; }
+  path.shut { stroke: #777; stroke-dasharray: 2 6; }
+  .node { position: absolute; z-index: 1; }
+  .node wibwob-desk, .node .text { outline: 1px solid #555; background: #000; }
+  .node.awake wibwob-desk { outline-color: #aaa; }
+  .node.chosen wibwob-desk { outline: 2px solid #fff; }
+  .node h2, .node .state { position: absolute; left: 0; right: 0; margin: 0; font: inherit; font-size: calc(13px * var(--up)); line-height: calc(20px * var(--up)); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+  .node h2 { bottom: 100%; color: #fff; }
+  .node .state { top: 100%; }
+  .far .state:not(.waits) { display: none; }
+  .node .text { margin: 0; padding: 8px; font: inherit; color: #fff; height: 100%; }
+  .thing { position: absolute; z-index: 0; left: 0; top: 0; margin: 0; font: inherit; color: #fff; background: #000; white-space: pre; pointer-events: none; }
+  #bar { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; padding: 4px 8px; background: #aaa; color: #000; }
+  #bar button, #bar select { min-height: 32px; min-width: 32px; padding: 0 8px; border: 0; border-radius: 0; background: #000; color: #fff; font: inherit; cursor: pointer; }
+  #bar button:hover { background: #555; }
+  #bar :focus-visible { outline: 2px solid #00a; outline-offset: 1px; }
+  #bar .group { display: flex; gap: 4px; align-items: center; }
+  #bar [hidden] { display: none; }
+  #said { flex: 1 1 30ch; min-width: 0; min-height: 16px; }
+  @media (max-width: 700px) { #bar { gap: 4px 6px; } #bar .first { order: -1; } #bar select { width: 168px; } #bar button, #bar select { min-height: 40px; min-width: 38px; } #said { flex-basis: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
+</style>
+<script src="wibwob-embed.js"></script>
+<body data-desktop="desk/wwdos-webgl.html" data-map="gap/example/map.json">
+<main id="map" tabindex="0" aria-label="The map. Arrows move it, plus and minus zoom, 0 shows all, Tab goes from desk to desk."><div id="world"><svg></svg></div></main>
+<div id="bar">
+  <div class="group first"><button id="out" aria-label="zoom out">-</button><button id="in" aria-label="zoom in">+</button><button id="all">all</button></div>
+  <div class="group"><select id="from" aria-label="from which desk"></select><span>to</span><select id="to" aria-label="to which desk, along a line"></select></div>
+  <div class="group first"><button data-send="seed">seed</button><button data-send="rain">rain</button><button data-send="beat">beat</button><button id="door" title="open or shut the first desk to things from outside">door</button></div>
+  <div class="group" id="shelf" hidden><span>lost property:</span></div>
+  <div id="said" role="status"></div>
+</div>
+<script type="module" src="gap/map.js"></script>
+</body>
+</html>

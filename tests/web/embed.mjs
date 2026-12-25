@@ -166,13 +166,53 @@ try {
   check('never more than four', await p.evaluate(() => most) === 4, await p.evaluate(() => most));
   await p.context().close();
 
-  // ---- a page with a screen and no stage: a stand-in for the browser desktop, which is not built in the repository ----
+  // ---- a page with a screen and no stage: a stand-in for the browser desktop, as one of another make ----
   p = await open({}, '');
   await p.route('**/embed/standin.html', r => r.fulfill({ contentType: 'text/html', body: `<meta charset="utf-8"><title>x</title><body><script>
     window.wwdosTerm = { cols: 80, rows: 2, buffer: { active: { getLine: y => ({ translateToString: () => 'row ' + y }) } } };</script>` }));
   await p.evaluate(() => { document.body.innerHTML = '<wibwob-desk id="a" src="standin.html"></wibwob-desk>'; a.play(); });
   check('no stage (stand-in): ready, its text is read, run says why not', await p.until(() => a.state === 'playing') &&
     await p.evaluate(async () => await a.text() === 'row 0\nrow 1' && await a.run('open') === 'this page has no stage'));
+  await p.context().close();
+
+  // ---- the browser desktop (embed/desk): boot and command() ----
+  p = await open({}, '');
+  await p.evaluate(() => {
+    const desk = (id, text) => WibwobEmbed.create({ id, label: id, src: 'desk/wwdos-webgl.html', cols: 80, rows: 25, cell: 6, muted: true,
+      boot: { empty: true, files: { '/desk/HELLO.TXT': text }, commands: [['open_text', { path: '/desk/HELLO.TXT', x: 5, y: 3, w: 30, h: 8 }]] } });
+    document.body.append(desk('a', 'the first </script> desk'), desk('b', 'the second desk'));
+  });
+  const say = () => p.evaluate(() => a.command('things').then(() => 'answered', e => e.message));
+  check('command: a poster refuses', await say() === 'the desk is not live');
+  await p.evaluate(() => { a.play(); });
+  check('command: a desk that is still loading refuses', await p.until(() => a.state === 'loading') && await say() === 'the desk is not live');
+  await p.evaluate(() => { b.play(); });
+  check('boot: each desk opens its own file', await p.until(() => a.state === 'playing' && b.state === 'playing') &&
+    await p.until(async () => (await a.text()).includes('the first </script> desk') && (await b.text()).includes('the second desk')), await p.evaluate(() => a.state + ' ' + b.state));
+  check('boot: its own answers are not handed to anybody', await p.evaluate(async () => JSON.parse(await a.command('get_state')).windows.length) === 1);
+  // A third frame claims to answer everything, all the time.
+  await p.evaluate(() => new Promise(done => {
+    const f = document.createElement('iframe');
+    f.srcdoc = '<script>setInterval(() => { for (let n = 1; n < 200; n++) parent.postMessage({ wwdos: "answer", n, text: "forged" }, "*"); }, 5)</' + 'script>';
+    window.forged = 0; addEventListener('message', e => { if (e.data.text === 'forged' && ++forged === 1) done(); });
+    document.body.append(f);
+  }));
+  const got = await p.evaluate(async () => {
+    const ask = (d, i) => d.command('nosuch_' + d.id + i).then(t => t.includes('nosuch_' + d.id + i) && !t.includes('nosuch_' + d.id + (i + 1)));
+    return Promise.all(Array.from({ length: 60 }, (_, i) => ask(i % 2 ? a : b, i)));
+  });
+  check('command: sixty at once to two desks, each asker gets its own answer', got.length === 60 && got.every(Boolean), got.filter(x => !x).length);
+  check('command: answers from another frame are ignored', await p.evaluate(() => forged > 199 && a._calls.size === 0), await p.evaluate(() => forged));
+  const gone = await p.evaluate(async () => {
+    window.slept = 0; let last = '';
+    a.addEventListener('sleep', e => { slept++; e.detail.waitUntil(a.command('things').then(t => { last = t; })); });
+    await a.stop();
+    const from = performance.now(); b.play(); const asked = b.command('things'); b.remove();
+    return { slept, last, state: a.state, why: await asked.catch(e => e.message), ms: performance.now() - from };
+  });
+  check('sleep: the page has a last word with the desk before it goes', gone.slept === 1 && /^\{"ok":true/.test(gone.last) && gone.state === 'poster', gone);
+  check('command: whoever still waits hears at once that the desk has gone', gone.why === 'the desk went to sleep' && gone.ms < 500);
+  await p.shot('desktops');
   await p.context().close();
 
   // ---- other device scales keep the grid; sound waits for the visitor ----

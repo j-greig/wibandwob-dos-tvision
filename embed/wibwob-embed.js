@@ -164,7 +164,7 @@
       if (!this._up || !this._hooked) return Promise.reject(new Error('the desk is not live'));
       return new Promise((done, fail) => {
         const n = ++this._n, late = setTimeout(() => { this._calls.delete(n); fail(new Error('no answer')); }, 4000);
-        this._calls.set(n, text => { clearTimeout(late); done(text); });
+        this._calls.set(n, (text, gone) => { clearTimeout(late); if (gone) fail(new Error('the desk went to sleep')); else done(text); });
         this._send({ wwdos: 'command', n, name, args });
       });
     }
@@ -296,6 +296,10 @@
       const frame = this._frame;
       if (!frame || this._leaving) return;
       this._leaving = true;
+      // The page may ask the desk something first: sleep's detail.waitUntil(promise) holds the frame, 600 ms at most.
+      const held = [];
+      if (this._up) this._emit('sleep', { waitUntil: p => held.push(p) });
+      if (held.length) await Promise.race([Promise.allSettled(held), wait(600)]);
       if (this._up && this._hears) {
         const last = await Promise.race([Promise.all([this._read(), this._hooked ? this._ask({ wwdos: 'still' }) : null]), wait(600)]);
         const url = last && last[1] && last[1].url;
@@ -310,6 +314,9 @@
       this.release(true);
       if (this._frame) { this._send({ wwdos: 'bye' }); this._frame.remove(); }
       this._frame = null; this._up = this._hears = this._leaving = false; this._asks = {};
+      const calls = [...this._calls.values()];
+      this._calls.clear();
+      calls.forEach(done => done('', true));                        // nobody will answer now: whoever asked hears it at once
       if (this._state !== 'ended') this._set('poster');
     }
 
