@@ -12,23 +12,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "tools"))
 from rexdesk import Desk, rex_bin  # noqa: E402
-
-
-def wait(pred, timeout=5.0, every=0.1):
-    end = time.time() + timeout
-    while time.time() < end:
-        v = pred()
-        if v:
-            return v
-        time.sleep(every)
-    return None
-
-
-def backends():
-    want = os.environ.get("PHONE_BACKENDS")
-    if want:
-        return want.split(",")
-    return ["pty"] + (["rex"] if rex_bin() else [])
+from isolated_rex import backends, wait  # noqa: E402
 
 
 class Phone(unittest.TestCase):
@@ -71,7 +55,7 @@ class Phone(unittest.TestCase):
                     self.assertIn("API", row)
 
     def test_backends(self):
-        for b in backends():
+        for b in backends("PHONE_BACKENDS"):
             with self.subTest(backend=b):
                 self.run_backend(b)
 

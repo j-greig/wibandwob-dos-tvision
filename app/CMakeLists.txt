@@ -4,133 +4,14 @@ project(wibwob-dos-app CXX)
 set(CMAKE_CXX_STANDARD 14)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Common sources used by multiple apps
-set(TV_COMMON_SOURCES
-    test_pattern.cpp
-    gradient.cpp
-    screen_text.cpp
-    api_ipc.cpp
-    command_registry.cpp
-    resident_input.cpp
-    resident_senses.cpp
-    resident_acts.cpp
-    desk_sprites.cpp
-    wild.cpp
-    sun.cpp
-    carry.cpp
-    carry_country.cpp
-    dive.cpp
-    still.cpp
-    when_place.cpp
-    when_window.cpp
-    desk_mosh.cpp
-    resident_life.cpp
-    resident_tool.cpp
-    describe.cpp
-    resident_hands.cpp
-    resident_teach.cpp
-    resident_listen.cpp
-    resident_room.cpp
-    wibwob_background.cpp
-    window_type_registry.cpp
-    theme_manager.cpp
-    ega_theme.cpp
-    wibwob_view.cpp
-    wibwob_engine.cpp
-    room_chat_view.cpp
-    llm/base/auth_config.cpp
-    llm/base/llm_config.cpp
-    llm/base/llm_provider_factory.cpp
-    llm/base/tool_executor.cpp
-    llm/providers/claude_code_sdk_provider.cpp
-    llm/providers/anthropic_api_provider.cpp
-    llm/tools/time_tools.cpp
-    llm/tools/tui_tools.cpp
-)
-
-# wwdos app (primary playground)
-add_executable(wwdos
-    wwdos_app.cpp
-    ${TV_COMMON_SOURCES}
-    ascii_grid_view.cpp
-    ascii_image_view.cpp
-    frame_file_player_view.cpp
-    art_view.cpp
-    hill_view.cpp
-    animated_blocks_view.cpp
-    animated_gradient_view.cpp
-    animated_score_view.cpp
-    animated_ascii_view.cpp
-    game_of_life_view.cpp
-    quadra_view.cpp
-    snake_view.cpp
-    tr808_engine.cpp
-    tr808_audio.cpp
-    tr808_view.cpp
-    sound/synth.cpp
-    sound/mixer.cpp
-    sound/stream.cpp
-    sound/sound_host.cpp
-    sound/synth_view.cpp
-    sound/ears.cpp
-    sound/score.cpp
-    sound/score_view.cpp
-    sound/tracker.cpp
-    sound/tracker_view.cpp
-    sound/midi.cpp
-    sound/midi_view.cpp
-    sound/jam.cpp
-    sound/jam_rule.cpp
-    sound/voice.cpp
-    rogue_view.cpp
-    deep_signal_view.cpp
-    app_launcher_view.cpp
-    ascii_gallery_view.cpp
-    generative_verse_view.cpp
-    generative_orbit_view.cpp
-    generative_mycelium_view.cpp
-    generative_torus_view.cpp
-    generative_monster_portal_view.cpp
-    generative_cube_view.cpp
-    generative_monster_verse_view.cpp
-    generative_monster_cam_view.cpp
-    # DISABLED: generative_ascii_cam_view.cpp
-    text_editor_view.cpp
-    browser_view.cpp
-    text_wrap.cpp
-    transparent_text_view.cpp
-    ansi_view.cpp
-    contour_map_view.cpp
-    generative_lab_view.cpp
-    scramble_view.cpp
-    scramble_engine.cpp
-    paint/paint_canvas.cpp
-    paint/paint_palette.cpp
-    paint/paint_status.cpp
-    paint/paint_tools.cpp
-    paint/paint_wwp_codec.cpp
-    paint/paint_window.cpp
-    windows/frame_animation_window.cpp
-    paint/figlet_stamp_dialog.cpp
-    micropolis_ascii_view.cpp
-    micropolis_tool_palette.cpp
-    tvterm_view.cpp
-    terminal_transport.cpp
-    cast_record.cpp
-    cast_player.cpp
-    figlet_utils.cpp
-    figlet_text_view.cpp
-    backrooms_tv_view.cpp
-    feed_view.cpp
-    program_status.cpp
-    desk_status.cpp
-    rex_sense.cpp
-)
+# wwdos app (primary playground). Its files are listed in sources.cmake, shared with app/web.
+include(sources.cmake)
+add_executable(wwdos ${WWDOS_SOURCES})
 target_include_directories(wwdos PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 # The TR-808 finds modules/tr808/samples in the source tree when run from elsewhere.
 set_source_files_properties(tr808_audio.cpp PROPERTIES COMPILE_DEFINITIONS "WWDOS_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
-# Scores are found in scores/ of the source tree when run from elsewhere.
-set_source_files_properties(sound/sound_host.cpp PROPERTIES COMPILE_DEFINITIONS "WWDOS_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
+# Scores and places are found in scores/ and places/ of the source tree when run from elsewhere.
+set_source_files_properties(sound/sound_host.cpp door_window.cpp PROPERTIES COMPILE_DEFINITIONS "WWDOS_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
 target_link_libraries(wwdos PRIVATE tvision tvterm-core)
 include(build_number.cmake)
 # The machine's sound stream (app/sound/stream.cpp) plays through an AudioQueue.
@@ -158,14 +39,12 @@ add_executable(frame_file_player
 )
 target_link_libraries(frame_file_player PRIVATE tvision)
 
-# ansi_viewer (optional demo; only if main exists)
-if (EXISTS ${CMAKE_CURRENT_LIST_DIR}/ansi_viewer_main.cpp)
-    add_executable(ansi_viewer
-        ansi_viewer_main.cpp
-        ansi_view.cpp
-    )
-    target_link_libraries(ansi_viewer PRIVATE tvision)
-endif()
+# ansi_viewer (one ANSI file in a window)
+add_executable(ansi_viewer
+    ansi_viewer_main.cpp
+    ansi_view.cpp
+)
+target_link_libraries(ansi_viewer PRIVATE tvision)
 
 # tuiforge_viewer (static viewer for tuiforge classified renders)
 add_executable(tuiforge_viewer
@@ -183,22 +62,16 @@ add_executable(mycelium_pc
 )
 target_link_libraries(mycelium_pc PRIVATE tvision)
 
-# tvision_listbox_min (isolated scroll test used during tuiforge_viewer
-# debugging — standalone TListBox in a TWindow to rule out env issues.)
-add_executable(tvision_listbox_min tvision_listbox_min.cpp)
-target_link_libraries(tvision_listbox_min PRIVATE tvision)
-
 # paint_tui (painting MVP)
 add_executable(paint_tui
     paint/paint_app.cpp
     paint/paint_canvas.cpp
-    paint/paint_palette.cpp
-    paint/paint_status.cpp
-    paint/paint_tools.cpp
+    paint/paint_panels.cpp
     paint/paint_wwp_codec.cpp
     paint/paint_window.cpp
     paint/figlet_stamp_dialog.cpp
     figlet_utils.cpp
+    art_view.cpp
 )
 target_include_directories(paint_tui PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(paint_tui PRIVATE tvision)
@@ -206,6 +79,9 @@ target_link_libraries(paint_tui PRIVATE tvision)
 # tv_ascii_view (POC: Turbo Vision image→ASCII viewer)
 add_executable(tv_ascii_view
     tvision_ascii_view_poc.cpp
+    ascii_image_view.cpp
+    image_to_text.cpp
+    art_view.cpp
 )
 target_compile_definitions(tv_ascii_view PRIVATE TVISION_AVAILABLE)
 target_include_directories(tv_ascii_view PRIVATE ${CMAKE_CURRENT_LIST_DIR})
@@ -214,6 +90,7 @@ target_link_libraries(tv_ascii_view PRIVATE tvision)
 # ascii_dump (POC fallback: stdout-only)
 add_executable(ascii_dump
     tvision_ascii_view_poc.cpp
+    image_to_text.cpp
 )
 target_include_directories(ascii_dump PRIVATE ${CMAKE_CURRENT_LIST_DIR})
 

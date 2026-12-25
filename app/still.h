@@ -27,7 +27,6 @@ bool paint(int y, TScreenCell* row, int width);     // one row of the floor; fal
 TWindow* createBus(const TRect& bounds);
 bool isBus(TWindow* w);
 
-bool isCommand(const std::string& name);
 std::string command(const std::string& name, const std::map<std::string, std::string>& kv);
 
 }  // namespace still

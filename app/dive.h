@@ -36,7 +36,6 @@ std::vector<std::string> fit(const std::string& sentence, int columns, int rows,
 TWindow* createRoom(const TRect& bounds);
 bool isRoom(TWindow* w);
 
-bool isCommand(const std::string& name);
 std::string command(const std::string& name, const std::map<std::string, std::string>& kv);
 
 }  // namespace dive

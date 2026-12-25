@@ -393,7 +393,6 @@ bool paint(int y, TScreenCell* row, int width) {
     return true;
 }
 
-bool isCommand(const std::string& n) { return n == "still" || n == "still_state" || n == "still_pass" || n == "still_blink"; }
 
 std::string command(const std::string& name, const std::map<std::string, std::string>& kv) {
     auto num = [&](const char* k, double d) { auto i = kv.find(k); return i == kv.end() || i->second.empty() ? d : std::atof(i->second.c_str()); };

@@ -476,7 +476,6 @@ bool paint(int y, TScreenCell* row, int width) {
     return true;
 }
 
-bool isCommand(const std::string& n) { return n == "sun" || n == "sun_state" || n == "sun_put" || n == "sun_clear"; }
 
 std::string command(const std::string& name, const std::map<std::string, std::string>& kv) {
     auto has = [&](const char* k) { auto i = kv.find(k); return i != kv.end() && !i->second.empty(); };

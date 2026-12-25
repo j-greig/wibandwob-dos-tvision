@@ -21,15 +21,10 @@ APP = ROOT / "app"
 
 
 def wwdos_sources():
-    """The .cpp files of the wwdos target (TV_COMMON_SOURCES and add_executable(wwdos ...))."""
-    text = (APP / "CMakeLists.txt").read_text()
-    files = []
-    for block in (r"set\(TV_COMMON_SOURCES(.*?)\)", r"add_executable\(wwdos\b(.*?)\)"):
-        m = re.search(block, text, re.S)
-        for tok in m.group(1).split():
-            if tok.endswith(".cpp") and not tok.startswith("#"):
-                files.append(APP / tok)
-    return files
+    """The .cpp files of the wwdos target (WWDOS_SOURCES in app/sources.cmake)."""
+    text = re.sub(r"#[^\n]*", "", (APP / "sources.cmake").read_text())
+    block = re.search(r"set\(WWDOS_SOURCES(.*?)\)", text, re.S).group(1)
+    return [APP / tok for tok in block.split()]
 
 
 TOKEN_RE = re.compile(r'("(?:\\.|[^"\\\n])*")|(\'(?:\\.|[^\'\\\n])+\')|(/\*.*?\*/)|(//[^\n]*)', re.S)

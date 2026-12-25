@@ -4,7 +4,7 @@ The desktop is a viewport onto an unbounded world of cells. Panning moves the ca
 desktop window moves by (-dx, -dy) on screen and the app keeps the accumulated camera offset.
 Windows may sit partly or wholly off screen; Turbo Vision clips them and they stay alive.
 
-Code: `namespace pan` in `app/wwdos_app.cpp` (above `TCustomStatusLine`); registry entries in
+Code: `namespace pan` in `app/pan_mode.cpp`; registry entries in
 `app/command_registry.cpp`; test `tests/resident/test_pan_mode.py`.
 
 ## Coordinates

@@ -1,0 +1,6 @@
+[
+  { "name": "wib", "label": "Wib's desk", "show": [{ "file": "picture.png", "title": "a picture, in cells", "x": 12, "y": 3, "w": 48, "h": 19 }] },
+  { "name": "wob", "label": "Wob's desk", "show": [{ "file": "frames.txt", "title": "a film in frames", "x": 18, "y": 7, "w": 34, "h": 10 }] },
+  { "name": "niff", "label": "Niff's garden", "boot": { "commands": [["open_garden", { "x": 14, "y": 6, "w": 38, "h": 13 }]] } },
+  { "beside": "../../../tfilm/base/film.html", "label": "A film page, beside the desks" }
+]

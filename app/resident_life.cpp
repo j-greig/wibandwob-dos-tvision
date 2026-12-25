@@ -2623,7 +2623,7 @@ std::string filmAnsi(const Film& f, long long t, int W, int H) {
 }
 
 std::string mmss(long long ms) {
-    char b[16];
+    char b[48];
     std::snprintf(b, sizeof b, "%02lld:%02lld", ms / 60000, (ms / 1000) % 60);
     return b;
 }

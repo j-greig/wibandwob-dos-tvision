@@ -62,3 +62,4 @@ workspaces/*
 
 # private modules: a clone or symlink of a private repo (modules/README.md)
 /modules-private
+partykit/.partykit/

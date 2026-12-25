@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WibWob-DOS embeds</title>
+<!-- Serve the repository (python3 -m http.server) and open /embed/demo.html. How it works: docs/embedding.md -->
+<style>
+  body { margin: 0 auto; max-width: 1000px; padding: 24px 16px 120px; background: #0000a8; color: #fff; font: 16px/1.5 Menlo, Consolas, monospace; }
+  h1, h2 { font-size: 16px; margin: 48px 0 8px; } h1 { margin-top: 0; } p { margin: 0 0 12px; color: #a8a8a8; max-width: 70ch; }
+  wibwob-desk { max-width: 100%; }
+  #map { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  #log { height: 9em; overflow: auto; margin: 0; padding: 8px; background: #000; color: #a8a8a8; }
+</style>
+<script src="wibwob-embed.js" data-engine="../tfilm/base/film.html" data-max-live="3"></script>
+
+<h1>A film</h1>
+<p>Starts when it is in view, and loops. With reduced motion set, it waits for a click.</p>
+<wibwob-desk id="film" stage="hello.stage.txt" label="Hello, a film" cols="80" rows="32" cell="8" autoplay loop muted></wibwob-desk>
+
+<h2>A desk that waits</h2>
+<p>Nothing loads until you click. Then the keys and the mouse are the desk's; Esc gives them back.</p>
+<wibwob-desk id="desk" label="The boot scene" cols="100" rows="37" cell="8">
+<pre>
+
+
+
+
+
+
+      C:\&gt;film
+
+      Click to start the desk.</pre>
+</wibwob-desk>
+
+<h2>Twelve nodes, three live</h2>
+<p>Small nodes under one budget for the page. Click any still node: it runs, and the oldest one stops.</p>
+<div id="map"></div>
+
+<h2>What happened</h2>
+<pre id="log"></pre>
+
+<script type="module">
+  const map = document.getElementById('map'), out = document.getElementById('log');
+  // Posters are text, taken once from the film with `await film.text()` and saved.
+  const poster = await (await fetch('hello.poster.txt')).text();
+  for (let i = 1; i <= 12; i++)
+    map.append(WibwobEmbed.create({ id: 'n' + i, stage: 'hello.stage.txt', label: 'Node ' + i, cols: 80, rows: 32, autoplay: true, loop: true, muted: true, fit: 'contain', poster }));
+  document.querySelectorAll('wibwob-desk').forEach(d => ['ready', 'ended', 'error', 'enter', 'release'].forEach(t =>
+    d.addEventListener(t, e => { out.textContent = `${(performance.now() / 1000).toFixed(1)}s ${d.id} ${t} ${t === 'error' ? e.detail.message : ''}\n` + out.textContent; })));
+</script>
+</html>

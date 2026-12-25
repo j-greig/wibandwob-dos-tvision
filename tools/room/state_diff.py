@@ -11,10 +11,13 @@ Used by partykit_bridge.py and any future sync transport.
 import hashlib
 import hmac as _hmac
 import json
-import socket
 import os
+import socket
+import sys
 from typing import Any
-from urllib.parse import quote as _urlencode
+
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import deskipc  # noqa: E402
 
 
 IPC_TIMEOUT = 2.0
@@ -75,24 +78,8 @@ def ipc_send(sock_path: str, command: str, timeout: float = IPC_TIMEOUT) -> str 
     Handles HMAC auth handshake when WIBWOB_AUTH_SECRET is set.
     """
     try:
-        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        s.settimeout(timeout)
-        s.connect(sock_path)
-        if not _ipc_auth_handshake(s):
-            s.close()
-            return None
-        s.sendall((command + "\n").encode())
-        chunks = []
-        while True:
-            chunk = s.recv(65536)
-            if not chunk:
-                break
-            chunks.append(chunk)
-            if chunk.endswith(b"\n"):
-                break
-        s.close()
-        return b"".join(chunks).decode().strip()
-    except (OSError, TimeoutError):
+        return deskipc.send(sock_path, command, timeout=timeout, one_line=True, greet=_ipc_auth_handshake)
+    except OSError:
         return None
 
 
@@ -107,15 +94,6 @@ def ipc_get_state(sock_path: str) -> dict | None:
         return None
 
 
-def _encode_param(v: Any) -> str:
-    """Encode a single IPC key=value param value.
-
-    The IPC server tokenises on spaces (app/api_ipc.cpp), so any value
-    containing spaces must be percent-encoded to avoid truncation.
-    """
-    return _urlencode(str(v), safe="")
-
-
 def ipc_command(sock_path: str, cmd: str, params: dict[str, Any]) -> bool:
     """Send a key=value command to WibWob IPC. Returns True on ok."""
     resp = ipc_command_raw(sock_path, cmd, params)
@@ -127,10 +105,7 @@ def ipc_command(sock_path: str, cmd: str, params: dict[str, Any]) -> bool:
 
 def ipc_command_raw(sock_path: str, cmd: str, params: dict[str, Any]) -> str | None:
     """Send a key=value command to WibWob IPC. Returns raw response or None."""
-    parts = [f"cmd:{cmd}"]
-    for k, v in params.items():
-        parts.append(f"{k}={_encode_param(v)}")
-    return ipc_send(sock_path, " ".join(parts))
+    return ipc_send(sock_path, deskipc.line(cmd, **params))
 
 
 # ── State extraction ──────────────────────────────────────────────────────────

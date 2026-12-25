@@ -17,16 +17,20 @@ import base64
 import json
 import os
 import time
-import unicodedata
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
+from .. import deskipc
 from . import show as show_mod
 from . import show_stage as stage_mod
+from .ipc_client import get_sock_path
+from .show import cw
+from .show_stage import parse_id
 
 ROOT = Path(os.environ.get("WIBWOB_REPO_ROOT", Path(__file__).resolve().parents[2]))
 SHELF = ROOT / "modules" / "wibwob-2026" / "primers"
@@ -48,44 +52,12 @@ class OpError(Exception):
 
 def wire(cmd: str, kv: Dict[str, Any]) -> str:
     """One IPC command line, same format as ipc_client.send_cmd (and % is escaped so text survives)."""
-    parts = [f"cmd:{cmd}"]
-    for k, v in kv.items():
-        if v is None:
-            continue
-        v = str(v)
-        if k == "content" and any(c in v for c in "\n\r "):
-            parts.append(f"{k}=base64:" + base64.b64encode(v.encode("utf-8")).decode("ascii"))
-        else:
-            parts.append(f"{k}=" + v.replace("%", "%25").replace(" ", "%20").replace("\n", "%0A")
-                         .replace("\r", "%0D"))
-    return " ".join(parts)
+    return deskipc.api_line(cmd, {k: v for k, v in kv.items() if v is not None}, percent=True)
 
 
 def _raw(line: str, sock: Optional[str]) -> str:
     """Send one already-encoded command line to a socket and read the reply (retries a dropped socket)."""
-    import socket as _socket
-    from .ipc_client import get_sock_path
-    path = sock or get_sock_path()
-    for attempt in range(4):
-        s = _socket.socket(_socket.AF_UNIX, _socket.SOCK_STREAM)
-        s.settimeout(10.0)
-        try:
-            s.connect(path)
-            s.sendall((line + "\n").encode("utf-8"))
-            chunks = []
-            while True:
-                c = s.recv(65536)
-                if not c:
-                    break
-                chunks.append(c)
-            return b"".join(chunks).decode("utf-8", errors="ignore").strip()
-        except OSError:
-            if attempt == 3:
-                raise
-            time.sleep(0.05 * (attempt + 1))
-        finally:
-            s.close()
-    return ""
+    return show_mod.retrying(lambda: deskipc.send(sock or get_sock_path(), line, timeout=10.0, errors="ignore"))
 
 
 def send_lines(lines: List[str], sock: Optional[str] = None) -> List[str]:
@@ -107,18 +79,7 @@ def is_err(resp: str) -> bool:
     return r.startswith("err") or r.startswith('{"error"')
 
 
-def parse_id(resp: str) -> Optional[str]:
-    try:
-        return json.loads(resp).get("id")
-    except (json.JSONDecodeError, AttributeError, TypeError):
-        return None
-
-
 # ───────────────────────────── desk model ─────────────────────────────
-
-def cw(ch: str) -> int:
-    return 2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1
-
 
 @lru_cache(maxsize=512)
 def primer_size(path: str) -> Tuple[int, int, bool]:
@@ -362,6 +323,32 @@ class SurfaceReq(BaseModel):
 
 # ───────────────────────────── the director surface ─────────────────────────────
 
+OPS: Dict[str, Any] = {}        # op name -> the method that applies it
+OPENS = ("primer", "figlet", "text", "type", "film", "nest")     # these take their `as` name when the window opens
+
+
+def op(*names: str):
+    def register(fn):
+        OPS.update(dict.fromkeys(names, fn))
+        return fn
+    return register
+
+
+@dataclass
+class OpCall:
+    """What one op works with: the desk model, a way to find windows, who acts, the batch, and the answer so far."""
+    kind: str
+    desk: Desk
+    lookup: Callable[[Any], Optional[str]]
+    actor: Optional[str]
+    ctx: Dict[str, Any]
+    res: Dict[str, Any]
+
+
+def primer_ref(op: Dict[str, Any]) -> str:
+    return str(op.get("path") or op.get("slug") or op.get("primer") or "")
+
+
 class Director:
     def __init__(self, bus, show, stage, ctl) -> None:
         self.bus = bus
@@ -421,271 +408,282 @@ class Director:
         m.update({k: v for k, v in meta.items() if v is not None})
 
     # one op ---------------------------------------------------------------
-    def _size(self, op, default=(None, None)):
-        return op.get("w", default[0]), op.get("h", default[1])
-
-    def _rect_for_new(self, op, desk, lookup, w, h):
+    def _new_rect(self, op, c: "OpCall", w, h, default=(30, 10)):
+        """Where a window this op opens goes: `place`, x and y, or the middle; w and h are what the op left out."""
+        desk = c.desk
+        w, h = op.get("w", w), op.get("h", h)
         if op.get("place"):
-            return resolve_place(op["place"], w, h, desk, lookup)
-        w, h = w or 30, h or 10
+            return resolve_place(op["place"], w, h, desk, c.lookup)
+        w, h = w or default[0], h or default[1]
         if op.get("x") is None or op.get("y") is None:
             return _clamp((desk.cols - w) // 2, (desk.rows - h) // 2, w, h, desk.cols, desk.rows)
         return _clamp(int(op["x"]), int(op["y"]), w, h, desk.cols, desk.rows)
 
-    def _target(self, op, desk, lookup, required=True) -> Optional[str]:
+    def _target(self, op, c: "OpCall", required=True) -> Optional[str]:
         ref = op.get("target", op.get("id", op.get("name")))
         if ref is None:
             if required:
                 raise OpError("needs target (a name given with `as`, a title or a window id)")
             return None
-        wid = lookup(ref)
+        wid = c.lookup(ref)
         if not wid:
             raise OpError(f"no window named {ref!r}")
         return wid
 
     async def run_op(self, op: Dict[str, Any], ctx: Dict[str, Any]) -> Dict[str, Any]:
         """Apply one op. Ops on existing windows queue IPC lines in ctx['lines']; the rest flush first."""
-        desk: Desk = ctx["desk"]
-        lookup = self.lookup(desk)
-        actor = op.get("actor", ctx.get("actor"))
         kind = str(op.get("op", "")).lower()
-        res: Dict[str, Any] = {"op": kind}
-
-        async def flush():
-            await self.flush(ctx)
-
-        if kind == "primer":
-            path = resolve_primer(str(op.get("path") or op.get("slug") or op.get("primer") or ""))
-            pw, ph, anim = primer_size(str(path))
-            w0 = min(desk.cols, max(12, pw + (2 if anim else 3)))
-            h0 = min(desk.rows, max(3, ph + 2))
-            w, h = self._size(op, (w0, h0))
-            x, y, w, h = self._rect_for_new(op, desk, lookup, w, h)
-            await flush()
-            kv = {"name": "open_primer", "actor": "show", "path": str(path), "x": x, "y": y, "w": w, "h": h,
-                  "title": op.get("title", ""), "colour": op.get("colour"), "ink": op.get("ink"),
-                  "frameless": 1 if op.get("frameless") else None,
-                  "shadowless": 1 if op.get("shadowless") else None, "want_id": 1}
-            r = send_lines([wire("exec_command", kv)])[0]
-            if is_err(r):
-                raise OpError(r)
-            wid = parse_id(r)
-            desk.put(wid, x, y, w, h, title=op.get("title", ""), type="frame_player", path=str(path),
-                     colour=op.get("colour"), ink=op.get("ink"))
-            self.remember(wid, op.get("as"), kind="primer", slug=path.stem, size=f"{pw}x{ph}",
-                          colour=op.get("colour"), ink=op.get("ink"))
-            res.update(id=wid, rect=[x, y, w, h])
-            await self.bus.emit("open", actor=actor, window={"id": wid, "title": op.get("title", ""), "x": x,
-                                "y": y, "w": w, "h": h}, op="primer", name=op.get("as"), slug=path.stem)
-        elif kind == "figlet":
-            text = str(op.get("text", "WIBWOB"))
-            w0 = min(desk.cols, max(16, len(text) * 7 + 4))
-            w, h = self._size(op, (w0, 9))
-            x, y, w, h = self._rect_for_new(op, desk, lookup, w, h)
-            await flush()
-            kv = {"type": "figlet_text", "text": text, "font": op.get("font", "standard"), "x": x, "y": y,
-                  "w": w, "h": h, "title": op.get("title"), "colour": op.get("colour"), "ink": op.get("ink"),
-                  "frameless": 1 if op.get("frameless") else None}
-            r = send_lines([wire("create_window", kv)])[0]
-            if is_err(r) or not parse_id(r):
-                raise OpError(r or "figlet window did not open")
-            wid = parse_id(r)
-            desk.put(wid, x, y, w, h, title=op.get("title", ""), type="figlet_text")
-            self.remember(wid, op.get("as"), kind="figlet", text=text, colour=op.get("colour"), ink=op.get("ink"))
-            res.update(id=wid, rect=[x, y, w, h])
-            await self.bus.emit("figlet", actor=actor, window={"id": wid, "title": op.get("title", ""), "x": x,
-                                "y": y, "w": w, "h": h}, op="figlet", name=op.get("as"), text=text)
-        elif kind in ("text", "type"):
-            content = str(op.get("content", op.get("text", "")))
-            wid = self._target(op, desk, lookup, required=False)
-            if not wid:
-                w, h = self._size(op, (40, 10))
-                x, y, w, h = self._rect_for_new(op, desk, lookup, w, h)
-                await flush()
-                r = send_lines([wire("create_window", {"type": "text_editor", "x": x, "y": y, "w": w, "h": h,
-                                                       "title": op.get("title") or op.get("as") or "",
-                                                       "colour": op.get("colour"),
-                                                       "ink": op.get("ink")})])[0]
-                wid = parse_id(r)
-                if not wid:
-                    raise OpError(r or "editor did not open")
-                desk.put(wid, x, y, w, h, title=op.get("title", ""), type="text_editor")
-                self.remember(wid, op.get("as"), kind="editor", colour=op.get("colour"), ink=op.get("ink"))
-                res.update(rect=[x, y, w, h])
-                await self.bus.emit("open", actor=actor, window={"id": wid, "title": op.get("title", ""),
-                                    "x": x, "y": y, "w": w, "h": h}, op="text", name=op.get("as"))
-            cps = op.get("cps", 14 if kind == "type" else None)
-            self.remember(wid, None, text=(self.meta.get(wid, {}).get("text", "") + content)[-80:])
-            res.update(id=wid, chars=len(content))
-            if content and cps:
-                await flush()
-                req = show_mod.TypeReq(content=content, cps=float(cps), mode=op.get("mode", "append"),
-                                       target=op.get("target_kind", "editor"), actor=actor)
-                task = self.show.type_text(wid, req)
-                if op.get("wait"):
-                    await task
-                else:
-                    self._spawn(task)
-                    res["ms"] = int(len(content) / float(cps) * 1000)
-            elif content:
-                self.q(ctx, wire("send_text", {"id": wid, "content": content,
-                                                       "mode": op.get("mode", "append"), "position": "end"}))
-                ctx["events"].append(("type", actor, {"id": wid}, {"op": kind, "chars": len(content)}))
-        elif kind in ("move", "glide"):
-            wid = self._target(op, desk, lookup)
-            x0, y0, w0, h0 = desk.rect(wid)
-            w, h = op.get("w", w0), op.get("h", h0)
-            if op.get("place"):
-                x, y, w, h = resolve_place(op["place"], w, h, desk, lookup, self_id=wid)
-            elif "dx" in op or "dy" in op:
-                x, y, w, h = _clamp(x0 + int(op.get("dx", 0)), y0 + int(op.get("dy", 0)), w, h, desk.cols, desk.rows)
-            elif op.get("x") is not None and op.get("y") is not None:
-                x, y = int(op["x"]), int(op["y"])
-            else:
-                raise OpError(f"{kind} needs x, y or place or dx/dy")
-            res.update(id=wid, rect=[x, y, w, h])
-            if kind == "glide" or op.get("ms"):
-                await flush()
-                req = show_mod.GlideReq(x=x, y=y, w=w, h=h, ms=int(op.get("ms", 600)),
-                                        ease=op.get("ease", "inout"), actor=actor)
-                desk.put(wid, x, y, w, h)
-                if op.get("wait"):
-                    await self.show.glide(wid, req)
-                else:
-                    self._spawn(self.show.glide(wid, req))
-                res["ms"] = req.ms
-            else:
-                spec = f"{wid},{x},{y}" + (f",{w},{h}" if (w, h) != (w0, h0) else "")
-                self.q(ctx, wire("move_many", {"moves": spec}))
-                desk.put(wid, x, y, w, h)
-                ctx["events"].append(("move", actor, {"id": wid, "title": desk.wins[wid].get("title"), "x": x,
-                                      "y": y, "w": w, "h": h}, {"phase": "end", "op": "move"}))
-        elif kind in ("colour", "color", "props"):
-            wid = self._target(op, desk, lookup)
-            colour = op.get("colour", op.get("color"))
-            if colour is not None and str(colour) not in COLOURS:
-                raise OpError(f"colour must be one of {', '.join(COLOURS)}")
-            ink = op.get("ink")
-            if ink is not None and not (0 <= int(ink) <= 15):
-                raise OpError("ink must be 0-15")
-            self.q(ctx, wire("exec_command", {"name": "window_colour", "actor": "show", "id": wid,
-                                                      "colour": colour or "", "ink": "" if ink is None else ink}))
-            self.remember(wid, None, colour=colour, ink=ink)
-            res.update(id=wid)
-            ctx["events"].append(("colour", actor, {"id": wid}, {"op": "colour", "colour": colour, "ink": ink}))
-        elif kind == "front":
-            wid = self._target(op, desk, lookup)
-            self.q(ctx, wire("focus_window", {"id": wid}))
-            desk.put(wid, *desk.rect(wid))
-            res.update(id=wid)
-            ctx["events"].append(("front", actor, {"id": wid}, {"op": "front"}))
-        elif kind == "close":
-            wid = self._target(op, desk, lookup)
-            self.q(ctx, wire("close_window", {"id": wid}))
-            name = self.name_of(wid, desk)
-            desk.drop(wid)
-            self.names = {n: i for n, i in self.names.items() if i != wid}
-            res.update(id=wid)
-            ctx["events"].append(("close", actor, {"id": wid, "title": name}, {"op": "close"}))
-        elif kind == "title":
-            wid = self._target(op, desk, lookup)
-            text = str(op.get("text", op.get("title", "")))
-            self.q(ctx, wire("exec_command", {"name": "window_title", "actor": "show", "id": wid,
-                                                      "title": text}))
-            desk.wins[wid]["title"] = text
-            res.update(id=wid)
-            ctx["events"].append(("chrome", actor, {"id": wid}, {"part": "title", "text": text, "op": "title"}))
-        elif kind == "chrome":
-            if op.get("cps"):
-                await flush()
-                req = show_mod.ChromeReq(menu=op.get("menu"), status=op.get("status"), kaomoji=op.get("kaomoji"),
-                                         reset=bool(op.get("reset")), cps=float(op["cps"]), actor=actor)
-                self._spawn(self.show.chrome(req))
-            elif op.get("reset"):
-                self.q(ctx, wire("exec_command", {"name": "chrome_set", "actor": "show", "part": "reset"}))
-                ctx["events"].append(("chrome", actor, None, {"part": "reset", "op": "chrome"}))
-            else:
-                for part in ("menu", "status", "kaomoji"):
-                    if op.get(part) is not None:
-                        self.q(ctx, wire("exec_command", {"name": "chrome_set", "actor": "show",
-                                                                  "part": part, "text": op[part] or " "}))
-                        ctx["events"].append(("chrome", actor, None, {"part": part, "text": op[part], "op": "chrome"}))
-        elif kind == "theme":
-            variant = str(op.get("variant", "ega"))
-            if variant not in ("ega", "monochrome", "dark_pastel"):
-                raise OpError("variant must be ega, monochrome or dark_pastel")
-            self.q(ctx, wire("exec_command", {"name": "set_theme_variant", "actor": "show",
-                                                      "variant": variant, "sweep_ms": op.get("sweep_ms")}))
-            ctx["events"].append(("chrome", actor, None, {"part": "theme", "text": variant, "op": "theme",
-                                                          "sweep_ms": op.get("sweep_ms", 0)}))
-            res.update(variant=variant)
-        elif kind == "wait":
-            await flush()
-            await asyncio.sleep(max(0, min(10000, int(op.get("ms", 0)))) / 1000.0)
-        elif kind == "cursor":
-            wid = self._target(op, desk, lookup, required=False)
-            if wid:
-                x, y, w, h = desk.rect(wid)
-                cx, cy = x + w // 2, y
-            else:
-                cx, cy = int(op.get("x", 0)), int(op.get("y", 0))
-            a = op.get("actor") or actor or "wib"
-            if a not in show_mod.ACTORS:
-                raise OpError(f"cursor actor must be one of {show_mod.ACTORS}")
-            await flush()
-            self._spawn(self.show.cursor_to(a, cx, cy, int(op.get("ms", 350))))
-            res.update(x=cx, y=cy)
-        elif kind == "film":
-            tape = str(op.get("tape", ""))
-            idx = self.stage.tape_index()
-            if tape not in idx:
-                raise OpError(f"no tape {tape!r}; have: {', '.join(sorted(idx))}")
-            fw, fh = int(idx[tape]["cols"]) + 2, int(idx[tape]["rows"]) + 2
-            x = op.get("x")
-            y = op.get("y")
-            if op.get("place"):
-                x, y, _, _ = resolve_place(op["place"], fw, fh, desk, lookup)
-            await flush()
-            out = await self.stage.film(stage_mod.FilmReq(tape=tape, x=x, y=y, title=op.get("title"), actor=actor,
-                                                          lead_ms=int(op.get("lead_ms", 1200)),
-                                                          close_after=bool(op.get("close_after"))))
-            wid = out["window_id"]
-            desk.put(wid, out["x"], out["y"], out["w"], out["h"], title=out["title"], type="terminal")
-            self.remember(wid, op.get("as"), kind="film", slug=tape, text=out["title"])
-            res.update(id=wid, rect=[out["x"], out["y"], out["w"], out["h"]], at=out["at"],
-                       duration=out["duration"], audio=out["audio"])
-        elif kind == "nest":
-            w, h = self._size(op)
-            if op.get("place"):
-                x, y, w, h = resolve_place(op["place"], w or int(desk.cols * 0.62), h or int(desk.rows * 0.78),
-                                           desk, lookup)
-            else:
-                x, y = op.get("x"), op.get("y")
-            await flush()
-            out = await self.stage.nest(stage_mod.NestReq(x=x, y=y, w=w, h=h, title=op.get("title"),
-                                                          theme=op.get("theme", "ega"), actor=actor))
-            wid = out["window_id"]
-            desk.put(wid, out["x"], out["y"], out["w"], out["h"], type="terminal")
-            self.remember(wid, op.get("as"), kind="nest", slug=out["instance"], text=out["instance"])
-            res.update(id=wid, instance=out["instance"], depth=out["depth"],
-                       rect=[out["x"], out["y"], out["w"], out["h"]])
-        elif kind == "inner":
-            inst = str(op.get("instance", ""))
-            if inst in self.names and self.meta.get(self.names[inst], {}).get("kind") == "nest":
-                inst = self.meta[self.names[inst]]["slug"]
-            verb = str(op.get("verb", ""))
-            fields = {k: v for k, v in op.items() if k not in ("op", "instance", "verb")}
-            await flush()
-            out = await self.stage.inner(inst, verb, stage_mod.InnerReq(**fields))
-            res.update(out)
-        else:
+        if kind not in OPS:
             raise OpError(f"unknown op {kind!r} (primer, figlet, text, type, move, glide, colour, front, close, "
                           f"title, chrome, theme, wait, cursor, film, nest, inner)")
-        if op.get("as") and res.get("id") and kind not in ("primer", "figlet", "text", "type", "film", "nest"):
-            self.remember(res["id"], op["as"])
+        c = OpCall(kind, ctx["desk"], self.lookup(ctx["desk"]), op.get("actor", ctx.get("actor")), ctx, {"op": kind})
+        await OPS[kind](self, op, c)
         if op.get("as"):
-            res["as"] = op["as"]
-        return res
+            if c.res.get("id") and kind not in OPENS:
+                self.remember(c.res["id"], op["as"])
+            c.res["as"] = op["as"]
+        return c.res
+
+    async def _open(self, op, c: "OpCall", rect, line: str, event: str, detail: Dict[str, Any], win: Dict[str, Any],
+                    **meta) -> str:
+        """Open a window at rect with one IPC line, name it after the op's `as`, and tell the bus."""
+        await self.flush(c.ctx)
+        r = send_lines([line])[0]
+        wid = None if is_err(r) else parse_id(r)
+        if not wid:
+            raise OpError(r or "the window did not open")
+        x, y, w, h = rect
+        title = op.get("title", "")
+        c.desk.put(wid, x, y, w, h, title=title, **win)
+        self.remember(wid, op.get("as"), colour=op.get("colour"), ink=op.get("ink"), **meta)
+        c.res.update(id=wid, rect=[x, y, w, h])
+        await self.bus.emit(event, actor=c.actor, window={"id": wid, "title": title, "x": x, "y": y, "w": w, "h": h},
+                            **detail)
+        return wid
+
+    def _on(self, c: "OpCall", wid: str, line: str, event: str, **detail) -> None:
+        """Queue a change to one window and the event that tells of it."""
+        self.q(c.ctx, line)
+        c.res.update(id=wid)
+        c.ctx["events"].append((event, c.actor, {"id": wid}, detail))
+
+    @op("primer")
+    async def _op_primer(self, op, c):
+        path = resolve_primer(primer_ref(op))
+        pw, ph, anim = primer_size(str(path))
+        x, y, w, h = rect = self._new_rect(op, c, min(c.desk.cols, max(12, pw + (2 if anim else 3))),
+                                           min(c.desk.rows, max(3, ph + 2)))
+        kv = {"name": "open_primer", "actor": "show", "path": str(path), "x": x, "y": y, "w": w, "h": h,
+              "title": op.get("title", ""), "colour": op.get("colour"), "ink": op.get("ink"),
+              "frameless": 1 if op.get("frameless") else None,
+              "shadowless": 1 if op.get("shadowless") else None, "want_id": 1}
+        await self._open(op, c, rect, wire("exec_command", kv), "open",
+                         {"op": "primer", "name": op.get("as"), "slug": path.stem},
+                         {"type": "frame_player", "path": str(path), "colour": op.get("colour"), "ink": op.get("ink")},
+                         kind="primer", slug=path.stem, size=f"{pw}x{ph}")
+
+    @op("figlet")
+    async def _op_figlet(self, op, c):
+        text = str(op.get("text", "WIBWOB"))
+        x, y, w, h = rect = self._new_rect(op, c, min(c.desk.cols, max(16, len(text) * 7 + 4)), 9)
+        kv = {"type": "figlet_text", "text": text, "font": op.get("font", "standard"), "x": x, "y": y,
+              "w": w, "h": h, "title": op.get("title"), "colour": op.get("colour"), "ink": op.get("ink"),
+              "frameless": 1 if op.get("frameless") else None}
+        await self._open(op, c, rect, wire("create_window", kv), "figlet",
+                         {"op": "figlet", "name": op.get("as"), "text": text}, {"type": "figlet_text"},
+                         kind="figlet", text=text)
+
+    @op("text", "type")
+    async def _op_text(self, op, c):
+        content = str(op.get("content", op.get("text", "")))
+        wid = self._target(op, c, required=False)
+        if not wid:
+            x, y, w, h = rect = self._new_rect(op, c, 40, 10)
+            c.res["rect"] = rect           # this op has always answered rect before id
+            kv = {"type": "text_editor", "x": x, "y": y, "w": w, "h": h, "title": op.get("title") or op.get("as") or "",
+                  "colour": op.get("colour"), "ink": op.get("ink")}
+            wid = await self._open(op, c, rect, wire("create_window", kv), "open", {"op": "text", "name": op.get("as")},
+                                   {"type": "text_editor"}, kind="editor")
+        cps = op.get("cps", 14 if c.kind == "type" else None)
+        self.remember(wid, None, text=(self.meta.get(wid, {}).get("text", "") + content)[-80:])
+        c.res.update(id=wid, chars=len(content))
+        if content and cps:
+            await self.flush(c.ctx)
+            req = show_mod.TypeReq(content=content, cps=float(cps), mode=op.get("mode", "append"),
+                                   target=op.get("target_kind", "editor"), actor=c.actor)
+            if not await self._run(op, self.show.type_text(wid, req)):
+                c.res["ms"] = int(len(content) / float(cps) * 1000)
+        elif content:
+            self._on(c, wid, wire("send_text", {"id": wid, "content": content, "mode": op.get("mode", "append"),
+                                                "position": "end"}), "type", op=c.kind, chars=len(content))
+
+    @op("move", "glide")
+    async def _op_move(self, op, c):
+        desk = c.desk
+        wid = self._target(op, c)
+        x0, y0, w0, h0 = desk.rect(wid)
+        w, h = op.get("w", w0), op.get("h", h0)
+        if op.get("place"):
+            x, y, w, h = resolve_place(op["place"], w, h, desk, c.lookup, self_id=wid)
+        elif "dx" in op or "dy" in op:
+            x, y, w, h = _clamp(x0 + int(op.get("dx", 0)), y0 + int(op.get("dy", 0)), w, h, desk.cols, desk.rows)
+        elif op.get("x") is not None and op.get("y") is not None:
+            x, y = int(op["x"]), int(op["y"])
+        else:
+            raise OpError(f"{c.kind} needs x, y or place or dx/dy")
+        c.res.update(id=wid, rect=[x, y, w, h])
+        if c.kind == "glide" or op.get("ms"):
+            await self.flush(c.ctx)
+            req = show_mod.GlideReq(x=x, y=y, w=w, h=h, ms=int(op.get("ms", 600)),
+                                    ease=op.get("ease", "inout"), actor=c.actor)
+            desk.put(wid, x, y, w, h)
+            await self._run(op, self.show.glide(wid, req))
+            c.res["ms"] = req.ms
+        else:
+            spec = f"{wid},{x},{y}" + (f",{w},{h}" if (w, h) != (w0, h0) else "")
+            self.q(c.ctx, wire("move_many", {"moves": spec}))
+            desk.put(wid, x, y, w, h)
+            c.ctx["events"].append(("move", c.actor, {"id": wid, "title": desk.wins[wid].get("title"), "x": x,
+                                    "y": y, "w": w, "h": h}, {"phase": "end", "op": "move"}))
+
+    @op("colour", "color", "props")
+    async def _op_colour(self, op, c):
+        wid = self._target(op, c)
+        colour = op.get("colour", op.get("color"))
+        if colour is not None and str(colour) not in COLOURS:
+            raise OpError(f"colour must be one of {', '.join(COLOURS)}")
+        ink = op.get("ink")
+        if ink is not None and not (0 <= int(ink) <= 15):
+            raise OpError("ink must be 0-15")
+        self.remember(wid, None, colour=colour, ink=ink)
+        self._on(c, wid, wire("exec_command", {"name": "window_colour", "actor": "show", "id": wid,
+                                               "colour": colour or "", "ink": "" if ink is None else ink}),
+                 "colour", op="colour", colour=colour, ink=ink)
+
+    @op("front")
+    async def _op_front(self, op, c):
+        wid = self._target(op, c)
+        c.desk.put(wid, *c.desk.rect(wid))
+        self._on(c, wid, wire("focus_window", {"id": wid}), "front", op="front")
+
+    @op("close")
+    async def _op_close(self, op, c):
+        wid = self._target(op, c)
+        self.q(c.ctx, wire("close_window", {"id": wid}))
+        name = self.name_of(wid, c.desk)
+        c.desk.drop(wid)
+        self.names = {n: i for n, i in self.names.items() if i != wid}
+        c.res.update(id=wid)
+        c.ctx["events"].append(("close", c.actor, {"id": wid, "title": name}, {"op": "close"}))
+
+    @op("title")
+    async def _op_title(self, op, c):
+        wid = self._target(op, c)
+        text = str(op.get("text", op.get("title", "")))
+        c.desk.wins[wid]["title"] = text
+        self._on(c, wid, wire("exec_command", {"name": "window_title", "actor": "show", "id": wid, "title": text}),
+                 "chrome", part="title", text=text, op="title")
+
+    @op("chrome")
+    async def _op_chrome(self, op, c):
+        def part(kv, **said):
+            self.q(c.ctx, wire("exec_command", {"name": "chrome_set", "actor": "show", **kv}))
+            c.ctx["events"].append(("chrome", c.actor, None, {**said, "op": "chrome"}))
+        if op.get("cps"):
+            await self.flush(c.ctx)
+            req = show_mod.ChromeReq(menu=op.get("menu"), status=op.get("status"), kaomoji=op.get("kaomoji"),
+                                     reset=bool(op.get("reset")), cps=float(op["cps"]), actor=c.actor)
+            self._spawn(self.show.chrome(req))
+        elif op.get("reset"):
+            part({"part": "reset"}, part="reset")
+        else:
+            for name in ("menu", "status", "kaomoji"):
+                if op.get(name) is not None:
+                    part({"part": name, "text": op[name] or " "}, part=name, text=op[name])
+
+    @op("theme")
+    async def _op_theme(self, op, c):
+        variant = str(op.get("variant", "ega"))
+        if variant not in ("ega", "monochrome", "dark_pastel"):
+            raise OpError("variant must be ega, monochrome or dark_pastel")
+        self.q(c.ctx, wire("exec_command", {"name": "set_theme_variant", "actor": "show",
+                                            "variant": variant, "sweep_ms": op.get("sweep_ms")}))
+        c.ctx["events"].append(("chrome", c.actor, None, {"part": "theme", "text": variant, "op": "theme",
+                                                          "sweep_ms": op.get("sweep_ms", 0)}))
+        c.res.update(variant=variant)
+
+    @op("wait")
+    async def _op_wait(self, op, c):
+        await self.flush(c.ctx)
+        await asyncio.sleep(max(0, min(10000, int(op.get("ms", 0)))) / 1000.0)
+
+    @op("cursor")
+    async def _op_cursor(self, op, c):
+        wid = self._target(op, c, required=False)
+        if wid:
+            x, y, w, h = c.desk.rect(wid)
+            cx, cy = x + w // 2, y
+        else:
+            cx, cy = int(op.get("x", 0)), int(op.get("y", 0))
+        a = op.get("actor") or c.actor or "wib"
+        if a not in show_mod.ACTORS:
+            raise OpError(f"cursor actor must be one of {show_mod.ACTORS}")
+        await self.flush(c.ctx)
+        self._spawn(self.show.cursor_to(a, cx, cy, int(op.get("ms", 350))))
+        c.res.update(x=cx, y=cy)
+
+    @op("film")
+    async def _op_film(self, op, c):
+        tape = str(op.get("tape", ""))
+        idx = self.stage.tape_index()
+        if tape not in idx:
+            raise OpError(f"no tape {tape!r}; have: {', '.join(sorted(idx))}")
+        x, y = op.get("x"), op.get("y")
+        if op.get("place"):
+            x, y, _, _ = resolve_place(op["place"], int(idx[tape]["cols"]) + 2, int(idx[tape]["rows"]) + 2,
+                                       c.desk, c.lookup)
+        await self.flush(c.ctx)
+        out = await self.stage.film(stage_mod.FilmReq(tape=tape, x=x, y=y, title=op.get("title"), actor=c.actor,
+                                                      lead_ms=int(op.get("lead_ms", 1200)),
+                                                      close_after=bool(op.get("close_after"))))
+        self._staged(op, c, out, title=out["title"], kind="film", slug=tape, text=out["title"])
+        c.res.update(at=out["at"], duration=out["duration"], audio=out["audio"])
+
+    @op("nest")
+    async def _op_nest(self, op, c):
+        x, y, w, h = (op.get(k) for k in "xywh")
+        if op.get("place"):
+            x, y, w, h = resolve_place(op["place"], w or int(c.desk.cols * 0.62), h or int(c.desk.rows * 0.78),
+                                       c.desk, c.lookup)
+        await self.flush(c.ctx)
+        out = await self.stage.nest(stage_mod.NestReq(x=x, y=y, w=w, h=h, title=op.get("title"),
+                                                      theme=op.get("theme", "ega"), actor=c.actor))
+        c.res.update(id=out["window_id"], instance=out["instance"], depth=out["depth"])
+        self._staged(op, c, out, kind="nest", slug=out["instance"], text=out["instance"])
+
+    def _staged(self, op, c, out: Dict[str, Any], title: Optional[str] = None, **meta) -> None:
+        """Put a terminal window the stage opened on the desk model, under the op's name."""
+        wid, rect = out["window_id"], [out["x"], out["y"], out["w"], out["h"]]
+        c.desk.put(wid, *rect, **({"title": title} if title is not None else {}), type="terminal")
+        self.remember(wid, op.get("as"), **meta)
+        c.res.update(id=wid, rect=rect)
+
+    @op("inner")
+    async def _op_inner(self, op, c):
+        inst = str(op.get("instance", ""))
+        if inst in self.names and self.meta.get(self.names[inst], {}).get("kind") == "nest":
+            inst = self.meta[self.names[inst]]["slug"]
+        fields = {k: v for k, v in op.items() if k not in ("op", "instance", "verb")}
+        await self.flush(c.ctx)
+        c.res.update(await self.stage.inner(inst, str(op.get("verb", "")), stage_mod.InnerReq(**fields)))
+
+    async def _run(self, op, coro) -> bool:
+        """Wait for a slow act when the op says `wait`, else let it run on; True when it was waited for."""
+        if op.get("wait"):
+            await coro
+            return True
+        self._spawn(coro)
+        return False
 
     def q(self, ctx: Dict[str, Any], line: str) -> None:
         ctx["lines"].append((line, ctx.get("cur", -1)))
@@ -713,8 +711,7 @@ class Director:
             kind = str(op.get("op", "")).lower()
             err = None
             ref = op.get("target", op.get("id", op.get("name")))
-            if kind not in need_target | {"primer", "figlet", "text", "type", "chrome", "theme", "wait", "cursor",
-                                          "film", "nest", "inner"}:
+            if kind not in OPS:
                 err = f"unknown op {kind!r}"
             elif kind in need_target and (ref is None or (str(ref) not in known and not lookup(ref))):
                 err = f"no window named {ref!r}"
@@ -730,7 +727,7 @@ class Director:
                         err = str(e)
             if not err and kind == "primer":
                 try:
-                    resolve_primer(str(op.get("path") or op.get("slug") or op.get("primer") or ""))
+                    resolve_primer(primer_ref(op))
                 except OpError as e:
                     err = str(e)
             if kind in ("colour", "color", "props") and op.get("colour") is not None \
@@ -790,7 +787,6 @@ class Director:
         desk = Desk()
         self.prune(desk)
         live = set(desk.wins)
-        bump = False
         sigs = {}
         for z, wid in enumerate(desk.order):
             w = desk.wins[wid]

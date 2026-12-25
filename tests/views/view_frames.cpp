@@ -67,6 +67,7 @@ TWindow* createQuadraWindow(const TRect&);
 TWindow* createSnakeWindow(const TRect&);
 TWindow* createRogueWindow(const TRect&);
 TWindow* createDeepSignalWindow(const TRect&);
+TWindow* createMicropolisAsciiWindow(const TRect&);
 static TWindow* contour(const TRect& r) { return createContourMapWindow(r, 0, 5, 5, false, false); }
 
 struct Item { const char* name; TWindow* (*make)(const TRect&); };
@@ -90,6 +91,7 @@ static const Item kItems[] = {
     {"snake", createSnakeWindow},
     {"rogue", createRogueWindow},
     {"deep_signal", createDeepSignalWindow},
+    {"city", createMicropolisAsciiWindow},
 };
 
 // ── The desktop, and its hand-cranked timers ────────────────────────────────
@@ -182,6 +184,7 @@ int main(int argc, char** argv) {
         std::vector<ushort> keys;
         for (int c = ' '; c < 127; ++c) keys.push_back((ushort) c);
         for (ushort k : {kbUp, kbDown, kbLeft, kbRight, kbPgUp, kbPgDn, kbHome, kbEnd}) keys.push_back(k);
+        for (char c : std::string("5 6 7 8 9 3 4 2 ")) { keys.push_back((ushort) (uchar) c); keys.push_back(c == ' ' ? kbLeft : kbRight); }   // builds in the city
         for (ushort k : keys) {
             TEvent e {};
             e.what = evKeyDown;

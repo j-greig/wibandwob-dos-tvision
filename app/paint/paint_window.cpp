@@ -1,100 +1,76 @@
-/*---------------------------------------------------------*/
-/*                                                         */
-/*   paint_window.cpp - Paint canvas TWindow wrapper       */
-/*                                                         */
-/*   Now includes an in-window TMenuBar (File/Edit/Mode).  */
-/*                                                         */
-/*---------------------------------------------------------*/
-
-#include "paint_window.h"
-#include "paint_canvas.h"
-#include "paint_tools.h"
-#include "paint_palette.h"
-#include "paint_status.h"
-#include "paint_wwp_codec.h"
-
-#define Uses_TMenu
 #define Uses_TMenuBar
 #define Uses_TSubMenu
 #define Uses_TMenuItem
 #define Uses_TKeys
 #define Uses_TProgram
-#define Uses_MsgBox
-#define Uses_TClipboard
 #define Uses_TFileDialog
 #define Uses_MsgBox
-#include <tvision/tv.h>
+#define Uses_TClipboard
+#include "paint_window.h"
 
+#include "../core/files.h"
 #include "../figlet_utils.h"
 #include "figlet_stamp_dialog.h"
+#include "paint_panels.h"
+#include "paint_wwp_codec.h"
 
-#include <algorithm>
-#include <fstream>
-#include <sstream>
-#include <cstring>
+#include <iterator>
 #include <sys/stat.h>
 
-// Paint-window-local command constants
-// Paint-local commands — offset to 600+ to avoid collision with tvterm (500-503)
-static const ushort cmPaintClose      = 600;
-static const ushort cmPaintSave       = 601;
-static const ushort cmPaintSaveAs     = 602;
-static const ushort cmPaintOpen       = 603;
-static const ushort cmPaintExportAnsi = 604;
-static const ushort cmPaintClear      = 610;
-static const ushort cmPaintCopyText   = 611;
-static const ushort cmPaintModeFull   = 620;
-static const ushort cmPaintModeHalfY  = 621;
-static const ushort cmPaintModeHalfX  = 622;
-static const ushort cmPaintModeQuarter = 623;
-static const ushort cmPaintModeText   = 624;
-static const ushort cmPaintStampFiglet = 630;
+namespace {
 
-TPaintWindow::TPaintWindow(const TRect &bounds)
-    : TWindow(bounds, "Paint", wnNoNumber), TWindowInit(&TPaintWindow::initFrame)
-{
-    options |= ofTileable;
+// From 600, clear of tvterm's (500 to 503).
+enum : ushort {
+    cmPaintClose = 600, cmPaintSave, cmPaintSaveAs, cmPaintOpen, cmPaintExportAnsi,
+    cmPaintClear = 610, cmPaintCopyText,
+    cmPaintMode = 620,          // and the next four: a PixelMode each
+    cmPaintStampFiglet = 630
+};
+
+const int kToolsWidth = 16, kPaletteWidth = 20;
+
+void say(const std::string& text) { messageBox(text, mfInformation | mfOKButton); }
+void fail(const std::string& text) { messageBox(text, mfError | mfOKButton); }
+
+// Asks for a file in paintings/; "" when the person cancels.
+std::string askFile(const char* pattern, const std::string& start, const char* title, ushort button) {
+    mkdir("paintings", 0755);
+    char name[MAXPATH];
+    snprintf(name, sizeof(name), "%s", (start.empty() ? pattern : start).c_str());
+    auto* dialog = new TFileDialog(pattern, title, "~N~ame", button, 100);
+    return TProgram::application->executeDialog(dialog, name) == cmCancel ? "" : name;
+}
+
+std::string withEnding(const std::string& path, const char* ending) {
+    return path.empty() || ww::endsWith(path, ending) ? path : path + ending;
+}
+
+} // namespace
+
+TPaintWindow::TPaintWindow(const TRect& bounds) : TWindowInit(&TWindow::initFrame), TTileWindow(bounds, "Paint") {
     buildLayout();
 }
 
-void TPaintWindow::buildLayout()
-{
-    // Remove all existing children except frame (child index 0)
-    // We rebuild on resize via changeBounds
-    TView *v = last;
-    if (v) {
-        // Collect views to remove (skip frame)
-        std::vector<TView*> toRemove;
-        TView *p = last;
-        do {
-            p = p->next;
-            if (p != frame) toRemove.push_back(p);
-        } while (p != last);
-        for (auto *r : toRemove) {
-            remove(r);
-            destroy(r);
-        }
-    }
-
-    canvas = nullptr;
-    menuBar = nullptr;
-
-    TRect client = getExtent();
-    client.grow(-1, -1);
-
-    if (bare_) {
-        int bw = std::max(1, client.b.x - client.a.x);
-        int bh = std::max(1, client.b.y - client.a.y);
-        canvas = new TPaintCanvasView(client, bw, bh, &ctx);
-        canvas->growMode = gfGrowHiX | gfGrowHiY;
+// The views are made again for every new size, all but the canvas: the painting, the tool, the inks and the
+// mode are its own.
+void TPaintWindow::buildLayout() {
+    if (canvas) canvas->statusView = nullptr;
+    std::vector<TView*> old;
+    for (TView* v = first(); v; v = v->nextView()) if (v != frame) old.push_back(v);
+    for (TView* v : old) { remove(v); if (v != canvas) destroy(v); }
+    auto placeCanvas = [this](const TRect& r) {
+        if (canvas) canvas->changeBounds(r); else canvas = new TPaintCanvasView(r);
         insert(canvas);
+    };
+
+    TRect r = inside();
+    if (bare) {
+        placeCanvas(r);
         canvas->select();
         return;
     }
 
-    // Menu bar: top row of client area
-    TRect menuRect(client.a.x, client.a.y, client.b.x, client.a.y + 1);
-    menuBar = new TMenuBar(menuRect,
+    insert(new TMenuBar(TRect(r.a.x, r.a.y, r.b.x, r.a.y + 1),
         *new TSubMenu("~F~ile", kbAltF) +
             *new TMenuItem("~S~ave", cmPaintSave, kbNoKey) +
             *new TMenuItem("Save ~A~s...", cmPaintSaveAs, kbNoKey) +
@@ -109,398 +85,136 @@ void TPaintWindow::buildLayout()
             newLine() +
             *new TMenuItem("Stamp ~F~IGlet...", cmPaintStampFiglet, kbNoKey) +
         *new TSubMenu("~M~ode", kbAltM) +
-            *new TMenuItem("~F~ull Block", cmPaintModeFull, kbNoKey) +
-            *new TMenuItem("Half ~Y~", cmPaintModeHalfY, kbNoKey) +
-            *new TMenuItem("Half ~X~", cmPaintModeHalfX, kbNoKey) +
-            *new TMenuItem("~Q~uarter", cmPaintModeQuarter, kbNoKey) +
-            *new TMenuItem("~T~ext", cmPaintModeText, kbNoKey)
-    );
-    menuBar->growMode = gfGrowHiX;
-    insert(menuBar);
+            *new TMenuItem("~F~ull Block", cmPaintMode + (int)PixelMode::Full, kbNoKey) +
+            *new TMenuItem("Half ~Y~", cmPaintMode + (int)PixelMode::HalfY, kbNoKey) +
+            *new TMenuItem("Half ~X~", cmPaintMode + (int)PixelMode::HalfX, kbNoKey) +
+            *new TMenuItem("~Q~uarter", cmPaintMode + (int)PixelMode::Quarter, kbNoKey) +
+            *new TMenuItem("~T~ext", cmPaintMode + (int)PixelMode::Text, kbNoKey)));
 
-    // Remaining client area below menu bar
-    TRect body(client.a.x, client.a.y + 1, client.b.x, client.b.y);
-
-    // Layout: tools (left, w=16) | canvas (center) | palette (right, w=20) | status (bottom, h=1)
-    int toolsW = 16;
-    int palW = 20;
-
-    TRect toolsRect(body.a.x, body.a.y,
-                     std::min(body.a.x + toolsW, body.b.x), body.b.y - 1);
-
-    TRect palRect(std::max(body.b.x - palW, toolsRect.b.x), body.a.y,
-                   body.b.x, body.b.y - 1);
-
-    // Canvas occupies center
-    TRect canvasRect(toolsRect.b.x, body.a.y, palRect.a.x, body.b.y - 1);
-    int cw = canvasRect.b.x - canvasRect.a.x;
-    int ch = canvasRect.b.y - canvasRect.a.y;
-    if (cw < 1) cw = 1;
-    if (ch < 1) ch = 1;
-    canvas = new TPaintCanvasView(canvasRect, cw, ch, &ctx);
-    insert(canvas);
-
-    // Tool panel
-    auto *tools = new TPaintToolPanel(toolsRect, &ctx, canvas);
-    tools->growMode = gfGrowHiY;
-    insert(tools);
-
-    // Palette
-    auto *pal = new TPaintPaletteView(palRect, canvas);
-    pal->growMode = gfGrowHiX | gfGrowHiY;
-    insert(pal);
-
-    // Status bar
-    auto *status = new TPaintStatusView(
-        TRect(body.a.x, body.b.y - 1, body.b.x, body.b.y), canvas);
-    status->growMode = gfGrowAll;
-    canvas->setStatusView(status);
-    insert(status);
-
+    const TRect status(r.a.x, r.b.y - 1, r.b.x, r.b.y);
+    ++r.a.y;
+    --r.b.y;
+    TRect tools = r, palette = r;
+    r.a.x = tools.b.x = std::min(r.a.x + kToolsWidth, r.b.x);
+    r.b.x = palette.a.x = std::max(r.b.x - kPaletteWidth, r.a.x);
+    placeCanvas(r);
+    insert(new TPaintToolPanel(tools, canvas));
+    insert(new TPaintPaletteView(palette, canvas));
+    insert(canvas->statusView = new TPaintStatusView(status, canvas));
     canvas->select();
 }
 
-void TPaintWindow::changeBounds(const TRect &bounds)
-{
+void TPaintWindow::changeBounds(const TRect& bounds) {
+    const TPoint was = size;
     TWindow::changeBounds(bounds);
-    // Rebuild layout to reflow menu bar + panels to new size
-    buildLayout();
+    if (size != was) buildLayout();
 }
 
-void TPaintWindow::handleEvent(TEvent &event)
-{
+void TPaintWindow::handleEvent(TEvent& event) {
     TWindow::handleEvent(event);
-
-    if (event.what == evCommand) {
-        switch (event.message.command) {
-            case cmPaintClose:
-                close();
-                clearEvent(event);
-                break;
-            case cmPaintSave:
-                doSave();
-                clearEvent(event);
-                break;
-            case cmPaintSaveAs:
-                doSaveAs();
-                clearEvent(event);
-                break;
-            case cmPaintOpen:
-                doOpen();
-                clearEvent(event);
-                break;
-            case cmPaintExportAnsi:
-                doExportAnsi();
-                clearEvent(event);
-                break;
-            case cmPaintClear:
-                if (canvas) {
-                    if (messageBox("Clear entire canvas?",
-                                   mfConfirmation | mfYesButton | mfNoButton) == cmYes) {
-                        canvas->clear();
-                        canvas->drawView();
-                    }
-                }
-                clearEvent(event);
-                break;
-            case cmPaintCopyText:
-                if (canvas) {
-                    std::string text = canvas->exportText();
-                    // Put on system clipboard via TV
-                    if (!text.empty()) {
-                        TClipboard::setText(TStringView(text.data(), text.size()));
-                        messageBox("Canvas copied to clipboard as text.",
-                                   mfInformation | mfOKButton);
-                    }
-                }
-                clearEvent(event);
-                break;
-            case cmPaintModeFull:
-                if (canvas) { canvas->setPixelMode(PixelMode::Full); canvas->drawView(); }
-                clearEvent(event);
-                break;
-            case cmPaintModeHalfY:
-                if (canvas) { canvas->setPixelMode(PixelMode::HalfY); canvas->drawView(); }
-                clearEvent(event);
-                break;
-            case cmPaintModeHalfX:
-                if (canvas) { canvas->setPixelMode(PixelMode::HalfX); canvas->drawView(); }
-                clearEvent(event);
-                break;
-            case cmPaintModeQuarter:
-                if (canvas) { canvas->setPixelMode(PixelMode::Quarter); canvas->drawView(); }
-                clearEvent(event);
-                break;
-            case cmPaintModeText:
-                if (canvas) { canvas->setPixelMode(PixelMode::Text); canvas->drawView(); }
-                clearEvent(event);
-                break;
-            case cmPaintStampFiglet:
-                doStampFiglet();
-                clearEvent(event);
-                break;
-        }
+    if (event.what != evCommand) return;
+    const ushort command = event.message.command;
+    if (command >= cmPaintMode && command <= cmPaintMode + (int)PixelMode::Text)
+        canvas->setPixelMode(PixelMode(command - cmPaintMode));
+    else switch (command) {
+        case cmPaintClose:       close(); break;
+        case cmPaintSave:        if (filePath.empty()) saveAs(); else save(filePath); break;
+        case cmPaintSaveAs:      saveAs(); break;
+        case cmPaintOpen:        open(); break;
+        case cmPaintExportAnsi:  exportAnsi(); break;
+        case cmPaintStampFiglet: stampFiglet(); break;
+        case cmPaintClear:
+            if (messageBox("Clear entire canvas?", mfConfirmation | mfYesButton | mfNoButton) == cmYes) canvas->clear();
+            break;
+        case cmPaintCopyText:
+            TClipboard::setText(canvas->exportText());
+            say("Canvas copied to clipboard as text.");
+            break;
+        default: return;
     }
+    clearEvent(event);
 }
 
-// ── Title ─────────────────────────────────────────────────────────────────────
-
-void TPaintWindow::updateTitle()
-{
+void TPaintWindow::updateTitle() {
     std::string t = "Paint";
-    if (!filePath_.empty()) {
-        // Show just filename
-        size_t slash = filePath_.find_last_of("/\\");
-        t += " \xC4 "; // — dash
-        t += (slash == std::string::npos) ? filePath_ : filePath_.substr(slash + 1);
-    }
-    if (dirty_) t += " *";
-    delete[] (char*)title;
-    title = newStr(t.c_str());
-    if (frame) frame->drawView();
+    if (!filePath.empty()) t += " \xC4 " + filePath.substr(filePath.find_last_of("/\\") + 1);
+    setTitle(t + (changed ? " *" : ""));
 }
 
-// ── Save (.wwp JSON) ─────────────────────────────────────────────────────────
-
-void TPaintWindow::doSave()
-{
-    if (filePath_.empty()) { doSaveAs(); return; }
-    if (!canvas) return;
-    std::string json = buildWwpJson(canvas);
-    if (saveWwpFile(filePath_, json)) {
-        dirty_ = false;
-        updateTitle();
-        messageBox("Saved.", mfInformation | mfOKButton);
-    } else {
-        messageBox("Error saving file.", mfError | mfOKButton);
-    }
+void TPaintWindow::save(const std::string& path) {
+    if (!saveWwpFile(path, buildWwpJson(canvas))) return fail("Error saving file.");
+    setFilePath(path);
+    say("Saved.");
 }
 
-void TPaintWindow::doSaveAs()
-{
-    if (!canvas) return;
-    mkdir("paintings", 0755);
+void TPaintWindow::saveAs() {
+    const std::string path = withEnding(askFile("paintings/*.wwp", filePath, "Save Paint As", fdOKButton), ".wwp");
+    if (!path.empty()) save(path);
+}
 
-    char fileName[MAXPATH];
-    if (!filePath_.empty())
-        std::strncpy(fileName, filePath_.c_str(), sizeof(fileName) - 1);
-    else
-        std::strcpy(fileName, "paintings/*.wwp");
-
-    TFileDialog* dlg = new TFileDialog("paintings/*.wwp", "Save Paint As", "~N~ame", fdOKButton, 100);
-    if (TProgram::application->executeDialog(dlg, fileName) == cmCancel)
-        return;
-
-    std::string path(fileName);
+void TPaintWindow::open() {
+    const std::string path = askFile("paintings/*.wwp", "", "Open Paint File", fdOpenButton);
     if (path.empty()) return;
-
-    // Ensure .wwp extension
-    if (path.size() < 4 || path.substr(path.size() - 4) != ".wwp")
-        path += ".wwp";
-
-    std::string json = buildWwpJson(canvas);
-    if (saveWwpFile(path, json)) {
-        filePath_ = path;
-        dirty_ = false;
-        updateTitle();
-        messageBox("Saved.", mfInformation | mfOKButton);
-    } else {
-        messageBox("Error saving file.", mfError | mfOKButton);
+    std::ifstream in(path);
+    if (!in) return fail("Cannot open: " + path);
+    const std::string data {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    const int cols = parseIntAfter(data, 0, "cols"), rows = parseIntAfter(data, 0, "rows");
+    if (cols <= 0 || rows <= 0) return fail("Invalid .wwp file (missing cols/rows).");
+    if (cols != canvas->getCols() || rows != canvas->getRows()) {       // a window that fits it, or the desk
+        const TPoint room = owner ? owner->size : TPoint {120, 40};
+        const int w = std::min(cols + kToolsWidth + kPaletteWidth + 2, (int)room.x), h = std::min(rows + 4, (int)room.y);
+        changeBounds(TRect(origin.x, origin.y, origin.x + w, origin.y + h));
     }
-}
-
-// ── Load (.wwp JSON) ──────────────────────────────────────────────────────────
-
-void TPaintWindow::doOpen()
-{
-    mkdir("paintings", 0755);
-    char fileName[MAXPATH];
-    std::strcpy(fileName, "paintings/*.wwp");
-
-    TFileDialog* dlg = new TFileDialog("paintings/*.wwp", "Open Paint File", "~N~ame", fdOpenButton, 100);
-    if (TProgram::application->executeDialog(dlg, fileName) == cmCancel)
-        return;
-
-    std::string pathStr(fileName);
-    if (pathStr.empty()) return;
-
-    std::ifstream in(pathStr);
-    if (!in) {
-        std::string msg = std::string("Cannot open: ") + pathStr;
-        messageBox(msg.c_str(), mfError | mfOKButton);
-        return;
-    }
-    std::string data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-
-    int fileCols = parseIntAfter(data, 0, "cols");
-    int fileRows = parseIntAfter(data, 0, "rows");
-    if (fileCols <= 0 || fileRows <= 0) {
-        messageBox("Invalid .wwp file (missing cols/rows).", mfError | mfOKButton);
-        return;
-    }
-
-    if (!canvas) return;
-    // Resize canvas if needed
-    if (fileCols != canvas->getCols() || fileRows != canvas->getRows()) {
-        // Resize window to fit — bounded by desktop
-        TRect ext = owner ? owner->getExtent() : TRect(0, 0, 120, 40);
-        int maxW = ext.b.x - ext.a.x;
-        int maxH = ext.b.y - ext.a.y;
-        int wantW = fileCols + 38; // tools(16) + palette(20) + frame(2)
-        int wantH = fileRows + 4;  // menu(1) + status(1) + frame(2)
-        if (wantW > maxW) wantW = maxW;
-        if (wantH > maxH) wantH = maxH;
-        TRect newBounds(origin.x, origin.y, origin.x + wantW, origin.y + wantH);
-        changeBounds(newBounds);
-    }
-
-    if (!loadWwpFromString(data, canvas)) {
-        messageBox("Invalid .wwp file (missing cells).", mfError | mfOKButton);
-        return;
-    }
-
-    filePath_ = pathStr;
-    dirty_ = false;
-    updateTitle();
+    if (!loadWwpFromString(data, canvas)) return fail("Invalid .wwp file (missing cells).");
+    setFilePath(path);
     canvas->drawView();
 }
 
-// ── Export ANSI ───────────────────────────────────────────────────────────────
-
-void TPaintWindow::doExportAnsi()
-{
-    if (!canvas) return;
-    mkdir("paintings", 0755);
-
-    char fileName[MAXPATH];
-    if (!filePath_.empty()) {
-        // Pre-fill with current name but .ans extension
-        std::string def = filePath_;
-        if (def.size() > 4 && def.substr(def.size() - 4) == ".wwp")
-            def = def.substr(0, def.size() - 4) + ".ans";
-        std::strncpy(fileName, def.c_str(), sizeof(fileName) - 1);
-    } else {
-        std::strcpy(fileName, "paintings/*.ans");
-    }
-
-    TFileDialog* dlg = new TFileDialog("paintings/*.ans", "Export ANSI", "~N~ame", fdOKButton, 100);
-    if (TProgram::application->executeDialog(dlg, fileName) == cmCancel)
-        return;
-
-    std::string path(fileName);
+void TPaintWindow::exportAnsi() {
+    std::string start = filePath;
+    if (ww::endsWith(start, ".wwp")) start.replace(start.size() - 4, 4, ".ans");
+    const std::string path = withEnding(askFile("paintings/*.ans", start, "Export ANSI", fdOKButton), ".ans");
     if (path.empty()) return;
-    if (path.size() < 4 || path.substr(path.size() - 4) != ".ans")
-        path += ".ans";
-
-    // Map CGA index to SGR 38;5;N
-    auto sgrFg = [](uint8_t c) -> std::string { return "\x1b[38;5;" + std::to_string(c) + "m"; };
-    auto sgrBg = [](uint8_t c) -> std::string { return "\x1b[48;5;" + std::to_string(c) + "m"; };
-
-    std::ostringstream os;
-    int cols = canvas->getCols(), rows = canvas->getRows();
-    for (int y = 0; y < rows; ++y) {
-        for (int x = 0; x < cols; ++x) {
-            const auto& c = canvas->cellAt(x, y);
-            if (c.textChar != 0) {
-                os << sgrFg(c.textFg) << sgrBg(c.textBg) << c.textChar;
-            } else if (c.uOn && c.lOn) {
-                os << sgrFg(c.uFg) << "\xe2\x96\x88"; // █
-            } else if (c.uOn) {
-                os << sgrFg(c.uFg) << "\xe2\x96\x80"; // ▀
-            } else if (c.lOn) {
-                os << sgrFg(c.lFg) << "\xe2\x96\x84"; // ▄
-            } else if (c.qMask != 0) {
-                os << sgrFg(c.qFg);
-                if (c.qMask == 0x0F) os << "\xe2\x96\x88";
-                else if (c.qMask == 0x05) os << "\xe2\x96\x8c";
-                else if (c.qMask == 0x0A) os << "\xe2\x96\x90";
-                else if (c.qMask & 0x03) os << "\xe2\x96\x80";
-                else os << "\xe2\x96\x84";
-            } else {
-                os << " ";
-            }
-        }
-        os << "\x1b[0m\n"; // reset at end of line
-    }
-
     std::ofstream out(path);
-    if (!out) { messageBox("Error writing file.", mfError | mfOKButton); return; }
-    out << os.str();
-    out.close();
-    std::string msg = "Exported to " + path;
-    messageBox(msg.c_str(), mfInformation | mfOKButton);
+    if (!out) return fail("Error writing file.");
+    out << canvas->exportAnsi();
+    say("Exported to " + path);
 }
 
-// ── Stamp FIGlet ──────────────────────────────────────────────────────────────
+void TPaintWindow::stampFiglet() {
+    auto* dialog = new TFigletStampDialog(figletText, figletFont);
+    const bool ok = TProgram::application->execView(dialog) == cmOK;
+    const std::string text = dialog->text(), font = dialog->font;
+    destroy(dialog);
+    if (!ok || text.empty()) return;
 
-void TPaintWindow::doStampFiglet()
-{
-    auto* canvas = getCanvas();
-    if (!canvas) return;
-
-    auto* dlg = new TFigletStampDialog(figletText_, figletFont_);
-    ushort cmd = TProgram::application->execView(dlg);
-    FigletStampResult r;
-    if (cmd == cmOK) {
-        r = dlg->getResult();
-    }
-    TObject::destroy(dlg);
-    if (cmd != cmOK) return;
-
-    if (r.text.empty()) return;
-
-    // Render
-    int cols = canvas->getCols();
-    auto lines = figlet::renderLines(r.text, r.font, cols);
-    if (lines.empty()) {
-        messageBox("FIGlet render failed (bad font name?).", mfError | mfOKButton);
-        return;
-    }
-
-    // Stamp at cursor — transparent spaces (skip space chars)
-    int ox = canvas->getX();
-    int oy = canvas->getY();
-    uint8_t fg = canvas->getFg();
-    uint8_t bg = canvas->getBg();
-
-    for (int row = 0; row < (int)lines.size(); row++) {
-        int cy = oy + row;
-        if (cy < 0 || cy >= canvas->getRows()) continue;
-        const std::string& line = lines[row];
-        for (int col = 0; col < (int)line.size(); col++) {
-            char ch = line[col];
-            if (ch == ' ' || ch == '\0') continue;  // transparent
-            int cx = ox + col;
-            if (cx < 0 || cx >= canvas->getCols()) continue;
-            PaintCell& cell = canvas->cellAt(cx, cy);
-            cell.textChar = ch;
-            cell.textFg = fg;
-            cell.textBg = bg;
+    const auto lines = figlet::renderLines(text, font, canvas->getCols());
+    if (lines.empty()) return fail("FIGlet render failed (bad font name?).");
+    // Its blanks let what is under them show.
+    for (int y = 0; y < (int)lines.size() && canvas->getY() + y < canvas->getRows(); ++y)
+        for (int x = 0; x < (int)lines[y].size() && canvas->getX() + x < canvas->getCols(); ++x) {
+            if (lines[y][x] == ' ') continue;
+            PaintCell& c = canvas->cellAt(canvas->getX() + x, canvas->getY() + y);
+            c.textChar = lines[y][x];
+            c.textFg = canvas->getFg();
+            c.textBg = canvas->getBg();
         }
-    }
-
-    figletText_ = r.text;
-    figletFont_ = r.font;
-    dirty_ = true;
+    figletText = text;
+    figletFont = font;
+    changed = true;
     canvas->drawView();
 }
 
-TWindow* createPaintWindow(const TRect &bounds)
-{
-    return new TPaintWindow(bounds);
-}
+TWindow* createPaintWindow(const TRect& bounds) { return new TPaintWindow(bounds); }
 
 std::string TPaintWindow::describeState() const {
-    if (!canvas) return "paint window without a canvas";
-    auto lines = ww::splitText(canvas->exportText());
-    int ink = 0;
-    for (auto& s : lines) for (char ch : s) if (ch != ' ') ++ink;
+    int inked = 0;
+    for (auto& s : ww::splitText(canvas->exportText())) for (char ch : s) inked += ch != ' ';
     return "paint canvas " + std::to_string(canvas->getCols()) + "x" + std::to_string(canvas->getRows()) + " with " +
-           std::to_string(ink) + " cells inked" + (filePath_.empty() ? std::string(", not saved") : ", file " + filePath_) +
-           (dirty_ ? ", changed since saved" : "");
+           std::to_string(inked) + " cells inked" + (filePath.empty() ? ", not saved" : ", file " + filePath) +
+           (changed ? ", changed since saved" : "");
 }
 bool TPaintWindow::describeText(std::vector<std::string>& out) const {
-    if (!canvas) return false;
     out = ww::splitText(canvas->exportText());
     return true;
 }

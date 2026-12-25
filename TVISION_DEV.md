@@ -1,6 +1,6 @@
 # Turbo Vision Development Guide
 
-Patterns, porting recipes, and widget cookbook for building with the modern [magicius/tvision](https://github.com/magicius/tvision) C++ library. Learned from porting 20 vintage Borland demos (1991-1996) to arm64 macOS.
+Patterns, porting recipes, and widget cookbook for building with the modern [magiblot/tvision](https://github.com/magiblot/tvision) C++ library. Learned from porting 20 vintage Borland demos (1991-1996) to arm64 macOS.
 
 ---
 

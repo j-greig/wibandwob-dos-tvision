@@ -78,6 +78,7 @@ private:
 
     bool pollOne();
     std::string dispatch(const std::string& line, std::string& cmd);
+    std::string runBatch(const std::string& lines);
 
     // Auth helpers
     bool auth_required() const { return !auth_secret_.empty(); }
@@ -85,3 +86,5 @@ private:
     std::string compute_hmac(const std::string& nonce);
     bool authenticate_connection(int fd);
 };
+// The same line where there is no server (the browser desktop): the registry's commands only.
+std::string run_line_without_socket(TWwdosApp& app, const std::string& line);

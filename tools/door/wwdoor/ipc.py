@@ -2,28 +2,15 @@
 from __future__ import annotations
 
 import json
-import socket
-import urllib.parse
+import sys
+from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parents[2]))
+import deskipc  # noqa: E402
 
 
 def call(sock_path: str, cmd: str, timeout: float = 3.0, **params) -> dict | str:
-    parts = [f"cmd:{cmd}"] + [f"{k}={urllib.parse.quote(str(v), safe='')}" for k, v in params.items()]
-    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    s.settimeout(timeout)
-    try:
-        s.connect(sock_path)
-        s.sendall((" ".join(parts) + "\n").encode())
-        buf = b""
-        while True:
-            chunk = s.recv(65536)
-            if not chunk:
-                break
-            buf += chunk
-            if buf.endswith(b"\n"):
-                break
-    finally:
-        s.close()
-    txt = buf.decode("utf-8", errors="replace").strip()
+    txt = deskipc.send(sock_path, deskipc.line(cmd, **params), timeout=timeout, one_line=True)
     try:
         return json.loads(txt)
     except json.JSONDecodeError:

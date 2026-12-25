@@ -1178,7 +1178,6 @@ bool handleCommand(unsigned short cmd) {
     return true;
 }
 
-bool isCommand(const std::string& name) { return name == "wild" || name.rfind("wild_", 0) == 0; }
 
 std::string command(const std::string& name, const KV& kv) {
     auto has = [&](const char* k) { return kv.find(k) != kv.end(); };

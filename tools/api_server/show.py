@@ -44,19 +44,23 @@ TMP = Path(os.environ.get("WIBWOB_SHOW_TMP", f"/tmp/wwdos-show-{os.getpid()}"))
 
 # ───────────────────────────── IPC helpers ─────────────────────────────
 
-def ipc(cmd: str, kv: Optional[Dict[str, Any]] = None) -> str:
-    """send_cmd without its per-call log lines (glides make hundreds of calls).
-    Retries a dropped socket (BrokenPipe/reset seen under fast typing) up to 3 times."""
+def retrying(call):
+    """Run one IPC call; a dropped socket (BrokenPipe/reset seen under fast typing) is tried up to 3 times more."""
     for attempt in range(4):
         try:
-            with contextlib.redirect_stdout(io.StringIO()):
-                resp = send_cmd(cmd, {k: str(v) for k, v in (kv or {}).items()})
-            return resp or ""
+            return call()
         except OSError:
             if attempt == 3:
                 raise
             time.sleep(0.05 * (attempt + 1))
-    return ""
+
+
+def ipc(cmd: str, kv: Optional[Dict[str, Any]] = None) -> str:
+    """send_cmd without its per-call log lines (glides make hundreds of calls), retried when the socket drops."""
+    def quiet():
+        with contextlib.redirect_stdout(io.StringIO()):
+            return send_cmd(cmd, {k: str(v) for k, v in (kv or {}).items()})
+    return retrying(quiet) or ""
 
 
 def exec_cmd(name: str, **args: Any) -> str:

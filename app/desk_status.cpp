@@ -255,8 +255,6 @@ void shutdown(const std::string& how) {
 #endif
 }
 
-const std::map<std::string, pstatus::Record>& written() { return g_written; }
-
 std::string command(const std::map<std::string, std::string>& kv) {
     auto get = [&](const char* k) { auto it = kv.find(k); return it == kv.end() ? std::string() : it->second; };
     std::string state = get("state");

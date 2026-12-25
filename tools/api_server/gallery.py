@@ -5,18 +5,19 @@ here. `main.py` imports what it needs and stays focused on routing / API plumbin
 
 Adding a new layout algorithm:
   1. Write `_layout_<name>(primers, canvas_w, canvas_h, padding, margin, **opts)`.
-  2. Add it to `ALGO_MAP` at the bottom of this file.
+  2. Add it to `build_algo_map` at the bottom of this file.
   3. Update `GalleryArrangeRequest.algorithm` description in schemas.py.
   4. Verify with a screenshot — zero overlaps, zero oob required.
 
 Constants:
   SHADOW_W / SHADOW_H        — Turbo Vision drop shadow (fixed by TV widget toolkit)
   CANVAS_BOTTOM_EXTRA        — status bar clearance (1 row)
-  DEFAULT_MARGIN             — default gap from canvas edge (1 char)
 """
 from __future__ import annotations
 
+import glob
 import math
+import os
 
 # ─── Gallery constants ────────────────────────────────────────────────────────
 
@@ -27,11 +28,6 @@ SHADOW_H = 1   # chars — shadow extends this many rows BELOW the window
 # The TV status bar occupies the last row of the canvas as reported by /state.
 # Add 1 extra row of clearance at the bottom so windows don't sit on top of it.
 CANVAS_BOTTOM_EXTRA = 1
-
-# Default margin: 1 char gap between the shadow edge and the canvas edge.
-# Aligns left edges with the 'F' of the 'File' menu item (col 2 in TV).
-# Pass margin= to gallery/arrange to override (0 = flush, 2 = spacious, etc.)
-DEFAULT_MARGIN = 1
 
 # ─── Measurement helpers ──────────────────────────────────────────────────────
 
@@ -92,6 +88,28 @@ def _get_primer_metadata(path: str) -> dict:
     if path not in _primer_meta_cache:
         _primer_meta_cache[path] = _measure_primer(path)
     return _primer_meta_cache[path]
+
+
+def primer_files() -> list[str]:
+    """Every primer file: modules-private, then modules, then the old app/primers. The first of a name wins."""
+    seen: set = set()
+    out = []
+    for folder in _primer_dirs():
+        for path in sorted(glob.glob(os.path.join(folder, "*.txt"))):
+            if os.path.basename(path) not in seen:
+                seen.add(os.path.basename(path))
+                out.append(path)
+    return out
+
+
+def find_primer(filename: str) -> str | None:
+    return next((p for p in (os.path.join(d, filename) for d in _primer_dirs()) if os.path.isfile(p)), None)
+
+
+def _primer_dirs() -> list[str]:
+    modules = [os.path.join(base, m, "primers") for base in ("modules-private", "modules") if os.path.isdir(base)
+               for m in sorted(os.listdir(base))]
+    return [d for d in modules + [os.path.join("app", "primers")] if os.path.isdir(d)]
 
 
 # ─── Layout helpers ───────────────────────────────────────────────────────────
@@ -257,6 +275,33 @@ def _layout_masonry_horizontal(
     return placements
 
 
+def _guillotine(pieces: list[dict], canvas_w: int, canvas_h: int, margin: int, gap: int) -> list[dict]:
+    """Place pieces in the order given, each at the top left of the smallest free rectangle that holds it and
+    its gap; what is left of that rectangle is cut into a strip to the right and a strip below."""
+    free = [_usable(canvas_w, canvas_h, margin)]
+    placements: list[dict] = []
+    for piece in pieces:
+        pw, ph = piece["width"] + gap, piece["height"] + gap
+        fits = [r for r in free if r[2] >= pw and r[3] >= ph]
+        if not fits:
+            continue
+        best = min(fits, key=lambda r: r[2] * r[3])
+        rx, ry, rw, rh = best
+        placements.append({"filename": piece["filename"], "x": rx, "y": ry,
+                           "width": piece["width"], "height": piece["height"]})
+        free.remove(best)
+        if rw > pw:
+            free.append((rx + pw, ry, rw - pw, ph))
+        if rh > ph:
+            free.append((rx, ry + ph, rw, rh - ph))
+        free.sort(key=lambda r: (r[1], r[0]))
+    return placements
+
+
+def _by_area(pieces: list[dict]) -> list[dict]:
+    return sorted(pieces, key=lambda p: p["width"] * p["height"], reverse=True)
+
+
 def _layout_packery(
     primers: list[dict],
     canvas_w: int,
@@ -264,52 +309,9 @@ def _layout_packery(
     padding: int = 2,
     margin: int = 1,
 ) -> list[dict]:
-    """2D guillotine bin-pack (Packery / Jake Gordon style).
-
-    Maintains a live list of free rectangles. For each item (largest-area first):
-      1. Find the best-fit free rect (smallest area that still fits).
-      2. Place item at top-left of that rect.
-      3. Guillotine-cut remainder into right strip + bottom strip.
-    """
-    ux, uy, uw, uh = _usable(canvas_w, canvas_h, margin)
-    pieces = _prep_pieces(primers, uw, uh)
-    if not pieces:
-        return []
-
-    pieces.sort(key=lambda p: p["width"] * p["height"], reverse=True)
-    free: list[tuple[int, int, int, int]] = [(ux, uy, uw, uh)]
-
-    placements: list[dict] = []
-    for piece in pieces:
-        pw, ph = piece["width"], piece["height"]
-        pw_p, ph_p = pw + padding, ph + padding
-
-        best: tuple[int, int, int, int] | None = None
-        best_area = float("inf")
-        for rect in free:
-            rx, ry, rw, rh = rect
-            if rw >= pw_p and rh >= ph_p:
-                area = rw * rh
-                if area < best_area:
-                    best_area = area
-                    best = rect
-
-        if best is None:
-            continue
-
-        rx, ry, rw, rh = best
-        placements.append({"filename": piece["filename"], "x": rx, "y": ry,
-                           "width": pw, "height": ph})
-        free.remove(best)
-        right_w = rw - pw_p
-        if right_w > 0:
-            free.append((rx + pw_p, ry, right_w, ph_p))
-        below_h = rh - ph_p
-        if below_h > 0:
-            free.append((rx, ry + ph_p, rw, below_h))
-        free.sort(key=lambda r: (r[1], r[0]))
-
-    return placements
+    """2D guillotine bin-pack (Packery / Jake Gordon style), largest area first."""
+    pieces = _prep_pieces(primers, *_usable(canvas_w, canvas_h, margin)[2:])
+    return _guillotine(_by_area(pieces), canvas_w, canvas_h, margin, padding)
 
 
 def _layout_cells_by_row(
@@ -351,50 +353,12 @@ def _layout_poetry(
     margin: int = 1,
 ) -> list[dict]:
     """Organic gallery: packery + extra breathing room + wide/tall interleave."""
-    pieces_raw = _prep_pieces(primers, *_usable(canvas_w, canvas_h, margin)[2:])
-    wide  = sorted([p for p in pieces_raw if p["width"] >= p["height"]],
-                   key=lambda p: p["width"] * p["height"], reverse=True)
-    tall  = sorted([p for p in pieces_raw if p["width"] < p["height"]],
-                   key=lambda p: p["width"] * p["height"], reverse=True)
-    interleaved: list[dict] = []
-    for a, b in zip(wide, tall):
-        interleaved.extend([a, b])
-    interleaved.extend(wide[len(tall):])
-    interleaved.extend(tall[len(wide):])
-
-    ux, uy, uw, uh = _usable(canvas_w, canvas_h, margin)
-    poetry_pad = padding * 2
-    free: list[tuple[int, int, int, int]] = [(ux, uy, uw, uh)]
-    placements: list[dict] = []
-
-    for piece in interleaved:
-        pw, ph   = piece["width"], piece["height"]
-        pw_p, ph_p = pw + poetry_pad, ph + poetry_pad
-
-        best: tuple[int, int, int, int] | None = None
-        best_area = float("inf")
-        for rect in free:
-            rx, ry, rw, rh = rect
-            if rw >= pw_p and rh >= ph_p:
-                area = rw * rh
-                if area < best_area:
-                    best_area = area
-                    best = rect
-
-        if best is None:
-            continue
-
-        rx, ry, rw, rh = best
-        placements.append({"filename": piece["filename"], "x": rx, "y": ry,
-                           "width": pw, "height": ph})
-        free.remove(best)
-        if (rw - pw_p) > 0:
-            free.append((rx + pw_p, ry, rw - pw_p, ph_p))
-        if (rh - ph_p) > 0:
-            free.append((rx, ry + ph_p, rw, rh - ph_p))
-        free.sort(key=lambda r: (r[1], r[0]))
-
-    return placements
+    pieces = _prep_pieces(primers, *_usable(canvas_w, canvas_h, margin)[2:])
+    wide = _by_area([p for p in pieces if p["width"] >= p["height"]])
+    tall = _by_area([p for p in pieces if p["width"] < p["height"]])
+    paired = [p for pair in zip(wide, tall) for p in pair]
+    paired += wide[len(tall):] + tall[len(wide):]
+    return _guillotine(paired, canvas_w, canvas_h, margin, padding * 2)
 
 
 # ─── Stamp / pixel-font layout ────────────────────────────────────────────────
@@ -701,15 +665,6 @@ def _layout_cluster(
         {**p, "x": p["x"] + offset_x, "y": p["y"] + offset_y}
         for p in flipped
     ]
-
-
-# ─── Back-compat aliases ──────────────────────────────────────────────────────
-
-def _masonry_layout(primers, canvas_w, canvas_h, padding=2, margin=1, n_cols=None, clamp=False):
-    return _layout_masonry(primers, canvas_w, canvas_h, padding, margin, n_cols, clamp)
-
-def _poetry_layout(primers, canvas_w, canvas_h, padding=2):
-    return _layout_poetry(primers, canvas_w, canvas_h, padding)
 
 
 # ─── Algorithm dispatch map ───────────────────────────────────────────────────

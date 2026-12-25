@@ -48,7 +48,7 @@ crash leaves the previous version. Two desktops started with the same `WWDOS_HOM
 
 `closed=running` is written at waking and replaced by `clean` when the app ends through Exit (File > Exit, Alt+X, the
 status line), on SIGTERM (a shutdown) and on SIGHUP (the terminal closed, `tmux kill-server`): on a signal the app
-writes the self from `idle()` and then quits. A waking that is killed outright (SIGKILL, the power lost) leaves
+writes the self from `idle()` and then quits, ending an open dialog, menu or drag on its way. A waking that is killed outright (SIGKILL, the power lost) leaves
 `running`, and the next boot says so. Dates are in the form a period directory listing used: day, DD-MM-YYYY, HH:MM, local time.
 
 ### DESK.TXT

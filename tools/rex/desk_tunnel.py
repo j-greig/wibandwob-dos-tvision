@@ -18,13 +18,14 @@ import json
 import os
 import shutil
 import signal
-import socket
 import subprocess
 import sys
 import time
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.append(os.path.join(ROOT, "tools"))
+import deskipc  # noqa: E402
 
 
 def rex(server, *args, check=True):
@@ -47,14 +48,9 @@ def wait_ready(process, local_socket, api, timeout):
             sys.exit(f"rex forward new stopped with status {process.returncode}")
         try:
             if local_socket:
-                with socket.socket(socket.AF_UNIX) as conn:
-                    conn.settimeout(1)
-                    conn.connect(local_socket)
-                    conn.sendall(b"cmd:get_canvas_size\n")
-                    with conn.makefile("rb") as stream:
-                        canvas = json.loads(stream.readline(4096))
-                    if not canvas.get("width"):
-                        raise ValueError("no desk canvas")
+                canvas = json.loads(deskipc.send(local_socket, "cmd:get_canvas_size", timeout=1, one_line=True))
+                if not canvas.get("width"):
+                    raise ValueError("no desk canvas")
             if api:
                 with urllib.request.urlopen(api + "/state", timeout=1) as response:
                     if "windows" not in json.load(response):

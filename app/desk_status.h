@@ -44,9 +44,6 @@ void shutdown(const std::string& how);
 // desk_status: no args reads the records; state= (with id=, kind=, msg=, title=, progress=) reports.
 std::string command(const std::map<std::string, std::string>& kv);
 
-// What was written last (for tests and describe): id -> record.
-const std::map<std::string, pstatus::Record>& written();
-
 }  // namespace deskstatus
 
 #endif

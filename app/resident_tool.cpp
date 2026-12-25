@@ -507,8 +507,7 @@ bool runSection(Machine& m, int s) {
     for (int steps = 0; steps < 5000; ++steps) {
         if (pc < 0 || pc >= (int)m.prog.lines.size()) return true;
         m.pc = pc;
-        Run r{m};
-        r.t = &m.prog.lines[pc];
+        Run r{m, &m.prog.lines[pc], 0, ""};
         int next = -1;
         r.statement(next);
         if (r.err.empty() && r.i < r.t->size()) r.err = "unexpected " + r.peek().s;

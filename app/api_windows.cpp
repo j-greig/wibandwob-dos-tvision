@@ -1,0 +1,317 @@
+// The api_* functions about any window, by id: what is open, where it is, its title, colour and text.
+// command_registry.cpp and api_ipc.cpp declare them.
+
+#define Uses_TFrame
+#define Uses_TScrollBar
+#include "wwdos_app.h"
+
+#include "core/json_utils.h"
+#include "describe.h"
+#include "desk_mosh.h"
+#include "ega_theme.h"
+#include "figlet_text_view.h"
+#include "pan_mode.h"
+#include "text_editor_view.h"
+#include "transparent_text_view.h"
+#include "tvterm_view.h"
+#include "window_type_registry.h"
+#include "windows/frame_animation_window.h"
+
+#include <algorithm>
+#include <cstdlib>
+#include <sstream>
+
+// --- Ids ---
+
+std::string TWwdosApp::idOf(TWindow* w) const
+{
+    auto it = winToId.find(w);
+    return it == winToId.end() ? std::string() : it->second;
+}
+
+std::string TWwdosApp::assignId(TWindow* w)
+{
+    std::string id = "w" + std::to_string(apiIdCounter++);
+    winToId[w] = id;
+    idToWin[id] = w;
+    return id;
+}
+
+std::string TWwdosApp::registerWindow(TWindow* w, bool emit_event)
+{
+    if (!w) return std::string();
+    lastRegisteredWindowId_ = idOf(w);
+    if (!lastRegisteredWindowId_.empty()) return lastRegisteredWindowId_;
+    lastRegisteredWindowId_ = assignId(w);
+    ww::forgetWindow(w);  // a new window never inherits a closed one's colour
+    if (emit_event) publishWindowEvent("state_changed", lastRegisteredWindowId_);
+    return lastRegisteredWindowId_;
+}
+
+void TWwdosApp::forgetWindow(TWindow* w)
+{
+    ww::forgetWindow(w);
+    idToWin.erase(idOf(w));
+    winToId.erase(w);
+}
+
+void TWwdosApp::forgetClosedWindows()
+{
+    const std::vector<TWindow*> open = ww::deskWindows();
+    std::vector<TWindow*> closed;
+    for (const auto& known : winToId)
+        if (std::find(open.begin(), open.end(), known.first) == open.end()) closed.push_back(known.first);
+    for (TWindow* w : closed) forgetWindow(w);
+}
+
+// Closed windows lose their ids first, so the pointer returned is a live window. Windows nobody
+// registered (dialogs) get theirs here, without an event.
+TWindow* TWwdosApp::findWindowById(const std::string& id)
+{
+    forgetClosedWindows();
+    for (TWindow* w : ww::deskWindows())
+        if (!winToId.count(w)) assignId(w);
+    auto it = idToWin.find(id);
+    return it == idToWin.end() ? nullptr : it->second;
+}
+
+void TWwdosApp::publishWindowEvent(const char* type, const std::string& id)
+{
+    if (ipcServer) ipcServer->publish_event(type, "{\"id\":\"" + id + "\"}");
+}
+
+std::string api_take_last_registered_window_id(TWwdosApp& app)
+{
+    std::string out;
+    out.swap(app.lastRegisteredWindowId_);
+    return out;
+}
+
+const char* windowTypeName(TWindow* w)
+{
+    if (deskmosh::isShard(w)) return "mosh_shard";
+    const auto& specs = all_window_type_specs();
+    for (const auto& spec : specs)
+        if (spec.is(w)) return spec.type;
+    return specs.empty() ? "test_pattern" : specs.front().type;   // the first entry stands for a type of its own
+}
+
+// --- What is open ---
+
+std::string api_get_state(TWwdosApp& app)
+{
+    app.forgetClosedWindows();
+    const TPoint camera = pan::offset();
+
+    std::ostringstream json;
+    json << "{\"theme_variant\":\"" << ww::themeName(ww::theme()) << "\",\"windows\":[";
+    int z = 0;
+    for (TWindow* w : ww::deskWindows()) {   // front to back
+        const std::string id = app.registerWindow(w, false);
+        // A terminal window's shown title comes from getTitle() (fixed title or program title).
+        const char* title = w->title;
+        if (auto* tw = dynamic_cast<TWibWobTerminalWindow*>(w)) title = tw->getTitle(0);
+        json << (z ? "," : "") << "{\"id\":\"" << id << "\",\"type\":\"" << windowTypeName(w)
+             << "\",\"x\":" << w->origin.x << ",\"y\":" << w->origin.y
+             << ",\"world_x\":" << (w->origin.x + camera.x) << ",\"world_y\":" << (w->origin.y + camera.y)
+             << ",\"w\":" << w->size.x << ",\"h\":" << w->size.y << ",\"z\":" << z
+             << ",\"focused\":" << (w == app.deskTop->current ? "true" : "false")
+             << ",\"title\":\"" << json_escape(title ? title : "") << "\"";
+        // The file behind a window: another desk needs it to open the same one.
+        std::string path;
+        if (auto* text = dynamic_cast<TTransparentTextWindow*>(w)) path = text->getFilePath();
+        else if (auto* player = dynamic_cast<TFrameAnimationWindow*>(w)) path = player->getFilePath();
+        if (!path.empty()) json << ",\"path\":\"" << json_escape(path) << "\"";
+        const ww::WinColour colour = ww::windowColour(w);
+        if (colour.bg >= 0) json << ",\"colour\":\"" << ww::colourName(colour.bg) << "\"";
+        if (colour.ink >= 0) json << ",\"ink\":" << colour.ink;
+        json << "}";
+        ++z;
+    }
+    json << "],\"pan\":{\"x\":" << camera.x << ",\"y\":" << camera.y << "},\"chat_log\":[";
+    bool first = true;
+    for (const auto& entry : app.chatLog_) {
+        json << (first ? "" : ",") << "{\"seq\":" << entry.seq << ",\"sender\":\"" << json_escape(entry.sender)
+             << "\",\"text\":\"" << json_escape(entry.text) << "\"}";
+        first = false;
+    }
+    json << "]}";
+    return json.str();
+}
+
+// The lines a window's model holds, for checking what input produced.
+std::string api_window_text(TWwdosApp& app, const std::string& id)
+{
+    TWindow* w = app.findWindowById(id);
+    if (!w) return "err window not found";
+    std::string state, cls;
+    std::vector<std::string> lines;
+    bool model = false;
+    if (!ww::describeWindow(w, state, lines, model, cls) || !model)
+        return "err no text in this window's model (its cells are its text: look_read)";
+    std::string out = "{\"id\":\"" + id + "\",\"type\":\"" + windowTypeName(w) + "\",\"lines\":[";
+    for (size_t i = 0; i < lines.size(); ++i) out += (i ? ",\"" : "\"") + json_escape(lines[i]) + "\"";
+    return out + "]}";
+}
+
+// --- Place and order ---
+
+static const char* const kNoWindow = "{\"error\":\"Window not found\"}";
+static const char* const kDone = "{\"success\":true}";
+
+// locate() clamps to TWindow's 16x6 minimum. Windows smaller than that (cursor
+// sprites, shape-layout pixels) keep their exact size by bypassing the clamp.
+static void relocateExact(TWindow* w, TRect r) {
+    TPoint mn, mx;
+    w->sizeLimits(mn, mx);
+    TPoint sz = r.b - r.a;
+    // Larger than the desk is allowed too: the desk is a viewport (docs/pan-mode.md).
+    if (sz.x >= mn.x && sz.y >= mn.y && sz.x <= mx.x && sz.y <= mx.y) { w->locate(r); return; }
+    if (sz.x < 1 || sz.y < 1) return;
+    bool vis = (w->state & sfVisible) != 0;
+    if (vis) w->hide();
+    TRect rr = r;
+    w->changeBounds(rr);
+    if (vis) w->show();
+}
+
+std::string api_move_window(TWwdosApp& app, const std::string& id, int x, int y)
+{
+    TWindow* w = app.findWindowById(id);
+    if (!w) return kNoWindow;
+    relocateExact(w, TRect(x, y, x + w->size.x, y + w->size.y));
+    app.publishWindowEvent("state_changed", id);
+    return kDone;
+}
+
+std::string api_resize_window(TWwdosApp& app, const std::string& id, int width, int height)
+{
+    TWindow* w = app.findWindowById(id);
+    if (!w) return kNoWindow;
+    const TPoint at = w->origin;
+    relocateExact(w, TRect(at.x, at.y, at.x + width, at.y + height));
+    app.publishWindowEvent("state_changed", id);
+    return kDone;
+}
+
+// Scrolls any window that has a vertical scroll bar. Lines count from 1; to= wins over by=; neither only reads.
+std::string api_scroll_window(TWwdosApp& app, const std::string& id, const std::string& to, const std::string& by)
+{
+    TWindow* w = app.findWindowById(id);
+    if (!w) return kNoWindow;
+
+    TScrollBar* bar = nullptr;
+    w->forEach([](TView* v, void* found) {
+        auto* b = dynamic_cast<TScrollBar*>(v);
+        if (b && b->size.x == 1) *static_cast<TScrollBar**>(found) = b;
+    }, &bar);
+    if (!bar) return "{\"error\":\"Window has no vertical scroll bar\"}";
+
+    if (!to.empty()) bar->setValue(bar->minVal + std::atoi(to.c_str()) - 1);
+    else if (!by.empty()) bar->setValue(bar->value + std::atoi(by.c_str()));
+    return "{\"success\":true,\"line\":" + std::to_string(bar->value - bar->minVal + 1) +
+           ",\"last\":" + std::to_string(bar->maxVal - bar->minVal + 1) + "}";
+}
+
+std::string api_raise_window(TWwdosApp& app, const std::string& id)
+{
+    TWindow* w = app.findWindowById(id);
+    if (!w) return kNoWindow;
+    w->select();   // to the front, with the focus
+    return kDone;
+}
+std::string api_focus_window(TWwdosApp& app, const std::string& id) { return api_raise_window(app, id); }
+
+std::string api_lower_window(TWwdosApp& app, const std::string& id)
+{
+    TWindow* w = app.findWindowById(id);
+    if (!w) return kNoWindow;
+    if (app.deskTop->background) w->putInFrontOf(app.deskTop->background);
+    return kDone;
+}
+
+std::string api_close_window(TWwdosApp& app, const std::string& id)
+{
+    TWindow* w = app.findWindowById(id);
+    if (!w) return kNoWindow;
+    auto open = [w] {
+        const std::vector<TWindow*> all = ww::deskWindows();
+        return std::find(all.begin(), all.end(), w) != all.end();
+    };
+    w->close();
+    if (open()) {   // it refused (valid(cmClose) failed): a caller's close is final
+        if (w->owner) w->owner->remove(w);
+        TObject::destroy(w);
+        if (open()) return "{\"error\":\"Close failed\"}";
+    }
+    app.forgetWindow(w);
+    app.publishWindowEvent("window_closed", id);
+    app.publishWindowEvent("state_changed", id);
+    return kDone;
+}
+
+void api_cascade(TWwdosApp& app) { app.cascade(); }
+void api_tile(TWwdosApp& app) { app.tile(); }
+void api_close_all(TWwdosApp& app) { app.closeAll(); }
+void api_screenshot(TWwdosApp& app) { app.takeScreenshot(false); }
+void api_set_pattern_mode(TWwdosApp&, const std::string& mode) { USE_CONTINUOUS_PATTERN = mode == "continuous"; }
+
+// --- Looks ---
+
+std::string api_window_shadow(TWwdosApp& app, const std::string& id, bool on)
+{
+    TWindow* w = app.findWindowById(id);
+    if (!w) return "err window not found";
+    w->setState(sfShadow, on);
+    w->owner->drawView();   // the desk under the shadow
+    return "ok";
+}
+
+std::string api_window_title(TWwdosApp& app, const std::string& id, const std::string& title)
+{
+    TWindow* w = app.findWindowById(id);
+    if (!w) return "err window not found";
+    // A terminal window owns its title buffer; give it a fixed title instead.
+    if (auto* tw = dynamic_cast<TWibWobTerminalWindow*>(w)) {
+        tw->setFixedTitle(title);
+        return "ok";
+    }
+    delete[] (char*) w->title;
+    w->title = title.empty() ? nullptr : newStr(title);
+    if (w->frame) w->frame->drawView();
+    return "ok";
+}
+
+// Per-window colour: colour = blue|cyan|grey|black|magenta|red|green|brown (or
+// "default" to clear), ink = 0-15. Primer, text, figlet and editor windows take both
+// (frame family + content). Other windows take blue|cyan|grey as their frame palette.
+std::string api_window_colour(TWwdosApp& app, const std::string& id,
+                              const std::string& colour, const std::string& ink) {
+    TWindow* w = app.findWindowById(id);
+    if (!w) return "err window not found";
+    ww::WinColour c = ww::windowColour(w);
+    if (colour == "default" || colour == "none") {
+        c = ww::WinColour{};
+    } else if (!colour.empty()) {
+        int bg = ww::colourIndex(colour);
+        if (bg < 0) return "err unknown colour (blue|cyan|grey|black|magenta|red|green|brown)";
+        c.bg = bg;
+    }
+    if (!ink.empty()) {
+        char* end = nullptr;
+        long v = std::strtol(ink.c_str(), &end, 10);
+        if (!end || *end || v < 0 || v > 15) return "err ink must be 0-15";
+        c.ink = (int)v;
+    }
+    bool rich = dynamic_cast<TFrameAnimationWindow*>(w) || dynamic_cast<TFigletTextWindow*>(w)
+             || dynamic_cast<TTransparentTextWindow*>(w) || dynamic_cast<TTextEditorWindow*>(w);
+    ww::setWindowColour(w, c);
+    if (!rich) {
+        if (c.bg == 1 || c.bg < 0) w->palette = wpBlueWindow;
+        else if (c.bg == 3) w->palette = wpCyanWindow;
+        else if (c.bg == 7) w->palette = wpGrayWindow;
+        else return "err this window type takes blue|cyan|grey only";
+    }
+    ww::redrawDeep(w);
+    return "ok";
+}

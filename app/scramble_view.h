@@ -9,17 +9,13 @@
 #define SCRAMBLE_VIEW_H
 
 #define Uses_TRect
-#define Uses_TView
-#define Uses_TDrawBuffer
-#define Uses_TEvent
 #define Uses_TWindow
 #define Uses_TFrame
-#define Uses_TKeys
 #define Uses_TProgram
 #define Uses_TDeskTop
 #define Uses_TBackground
+#include "chat_parts.h"
 #include "describe.h"
-#include <tvision/tv.h>
 
 #include <string>
 #include <vector>
@@ -100,7 +96,6 @@ private:
     void stopTimer();
 
     // Helpers
-    std::vector<std::string> wordWrap(const std::string& text, int width) const;
     void resetIdleTimer();
 
     // Cat art data
@@ -131,20 +126,14 @@ public:
     virtual void draw() override;
 
     void addMessage(const std::string& sender, const std::string& text);
-    void clear();
     const std::vector<ScrambleMessage>& getMessages() const { return messages; }
 
 private:
+    struct Line { std::string text; bool isSender; };
     std::vector<ScrambleMessage> messages;
+    std::vector<Line> lines;
 
-    struct WrappedLine {
-        std::string text;
-        bool isSenderLine;
-    };
-    std::vector<WrappedLine> wrappedLines;
-
-    void rebuildWrappedLines();
-
+    void rebuild();
 };
 
 /*---------------------------------------------------------*/
@@ -155,14 +144,10 @@ class TScrambleInputView : public TView
 {
 public:
     TScrambleInputView(const TRect& bounds);
-    virtual ~TScrambleInputView();
 
     virtual void draw() override;
     virtual void handleEvent(TEvent& event) override;
     virtual void setState(ushort aState, Boolean enable) override;
-
-    std::string getCurrentInput() const { return currentInput; }
-    void clearInput();
 
     // Callback when user presses Enter
     std::function<void(const std::string&)> onSubmit;
@@ -172,16 +157,10 @@ public:
     bool isThinking() const { return thinking; }
 
 private:
-    std::string currentInput;
-    int cursorPos;
+    ww::LineEdit input;
+    ww::Blink cursor{*this};
     bool thinking = false;
     int spinnerFrame = 0;
-
-    // Cursor blink
-    bool cursorVisible;
-    void* cursorTimerId;
-    void startCursorBlink();
-    void stopCursorBlink();
 };
 
 /*---------------------------------------------------------*/

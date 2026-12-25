@@ -29,7 +29,7 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
-from rexdesk import Desk, DEFAULT_BIN, rex  # noqa: E402
+from rexdesk import Desk, DEFAULT_BIN  # noqa: E402
 
 PRIMERS = os.path.join(ROOT, "modules", "example-primers", "primers")
 SEEDS = ["wibwob-faces.txt", "geometry-cube.txt", "void-crawler.txt", "mycelium-net.txt", "spore-colony.txt"]

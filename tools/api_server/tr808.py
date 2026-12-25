@@ -21,6 +21,7 @@ from typing import Any, Dict, Optional
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict
 
+from .. import deskipc
 from .ipc_client import get_sock_path, send_cmd
 
 RELAYED = ("tr808_step", "tr808_transport")
@@ -81,10 +82,7 @@ class Relay:
             self.stop.wait(1.0)
 
     def _session(self) -> None:
-        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        s.settimeout(2.0)
-        try:
-            s.connect(get_sock_path())
+        with deskipc.connect(get_sock_path(), 2.0) as s:
             s.sendall(b"cmd:subscribe_events\n")
             buf = b""
             while not self.stop.is_set():
@@ -98,8 +96,6 @@ class Relay:
                 while b"\n" in buf:
                     line, buf = buf.split(b"\n", 1)
                     self._line(line)
-        finally:
-            s.close()
 
     def _line(self, line: bytes) -> None:
         try:

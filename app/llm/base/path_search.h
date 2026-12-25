@@ -9,6 +9,8 @@
 #ifndef WIBWOB_PATH_SEARCH_H
 #define WIBWOB_PATH_SEARCH_H
 
+#include <cstdlib>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -45,5 +47,16 @@ inline std::string ww_find_first_existing_upwards(const std::vector<std::string>
     return "";
 }
 
-#endif // WIBWOB_PATH_SEARCH_H
+// The first executable called name on PATH, or "".
+inline std::string ww_find_on_path(const std::string& name) {
+    const char* env = std::getenv("PATH");
+    std::istringstream dirs(env ? env : "");
+    std::string dir;
+    while (std::getline(dirs, dir, ':')) {
+        const std::string candidate = dir + "/" + name;
+        if (!dir.empty() && access(candidate.c_str(), X_OK) == 0) return candidate;
+    }
+    return "";
+}
 
+#endif // WIBWOB_PATH_SEARCH_H

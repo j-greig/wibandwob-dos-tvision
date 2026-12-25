@@ -9,7 +9,6 @@ import json
 import os
 import tempfile
 
-import pytest
 
 
 # Workspace JSON format contract (from TWwdosApp::buildWorkspaceJson)

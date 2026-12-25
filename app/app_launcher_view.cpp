@@ -1,509 +1,199 @@
-/*---------------------------------------------------------*/
-/*   app_launcher_view.cpp — Applications folder browser   */
-/*   macOS Finder-style app launcher for WibWob-DOS        */
-/*---------------------------------------------------------*/
-
-#define Uses_TWindow
-#define Uses_TView
-#define Uses_TScrollBar
-#define Uses_TDrawBuffer
 #define Uses_TKeys
-#define Uses_TEvent
-#define Uses_TRect
-#include <tvision/tv.h>
-
 #include "app_launcher_view.h"
-#include <algorithm>
-#include <cstring>
 
-// ── Command IDs (must match wwdos_app.cpp) ──
-// We reference these via the AppEntry.command field.
+#include "ui/tab_bar.h"
 
-// ── Palette ──
-// Index 1: normal bg
-// Index 2: normal text
-// Index 3: icon glyph
-// Index 4: focused bg
-// Index 5: focused text
-// Index 6: focused icon
-// Index 7: category bar
-// Index 8: category selected
+using art::ink;
 
-#define cpAppGrid "\x08\x09\x0A\x0B\x0C\x0D\x0E\x0F"
+namespace {
 
-// Internal command for category change
-static const ushort cmCategoryChanged = 9900;
-// Internal command for launching selected app
-static const ushort cmLaunchApp = 9901;
+const ushort cmCategoryChanged = 9900;
 
-// ═══════════════════════════════════════════════════
-//  TCategoryBar
-// ═══════════════════════════════════════════════════
+// The app's own command numbers (wwdos_app.cpp).
+enum : ushort {
+    cmNewPaintCanvas = 113, cmTextEditor = 130, cmVerseField = 138, cmOrbitField = 150, cmMyceliumField = 151,
+    cmTorusField = 152, cmCubeField = 153, cmMonsterPortal = 154, cmBrowser = 170, cmScrambleCat = 180,
+    cmMicropolisAscii = 213, cmOpenTerminal = 214, cmQuadra = 215, cmSnake = 216, cmRogue = 217,
+    cmDeepSignal = 219, cmAsciiGallery = 234
+};
 
-constexpr const char* TCategoryBar::categories[];
+const std::vector<std::string> kCategories = {"All", "Games", "Tools", "Creative", "Demos"};
 
-TCategoryBar::TCategoryBar(const TRect& bounds)
-    : TView(bounds), selected(0)
-{
-    eventMask |= evMouseDown | evKeyDown;
-}
+struct App {
+    std::string name, icon;     // the icon is one glyph
+    const char *category, *description;
+    ushort command;
+};
+const App kApps[] = {
+    {"Micropolis", "⏚", "games", "City builder sim", cmMicropolisAscii},
+    {"Quadra", "■", "games", "Falling blocks", cmQuadra},
+    {"Snake", "≈", "games", "Classic snake", cmSnake},
+    {"WibWob Rogue", "☠", "games", "Dungeon crawler", cmRogue},
+    {"Deep Signal", "◉", "games", "Space scanner", cmDeepSignal},
+    {"Text Editor", "✎", "tools", "Edit text files", cmTextEditor},
+    {"Browser", "⌐", "tools", "Web browser", cmBrowser},
+    {"Terminal", ">_", "tools", "Shell terminal", cmOpenTerminal},
+    {"ASCII Gallery", "▣", "tools", "Browse primers", cmAsciiGallery},
+    {"Paint Canvas", "♥", "creative", "Draw & paint", cmNewPaintCanvas},
+    {"Scramble Cat", "♠", "creative", "AI chat cat", cmScrambleCat},
+    {"Verse Field", "∞", "demos", "Generative art", cmVerseField},
+    {"Orbit Field", "○", "demos", "Orbital patterns", cmOrbitField},
+    {"Mycelium", "•", "demos", "Growing network", cmMyceliumField},
+    {"Torus Field", "◎", "demos", "Torus geometry", cmTorusField},
+    {"Cube Spinner", "◆", "demos", "3D cube", cmCubeField},
+    {"Monster Portal", "★", "demos", "Monster generator", cmMonsterPortal},
+};
 
-void TCategoryBar::draw()
-{
-    TDrawBuffer buf;
+const int kCellW = 20, kCellH = 4;
 
-    TColorAttr normal = TColorAttr(TColorRGB(180, 180, 180), TColorRGB(30, 30, 40));
-    TColorAttr sel    = TColorAttr(TColorRGB(255, 255, 255), TColorRGB(0, 80, 160));
+} // namespace
 
-    buf.moveChar(0, ' ', normal, size.x);
-
-    int x = 1;
-    for (int i = 0; i < NUM_CATEGORIES; i++) {
-        TColorAttr attr = (i == selected) ? sel : normal;
-        const char* label = categories[i];
-        int len = (int)strlen(label);
-
-        // Pad: " Label "
-        if (x < size.x) buf.moveChar(x, ' ', attr, 1);
-        x++;
-        if (x + len <= size.x) buf.moveStr(x, label, attr);
-        x += len;
-        if (x < size.x) buf.moveChar(x, ' ', attr, 1);
-        x++;
-        // Gap
-        x++;
+class TAppGridView : public TView {
+public:
+    TAppGridView(const TRect& bounds, TScrollBar* bar) : TView(bounds), bar(bar) {
+        eventMask |= evMouseDown | evKeyDown | evBroadcast;
+        growMode = gfGrowHiX | gfGrowHiY;
+        options |= ofSelectable | ofFirstClick;
+        setFilter("");
     }
 
-    writeLine(0, 0, size.x, 1, buf);
-}
+    void setFilter(const std::string& name) {       // "" is every category
+        category = name;
+        shown.clear();
+        for (const App& app : kApps) if (name.empty() || name == app.category) shown.push_back(&app);
+        focused = std::min(focused, (int)shown.size() - 1);
+        top = 0;
+        syncBar();
+        drawView();
+    }
 
-void TCategoryBar::handleEvent(TEvent& event)
-{
-    TView::handleEvent(event);
+    void draw() override;
+    void handleEvent(TEvent& event) override;
 
-    if (event.what == evMouseDown) {
-        // Figure out which category was clicked
-        int x = 1;
-        for (int i = 0; i < NUM_CATEGORIES; i++) {
-            int len = (int)strlen(categories[i]) + 2; // " Label "
-            if (event.mouse.where.x >= x && event.mouse.where.x < x + len) {
-                if (i != selected) {
-                    selected = i;
-                    drawView();
-                    // Notify parent
-                    TEvent notify;
-                    notify.what = evCommand;
-                    notify.message.command = cmCategoryChanged;
-                    notify.message.infoInt = i;
-                    putEvent(notify);
-                }
-                clearEvent(event);
-                return;
+    std::vector<const App*> shown;
+    std::string category;
+    int focused {0};
+
+private:
+    int columns() const { return std::max(1, size.x / kCellW); }
+    void syncBar() {
+        const int rows = ((int)shown.size() + columns() - 1) / columns(), page = size.y / kCellH;
+        bar->setParams(top, 0, std::max(0, rows - page), page, 1);
+    }
+    void focusOn(int index);
+    void launch();
+
+    int top {0};                // a row of the grid
+    TScrollBar* bar;
+};
+
+void TAppGridView::draw() {
+    for (int y = 0; y < size.y; ++y) {
+        TDrawBuffer b;
+        b.moveChar(0, ' ', ink(0x282832, 0x14141C), size.x);
+        for (int column = 0; column < columns(); ++column) {
+            const int index = (top + y / kCellH) * columns() + column, x = column * kCellW;
+            if (index >= (int)shown.size()) break;
+            const App& app = *shown[index];
+            const bool chosen = index == focused;
+            const uint32_t back = chosen ? 0x003C82 : 0x14141C;
+            if (chosen) b.moveChar(x, ' ', ink(0x282832, back), std::min(kCellW, size.x - x));
+            if (y % kCellH == 1) {
+                b.moveStr(x + 1, app.icon, ink(chosen ? 0x82D2FF : 0x64B4FF, back));
+                b.moveStr(x + 1 + (int)app.icon.size(), " " + app.name.substr(0, kCellW - 5), ink(chosen ? 0xFFFFFF : 0xC8C8D2, back));
+            } else if (y % kCellH == 2) {
+                b.moveStr(x + 1, TStringView(app.description).substr(0, kCellW - 2), ink(chosen ? 0xC8C8DC : 0x787882, back));
             }
-            x += len + 1;
         }
+        writeLine(0, y, size.x, 1, b);
     }
-
-    // Tab/number key handling moved to TAppLauncherWindow::handleEvent
 }
 
-// ═══════════════════════════════════════════════════
-//  TAppGridView
-// ═══════════════════════════════════════════════════
-
-TAppGridView::TAppGridView(const TRect& bounds, TScrollBar* aVScrollBar)
-    : TView(bounds), focused(0), scrollOffset(0), vScrollBar(aVScrollBar)
-{
-    eventMask |= evMouseDown | evKeyDown | evBroadcast;
-    growMode = gfGrowHiX | gfGrowHiY;
-    options |= ofSelectable | ofFirstClick;
-    rebuildFilter();
-}
-
-int TAppGridView::cols() const
-{
-    int c = size.x / CELL_W;
-    return c < 1 ? 1 : c;
-}
-
-int TAppGridView::rows() const
-{
-    int n = (int)filtered.size();
-    int c = cols();
-    return (n + c - 1) / c;
-}
-
-int TAppGridView::visibleRows() const
-{
-    return size.y / CELL_H;
-}
-
-void TAppGridView::rebuildFilter()
-{
-    filtered.clear();
-    for (int i = 0; i < (int)allApps.size(); i++) {
-        if (currentFilter.empty() || allApps[i].category == currentFilter)
-            filtered.push_back(i);
-    }
-    if (focused >= (int)filtered.size())
-        focused = filtered.empty() ? 0 : (int)filtered.size() - 1;
-    scrollOffset = 0;
-    adjustScrollBar();
-}
-
-void TAppGridView::setFilter(const std::string& category)
-{
-    currentFilter = category;
-    rebuildFilter();
+void TAppGridView::focusOn(int index) {
+    focused = index;
+    const int row = focused / columns(), page = size.y / kCellH;
+    if (row < top) top = row;
+    else if (row >= top + page) top = row - page + 1;
+    syncBar();
     drawView();
 }
 
-void TAppGridView::adjustScrollBar()
-{
-    if (vScrollBar) {
-        int total = rows();
-        int vis = visibleRows();
-        vScrollBar->setParams(scrollOffset, 0, total > vis ? total - vis : 0, vis, 1);
-    }
+void TAppGridView::launch() {
+    TEvent e {};
+    e.what = evCommand;
+    e.message.command = shown[focused]->command;
+    putEvent(e);
 }
 
-void TAppGridView::ensureFocusVisible()
-{
-    int c = cols();
-    int focusRow = focused / c;
-    int vis = visibleRows();
-
-    if (focusRow < scrollOffset)
-        scrollOffset = focusRow;
-    else if (focusRow >= scrollOffset + vis)
-        scrollOffset = focusRow - vis + 1;
-
-    adjustScrollBar();
-}
-
-const AppEntry* TAppGridView::focusedApp() const
-{
-    if (focused >= 0 && focused < (int)filtered.size())
-        return &allApps[filtered[focused]];
-    return nullptr;
-}
-
-TPalette& TAppGridView::getPalette() const
-{
-    static TPalette palette(cpAppGrid, sizeof(cpAppGrid) - 1);
-    return palette;
-}
-
-void TAppGridView::draw()
-{
-    TDrawBuffer buf;
-
-    TColorAttr bgAttr     = TColorAttr(TColorRGB(40, 40, 50),   TColorRGB(20, 20, 28));
-    TColorAttr nameAttr   = TColorAttr(TColorRGB(200, 200, 210), TColorRGB(20, 20, 28));
-    TColorAttr iconAttr   = TColorAttr(TColorRGB(100, 180, 255), TColorRGB(20, 20, 28));
-    TColorAttr descAttr   = TColorAttr(TColorRGB(120, 120, 130), TColorRGB(20, 20, 28));
-
-    TColorAttr focBg      = TColorAttr(TColorRGB(40, 40, 50),   TColorRGB(0, 60, 130));
-    TColorAttr focName    = TColorAttr(TColorRGB(255, 255, 255), TColorRGB(0, 60, 130));
-    TColorAttr focIcon    = TColorAttr(TColorRGB(130, 210, 255), TColorRGB(0, 60, 130));
-    TColorAttr focDesc    = TColorAttr(TColorRGB(200, 200, 220), TColorRGB(0, 60, 130));
-
-    int c = cols();
-
-    for (int y = 0; y < size.y; y++) {
-        buf.moveChar(0, ' ', bgAttr, size.x);
-
-        int gridRow = scrollOffset + y / CELL_H;
-        int cellLine = y % CELL_H;
-
-        for (int col = 0; col < c; col++) {
-            int idx = gridRow * c + col;
-            if (idx < 0 || idx >= (int)filtered.size()) continue;
-
-            const AppEntry& app = allApps[filtered[idx]];
-            bool isFocused = (idx == focused);
-            int cellX = col * CELL_W;
-
-            TColorAttr bg   = isFocused ? focBg   : bgAttr;
-            TColorAttr name = isFocused ? focName  : nameAttr;
-            TColorAttr icon = isFocused ? focIcon  : iconAttr;
-            TColorAttr desc = isFocused ? focDesc  : descAttr;
-
-            // Fill cell background
-            if (isFocused && cellX < size.x) {
-                int fillW = CELL_W < (size.x - cellX) ? CELL_W : (size.x - cellX);
-                buf.moveChar(cellX, ' ', bg, fillW);
-            }
-
-            switch (cellLine) {
-                case 0: // top padding / separator
-                    break;
-                case 1: { // icon + name: "🐍 Snake"
-                    std::string line = app.icon + " " + app.name;
-                    if ((int)line.size() > CELL_W - 2) line.resize(CELL_W - 2);
-                    // Draw icon chars
-                    if (cellX + 1 < size.x && app.icon.size() >= 2) {
-                        buf.moveStr(cellX + 1, app.icon.c_str(), icon);
-                        std::string nm = " " + app.name;
-                        if ((int)nm.size() > CELL_W - 4) nm.resize(CELL_W - 4);
-                        buf.moveStr(cellX + 1 + (int)app.icon.size(), nm.c_str(), name);
-                    }
-                    break;
-                }
-                case 2: { // description
-                    std::string d = app.description;
-                    if ((int)d.size() > CELL_W - 2) d.resize(CELL_W - 2);
-                    if (cellX + 1 < size.x)
-                        buf.moveStr(cellX + 1, d.c_str(), desc);
-                    break;
-                }
-                case 3: // bottom padding
-                    break;
-            }
-        }
-
-        writeLine(0, y, size.x, 1, buf);
-    }
-}
-
-void TAppGridView::handleEvent(TEvent& event)
-{
+void TAppGridView::handleEvent(TEvent& event) {
     TView::handleEvent(event);
-
+    const int count = (int)shown.size(), across = columns();
     if (event.what == evKeyDown) {
-        int c = cols();
-        int n = (int)filtered.size();
-        if (n == 0) return;
-
-        int oldFocused = focused;
-        bool handled = true;
-
+        int to = focused;
         switch (event.keyDown.keyCode) {
-            case kbLeft:
-                if (focused > 0) focused--;
-                break;
-            case kbRight:
-                if (focused < n - 1) focused++;
-                break;
-            case kbUp:
-                if (focused >= c) focused -= c;
-                break;
-            case kbDown:
-                if (focused + c < n) focused += c;
-                break;
-            case kbHome:
-                focused = 0;
-                break;
-            case kbEnd:
-                focused = n - 1;
-                break;
-            case kbEnter: {
-                // Launch the focused app
-                const AppEntry* app = focusedApp();
-                if (app && app->command) {
-                    TEvent launch;
-                    launch.what = evCommand;
-                    launch.message.command = app->command;
-                    launch.message.infoPtr = nullptr;
-                    putEvent(launch);
-                }
-                clearEvent(event);
-                return;
-            }
-            default:
-                handled = false;
-                break;
+            case kbLeft:  --to; break;
+            case kbRight: ++to; break;
+            case kbUp:    to -= across; break;
+            case kbDown:  to += across; break;
+            case kbHome:  to = 0; break;
+            case kbEnd:   to = count - 1; break;
+            case kbEnter: launch(); break;
+            default: return;
         }
-
-        if (handled) {
-            if (focused != oldFocused) {
-                ensureFocusVisible();
-                drawView();
-            }
-            clearEvent(event);
+        if (to != focused && to >= 0 && to < count) focusOn(to);
+    } else if (event.what == evMouseDown) {
+        const TPoint at = makeLocal(event.mouse.where);
+        const int index = (top + at.y / kCellH) * across + at.x / kCellW;
+        if (at.x / kCellW < across && index >= 0 && index < count) {
+            if (index == focused && (event.mouse.eventFlags & meDoubleClick)) launch();
+            focusOn(index);
         }
-    }
-
-    if (event.what == evMouseDown) {
-        int c = cols();
-        int col = event.mouse.where.x / CELL_W;
-        int row = scrollOffset + event.mouse.where.y / CELL_H;
-        int idx = row * c + col;
-        if (idx >= 0 && idx < (int)filtered.size()) {
-            if (idx == focused && event.mouse.eventFlags & meDoubleClick) {
-                // Double-click = launch
-                const AppEntry* app = focusedApp();
-                if (app && app->command) {
-                    TEvent launch;
-                    launch.what = evCommand;
-                    launch.message.command = app->command;
-                    launch.message.infoPtr = nullptr;
-                    putEvent(launch);
-                }
-            }
-            focused = idx;
-            ensureFocusVisible();
-            drawView();
-        }
-        clearEvent(event);
-    }
+    } else return;
+    clearEvent(event);
 }
-
-// ═══════════════════════════════════════════════════
-//  TAppLauncherWindow
-// ═══════════════════════════════════════════════════
-
-// Command IDs — must match wwdos_app.cpp
-static const ushort cmNewPaintCanvas   = 113;
-static const ushort cmTextEditor       = 130;
-static const ushort cmVerseField       = 138;
-static const ushort cmOrbitField       = 150;
-static const ushort cmMyceliumField    = 151;
-static const ushort cmTorusField       = 152;
-static const ushort cmCubeField        = 153;
-static const ushort cmMonsterPortal    = 154;
-static const ushort cmBrowser          = 170;
-static const ushort cmScrambleCat      = 180;
-static const ushort cmMicropolisAscii  = 213;
-static const ushort cmOpenTerminal     = 214;
-static const ushort cmQuadra           = 215;
-static const ushort cmSnake            = 216;
-static const ushort cmRogue            = 217;
-static const ushort cmDeepSignal       = 219;
-static const ushort cmAsciiGallery     = 234;
 
 TAppLauncherWindow::TAppLauncherWindow(const TRect& bounds)
-    : TWindowInit(&TAppLauncherWindow::initFrame),
-      TWindow(bounds, "Applications", 0)
-{
-    flags = wfMove | wfGrow | wfClose | wfZoom;
+    : TWindowInit(&TWindow::initFrame), TWindow(bounds, "Applications", wnNoNumber) {
     growMode = gfGrowAll;
-
-    TRect interior = getExtent();
-    interior.grow(-1, -1);
-
-    // Category bar at top
-    TRect catRect(interior.a.x, interior.a.y, interior.b.x, interior.a.y + 1);
-    categoryBar = new TCategoryBar(catRect);
-    insert(categoryBar);
-
-    // Scrollbar
-    TRect sbRect(interior.b.x - 1, interior.a.y + 2, interior.b.x, interior.b.y);
-    TScrollBar* sb = new TScrollBar(sbRect);
-    insert(sb);
-
-    // Grid view
-    TRect gridRect(interior.a.x, interior.a.y + 2, interior.b.x - 1, interior.b.y);
-    grid = new TAppGridView(gridRect, sb);
-    populateApps();
-    grid->rebuildFilter();
-    insert(grid);
-
-    // Separator line between category bar and grid will be drawn by the grid
+    TRect r = getExtent();
+    r.grow(-1, -1);
+    const TTabBar::Look look = {ink(0xB4B4B4, 0x1E1E28), ink(0xFFFFFF, 0x0050A0), ink(0xB4B4B4, 0x1E1E28), {}};
+    insert(tabs = new TTabBar(TRect(r.a.x, r.a.y, r.b.x, r.a.y + 1), kCategories, look, cmCategoryChanged));
+    auto* bar = new TScrollBar(TRect(r.b.x - 1, r.a.y + 2, r.b.x, r.b.y));
+    insert(bar);
+    insert(grid = new TAppGridView(TRect(r.a.x, r.a.y + 2, r.b.x - 1, r.b.y), bar));
 }
 
-void TAppLauncherWindow::populateApps()
-{
-    auto& apps = grid->allApps;
-    apps.clear();
-
-    // ── Games ──
-    apps.push_back({"open_micropolis", "Micropolis",     "\xE2\x8F\x9A", "games",    "City builder sim", cmMicropolisAscii});
-    apps.push_back({"open_quadra",     "Quadra",         "\xE2\x96\xA0", "games",    "Falling blocks",   cmQuadra});
-    apps.push_back({"open_snake",      "Snake",          "\xE2\x89\x88", "games",    "Classic snake",    cmSnake});
-    apps.push_back({"open_rogue",      "WibWob Rogue",   "\xE2\x98\xA0", "games",    "Dungeon crawler",  cmRogue});
-    apps.push_back({"open_deep_signal","Deep Signal",    "\xE2\x97\x89", "games",    "Space scanner",    cmDeepSignal});
-
-    // ── Tools ──
-    apps.push_back({"open_editor",     "Text Editor",    "\xE2\x9C\x8E", "tools",    "Edit text files",  cmTextEditor});
-    apps.push_back({"open_browser",    "Browser",        "\xE2\x8C\x90", "tools",    "Web browser",      cmBrowser});
-    apps.push_back({"open_terminal",   "Terminal",       "\x3E\x5F",     "tools",    "Shell terminal",   cmOpenTerminal});
-    apps.push_back({"open_gallery",    "ASCII Gallery",  "\xE2\x96\xA3", "tools",    "Browse primers",   cmAsciiGallery});
-
-    // ── Creative ──
-    apps.push_back({"open_paint",      "Paint Canvas",   "\xE2\x99\xA5", "creative", "Draw & paint",     cmNewPaintCanvas});
-    apps.push_back({"open_scramble",   "Scramble Cat",   "\xE2\x99\xA0", "creative", "AI chat cat",      cmScrambleCat});
-
-    // ── Demos (generative art) ──
-    apps.push_back({"open_verse",      "Verse Field",    "\xE2\x88\x9E", "demos",    "Generative art",   cmVerseField});
-    apps.push_back({"open_orbit",      "Orbit Field",    "\xE2\x97\x8B", "demos",    "Orbital patterns",  cmOrbitField});
-    apps.push_back({"open_mycelium",   "Mycelium",       "\xE2\x80\xA2", "demos",    "Growing network",   cmMyceliumField});
-    apps.push_back({"open_torus",      "Torus Field",    "\xE2\x97\x8E", "demos",    "Torus geometry",    cmTorusField});
-    apps.push_back({"open_cube",       "Cube Spinner",   "\xE2\x97\x86", "demos",    "3D cube",           cmCubeField});
-    apps.push_back({"open_portal",     "Monster Portal", "\xE2\x98\x85", "demos",    "Monster generator",cmMonsterPortal});
+void TAppLauncherWindow::showCategory() {
+    std::string name = tabs->selected ? kCategories[tabs->selected] : "";
+    if (!name.empty()) name[0] += 'a' - 'A';
+    grid->setFilter(name);
 }
 
-void TAppLauncherWindow::handleEvent(TEvent& event)
-{
+// Tab, Shift+Tab and 1 to 5 change the category, whatever has the focus.
+void TAppLauncherWindow::handleEvent(TEvent& event) {
     if (event.what == evCommand && event.message.command == cmCategoryChanged) {
-        int cat = event.message.infoInt;
-        if (cat == 0) {
-            grid->setFilter("");
-        } else {
-            const char* cats[] = {"", "games", "tools", "creative", "demos"};
-            grid->setFilter(cats[cat]);
-        }
-        clearEvent(event);
-        return;
-    }
-
-    // Intercept Tab/Shift-Tab and number keys 1-5 for category switching
-    // before child views can eat them
-    if (event.what == evKeyDown) {
-        bool changed = false;
-        int newCat = categoryBar->selected;
-
-        switch (event.keyDown.keyCode) {
-            case kbTab:
-                newCat = (newCat + 1) % TCategoryBar::NUM_CATEGORIES;
-                changed = true;
-                break;
-            case kbShiftTab:
-                newCat = (newCat + TCategoryBar::NUM_CATEGORIES - 1) % TCategoryBar::NUM_CATEGORIES;
-                changed = true;
-                break;
-            default: {
-                // Number keys 1-5
-                char ch = event.keyDown.charScan.charCode;
-                if (ch >= '1' && ch <= '5') {
-                    newCat = ch - '1';
-                    changed = true;
-                }
-                break;
-            }
-        }
-
-        if (changed) {
-            categoryBar->selected = newCat;
-            categoryBar->drawView();
-            const char* cats[] = {"", "games", "tools", "creative", "demos"};
-            grid->setFilter(cats[newCat]);
-            clearEvent(event);
-            return;
-        }
-    }
-
-    TWindow::handleEvent(event);
-}
-
-TWindow* createAppLauncherWindow(const TRect& bounds)
-{
-    return new TAppLauncherWindow(bounds);
+        showCategory();
+    } else if (event.what == evKeyDown) {
+        const int count = tabs->count();
+        int tab = event.keyDown.charScan.charCode - '1';
+        if (event.keyDown.keyCode == kbTab) tab = (tabs->selected + 1) % count;
+        else if (event.keyDown.keyCode == kbShiftTab) tab = (tabs->selected + count - 1) % count;
+        if (tab < 0 || tab >= count) return TWindow::handleEvent(event);
+        tabs->choose(tab);
+        showCategory();
+    } else return TWindow::handleEvent(event);
+    clearEvent(event);
 }
 
 std::string TAppLauncherWindow::describeState() const {
-    if (!grid) return "app launcher";
-    const AppEntry* f = grid->focusedApp();
-    return "app launcher showing " + std::to_string(grid->filtered.size()) + " of " + std::to_string(grid->allApps.size()) +
-           " apps" + (grid->currentFilter.empty() ? std::string("") : " in " + grid->currentFilter) +
-           (f ? "; " + f->name + " is highlighted" : std::string(""));
+    return "app launcher showing " + std::to_string(grid->shown.size()) + " of " + std::to_string(sizeof(kApps) / sizeof(kApps[0])) +
+           " apps" + (grid->category.empty() ? "" : " in " + grid->category) + "; " + grid->shown[grid->focused]->name + " is highlighted";
 }
 bool TAppLauncherWindow::describeText(std::vector<std::string>& out) const {
     out.clear();
-    if (!grid) return false;
-    for (int i : grid->filtered) {
-        const AppEntry& a = grid->allApps[i];
-        out.push_back(a.name + " (" + a.category + "): " + a.description);
-    }
+    for (const App* a : grid->shown) out.push_back(a->name + " (" + a->category + "): " + a->description);
     return true;
 }
+
+TWindow* createAppLauncherWindow(const TRect& bounds) { return new TAppLauncherWindow(bounds); }

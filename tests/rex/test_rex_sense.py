@@ -14,17 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 from rexdesk import Desk, rex, rex_bin  # noqa: E402
-from isolated_rex import isolated_rex
-
-
-def wait(pred, timeout=6.0):
-    t0 = time.time()
-    while time.time() - t0 < timeout:
-        v = pred()
-        if v:
-            return v
-        time.sleep(0.1)
-    return pred()
+from isolated_rex import isolated_rex, wait  # noqa: E402
 
 
 class RexSense(unittest.TestCase):

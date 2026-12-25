@@ -100,10 +100,6 @@ double amt() { return g_set.amount / 100.0; }
 
 // ---------------------------------------------------------------- colours
 
-int lumOf(int idx) {
-    uint32_t v = (uint32_t) ww::egaRGB(idx);
-    return (int)(((v >> 16) & 255) * 0.3 + ((v >> 8) & 255) * 0.59 + (v & 255) * 0.11);
-}
 int nearestEga(TColorRGB c) {
     static std::map<uint32_t, int> cache;   // the desktop uses a few dozen colours
     uint32_t v = (uint32_t) c;
@@ -130,8 +126,6 @@ int idxOf(TColor c, bool fg) {
     }
     return fg ? 7 : 0;
 }
-int fgIdx(const TScreenCell& c) { return idxOf(c.attribute.getForeground(), true); }
-int bgIdx(const TScreenCell& c) { return idxOf(c.attribute.getBackground(), false); }
 void setColours(TScreenCell& c, int fg, int bg) {
     c.attribute.setForeground(TColor(ww::egaRGB(imod(fg, 16))));
     c.attribute.setBackground(TColor(ww::egaRGB(imod(bg, 16))));
@@ -438,7 +432,6 @@ void TMoshShard::handleEvent(TEvent& ev) {
 
 struct RealChange {
     bool moved = false; TRect orig, set;
-    bool coloured = false; ww::WinColour origC, setC;
 };
 std::map<TWindow*, RealChange> g_real;
 
@@ -453,10 +446,6 @@ void restoreReal() {
         if (!alive(w)) continue;
         RealChange& c = kv.second;
         if (c.moved && w->getBounds() == c.set) w->locate(c.orig);
-        if (c.coloured) {
-            ww::WinColour now = ww::windowColour(w);
-            if (now.bg == c.setC.bg && now.ink == c.setC.ink) { ww::setWindowColour(w, c.origC); ww::redrawDeep(w); }
-        }
     }
     g_real.clear();
 }
@@ -466,14 +455,6 @@ void resizeReal(TWindow* w, const TRect& r) {
     if (!c.moved) { c.moved = true; c.orig = w->getBounds(); }
     w->locate((TRect&) r);
     c.set = w->getBounds();
-}
-
-void colourReal(TWindow* w, int bg) {
-    RealChange& c = g_real[w];
-    if (!c.coloured) { c.coloured = true; c.origC = ww::windowColour(w); }
-    c.setC = ww::WinColour{bg, -1};
-    ww::setWindowColour(w, c.setC);
-    ww::redrawDeep(w);
 }
 
 // ---------------------------------------------------------------- specs: what each way wants on screen this step
@@ -879,7 +860,6 @@ bool g_screenOn = false;
 int g_screenDepth = 0;
 Grid g_prevShown;          // what the filter showed at the last step
 Grid g_stepShown;          // what it shows during this step
-uint64_t g_screenStep = ~0ull;
 std::vector<std::pair<size_t, TScreenCell>> g_saved;   // index, true cell
 std::vector<TScreenCell> g_wrote;                       // the cell written there
 
@@ -1185,8 +1165,6 @@ void apply(std::vector<Spec>& specs) {
     if (g_repaintAll) { d->redraw(); g_repaintAll = false; }
 }
 
-std::string idOfWin(TWindow* w) { return resident::hooks().idOf ? resident::hooks().idOf(w) : ""; }
-
 // Thrown shards slide, bounce off the desk's edges and slow to a stop.
 void fly(double dt) {
     TDeskTop* d = TProgram::deskTop;
@@ -1268,7 +1246,7 @@ void runStep(const Hit& hitIn, bool beat = true) {
     g_region = regionRect();
     TPoint c = caretPoint();
     g_caret = c;
-    // the real windows themselves: resized to the wrong width (wrap), recoloured (bleed)
+    // the real windows themselves: resized to the wrong width (wrap)
     if (g_set.scope.empty()) {
         if (beat && w == Wrap && hit.kick && amt() > 0.2) {
             int i = 0;

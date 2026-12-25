@@ -25,7 +25,6 @@ void toggle();
 void tick();
 bool paint(int y, TScreenCell* row, int width);     // one row of the floor; false when the sun is off
 
-bool isCommand(const std::string& name);
 std::string command(const std::string& name, const std::map<std::string, std::string>& kv);
 
 }  // namespace sun

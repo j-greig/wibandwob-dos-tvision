@@ -11,9 +11,9 @@ Streams live ASCII art from the `wibandwob-backrooms` CLI into a scrolling TUI w
 - **`BackroomsChannel`** — config struct: theme, primer names (CSV), turns, model, optional inline custom text.
 - **`BackroomsBridge`** — manages the CLI subprocess lifecycle: `fork()`/`exec()` of `npx tsx cli-v3.ts`, non-blocking stdout pipe, `SIGTERM`/`SIGKILL` cleanup.
 - **`TBackroomsTvView`** (`TScroller`) — 50ms timer polls the pipe, appends to a 500-line ring buffer, renders with jet-black background. Status bar shows LIVE/PAUSED/IDLE, theme, turns, primer names, log path.
-- **`TBackroomsTvWindow`** (`TWindow`) — tileable wrapper hosting the view + vertical scrollbar.
+- **`TBackroomsTvWindow`** (`TTileWindow`) — tileable wrapper hosting the view + vertical scrollbar.
 - **`TBackroomsTvDialog`** — config dialog: 3-column list (Available | Preview | Selected), custom primer editor.
-- **`TBktvListBox`** — `TListBox` subclass with shift-select range tracking and configurable broadcast command. Used for both Available and Selected lists.
+- **`TPrimerList`** — `TListBox` with a Shift range that says when its cursor moves. Used for both Available and Selected lists.
 
 ### CLI layer (`wibandwob-backrooms`)
 

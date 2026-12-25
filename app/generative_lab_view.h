@@ -1,162 +1,59 @@
+// Generative Lab: rules that grow a picture, drawn by tools/generative_stream.py, with primers
+// stamped on the canvas first.
 #ifndef GENERATIVE_LAB_VIEW_H
 #define GENERATIVE_LAB_VIEW_H
 
-#define Uses_TView
-#define Uses_TScroller
-#define Uses_TScrollBar
-#define Uses_TWindow
-#define Uses_TDrawBuffer
-#define Uses_TRect
-#define Uses_TEvent
-#define Uses_TKeys
-#include "describe.h"
-#include <tvision/tv.h>
+#include "script_view.h"
 
-#include <string>
-#include <vector>
 #include <map>
 
-// ── Stamp: ASCII art placed on canvas before generation ──
-
 struct GenStamp {
-    std::string path;    // file path (empty if inline text)
-    std::string text;    // inline text (empty if file)
-    int x = 0;
-    int y = 0;
-    bool locked = true;  // true = immune to rules
+    std::string path;
+    int x, y;
+    bool locked;                // the rules leave it alone
 };
 
-// ── Preset names (must match Python PRESET_LIST order) ───
-static const char* kGenPresetNames[] = {
-    "game-of-life", "corners-bleed", "eno-bloom", "coral-reef",
-    "mycelium", "crystal", "tidal", "erosion", "aurora", "spiral-life"
-};
-static const int kGenPresetCount = 10;
-
-static const char* kGenPresetLabels[] = {
-    "Life", "Corners", "Bloom", "Coral",
-    "Mycelium", "Crystal", "Tidal", "Erosion", "Aurora", "Spiral"
-};
-
-// true = binary substrate (grid is half screen size), false = full size
-static const bool kGenPresetIsBinary[] = {
-    true,   // game-of-life
-    false,  // corners-bleed (block)
-    true,   // eno-bloom
-    false,  // coral-reef (contour)
-    true,   // mycelium
-    true,   // crystal
-    false,  // tidal (block)
-    false,  // erosion (contour)
-    false,  // aurora (glyph)
-    false,  // spiral-life (contour)
-};
-
-// ── Bridge: fork/pipe to generative_stream.py ────────────
-
-class GenerativeBridge {
+class TGenerativeLabView : public TScriptView {
 public:
-    GenerativeBridge() = default;
-    ~GenerativeBridge();
-
-    bool start(int width, int height, int seed,
-               const std::string& preset, int maxTicks,
-               const std::string& snapshotPath = "",
-               const std::vector<GenStamp>& stamps = {},
-               bool canvasMode = false);
-    void stop();
-    void pause();
-    void resume();
-    bool isRunning() const { return pid_ > 0; }
-    bool isPaused() const { return paused_; }
-    int pipeFd() const { return pipeFd_; }
-
-private:
-    pid_t pid_ = -1;
-    int pipeFd_ = -1;
-    bool paused_ = false;
-
-    std::string resolveScriptPath();
-};
-
-// ── View ─────────────────────────────────────────────────
-
-class TGenerativeLabView : public TScroller, public ww::Describable {
-public:
+    TGenerativeLabView(const TRect& bounds, TScrollBar* bar);
     std::string describeState() const override;
-    bool describeText(std::vector<std::string>& out) const override;
-    TGenerativeLabView(const TRect& bounds, TScrollBar* vsb);
-    virtual ~TGenerativeLabView();
-
-    virtual void draw() override;
-    virtual void handleEvent(TEvent& ev) override;
-    virtual void setState(ushort aState, Boolean enable) override;
-    virtual void changeBounds(const TRect& bounds) override;
-
-    void launch();
-    void deferLaunch();
-
-    int seed() const { return seed_; }
-    int presetIdx() const { return presetIdx_; }
-    std::string presetName() const;
-
-    // API/IPC control surface — returns JSON response string
-    std::string handleApiAction(const std::string& action,
-                                const std::map<std::string, std::string>& params);
+    // The lab's own commands over IPC; the answer is JSON.
+    std::string handleApiAction(const std::string& action, const std::map<std::string, std::string>& params);
 
 private:
-    void startTimer();
-    void stopTimer();
-    void pollPipe();
-    void processData(const std::string& data);
-    void updateScrollLimit();
-    void scrollToBottom();
-    void relaunch();
-    void debounceRelaunch();
-    void saveToFile();
-    void drawButtonBar(int y);
-    void openStampPicker();
+    std::string arguments() const override;
+    std::string preset() const override;
+    void nextPreset() override;
+    std::vector<Button> buttons() const override;
+    std::string status() const override;
+    std::string heading() const override;
+    bool key(char ch) override;
+
+    std::string info() const;
+    void mutate();
+    void stepOnce();
+    void setSpeed(int ms);
     void clearStamps();
+    void pickStamps();
+    // canvas: the primer is the grid, and the rules work on the drawing itself. It takes one stamp.
+    void addStamps(const std::vector<GenStamp>& more, bool canvas);
+    TPoint grid(bool canvas = false) const;     // the canvas, or half of it for rules that draw in dots
 
-    GenerativeBridge bridge_;
-
-    // Current params
-    int seed_ = 0;
-    int presetIdx_ = 0;   // 0-9 = named presets, 10 = random
-    int maxTicks_ = 2000;
-    std::vector<GenStamp> stamps_;  // primers stamped before generation
-    bool canvasMode_ = false;      // primer IS the grid, rules operate on art
-
-    // Display state
-    std::vector<std::string> lines_;
-    std::vector<std::string> nextFrame_;
-    std::string statusLine_;
-    std::string partial_;
-    bool autoScroll_ = true;
-
-    bool pendingLaunch_ = false;
-    std::string flashMsg_;
-    time_t flashTime_ = 0;
-
-    unsigned periodMs_ = 50;
-    TTimerId timerId_ = 0;
-    TTimerId resizeTimerId_ = 0;
+    int presetIndex {0};        // one past the last is random
+    int maxTicks {2000};
+    std::vector<GenStamp> stamps;
+    bool canvasMode {false};
 };
 
-// ── Window + factory ─────────────────────────────────────
-
-class TGenerativeLabWindow : public TWindow {
+class TGenerativeLabWindow : public TTileWindow {
 public:
-    TGenerativeLabWindow(const TRect& bounds);
-    void setup();
-    virtual void changeBounds(const TRect& b) override;
-    TGenerativeLabView* getView() const { return view_; }
+    explicit TGenerativeLabWindow(const TRect& bounds);
+    TGenerativeLabView* getView() const { return view; }
 
 private:
-    TGenerativeLabView* view_ = nullptr;
+    TGenerativeLabView* view;
 };
 
 TWindow* createGenerativeLabWindow(const TRect& bounds);
-
 
 #endif // GENERATIVE_LAB_VIEW_H

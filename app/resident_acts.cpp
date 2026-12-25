@@ -21,6 +21,7 @@
 #include "resident_senses.h"
 #include "resident_overlay.h"
 #include "desk_mosh.h"
+#include "desk_feature.h"
 
 #include <algorithm>
 #include <chrono>
@@ -729,7 +730,7 @@ bool readOnly(const std::string& name, const KV& kv) {
     // Rule commands (look_mark, resident_hand, window_owner, resident_manners) log
     // themselves through ruleGate; only resident_manners clear=1 is an ordinary act.
     if (name.rfind("look_", 0) == 0 || name == "resident_hand" || name == "window_owner") return true;
-    if (name == "hear" || name == "sound") return true;   // the ears and the stream's state change nothing
+    if (name == "hear" || name == "sound" || name == "warm_spot") return true;   // the ears, the stream's state and the warm spot change nothing
     // The terminal transport logs its own acts with what changed (terminal_transport.cpp).
     if (name == "terminal_state" || name == "terminal_pause" || name == "terminal_resume" || name == "terminal_toggle" || name == "terminal_release") return true;
     if (name == "terminal_status" || (name == "desk_status" && str(kv, "state").empty())) return true;   // OSC 7501 reads
@@ -737,11 +738,14 @@ bool readOnly(const std::string& name, const KV& kv) {
     if (name == "cast_state" || (name == "terminal_record" && (str(kv, "action").empty() || str(kv, "action") == "state"))) return true;
     if (name == "midi") { std::string a = str(kv, "action"); return a.empty() || a == "state" || a == "log"; }
     if (name == "resident_manners") return !has(kv, "clear");
-    return false;
+    std::string line;
+    return ww::featuresSay(name, kv, line) && line.empty();
 }
 
 std::string describeCmd(const std::string& name, const KV& kv) {
-    std::string s = name;
+    std::string s;
+    if (ww::featuresSay(name, kv, s)) return s;   // a feature that keeps its arguments to itself
+    s = name;
     int n = 0;
     for (const auto& p : kv) {
         if (p.first == "id" || p.first == "actor" || p.first == "source" || p.first == "name" || p.first == "window_id")

@@ -14,7 +14,7 @@
 
 #include <vector>
 
-// Must match constants in wwdos_app.cpp
+// The numbers app_commands.h gives them
 static const ushort cmDeskPresetBase = 260;
 static const ushort cmDeskGallery = 271;   // 260..270 are the presets (ega_solid is 270)
 
@@ -37,14 +37,6 @@ void TWibWobBackground::setColor(uchar fg, uchar bg)
     fgColor = fg;
     bgColor = bg;
     useRgb_ = false;
-    drawView();
-}
-
-void TWibWobBackground::setColorRgb(uint32_t fg, uint32_t bg)
-{
-    rgbFg_ = fg;
-    rgbBg_ = bg;
-    useRgb_ = true;
     drawView();
 }
 

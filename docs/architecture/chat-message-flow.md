@@ -10,24 +10,23 @@ sequenceDiagram
     participant PY as FastAPI :8089<br/>(tools/api_server/)
     participant IPC as Unix socket<br/>/tmp/wwdos.sock
     participant REG as command_registry.cpp
-    participant APP as wwdos_app.cpp<br/>api_wibwob_ask()
+    participant APP as api_content.cpp<br/>api_wibwob_ask()
     participant TV as Turbo Vision<br/>main UI thread
     participant WIN as TWibWobWindow<br/>handleEvent()
-    participant MV as TWibWobMessageView<br/>chatHistory_
+    participant MV as TWibWobMessageView<br/>messages
 
     A->>PY: POST /menu/command<br/>{command: wibwob_ask, text: "hi"}
     PY->>IPC: send_cmd("exec_command",<br/>name=wibwob_ask text=hi)
-    Note over IPC: polled by TTestPatternApp::idle()<br/>— always main UI thread
+    Note over IPC: polled by TWwdosApp::idle()<br/>— always main UI thread
     IPC->>REG: exec_registry_command()
     REG->>APP: api_wibwob_ask(app, "hi")
     APP->>APP: findTargetWibWobWindow()<br/>(prefers deskTop->current)
     APP->>WIN: message(chatWin, evBroadcast, 0xF0F0, &text)
-    WIN->>WIN: pendingAsk_ = text<br/>ensureEngineInitialized()
-    Note over WIN: on next cmTimerExpired tick<br/>(every 50ms)
+    WIN->>WIN: queued_.push_back(text, asker)<br/>ensureEngineInitialized()
+    Note over WIN: drainQueue() on the next cmTimerExpired tick<br/>(every 50ms) with no reply in progress
     WIN->>WIN: processUserInput("hi")
     WIN->>MV: addMessage("User", "hi")
-    MV->>MV: recordHistoryMessage()<br/>chatHistory_.push_back()
-    WIN->>MV: startStreamingMessage("")<br/>chatHistory_.push_back(placeholder)
+    WIN->>MV: startStreamingMessage("")<br/>(an empty message, marked is_streaming)
 ```
 
 ## Backward path (LLM reply out)
@@ -36,26 +35,25 @@ sequenceDiagram
 sequenceDiagram
     participant WIN as TWibWobWindow
     participant SDK as ClaudeCodeSDKProvider
-    participant BG as Background reader thread<br/>(processStreamingThread)
-    participant Q as streamQueue<br/>(mutex protected)
-    participant POLL as SDK poll()<br/>main UI thread
-    participant MV as TWibWobMessageView<br/>chatHistory_
+    participant BR as BridgeProcess<br/>(Node, claude_sdk_bridge.js)
+    participant MV as TWibWobMessageView<br/>messages
     participant LOG as logs/chat_*.log<br/>~/.claude/debug/latest
 
-    WIN->>SDK: sendStreamingQuery(input, streamCallback)
-    SDK->>BG: std::thread processStreamingThread()
-    BG->>BG: reads Node.js bridge stdout<br/>(claude CLI / SDK)
-    BG->>Q: enqueue StreamChunks<br/>(under queueMutex)
-    Note over BG: NEVER calls streamCallback directly
-    loop every engine->poll() on timer tick
-        POLL->>Q: dequeue chunks (under queueMutex)
-        POLL->>WIN: streamCallback(chunk) — main thread
+    WIN->>SDK: sendStreamingQuery(input, callback, prompt)
+    SDK->>BR: start(), START_SESSION, then SEND_QUERY<br/>once SESSION_STARTED has come back
+    loop every engine->poll() on the timer tick
+        SDK->>BR: readLine() until no whole line is left<br/>(the pipe does not block)
+        SDK->>WIN: callback(chunk)
     end
-    WIN->>MV: appendToStreamingMessage(chunk.content)<br/>chatHistory_.back().content += chunk
-    WIN->>MV: finishStreamingMessage()<br/>chatHistory_.back().content = final
+    WIN->>MV: appendToStreamingMessage(chunk.content)
+    WIN->>MV: finishStreamingMessage()
     WIN->>LOG: logMessage() → logs/chat_*.log
     Note over LOG: ~/.claude/debug/latest<br/>has raw SDK events + errors
 ```
+
+`AnthropicAPIProvider` and Scramble's engine work the same way with a `CommandPipe`
+(`app/llm/base/command_pipe.h`) around `curl` or `claude -p`: started without blocking, read from `poll()`.
+Which one answers is decided when the question is asked, from `AuthConfig`, never from a kept copy.
 
 ## Reading history back out
 
@@ -65,7 +63,7 @@ sequenceDiagram
     participant PY as FastAPI :8089
     participant IPC as Unix socket
     participant APP as api_get_chat_history()
-    participant MV as TWibWobMessageView<br/>chatHistory_
+    participant MV as TWibWobMessageView<br/>messages
 
     A->>PY: POST /menu/command<br/>{command: get_chat_history}
     PY->>IPC: send_cmd("exec_command",<br/>name=get_chat_history)
@@ -79,25 +77,14 @@ sequenceDiagram
     PY-->>A: {"messages":[...]}
 ```
 
-## Thread map
+## Threads
 
-| Code location | Thread | chatHistory_ access |
-|---|---|---|
-| FastAPI handler | Uvicorn worker | none |
-| `send_cmd()` in controller.py | Uvicorn worker | none |
-| `ApiIpcServer::poll()` | **Main UI thread** | none |
-| `api_wibwob_ask()` | **Main UI thread** | none |
-| `TWibWobWindow::handleEvent()` | **Main UI thread** | none |
-| `processUserInput()` | **Main UI thread** | indirect |
-| `addMessage()` → `recordHistoryMessage()` | **Main UI thread** | **write** |
-| `startStreamingMessage()` | **Main UI thread** | **write** (placeholder) |
-| `processStreamingThread()` (SDK) | Background thread | **none** (queue only) |
-| `ClaudeCodeSDKProvider::poll()` → streamCallback | **Main UI thread** | indirect |
-| `appendToStreamingMessage()` | **Main UI thread** | **write** |
-| `finishStreamingMessage()` | **Main UI thread** | **write** |
-| `api_get_chat_history()` → `getHistoryJson()` | **Main UI thread** | **read** |
+The IPC server, the chat window, the providers and the history all run on the main UI thread, so none of
+them takes a lock. The two exceptions touch no chat state: a cancelled command is reaped (`pclose`) on a
+thread of its own, and replies are spoken (`say`) from another (`app/chat_speech.cpp`).
 
-**No mutex on `chatHistory_`** — safe only because all access is on the main UI thread.
+`get_chat_history` is made from the view's messages when it is asked for. Lines that still wait for the
+reply in progress are left out until they are sent.
 
 ## Log files
 
