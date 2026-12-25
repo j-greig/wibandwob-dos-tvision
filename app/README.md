@@ -50,7 +50,8 @@ The window never exceeds the desktop area and uses sensible minimum dimensions.
 ## Checking a change
 
 - `tests/compare_builds.sh COMMIT` builds that commit beside the working tree and compares every picture window's
-  frames and every command's answer.
+  frames and every command's answer, to good and bad parameters. A mosh step or a clock can fall differently on a
+  busy machine: run it again before believing a small difference.
 - `WWDOS_BIN=<wwdos> python3 tests/resident/test_desk_keeps.py` checks workspaces, screenshots and the recorder.
 
 ## Build System

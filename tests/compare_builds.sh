@@ -1,5 +1,6 @@
 #!/bin/bash
-# Compares this checkout with a commit: what the animated windows draw, and what the desktop answers.
+# Compares this checkout with a commit: what the animated windows draw, what the desktop answers, and what
+# its commands answer to good and bad parameters.
 #   tests/compare_builds.sh [commit]        (default origin/main; about 3 minutes the first time, then 30 seconds)
 # Builds live in ${WWDOS_COMPARE_DIR:-/tmp/wwdos-compare}. Exit 1 when anything differs; the diffs stay there.
 set -e
@@ -41,13 +42,14 @@ record() {   # build directory, name
   tmux -L "$n" kill-server 2>/dev/null || true
   [ "$(cat "$dir/$2.done")" = 0 ] || { echo "view_frames failed for $2"; exit 2; }
   python3 tests/desk_record.py "$1/app/wwdos" "$dir/$2.desk" "$n"
+  python3 tests/command_record.py "$1/app/wwdos" "$dir/$2.commands" "${n}c"   # a closing desk still unlinks its socket
 }
 record "$dir/build-$ref" before & p=$!
 record "$dir/build-now" after
 wait $p
 
 status=0
-for part in views desk; do
+for part in views desk commands; do
   if diff -a "$dir/before.$part" "$dir/after.$part" > "$dir/$part.diff"; then
     echo "$part: the same"
   else

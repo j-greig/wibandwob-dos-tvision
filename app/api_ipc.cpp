@@ -1,13 +1,17 @@
 #define Uses_TEventQueue
 #include <tvision/tv.h>
 
-#include "resident_senses.h"
-#include "resident_teach.h"
-#include "resident_room.h"
 #include "api_ipc.h"
+#include "app_api.h"
+#include "command_params.h"
 #include "command_registry.h"
+#include "core/base64_util.h"
 #include "core/json_utils.h"
 #include "generative_lab_view.h"
+#include "paint/paint_window.h"
+#include "resident_room.h"
+#include "resident_senses.h"
+#include "resident_teach.h"
 #include "room_chat_view.h"
 #include "window_type_registry.h"
 
@@ -38,75 +42,43 @@
 #include <fstream>
 #include <random>
 
+using KV = std::map<std::string, std::string>;
+
 // Percent-decode IPC values (%20 -> space, %0A -> newline, etc.)
 static std::string percent_decode(const std::string& s) {
+    auto hexval = [](char c) {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return 10 + c - 'a';
+        if (c >= 'A' && c <= 'F') return 10 + c - 'A';
+        return -1;
+    };
     std::string out;
     out.reserve(s.size());
     for (size_t i = 0; i < s.size(); ++i) {
-        if (s[i] == '%' && i + 2 < s.size()) {
-            char hi = s[i+1], lo = s[i+2];
-            auto hexval = [](char c) -> int {
-                if (c >= '0' && c <= '9') return c - '0';
-                if (c >= 'a' && c <= 'f') return 10 + c - 'a';
-                if (c >= 'A' && c <= 'F') return 10 + c - 'A';
-                return -1;
-            };
-            int h = hexval(hi), l = hexval(lo);
-            if (h >= 0 && l >= 0) {
-                out += static_cast<char>((h << 4) | l);
-                i += 2;
-                continue;
-            }
-        }
-        out += s[i];
+        int h = -1, l = -1;
+        if (s[i] == '%' && i + 2 < s.size()) { h = hexval(s[i + 1]); l = hexval(s[i + 2]); }
+        if (h >= 0 && l >= 0) { out += static_cast<char>((h << 4) | l); i += 2; }
+        else out += s[i];
     }
     return out;
 }
 
-// Base64 decoding function
-static const std::string base64_chars =
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-    "abcdefghijklmnopqrstuvwxyz"
-    "0123456789+/";
-
-static std::string base64_decode(const std::string& encoded_string) {
-    int in_len = encoded_string.size();
-    int i = 0, j = 0, in_ = 0;
-    unsigned char char_array_4[4], char_array_3[3];
-    std::string ret;
-
-    while (in_len-- && (encoded_string[in_] != '=') &&
-           (isalnum(encoded_string[in_]) || (encoded_string[in_] == '+') || (encoded_string[in_] == '/'))) {
-        char_array_4[i++] = encoded_string[in_]; in_++;
-        if (i == 4) {
-            for (i = 0; i < 4; i++)
-                char_array_4[i] = base64_chars.find(char_array_4[i]);
-
-            char_array_3[0] = (char_array_4[0] << 2) + ((char_array_4[1] & 0x30) >> 4);
-            char_array_3[1] = ((char_array_4[1] & 0xf) << 4) + ((char_array_4[2] & 0x3c) >> 2);
-            char_array_3[2] = ((char_array_4[2] & 0x3) << 6) + char_array_4[3];
-
-            for (i = 0; (i < 3); i++)
-                ret += char_array_3[i];
-            i = 0;
-        }
+// "cmd:<name> key=value ..." into its name and parameters; a word that is neither is dropped.
+static KV parse_line(const std::string& line, std::string& cmd) {
+    KV kv;
+    cmd.clear();
+    std::istringstream words(line);
+    std::string word;
+    while (words >> word) {
+        size_t eq;
+        if (word.rfind("cmd:", 0) == 0) cmd = word.substr(4);
+        else if ((eq = word.find('=')) != std::string::npos) kv[word.substr(0, eq)] = percent_decode(word.substr(eq + 1));
     }
+    return kv;
+}
 
-    if (i) {
-        for (j = i; j < 4; j++)
-            char_array_4[j] = 0;
-
-        for (j = 0; j < 4; j++)
-            char_array_4[j] = base64_chars.find(char_array_4[j]);
-
-        char_array_3[0] = (char_array_4[0] << 2) + ((char_array_4[1] & 0x30) >> 4);
-        char_array_3[1] = ((char_array_4[1] & 0xf) << 4) + ((char_array_4[2] & 0x3c) >> 2);
-        char_array_3[2] = ((char_array_4[2] & 0x3) << 6) + char_array_4[3];
-
-        for (j = 0; (j < i - 1); j++) ret += char_array_3[j];
-    }
-
-    return ret;
+static std::string decode_if_base64(const std::string& value) {   // "base64:<...>", or the text itself
+    return value.rfind("base64:", 0) == 0 ? ww::base64Decode(value.substr(7)) : value;
 }
 
 #ifndef _WIN32
@@ -135,45 +107,6 @@ static bool safe_write(int fd, const void* buf, size_t len) {
     return true;
 }
 #endif
-
-// Include TRect definition
-#define Uses_TRect
-#define Uses_TWindow
-#include <tvision/tv.h>
-
-#include "paint/paint_window.h"
-
-// Forward declarations of helper methods implemented in wwdos_app.cpp.
-// Note: window spawn functions are now in window_type_registry.cpp — not listed here.
-extern void api_cascade(TWwdosApp& app);
-extern void api_tile(TWwdosApp& app);
-extern void api_close_all(TWwdosApp& app);
-extern void api_set_pattern_mode(TWwdosApp& app, const std::string& mode);
-extern void api_save_workspace(TWwdosApp& app);
-extern bool api_save_workspace_path(TWwdosApp& app, const std::string& path);
-extern bool api_open_workspace_path(TWwdosApp& app, const std::string& path);
-extern void api_screenshot(TWwdosApp& app);
-extern std::string api_take_last_registered_window_id(TWwdosApp& app);
-extern std::string api_window_colour(TWwdosApp& app, const std::string& id, const std::string& colour, const std::string& ink);
-extern std::string api_get_state(TWwdosApp& app);
-extern std::string api_move_window(TWwdosApp& app, const std::string& id, int x, int y);
-extern std::string api_resize_window(TWwdosApp& app, const std::string& id, int width, int height);
-extern std::string api_focus_window(TWwdosApp& app, const std::string& id);
-extern std::string api_close_window(TWwdosApp& app, const std::string& id);
-extern std::string api_get_canvas_size(TWwdosApp& app);
-extern void api_spawn_paint(TWwdosApp& app, const TRect* bounds);
-extern TPaintCanvasView* api_find_paint_canvas(TWwdosApp& app, const std::string& id);
-extern TGenerativeLabView* api_find_gen_lab_view(TWwdosApp& app, const std::string& id);
-extern std::string api_room_chat_receive(TWwdosApp& app, const std::string& sender, const std::string& text, const std::string& ts);
-extern std::string api_room_presence(TWwdosApp& app, const std::string& participants_json);
-extern std::string api_get_room_chat_pending(TWwdosApp& app);
-extern std::string api_get_room_chat_display_name(TWwdosApp& app);
-extern std::string api_browser_fetch(TWwdosApp& app, const std::string& url);
-extern std::string api_send_text(TWwdosApp& app, const std::string& id, 
-                                 const std::string& content, const std::string& mode, 
-                                 const std::string& position);
-extern std::string api_send_figlet(TWwdosApp& app, const std::string& id, const std::string& text,
-                                   const std::string& font, int width, const std::string& mode);
 
 // Convert bytes to hex string.
 static std::string bytes_to_hex(const unsigned char* data, size_t len) {
@@ -226,15 +159,7 @@ std::string ApiIpcServer::compute_hmac(const std::string& nonce) {
 bool ApiIpcServer::authenticate_connection(int fd) {
     if (!auth_required()) return true;
 
-    // Ensure the accepted fd is blocking for the auth handshake.
-    int flags = ::fcntl(fd, F_GETFL, 0);
-    if (flags & O_NONBLOCK)
-        ::fcntl(fd, F_SETFL, flags & ~O_NONBLOCK);
-
-    // Set a short read timeout — failed probes must not freeze the TUI event loop.
-    struct timeval tv = {1, 0}; // 1 second
-    ::setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-
+    // pollOne() has given fd a one second read timeout: a failed probe must not freeze the TUI event loop.
     // Send challenge: {"type":"challenge","nonce":"<hex>"}\n
     std::string nonce = generate_nonce();
     std::string challenge = "{\"type\":\"challenge\",\"nonce\":\"" + nonce + "\"}\n";
@@ -303,17 +228,21 @@ bool ApiIpcServer::authenticate_connection(int fd) {
 
 ApiIpcServer::~ApiIpcServer() { stop(); }
 
+static struct sockaddr_un unix_address(const std::string& path) {
+    struct sockaddr_un addr;
+    std::memset(&addr, 0, sizeof(addr));
+    addr.sun_family = AF_UNIX;
+    std::snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", path.c_str());
+    return addr;
+}
+
 // Probe a Unix socket to check if a listener is active.
 // Returns true if a process is listening (connection succeeds).
 static bool probe_socket_live(const std::string& path) {
     int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
     if (fd < 0) return false;
 
-    struct sockaddr_un addr;
-    std::memset(&addr, 0, sizeof(addr));
-    addr.sun_family = AF_UNIX;
-    std::snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", path.c_str());
-
+    struct sockaddr_un addr = unix_address(path);
     bool live = (::connect(fd, (struct sockaddr*)&addr, sizeof(addr)) == 0);
     ::close(fd);
     return live;
@@ -347,10 +276,7 @@ bool ApiIpcServer::start(const std::string& path) {
     int flags = ::fcntl(fd_listen_, F_GETFL, 0);
     ::fcntl(fd_listen_, F_SETFL, flags | O_NONBLOCK);
 
-    struct sockaddr_un addr;
-    std::memset(&addr, 0, sizeof(addr));
-    addr.sun_family = AF_UNIX;
-    std::snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", sock_path_.c_str());
+    struct sockaddr_un addr = unix_address(sock_path_);
     if (::bind(fd_listen_, (struct sockaddr*)&addr, sizeof(addr)) < 0) {
         ::close(fd_listen_);
         fd_listen_ = -1;
@@ -449,20 +375,13 @@ bool ApiIpcServer::pollOne() {
         // Nothing yet: hold the connection; poll() answers when a gesture arrives or the time is up.
         Waiter wt;
         wt.fd = fd;
-        std::istringstream iss(line);
-        std::string tok;
-        int ms = 10000;
-        while (iss >> tok) {
-            auto eq = tok.find('=');
-            if (eq == std::string::npos) continue;
-            std::string k = tok.substr(0, eq), v = percent_decode(tok.substr(eq + 1));
-            if (k == "since") wt.since = std::strtoull(v.c_str(), nullptr, 10);
-            else if (k == "kinds") wt.kinds = v;
-            else if (k == "limit") wt.limit = std::max(1, std::atoi(v.c_str()));
-            else if (k == "ms") ms = std::max(0, std::min(std::atoi(v.c_str()), 60000));
-            else if (k == "actor" && cmd == "room_wait") wt.room = v;
-        }
-        if (cmd == "room_wait" && wt.room.empty()) wt.room = "visitor";
+        const KV kv = parse_line(line, cmd);
+        const Params given(kv);
+        wt.since = std::strtoull(given.str("since").c_str(), nullptr, 10);
+        wt.kinds = given.str("kinds");
+        wt.limit = std::max(1, given.num("limit", wt.limit));
+        int ms = std::max(0, std::min(given.num("ms", 10000), 60000));
+        if (cmd == "room_wait") wt.room = given.str("actor").empty() ? "visitor" : given.str("actor");
         wt.deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
         waiters_.push_back(wt);
         return true;
@@ -510,468 +429,230 @@ bool ApiIpcServer::pollOne() {
 #endif
 }
 
-// One command line -> its response (with trailing newline). `batch` runs many.
-std::string ApiIpcServer::dispatch(const std::string& rawLine, std::string& cmd) {
-    std::string line = rawLine;
-    // Simple trim
-    while (!line.empty() && (line.back()=='\n' || line.back()=='\r' || line.back()==' ')) line.pop_back();
+// ── The socket's own verbs ───────────────────────────────────────────────────
+// Those the registry does not have, and those that answer differently here than by exec_command: other parameter
+// names, "ok" instead of a new window's id, or paint cells taken as they are. Every other registry command is
+// reached by its own name through the registry.
 
-    cmd.clear();
-    std::map<std::string,std::string> kv;
-    {
-        std::istringstream iss(line);
-        std::string tok;
-        while (iss >> tok) {
-            if (tok.rfind("cmd:", 0) == 0) {
-                cmd = tok.substr(4);
-            } else {
-                auto eq = tok.find('=');
-                if (eq != std::string::npos) {
-                    kv[tok.substr(0, eq)] = percent_decode(tok.substr(eq+1));
-                }
-            }
-        }
-    }
+namespace {
 
-    std::string resp = "ok\n";
-    if (cmd == "batch") {
-        // Many commands in one message, run in order in this one tick:
-        // lines=base64:<"cmd:a k=v\ncmd:b k=v\n...">. Returns {"results":["<resp a>","<resp b>",...]}.
-        resident::ipcBegin("batch", kv);
-        std::string payload = kv["lines"];
-        if (payload.rfind("base64:", 0) == 0) payload = base64_decode(payload.substr(7));
-        std::string out = "{\"results\":[";
-        std::istringstream ls(payload);
-        std::string sub;
-        bool first = true;
-        int count = 0;
-        while (std::getline(ls, sub)) {
-            if (sub.empty()) continue;
-            std::string subCmd;
-            std::string r;
-            if (sub.rfind("cmd:batch", 0) == 0 || sub.rfind("cmd:subscribe_events", 0) == 0 || ++count > 200)
-                r = "err not allowed in a batch";
-            else
-                r = dispatch(sub, subCmd);
-            while (!r.empty() && (r.back() == '\n' || r.back() == '\r')) r.pop_back();
-            out += (first ? "\"" : ",\"") + json_escape(r) + "\"";
-            first = false;
-        }
-        out += "]}\n";
-        last_command_time_ = std::chrono::steady_clock::now();
-        resident::ipcEnd("batch", kv, out);
-        return out;
+struct Call : Params {
+    TWwdosApp& app;
+    Call(TWwdosApp& app, const KV& kv) : Params(kv), app(app) {}
+};
+
+struct Verb {
+    const char* name;
+    const char* needs;   // Params::missing, checked before it runs
+    std::string (*run)(Call& c);
+};
+
+template <std::string (*F)(TWwdosApp&)>
+std::string says(Call& c) { return F(c.app); }
+
+std::string execCommand(Call& c) {
+    const std::string name = c.str("name");
+    fprintf(stderr, "[ipc] exec_command name=%s\n", name.c_str());
+    std::string resp = exec_registry_command(c.app, name, c.kv);
+    fprintf(stderr, "[ipc] exec_command result: %.80s\n", resp.c_str());
+    return resp;
+}
+
+std::string createWindow(Call& c) {
+    const std::string type = c.str("type"), colour = c.str("colour"), ink = c.str("ink");
+    const WindowTypeSpec* spec = find_window_type_by_name(type);
+    if (!spec) return resident::unknownWindowType(type);
+    if (!spec->spawnable()) return "err unsupported type";
+    (void)api_take_last_registered_window_id(c.app);   // forget a window registered before this one
+    if (const char* err = spec->open(c.app, c.kv)) return err;
+    std::string id = api_take_last_registered_window_id(c.app);
+    if (id.empty()) return "{\"success\":true}";
+    std::string painted = colour.empty() && ink.empty() ? "" : api_window_colour(c.app, id, colour, ink);
+    return "{\"success\":true,\"id\":\"" + id + "\"" +
+           (painted.rfind("err", 0) == 0 ? ",\"colour_error\":\"" + painted + "\"" : "") + "}";
+}
+
+std::string patternMode(Call& c) {   // continuous|tiled
+    api_set_pattern_mode(c.app, c.str("mode"));
+    return "ok";
+}
+
+std::string openWorkspace(Call& c) {
+    return api_open_workspace_path(c.app, c.str("path")) ? "ok" : "err open workspace failed";
+}
+
+// moves = "id,x,y[,w,h];id,x,y;..." applied in one IPC round trip (glide, fall).
+std::string moveMany(Call& c) {
+    int applied = 0;
+    std::istringstream all(c.str("moves"));
+    std::string item, field;
+    while (std::getline(all, item, ';')) {
+        std::vector<std::string> f;
+        std::istringstream one(item);
+        while (std::getline(one, field, ',')) f.push_back(field);
+        if (f.size() < 3) continue;
+        api_move_window(c.app, f[0], std::atoi(f[1].c_str()), std::atoi(f[2].c_str()));
+        if (f.size() >= 5)
+            api_resize_window(c.app, f[0], std::atoi(f[3].c_str()), std::atoi(f[4].c_str()));
+        ++applied;
     }
-    // Every command below runs as the caller it names (actor=, source=) and is logged as an act.
+    return "{\"success\":true,\"applied\":" + std::to_string(applied) + "}";
+}
+
+std::string exportState(Call& c) {
+    std::string path = c.str("path");
+    if (path.empty()) path = "workspace_state.json";
+    bool ok = api_save_workspace_path(c.app, path);
+    fprintf(stderr, "[ipc] export_state path=%s ok=%s\n", path.c_str(), ok ? "true" : "false");
+    return ok ? "ok" : "err export failed";
+}
+
+std::string importState(Call& c) {
+    const std::string path = c.str("path");
+    std::ifstream in(path.c_str());
+    if (!in.is_open()) return "err cannot open import path";
+    std::stringstream buffer;
+    buffer << in.rdbuf();
+    std::string content = buffer.str();
+    if (content.find("\"version\"") == std::string::npos || content.find("\"windows\"") == std::string::npos)
+        return "err invalid snapshot";
+    if (api_open_workspace_path(c.app, path)) return "ok";
+    // A state snapshot has "rect" where a workspace has "bounds": try it again under that name.
+    if (content.find("\"bounds\"") == std::string::npos)
+        for (size_t pos = 0; (pos = content.find("\"rect\"", pos)) != std::string::npos; pos += 8)
+            content.replace(pos, 6, "\"bounds\"");
+    const std::string tmp = path + ".wwd-import-tmp.json";
+    std::ofstream out(tmp.c_str(), std::ios::out | std::ios::trunc);
+    if (!out.is_open()) return "err cannot write import temp";
+    out << content;
+    out.close();
+    bool ok = api_open_workspace_path(c.app, tmp);
+    ::unlink(tmp.c_str());
+    return ok ? "ok" : "err import apply failed";
+}
+
+template <typename Draw>
+std::string onCanvas(Call& c, Draw draw) {
+    TPaintCanvasView* canvas = api_find_paint_canvas(c.app, c.str("id"));
+    if (!canvas) return "err paint window not found";
+    draw(*canvas);
+    return "ok";
+}
+
+std::string paintCell(Call& c) {
+    return onCanvas(c, [&](TPaintCanvasView& v) { v.putCell(c.num("x"), c.num("y"), c.num("fg", 15), c.num("bg")); });
+}
+std::string paintText(Call& c) {
+    return onCanvas(c, [&](TPaintCanvasView& v) { v.putText(c.num("x"), c.num("y"), c.str("text"), c.num("fg", 15), c.num("bg")); });
+}
+template <void (TPaintCanvasView::*Shape)(int, int, int, int, bool)>
+std::string paintShape(Call& c) {
+    return onCanvas(c, [&](TPaintCanvasView& v) {
+        (v.*Shape)(c.num("x0"), c.num("y0"), c.num("x1"), c.num("y1"), c.str("erase") == "1");
+    });
+}
+
+std::string paintExport(Call& c) {   // into path=, or in the answer
+    std::string text, path = c.str("path");
+    std::string r = onCanvas(c, [&](TPaintCanvasView& v) { text = v.exportText(); });
+    if (r != "ok") return r;
+    if (path.empty()) return "{\"text\":\"" + json_escape(text) + "\"}";
+    std::ofstream out(path.c_str());
+    if (!out.is_open()) return "err cannot write file";
+    out << text;
+    return "ok";
+}
+
+std::string genLab(Call& c) {
+    TGenerativeLabView* view = api_find_gen_lab_view(c.app, c.str("id"));
+    return view ? view->handleApiAction(c.str("action"), c.kv) : "err gen_lab window not found";
+}
+
+const Verb kVerbs[] = {
+    {"get_capabilities", "", [](Call&) { return get_command_capabilities_json(); }},
+    {"get_window_types", "", [](Call&) { return get_window_types_json(); }},
+    {"get_state", "", says<api_get_state>},
+    {"get_canvas_size", "", says<api_get_canvas_size>},
+    {"exec_command", "name!", execCommand},
+    {"create_window", "", createWindow},
+    {"move_window", "id/x/y", [](Call& c) { return api_move_window(c.app, c.str("id"), c.num("x"), c.num("y")); }},
+    {"resize_window", "id/width/height",
+        [](Call& c) { return api_resize_window(c.app, c.str("id"), c.num("width"), c.num("height")); }},
+    {"move_many", "moves", moveMany},
+    {"pattern_mode", "", patternMode},
+    {"open_workspace", "path!", openWorkspace},
+    {"export_state", "", exportState},
+    {"import_state", "path!", importState},
+    {"send_text", "id or content", [](Call& c) {
+        return api_send_text(c.app, c.str("id"), decode_if_base64(c.str("content")), c.str("mode", "append"), c.str("position", "end")); }},
+    {"send_figlet", "id or text", [](Call& c) {
+        return api_send_figlet(c.app, c.str("id"), c.str("text"), c.str("font", "standard"), c.num("width"), c.str("mode", "append")); }},
+    {"room_chat_receive", "text!", [](Call& c) {
+        return api_room_chat_receive(c.app, c.str("sender", "remote"), c.str("text"), normaliseMsgTs(c.str("ts"))); }},
+    {"room_chat_pending", "", says<api_get_room_chat_pending>},
+    {"room_chat_display_name", "", says<api_get_room_chat_display_name>},
+    {"browser_fetch", "url", [](Call& c) { return api_browser_fetch(c.app, c.str("url")); }},
+    {"paint_cell", "id/x/y", paintCell},
+    {"paint_text", "id/x/y/text", paintText},
+    {"paint_line", "id/x0/y0/x1/y1", paintShape<&TPaintCanvasView::putLine>},
+    {"paint_rect", "id/x0/y0/x1/y1", paintShape<&TPaintCanvasView::putRect>},
+    {"paint_export", "id", paintExport},
+    {"gen_lab", "id or action", genLab},
+};
+
+std::string runVerb(TWwdosApp& app, const std::string& cmd, const KV& kv) {
+    for (const Verb& verb : kVerbs) {
+        if (cmd != verb.name) continue;
+        Call c(app, kv);
+        std::string refusal = c.missing(verb.needs);
+        return refusal.empty() ? verb.run(c) : refusal;
+    }
+    for (const auto& c : get_command_capabilities())
+        if (cmd == c.name) return exec_registry_command(app, cmd, kv);
+    return resident::unknownCommand(cmd);
+}
+
+}  // namespace
+
+// Many commands in one message, run in order in this one tick:
+// lines=base64:<"cmd:a k=v\ncmd:b k=v\n...">. Returns {"results":["<resp a>","<resp b>",...]}.
+std::string ApiIpcServer::runBatch(const std::string& lines) {
+    std::string out = "{\"results\":[";
+    std::istringstream in(lines);
+    std::string line, cmd;
+    const char* comma = "";
+    int count = 0;
+    while (std::getline(in, line)) {
+        if (line.empty()) continue;
+        bool allowed = line.rfind("cmd:batch", 0) != 0 && line.rfind("cmd:subscribe_events", 0) != 0 && ++count <= 200;
+        std::string r = allowed ? dispatch(line, cmd) : "err not allowed in a batch";
+        while (!r.empty() && (r.back() == '\n' || r.back() == '\r')) r.pop_back();
+        out += std::string(comma) + "\"" + json_escape(r) + "\"";
+        comma = ",";
+    }
+    last_command_time_ = std::chrono::steady_clock::now();
+    return out + "]}";
+}
+
+// One command line -> its response (with trailing newline). It runs as the caller it names (actor=, source=) and is
+// logged as an act.
+std::string ApiIpcServer::dispatch(const std::string& line, std::string& cmd) {
+    KV kv = parse_line(line, cmd);
     resident::ipcBegin(cmd, kv);
-    // The Laws of Jam: a resident in WITNESS may not act; in FOLLOW it acts only after someone else.
-    const std::string modeRefusal = resident::modeGate(cmd == "exec_command" ? kv["name"] : cmd, kv);
-    if (!modeRefusal.empty()) {
-        resp = modeRefusal + "\n";
-    } else if (cmd == "get_capabilities") {
-        resp = get_command_capabilities_json() + "\n";
-    } else if (cmd == "get_window_types") {
-        resp = get_window_types_json() + "\n";
-    } else if (cmd == "exec_command") {
-        auto it = kv.find("name");
-        if (it == kv.end() || it->second.empty()) {
-            resp = "err missing name\n";
-        } else {
-            fprintf(stderr, "[ipc] exec_command name=%s\n", it->second.c_str());
-            resp = exec_registry_command(*app_, it->second, kv) + "\n";
-            fprintf(stderr, "[ipc] exec_command result: %.80s\n", resp.c_str());
-        }
-    } else if (cmd == "create_window") {
-        const std::string& type = kv["type"];
-        const WindowTypeSpec* spec = find_window_type_by_name(type);
-        if (!spec) {
-            resp = resident::unknownWindowType(type) + "\n";
-        } else if (!spec->spawnable()) {
-            resp = "err unsupported type\n";
-        } else {
-            // Clear any previous create-window ID capture so we can reliably
-            // return the ID for this specific spawn.
-            (void)api_take_last_registered_window_id(*app_);
-            const char* err = spec->open(*app_, kv);
-            if (err) {
-                resp = std::string(err) + "\n";
-            } else {
-                std::string id = api_take_last_registered_window_id(*app_);
-                // Optional window colour (colour=blue|cyan|..., ink=0-15) on creation.
-                auto ci = kv.find("colour"), ii = kv.find("ink");
-                std::string colourErr;
-                if (!id.empty() && ((ci != kv.end() && !ci->second.empty()) ||
-                                    (ii != kv.end() && !ii->second.empty()))) {
-                    std::string r = api_window_colour(*app_, id, ci != kv.end() ? ci->second : "",
-                                                      ii != kv.end() ? ii->second : "");
-                    if (r.rfind("err", 0) == 0) colourErr = r;
-                }
-                if (id.empty()) {
-                    resp = "{\"success\":true}\n";
-                } else if (!colourErr.empty()) {
-                    resp = std::string("{\"success\":true,\"id\":\"") + id + "\",\"colour_error\":\"" + colourErr + "\"}\n";
-                } else {
-                    resp = std::string("{\"success\":true,\"id\":\"") + id + "\"}\n";
-                }
-            }
-        }
-    } else if (cmd == "cascade") {
-        api_cascade(*app_);
-    } else if (cmd == "tile") {
-        api_tile(*app_);
-    } else if (cmd == "close_all") {
-        api_close_all(*app_);
-    } else if (cmd == "pattern_mode") {
-        std::string mode = kv["mode"]; // continuous|tiled
-        api_set_pattern_mode(*app_, mode);
-    } else if (cmd == "save_workspace") {
-        api_save_workspace(*app_);
-    } else if (cmd == "open_workspace") {
-        auto it = kv.find("path");
-        if (it == kv.end() || it->second.empty()) {
-            resp = "err missing path\n";
-        } else {
-            bool ok = api_open_workspace_path(*app_, it->second);
-            fprintf(stderr, "[ipc] open_workspace path=%s ok=%s\n", it->second.c_str(), ok ? "true" : "false");
-            if (!ok)
-                resp = "err open workspace failed\n";
-        }
-    } else if (cmd == "screenshot") {
-        api_screenshot(*app_);
-    } else if (cmd == "get_state") {
-        resp = api_get_state(*app_) + "\n";
-    } else if (cmd == "move_window") {
-        auto id = kv.find("id");
-        auto x_it = kv.find("x");
-        auto y_it = kv.find("y");
-        if (id != kv.end() && x_it != kv.end() && y_it != kv.end()) {
-            int x = std::atoi(x_it->second.c_str());
-            int y = std::atoi(y_it->second.c_str());
-            resp = api_move_window(*app_, id->second, x, y) + "\n";
-        } else {
-            resp = "err missing id/x/y\n";
-        }
-    } else if (cmd == "move_many") {
-        // moves = "id,x,y[,w,h];id,x,y;..." applied in one IPC round trip (glide, fall).
-        auto m = kv.find("moves");
-        if (m == kv.end()) {
-            resp = "err missing moves\n";
-        } else {
-            int applied = 0;
-            std::stringstream all(m->second);
-            std::string item;
-            while (std::getline(all, item, ';')) {
-                std::vector<std::string> f;
-                std::stringstream one(item);
-                std::string tok;
-                while (std::getline(one, tok, ',')) f.push_back(tok);
-                if (f.size() < 3) continue;
-                api_move_window(*app_, f[0], std::atoi(f[1].c_str()), std::atoi(f[2].c_str()));
-                if (f.size() >= 5)
-                    api_resize_window(*app_, f[0], std::atoi(f[3].c_str()), std::atoi(f[4].c_str()));
-                ++applied;
-            }
-            resp = "{\"success\":true,\"applied\":" + std::to_string(applied) + "}\n";
-        }
-    } else if (cmd == "resize_window") {
-        auto id = kv.find("id");
-        auto w_it = kv.find("width");
-        auto h_it = kv.find("height");
-        if (id != kv.end() && w_it != kv.end() && h_it != kv.end()) {
-            int width = std::atoi(w_it->second.c_str());
-            int height = std::atoi(h_it->second.c_str());
-            resp = api_resize_window(*app_, id->second, width, height) + "\n";
-        } else {
-            resp = "err missing id/width/height\n";
-        }
-    } else if (cmd == "focus_window") {
-        auto id = kv.find("id");
-        if (id != kv.end()) {
-            resp = api_focus_window(*app_, id->second) + "\n";
-        } else {
-            resp = "err missing id\n";
-        }
-    } else if (cmd == "close_window") {
-        auto id = kv.find("id");
-        if (id != kv.end()) {
-            resp = api_close_window(*app_, id->second) + "\n";
-        } else {
-            resp = "err missing id\n";
-        }
-    } else if (cmd == "send_text") {
-        auto id_it = kv.find("id");
-        auto content_it = kv.find("content");
-        auto mode_it = kv.find("mode");
-        auto pos_it = kv.find("position");
-
-        if (id_it != kv.end() && content_it != kv.end()) {
-            std::string mode = (mode_it != kv.end()) ? mode_it->second : "append";
-            std::string position = (pos_it != kv.end()) ? pos_it->second : "end";
-
-            // Decode content if base64-encoded (prefix: "base64:")
-            std::string content = content_it->second;
-            fprintf(stderr, "[C++ IPC] send_text: id=%s, content_len=%zu, encoded=%s\n",
-                   id_it->second.c_str(), content.size(),
-                   (content.rfind("base64:", 0) == 0) ? "yes" : "no");
-
-            if (content.rfind("base64:", 0) == 0) {
-                // Extract base64 payload
-                std::string encoded = content.substr(7);
-                fprintf(stderr, "[C++ IPC] Decoding base64: %zu chars\n", encoded.size());
-                content = base64_decode(encoded);
-                fprintf(stderr, "[C++ IPC] Decoded to: %zu chars\n", content.size());
-            }
-
-            fprintf(stderr, "[C++ IPC] Calling api_send_text...\n");
-            resp = api_send_text(*app_, id_it->second, content, mode, position) + "\n";
-            fprintf(stderr, "[C++ IPC] api_send_text returned: %s", resp.c_str());
-        } else {
-            resp = "err missing id or content\n";
-        }
-    } else if (cmd == "send_figlet") {
-        auto id_it = kv.find("id");
-        auto text_it = kv.find("text");
-        auto font_it = kv.find("font");
-        auto width_it = kv.find("width");
-        auto mode_it = kv.find("mode");
-        
-        if (id_it != kv.end() && text_it != kv.end()) {
-            std::string font = (font_it != kv.end()) ? font_it->second : "standard";
-            int width = (width_it != kv.end()) ? std::atoi(width_it->second.c_str()) : 0;
-            std::string mode = (mode_it != kv.end()) ? mode_it->second : "append";
-            resp = api_send_figlet(*app_, id_it->second, text_it->second, font, width, mode) + "\n";
-        } else {
-            resp = "err missing id or text\n";
-        }
-    } else if (cmd == "get_canvas_size") {
-        resp = api_get_canvas_size(*app_) + "\n";
-    } else if (cmd == "export_state") {
-        std::string path = "workspace_state.json";
-        auto it = kv.find("path");
-        if (it != kv.end() && !it->second.empty())
-            path = it->second;
-        bool ok = api_save_workspace_path(*app_, path);
-        fprintf(stderr, "[ipc] export_state path=%s ok=%s\n", path.c_str(), ok ? "true" : "false");
-        resp = ok ? "ok\n" : "err export failed\n";
-    } else if (cmd == "import_state") {
-        auto it = kv.find("path");
-        if (it == kv.end() || it->second.empty()) {
-            resp = "err missing path\n";
-        } else {
-            std::ifstream in(it->second.c_str());
-            if (!in.is_open()) {
-                resp = "err cannot open import path\n";
-            } else {
-                std::stringstream buffer;
-                buffer << in.rdbuf();
-                std::string content = buffer.str();
-                // Minimal validity gate for S01: ensure expected snapshot keys are present.
-                if (content.find("\"version\"") == std::string::npos ||
-                    content.find("\"windows\"") == std::string::npos) {
-                    fprintf(stderr, "[ipc] import_state path=%s invalid_snapshot\n", it->second.c_str());
-                    resp = "err invalid snapshot\n";
-                } else {
-                    // Try direct apply first (legacy workspace shape with "bounds").
-                    if (api_open_workspace_path(*app_, it->second)) {
-                        fprintf(stderr, "[ipc] import_state path=%s applied=direct\n", it->second.c_str());
-                        resp = "ok\n";
-                    } else {
-                        // Compatibility fallback: convert state snapshot shape ("rect") into workspace shape ("bounds").
-                        std::string normalized = content;
-                        if (normalized.find("\"rect\"") != std::string::npos &&
-                            normalized.find("\"bounds\"") == std::string::npos) {
-                            size_t pos = 0;
-                            while ((pos = normalized.find("\"rect\"", pos)) != std::string::npos) {
-                                normalized.replace(pos, 6, "\"bounds\"");
-                                pos += 8;
-                            }
-                        }
-
-                        std::string tmp_path = it->second + ".wwd-import-tmp.json";
-                        std::ofstream out(tmp_path.c_str(), std::ios::out | std::ios::trunc);
-                        if (!out.is_open()) {
-                            resp = "err cannot write import temp\n";
-                        } else {
-                            out << normalized;
-                            out.close();
-                            bool ok = api_open_workspace_path(*app_, tmp_path);
-                            ::unlink(tmp_path.c_str());
-                            fprintf(stderr, "[ipc] import_state path=%s applied=compat ok=%s\n", it->second.c_str(), ok ? "true" : "false");
-                            resp = ok ? "ok\n" : "err import apply failed\n";
-                        }
-                    }
-                }
-            }
-        }
-    } else if (cmd == "room_chat_receive") {
-        std::string sender = kv.count("sender") ? kv.at("sender") : "remote";
-        std::string text = kv.count("text") ? kv.at("text") : "";
-        std::string ts = kv.count("ts") ? kv.at("ts") : "";
-        ts = normaliseMsgTs(ts);
-        if (text.empty()) {
-            resp = "err missing text\n";
-        } else {
-            resp = api_room_chat_receive(*app_, sender, text, ts) + "\n";
-        }
-    } else if (cmd == "room_presence") {
-        std::string participants = kv.count("participants") ? kv.at("participants") : "[]";
-        resp = api_room_presence(*app_, participants) + "\n";
-    } else if (cmd == "room_chat_pending") {
-        resp = api_get_room_chat_pending(*app_) + "\n";
-    } else if (cmd == "room_chat_display_name") {
-        resp = api_get_room_chat_display_name(*app_) + "\n";
-    } else if (cmd == "browser_fetch") {
-        auto url_it = kv.find("url");
-        if (url_it != kv.end()) {
-            resp = api_browser_fetch(*app_, url_it->second) + "\n";
-        } else {
-            resp = "err missing url\n";
-        }
-    } else if (cmd == "paint_cell") {
-        auto id_it = kv.find("id");
-        auto x_it = kv.find("x");
-        auto y_it = kv.find("y");
-        if (id_it == kv.end() || x_it == kv.end() || y_it == kv.end()) {
-            resp = "err missing id/x/y\n";
-        } else {
-            auto *canvas = api_find_paint_canvas(*app_, id_it->second);
-            if (!canvas) { resp = "err paint window not found\n"; }
-            else {
-                int x = std::atoi(x_it->second.c_str());
-                int y = std::atoi(y_it->second.c_str());
-                auto fg_it = kv.find("fg");
-                auto bg_it = kv.find("bg");
-                uint8_t fg = fg_it != kv.end() ? std::atoi(fg_it->second.c_str()) : 15;
-                uint8_t bg = bg_it != kv.end() ? std::atoi(bg_it->second.c_str()) : 0;
-                canvas->putCell(x, y, fg, bg);
-                resp = "ok\n";
-            }
-        }
-    } else if (cmd == "paint_text") {
-        auto id_it = kv.find("id");
-        auto x_it = kv.find("x");
-        auto y_it = kv.find("y");
-        auto text_it = kv.find("text");
-        if (id_it == kv.end() || x_it == kv.end() || y_it == kv.end() || text_it == kv.end()) {
-            resp = "err missing id/x/y/text\n";
-        } else {
-            auto *canvas = api_find_paint_canvas(*app_, id_it->second);
-            if (!canvas) { resp = "err paint window not found\n"; }
-            else {
-                int x = std::atoi(x_it->second.c_str());
-                int y = std::atoi(y_it->second.c_str());
-                auto fg_it = kv.find("fg");
-                auto bg_it = kv.find("bg");
-                uint8_t fg = fg_it != kv.end() ? std::atoi(fg_it->second.c_str()) : 15;
-                uint8_t bg = bg_it != kv.end() ? std::atoi(bg_it->second.c_str()) : 0;
-                canvas->putText(x, y, text_it->second, fg, bg);
-                resp = "ok\n";
-            }
-        }
-    } else if (cmd == "paint_grid") {
-        resp = exec_registry_command(*app_, cmd, kv) + "\n";
-    } else if (cmd == "paint_line") {
-        auto id_it = kv.find("id");
-        auto x0_it = kv.find("x0"); auto y0_it = kv.find("y0");
-        auto x1_it = kv.find("x1"); auto y1_it = kv.find("y1");
-        if (id_it == kv.end() || x0_it == kv.end() || y0_it == kv.end() ||
-            x1_it == kv.end() || y1_it == kv.end()) {
-            resp = "err missing id/x0/y0/x1/y1\n";
-        } else {
-            auto *canvas = api_find_paint_canvas(*app_, id_it->second);
-            if (!canvas) { resp = "err paint window not found\n"; }
-            else {
-                int x0 = std::atoi(x0_it->second.c_str());
-                int y0 = std::atoi(y0_it->second.c_str());
-                int x1 = std::atoi(x1_it->second.c_str());
-                int y1 = std::atoi(y1_it->second.c_str());
-                auto erase_it = kv.find("erase");
-                bool erase = (erase_it != kv.end() && erase_it->second == "1");
-                canvas->putLine(x0, y0, x1, y1, erase);
-                resp = "ok\n";
-            }
-        }
-    } else if (cmd == "paint_rect") {
-        auto id_it = kv.find("id");
-        auto x0_it = kv.find("x0"); auto y0_it = kv.find("y0");
-        auto x1_it = kv.find("x1"); auto y1_it = kv.find("y1");
-        if (id_it == kv.end() || x0_it == kv.end() || y0_it == kv.end() ||
-            x1_it == kv.end() || y1_it == kv.end()) {
-            resp = "err missing id/x0/y0/x1/y1\n";
-        } else {
-            auto *canvas = api_find_paint_canvas(*app_, id_it->second);
-            if (!canvas) { resp = "err paint window not found\n"; }
-            else {
-                int x0 = std::atoi(x0_it->second.c_str());
-                int y0 = std::atoi(y0_it->second.c_str());
-                int x1 = std::atoi(x1_it->second.c_str());
-                int y1 = std::atoi(y1_it->second.c_str());
-                auto erase_it = kv.find("erase");
-                bool erase = (erase_it != kv.end() && erase_it->second == "1");
-                canvas->putRect(x0, y0, x1, y1, erase);
-                resp = "ok\n";
-            }
-        }
-    } else if (cmd == "paint_clear") {
-        auto id_it = kv.find("id");
-        if (id_it == kv.end()) {
-            resp = "err missing id\n";
-        } else {
-            auto *canvas = api_find_paint_canvas(*app_, id_it->second);
-            if (!canvas) { resp = "err paint window not found\n"; }
-            else {
-                canvas->clear();
-                canvas->drawView();
-                resp = "ok\n";
-            }
-        }
-    } else if (cmd == "paint_export") {
-        auto id_it = kv.find("id");
-        if (id_it == kv.end()) {
-            resp = "err missing id\n";
-        } else {
-            auto *canvas = api_find_paint_canvas(*app_, id_it->second);
-            if (!canvas) { resp = "err paint window not found\n"; }
-            else {
-                std::string text = canvas->exportText();
-                auto path_it = kv.find("path");
-                if (path_it != kv.end() && !path_it->second.empty()) {
-                    // Write to file
-                    std::ofstream out(path_it->second.c_str());
-                    if (out.is_open()) {
-                        out << text;
-                        out.close();
-                        resp = "ok\n";
-                    } else {
-                        resp = "err cannot write file\n";
-                    }
-                } else {
-                    // Return inline as JSON
-                    resp = "{\"text\":\"" + json_escape(text) + "\"}\n";
-                }
-            }
-        }
-    } else if (cmd == "gen_lab") {
-        auto id_it = kv.find("id");
-        auto action_it = kv.find("action");
-        if (id_it == kv.end() || action_it == kv.end()) {
-            resp = "err missing id or action\n";
-        } else {
-            auto* view = api_find_gen_lab_view(*app_, id_it->second);
-            if (!view) {
-                resp = "err gen_lab window not found\n";
-            } else {
-                resp = view->handleApiAction(action_it->second, kv) + "\n";
-            }
-        }
+    std::string resp;
+    if (cmd == "batch") {
+        resp = runBatch(decode_if_base64(kv["lines"]));
     } else {
-        // One command table: any registry command is reachable by its own name, as through
-        // exec_command, the API server and MCP (command_registry.cpp).
-        bool known = false;
-        for (const auto& c : get_command_capabilities()) if (cmd == c.name) { known = true; break; }
-        resp = known ? exec_registry_command(*app_, cmd, kv) + "\n" : resident::unknownCommand(cmd) + "\n";
+        // The Laws of Jam: a resident in WITNESS may not act; in FOLLOW it acts only after someone else.
+        resp = resident::modeGate(cmd == "exec_command" ? kv["name"] : cmd, kv);
+        if (resp.empty()) {
+            // The act log shows these two as empty when they are left out.
+            if (cmd == "create_window") kv["type"];
+            if (cmd == "pattern_mode") kv["mode"];
+            resp = runVerb(*app_, cmd, kv);
+        }
     }
-
+    resp += "\n";
     resident::ipcEnd(cmd, kv, resp);
     return resp;
 }
@@ -1020,49 +701,16 @@ void ApiIpcServer::serveGestures() {
 void ApiIpcServer::publish_event(const char* event_type, const std::string& payload_json) {
 #ifndef _WIN32
     if (event_subscribers_.empty()) return;
-    std::string msg = std::string("{\"type\":\"event\",\"seq\":")
-                    + std::to_string(next_event_seq_++)
-                    + ",\"event\":\"" + std::string(event_type) + "\""
-                    + ",\"payload\":" + payload_json
-                    + "}\n";
-    const char* data = msg.c_str();
-    const ssize_t total = static_cast<ssize_t>(msg.size());
-    for (auto it = event_subscribers_.begin(); it != event_subscribers_.end(); ) {
-        int fd = *it;
-        // Use MSG_NOSIGNAL on Linux to avoid SIGPIPE killing the process when
-        // a subscriber disconnects. On macOS set SO_NOSIGPIPE on the fd instead.
-#ifdef SO_NOSIGPIPE
-        int one = 1;
-        ::setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
-#endif
-        ssize_t written = 0;
-        bool drop = false;
-        while (written < total) {
-#ifdef MSG_NOSIGNAL
-            ssize_t n = ::send(fd, data + written, static_cast<size_t>(total - written), MSG_NOSIGNAL);
-#else
-            ssize_t n = ::write(fd, data + written, static_cast<size_t>(total - written));
-#endif
-            if (n > 0) {
-                written += n;
-            } else if (n < 0 && errno == EINTR) {
-                // Interrupted by signal — retry immediately.
-                continue;
-            } else if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
-                // Non-blocking buffer full — drop this subscriber to avoid stalling.
-                drop = true;
-                break;
-            } else {
-                // Error or EOF — subscriber gone.
-                drop = true;
-                break;
-            }
-        }
-        if (drop) {
-            ::close(fd);
-            it = event_subscribers_.erase(it);
-        } else {
+    std::string msg = "{\"type\":\"event\",\"seq\":" + std::to_string(next_event_seq_++) + ",\"event\":\"" +
+                      event_type + "\",\"payload\":" + payload_json + "}\n";
+    // The sockets do not block: a subscriber that has gone, or whose buffer is full, is dropped rather than
+    // stalling the event loop.
+    for (auto it = event_subscribers_.begin(); it != event_subscribers_.end();) {
+        if (safe_write(*it, msg.data(), msg.size())) {
             ++it;
+        } else {
+            ::close(*it);
+            it = event_subscribers_.erase(it);
         }
     }
 #endif
