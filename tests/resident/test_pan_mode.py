@@ -13,7 +13,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(__file__))
-from resident_lib import Desk, Results  # noqa: E402
+from resident_lib import Desk, Results, run_suite  # noqa: E402
 
 R = Results()
 
@@ -127,20 +127,6 @@ def test_resize(desk):
         R.check(rects() == before, f"windows unchanged at {cols}x{rows}: {rects()}")
 
 
-def main():
-    desk = Desk(os.environ.get("PAN_TEST_NAME", "pantest")).start()
-    try:
-        test_socket(desk)
-        test_person(desk)
-        test_resize(desk)
-    except Exception as e:  # noqa: BLE001
-        R.check(False, f"exception: {e!r}")
-    finally:
-        R.check(desk.alive(), "the desktop is still running")
-        desk.stop()
-    print(f"\n{R.passed} passed, {R.failed} failed")
-    sys.exit(1 if R.failed else 0)
-
-
 if __name__ == "__main__":
-    main()
+    run_suite(R, {"socket": test_socket, "person": test_person, "resize": test_resize},
+              Desk(os.environ.get("PAN_TEST_NAME", "pantest")))

@@ -22,10 +22,9 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(__file__))
-from resident_lib import REPO, Desk, Results  # noqa: E402
+from resident_lib import NO_LLM, REPO, Desk, FakeClaude, Results, run_suite, wait  # noqa: E402
 
 R = Results()
-NO_LLM = {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "ANTHROPIC_API_KEY": ""}
 
 # Window types that need arguments to open, and the ones the tests do not open.
 OPEN_ARGS = {
@@ -367,13 +366,6 @@ def test_gestures(desk):
     time.sleep(0.3)
 
 
-FAKE_CLAUDE = r"""#!/bin/sh
-# A stand-in for the claude CLI: says it is logged in, logs each call, answers with a canned reply.
-if [ "$1" = "auth" ]; then echo '{"loggedIn": true, "email": "test@example.invalid", "authMethod": "test"}'; exit 0; fi
-for a in "$@"; do printf '%s\n' "<$a>"; done > "$FAKE_DIR/args.txt"
-cat "$FAKE_DIR/reply.txt"
-"""
-
 REFLEXES = '''# Residents inside the app answer the person's gestures (docs/resident-world.md).
 start as wib -> notes: create_window type=text_editor x=100 y=1 w=55 h=22 title=residents
 on opened as wib: resident_key id={notes} text="wib: you opened a {type}\\n"
@@ -383,32 +375,14 @@ on typed type=text_editor as scramble: resident_key id={notes} text="scramble: y
 '''
 
 
-def wait_text(desk, wid, needle, timeout=6.0):
-    t0 = time.time()
-    while time.time() - t0 < timeout:
-        r = desk.ipc("window_text", id=wid)
-        if r.startswith("{") and any(needle in l for l in json.loads(r)["lines"]):
-            return True
-        time.sleep(0.15)
-    return False
-
-
 def test_hands(_desk):
     print("hands")
     name = os.environ.get("WORLD_TEST_NAME", "worldtest") + "_hands"
-    fake = f"/tmp/wibwob_{name}_fake"
-    os.makedirs(fake, exist_ok=True)
-    with open(f"{fake}/claude", "w") as f:
-        f.write(FAKE_CLAUDE)
-    os.chmod(f"{fake}/claude", 0o755)
-    with open(f"{fake}/reply.txt", "w") as f:
-        f.write("nothing yet\n")
+    fake = FakeClaude(name)
     script = f"/tmp/wibwob_{name}.reflex"
     with open(script, "w") as f:
         f.write(REFLEXES)
-    env = {"PATH": f"{fake}:/usr/bin:/bin:/usr/sbin:/sbin", "ANTHROPIC_API_KEY": "", "FAKE_DIR": fake,
-           "WWDOS_RESIDENTS": script}
-    desk = Desk(name, env=env).start()
+    desk = Desk(name, env={**fake.env, "WWDOS_RESIDENTS": script}).start()
     try:
         time.sleep(1.0)
         # One command table: a registry-only command answers by its own name on the socket.
@@ -431,7 +405,7 @@ def test_hands(_desk):
         # The person opens a window: wib answers in its notes with its hand, wob reads the new window.
         a0 = desk.j("acts", limit=1)["next"]
         desk.person_keys("C-n")
-        ok = wait_text(desk, notes, "wib: you opened a test_pattern")
+        ok = desk.wait_text(notes, "wib: you opened a test_pattern")
         pat = [w for w in desk.state()["windows"] if w["type"] == "test_pattern"]
         hands = {h["actor"]: h for h in desk.j("resident_hand")["hands"]}
         marks = desk.j("look_mark")["marks"]
@@ -448,7 +422,7 @@ def test_hands(_desk):
         desk.person_mouse("up", w["x"] + 5, w["y"] + 3)
         time.sleep(0.3)
         desk.person_type("hi there")
-        R.check(wait_text(desk, notes, "scramble: you wrote hi there"),
+        R.check(desk.wait_text(notes, "scramble: you wrote hi there"),
                 "the person types; when the typing pauses Scramble writes what they wrote, with her own hand")
         hands = {h["actor"]: h for h in desk.j("resident_hand")["hands"]}
         R.check("scramble" in hands, "Scramble has a hand of her own")
@@ -459,7 +433,7 @@ def test_hands(_desk):
             desk.person_keys("M-w")
             time.sleep(0.4)
             desk.person_keys("e")
-        R.check(wait_text(desk, notes, "wob: the test_pattern is closed"), "the person closes it; wob writes that down")
+        R.check(desk.wait_text(notes, "wob: the test_pattern is closed"), "the person closes it; wob writes that down")
         acts = desk.j("acts", since=a0)["acts"]
         res = [a for a in acts if a["source"] == "resident"]
         R.check({a["actor"] for a in res} >= {"wib", "wob", "scramble"} and
@@ -472,12 +446,11 @@ def test_hands(_desk):
         # Scramble's paws: her model's ACT lines act on the desktop as actor scramble; she sees only the desktop.
         desk.ipc("open_scramble", actor="setup")
         time.sleep(0.5)
-        with open(f"{fake}/reply.txt", "w") as f:
-            f.write(f'done. it says paw now. (=^..^=)\nACT: resident_key id={notes} text="paw\\n"\n'
-                    f'ACT: quit_app\n')
+        fake.reply(f'done. it says paw now. (=^..^=)\nACT: resident_key id={notes} text="paw\\n"\n'
+                   f'ACT: quit_app\n')
         desk.ipc("scramble_say", text="which windows are open? and write paw in the notes", source="guest", actor="eri")
-        R.check(wait_text(desk, notes, "paw", 8), "Scramble's ACT line typed into the notes window")
-        args = open(f"{fake}/args.txt").read() if os.path.exists(f"{fake}/args.txt") else ""
+        R.check(desk.wait_text(notes, "paw", 8), "Scramble's ACT line typed into the notes window")
+        args = fake.args()
         R.check("<--tools>\n<>" in args and "<--strict-mcp-config>" in args,
                 "her model call has no tools and no MCP servers (it cannot touch the person's machine)")
         R.check("THE DESKTOP" in args and f"- {notes} text_editor" in args and "[from eri | source guest" in args,
@@ -486,16 +459,11 @@ def test_hands(_desk):
         R.check(any(a["what"].startswith("key ") and a["window"] == notes for a in sacts) and desk.alive(),
                 "her keys are logged as hers; a command outside the paws (quit_app) is refused and the desk runs on")
         # "open an editor and type hello" in one reply: id=new names the window her last act opened.
-        with open(f"{fake}/reply.txt", "w") as f:
-            f.write('ACT: create_window type=text_editor x=2 y=20 w=30 h=6 title=paws\nACT: resident_key id=new text=hello\nthere.\n')
+        fake.reply('ACT: create_window type=text_editor x=2 y=20 w=30 h=6 title=paws\nACT: resident_key id=new text=hello\nthere.\n')
         time.sleep(2.5)
         desk.ipc("scramble_say", text="open an editor and type hello", actor="setup")
-        t0 = time.time()
-        paws = []
-        while time.time() - t0 < 8 and not paws:
-            paws = [w for w in desk.state()["windows"] if w["title"] == "paws"]
-            time.sleep(0.2)
-        R.check(paws and wait_text(desk, paws[0]["id"], "hello") and desk.j("window_owner", id=paws[0]["id"])["owner"] == "scramble",
+        paws = wait(lambda: [w for w in desk.state()["windows"] if w["title"] == "paws"], step=0.2)
+        R.check(paws and desk.wait_text(paws[0]["id"], "hello") and desk.j("window_owner", id=paws[0]["id"])["owner"] == "scramble",
                 "Scramble opens an editor and types hello in it, in one reply; the window is hers")
         sh = desk.j("describe", id=[w for w in desk.state()["windows"] if w["type"] == "scramble"][0]["id"])
         R.check(not any("ACT:" in l for l in sh["text"]), "the ACT lines are not shown in her chat")
@@ -503,7 +471,7 @@ def test_hands(_desk):
         node = subprocess.run(["node", os.path.join(REPO, "app/llm/sdk_bridge/app_socket.js"), "wob", "resident_key",
                                f"id={notes}", "text=from the chat"], capture_output=True, text=True,
                               env={**os.environ, "WWDOS_SOCKET": desk.sock})
-        R.check(node.returncode == 0 and wait_text(desk, notes, "from the chat")
+        R.check(node.returncode == 0 and desk.wait_text(notes, "from the chat")
                 and any(a["actor"] == "wob" and a["source"] == "resident" and a["window"] == notes
                         for a in desk.j("acts", by="wob")["acts"]),
                 f"the chat's tool client acts on the desktop's own socket as wob ({node.stdout.strip()[:50]!r})")
@@ -539,22 +507,6 @@ def test_hands(_desk):
         desk.stop()
 
 
-def main():
-    groups = [g.lower() for g in sys.argv[1:]] or ["describe", "scroll", "wheel", "gestures", "hands"]
-    desk = Desk(os.environ.get("WORLD_TEST_NAME", "worldtest"), env=NO_LLM).start()
-    try:
-        for g in groups:
-            {"describe": test_describe, "scroll": test_scroll, "wheel": test_wheel, "gestures": test_gestures, "hands": test_hands}[g](desk)
-    except Exception as e:  # noqa: BLE001
-        import traceback
-        traceback.print_exc()
-        R.check(False, f"exception: {e!r}")
-    finally:
-        R.check(desk.alive(), "the desktop is still running")
-        desk.stop()
-    print(f"\n{R.passed} passed, {R.failed} failed")
-    sys.exit(1 if R.failed else 0)
-
-
 if __name__ == "__main__":
-    main()
+    run_suite(R, {"describe": test_describe, "scroll": test_scroll, "wheel": test_wheel, "gestures": test_gestures,
+                  "hands": test_hands}, Desk(os.environ.get("WORLD_TEST_NAME", "worldtest"), env=NO_LLM))

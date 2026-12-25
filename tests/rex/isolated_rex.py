@@ -51,3 +51,20 @@ def isolated_rex(config="", **env):
                 finally:
                     server.terminate()
                     server.wait(timeout=10)
+
+
+def wait(pred, timeout=6.0, every=0.1):
+    """Ask pred until it answers something true, or once more when the time is up."""
+    end = time.time() + timeout
+    while time.time() < end:
+        v = pred()
+        if v:
+            return v
+        time.sleep(every)
+    return pred()
+
+
+def backends(var):
+    """The backends to run: what the environment variable var lists, else the pty and Rex when it is installed."""
+    want = os.environ.get(var)
+    return want.split(",") if want else ["pty"] + (["rex"] if rex_bin() else [])

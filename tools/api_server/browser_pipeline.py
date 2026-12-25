@@ -214,28 +214,11 @@ def _extract_markdown_for_reader(html: str, reader: str) -> str:
 
     if reader_name == "trafilatura" and trafilatura is not None:
         try:
+            quiet = {"include_images": False, "include_tables": False}
             attempts = [
-                {
-                    "output_format": "markdown",
-                    "include_links": True,
-                    "include_images": False,
-                    "include_tables": False,
-                    "favor_precision": True,
-                },
-                {
-                    "output_format": "markdown",
-                    "include_links": True,
-                    "include_images": False,
-                    "include_tables": False,
-                    "favor_recall": True,
-                },
-                {
-                    "output_format": "txt",
-                    "include_links": False,
-                    "include_images": False,
-                    "include_tables": False,
-                    "favor_recall": True,
-                },
+                {"output_format": "markdown", "include_links": True, "favor_precision": True, **quiet},
+                {"output_format": "markdown", "include_links": True, "favor_recall": True, **quiet},
+                {"output_format": "txt", "include_links": False, "favor_recall": True, **quiet},
             ]
             for idx, kwargs in enumerate(attempts, start=1):
                 out = trafilatura.extract(html, **kwargs)
@@ -351,34 +334,12 @@ def _cache_paths(image_cache_root: Path, key: str) -> Path:
 
 
 def _fetch_image_bytes(source_url: str) -> Dict[str, Any]:
-    if requests is None:
-        return {"ok": False, "error": "requests_unavailable"}
-    headers = {"User-Agent": "WibWob-DOS/0.1"}
     try:
-        try:
-            resp = requests.get(source_url, timeout=15, headers=headers)
-        except TypeError:
-            # Test doubles may not accept extra kwargs.
-            resp = requests.get(source_url, timeout=15)
-        resp.raise_for_status()
+        resp = _http_get(source_url, timeout=15, headers={"User-Agent": "WibWob-DOS/0.1"})
         content = resp.content
         content_type = str(getattr(resp, "headers", {}).get("content-type", "")).lower()
-    except requests.exceptions.SSLError:
-        try:
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
-                try:
-                    resp = requests.get(source_url, timeout=15, headers=headers, verify=False)
-                except TypeError:
-                    resp = requests.get(source_url, timeout=15)
-                resp.raise_for_status()
-                content = resp.content
-                content_type = str(getattr(resp, "headers", {}).get("content-type", "")).lower()
-        except Exception as exc:
-            return {"ok": False, "error": str(exc)}
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
-
     if content_type and not content_type.startswith("image/"):
         return {"ok": False, "error": "invalid_content_type", "content_type": content_type}
     if len(content) > MAX_IMAGE_SOURCE_BYTES:
@@ -409,47 +370,36 @@ def _render_asset(
         _debug_log("image.cache_hit", {"source_url": src, "mode": mode, "status": "ready"})
         return out
 
+    def without_picture(status: str, error: str, width: int = width_cells, duration: int = 0, **log: Any) -> Dict[str, Any]:
+        _debug_log(f"image.{'deferred' if error == 'budget_exhausted' else 'failed'}",
+                   {"source_url": src, "mode": mode, "reason": error, **log})
+        return {**asset, "status": status, "render_error": error,
+                "render_meta": {"backend": "chafa", "width_cells": width, "height_cells": 0, "duration_ms": duration,
+                                "cache_hit": False}}
+
     if budget_state["remaining_ms"] <= 0:
-        out = dict(asset)
-        out["status"] = "deferred"
-        out["render_error"] = "budget_exhausted"
-        out["render_meta"] = {"backend": "chafa", "width_cells": width_cells, "height_cells": 0, "duration_ms": 0, "cache_hit": False}
-        _debug_log("image.deferred", {"source_url": src, "mode": mode, "reason": "budget_exhausted"})
-        return out
+        return without_picture("deferred", "budget_exhausted")
 
     fetched = _fetch_image_bytes(src)
     if not fetched.get("ok"):
-        out = dict(asset)
-        out["status"] = "failed"
-        out["render_error"] = str(fetched.get("error", "fetch_failed"))
-        out["render_meta"] = {"backend": "chafa", "width_cells": width_cells, "height_cells": 0, "duration_ms": 0, "cache_hit": False}
-        _debug_log("image.failed", {"source_url": src, "mode": mode, "reason": out["render_error"]})
-        return out
+        return without_picture("failed", str(fetched.get("error", "fetch_failed")))
 
     image_bytes = fetched["content"]
     dims = _probe_dimensions(image_bytes)
     if dims and (dims["w"] > MAX_IMAGE_DIMENSION or dims["h"] > MAX_IMAGE_DIMENSION):
-        out = dict(asset)
-        out["status"] = "failed"
-        out["render_error"] = "dimensions_too_large"
-        out["render_meta"] = {"backend": "chafa", "width_cells": width_cells, "height_cells": 0, "duration_ms": 0, "cache_hit": False}
-        _debug_log("image.failed", {"source_url": src, "mode": mode, "reason": "dimensions_too_large", "dims": dims})
-        return out
+        return without_picture("failed", "dimensions_too_large", dims=dims)
 
     target_width = max(20, int(width_cells * IMAGE_WIDTH_RATIO))
     timeout_ms = min(PER_IMAGE_RENDER_TIMEOUT_MS, budget_state["remaining_ms"])
     rendered = _run_chafa(image_bytes, width_cells=target_width, timeout_ms=timeout_ms)
     duration_ms = int(rendered.get("duration_ms", 0))
     budget_state["remaining_ms"] = max(0, budget_state["remaining_ms"] - duration_ms)
+    if not rendered.get("ok"):
+        return without_picture("deferred" if rendered.get("error") == "timeout" else "failed",
+                               str(rendered.get("error", "render_failed")), target_width, duration_ms,
+                               duration_ms=duration_ms)
 
     out = dict(asset)
-    if not rendered.get("ok"):
-        out["status"] = "failed" if rendered.get("error") != "timeout" else "deferred"
-        out["render_error"] = str(rendered.get("error", "render_failed"))
-        out["render_meta"] = {"backend": "chafa", "width_cells": target_width, "height_cells": 0, "duration_ms": duration_ms, "cache_hit": False}
-        _debug_log("image.failed", {"source_url": src, "mode": mode, "reason": out["render_error"], "duration_ms": duration_ms})
-        return out
-
     ansi_block = rendered.get("ansi_block", "")
     out["status"] = "ready"
     out["ansi_block"] = ansi_block

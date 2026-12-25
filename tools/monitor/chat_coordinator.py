@@ -15,23 +15,16 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import glob
 import hashlib
 import json
 import math
 import os
-import socket
+import sys
 import time
 from typing import Dict, List, Set, Tuple
 
-
-def discover_sockets() -> List[str]:
-    """Find all active WibWob IPC sockets."""
-    socks = []
-    if os.path.exists("/tmp/wwdos.sock"):
-        socks.append("/tmp/wwdos.sock")
-    socks += sorted(glob.glob("/tmp/wibwob_*.sock"))
-    return socks
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import deskipc  # noqa: E402
 
 
 def instance_name(sock_path: str) -> str:
@@ -47,39 +40,8 @@ def pretty_instance_label(sock_path: str) -> str:
     return name
 
 
-def pct_encode(value: str) -> str:
-    """Percent-encode for IPC k=v params (matches api_ipc.cpp percent_decode)."""
-    return (
-        value.replace("%", "%25")
-             .replace(" ", "%20")
-             .replace("\n", "%0A")
-             .replace("\r", "%0D")
-             .replace("\t", "%09")
-    )
-
-
-def send_ipc_line(sock_path: str, line: str, timeout: float = 5.0) -> str:
-    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    s.settimeout(timeout)
-    s.connect(sock_path)
-    try:
-        s.sendall((line.rstrip("\n") + "\n").encode("utf-8"))
-        chunks: List[bytes] = []
-        while True:
-            chunk = s.recv(8192)
-            if not chunk:
-                break
-            chunks.append(chunk)
-        return b"".join(chunks).decode("utf-8", errors="ignore").strip()
-    finally:
-        s.close()
-
-
 def exec_command(sock_path: str, name: str, **kv: str) -> str:
-    parts = ["cmd:exec_command", f"name={name}"]
-    for k, v in kv.items():
-        parts.append(f"{k}={pct_encode(str(v))}")
-    return send_ipc_line(sock_path, " ".join(parts))
+    return deskipc.call(sock_path, "exec_command", name=name, **kv)
 
 
 def get_chat_history(sock_path: str) -> List[dict]:
@@ -143,7 +105,7 @@ def main() -> int:
 
     try:
         while True:
-            socks = discover_sockets()
+            socks = deskipc.sockets()
             if len(socks) < args.require:
                 print(f"[broker] waiting for >= {args.require} sockets; found {len(socks)}")
                 time.sleep(args.poll_interval)

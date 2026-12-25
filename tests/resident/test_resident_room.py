@@ -19,21 +19,10 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(__file__))
-from resident_lib import Desk, Results  # noqa: E402
+from resident_lib import FAKE_CLAUDE, NO_LLM, Desk, FakeClaude, Results, run_suite, wait  # noqa: E402
 
 R = Results()
 NAME = os.environ.get("ROOM_TEST_NAME", "roomtest")
-NO_LLM = {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "ANTHROPIC_API_KEY": "", "WWDOS_CHAT_STANDIN_MS": "2500"}
-
-
-def wait_for(pred, timeout=10.0, step=0.15):
-    t0 = time.time()
-    while time.time() - t0 < timeout:
-        v = pred()
-        if v:
-            return v
-        time.sleep(step)
-    return None
 
 
 def chat_lines(desk, cid):
@@ -59,7 +48,7 @@ def test_chat(desk):
     waiting = [l for l in d["text"] if l.startswith("waiting: ")]
     R.check(waiting == ["waiting: two", "waiting: three"] and "2 lines waiting" in d["state"],
             f"lines typed while the reply streams are kept and shown as waiting: {waiting} / {d['state']!r}")
-    done = wait_for(lambda: (lambda t: t if sum("stand-in reply to:" in l for l in t) == 3 else None)(chat_lines(desk, cid)), 14)
+    done = wait(lambda: (lambda t: t if sum("stand-in reply to:" in l for l in t) == 3 else None)(chat_lines(desk, cid)), 14)
     order = [l for l in (done or chat_lines(desk, cid)) if l.startswith("User: ") or "stand-in reply to:" in l]
     want = ["User: one", "reply one", "User: two", "reply two", "User: three", "reply three"]
     got = [("reply " + l.split("stand-in reply to: ")[1]) if "stand-in" in l else l for l in order]
@@ -90,7 +79,7 @@ def test_chat(desk):
     time.sleep(0.3)
     w = [l for l in chat_lines(desk, cid) if l.startswith("waiting: ")]
     R.check(w == ["waiting: from eri", "waiting: from bot9"], f"two socket asks wait in order: {w}")
-    done = wait_for(lambda: (lambda t: t if any("reply to: from bot9" in l for l in t) else None)(chat_lines(desk, cid)), 14)
+    done = wait(lambda: (lambda t: t if any("reply to: from bot9" in l for l in t) else None)(chat_lines(desk, cid)), 14)
     acts = [a["what"] for a in desk.j("acts", by="bot9")["acts"]]
     R.check(done and any("[from bot9 | source visitor" in a for a in acts),
             "each queued ask is sent with its own author's stamp")
@@ -160,18 +149,14 @@ def test_feed(desk):
 def test_child(_desk):
     print("child")
     name = NAME + "_child"
-    fake = f"/tmp/wibwob_{name}_fake"
-    os.makedirs(fake, exist_ok=True)
-    with open(f"{fake}/claude", "w") as f:
-        f.write('#!/bin/sh\nif [ "$1" = "auth" ]; then echo \'{"loggedIn": true}\'; exit 0; fi\necho dying >&2\nexit 3\n')
-    os.chmod(f"{fake}/claude", 0o755)
-    desk = Desk(name, env={"PATH": f"{fake}:/usr/bin:/bin", "ANTHROPIC_API_KEY": ""}).start()
+    fake = FakeClaude(name, '#!/bin/sh\nif [ "$1" = "auth" ]; then echo \'{"loggedIn": true}\'; exit 0; fi\necho dying >&2\nexit 3\n')
+    desk = Desk(name, env=fake.env).start()
     try:
         fid = desk.j("open_feed", x=0, y=20, w=120, h=12, actor="setup")["id"]
         desk.ipc("open_scramble", actor="setup")
         time.sleep(0.5)
         desk.ipc("scramble_say", text="hello", actor="setup")
-        got = wait_for(lambda: [l for l in feed_lines(desk, fid) if "model process ended with status" in l], 10)
+        got = wait(lambda: [l for l in feed_lines(desk, fid) if "model process ended with status" in l], 10)
         R.check(got and " SYS " in got[0][:14] and "child process died" in got[0],
                 f"a child process that died is a system line: {got[:1]}")
     finally:
@@ -203,7 +188,7 @@ def test_teach(desk):
 
     # The resident's self-test, run by wob on itself.
     s = desk.j("resident_selftest", start=1, actor="wob", source="resident")
-    rep = wait_for(lambda: (lambda x: x if not x["running"] else None)(desk.j("resident_selftest")), 40, 0.4)
+    rep = wait(lambda: (lambda x: x if not x["running"] else None)(desk.j("resident_selftest")), 40, 0.4)
     rep = rep or desk.j("resident_selftest")
     bad = [c for c in rep["checks"] if not c["ok"]]
     R.check(rep["actor"] == "wob" and len(rep["checks"]) >= 9 and not bad,
@@ -333,7 +318,7 @@ def person_line(desk, wid, text, enter=True):
 def test_listen(_desk):
     print("listen")
     name = NAME + "_listen"
-    desk = Desk(name, env={"PATH": "/usr/bin:/bin", "ANTHROPIC_API_KEY": "", "WWDOS_LISTEN": "1",
+    desk = Desk(name, env={**NO_LLM, "WWDOS_LISTEN": "1",
                            "WWDOS_LISTEN_RATE": "lively"}).start()
     try:
         st = desk.j("resident_listen")
@@ -341,12 +326,12 @@ def test_listen(_desk):
         ed = desk.j("create_window", type="text_editor", x=2, y=1, w=70, h=16, title="mine", actor="setup")["id"]
         time.sleep(0.4)
         person_line(desk, ed, "can you open scramble")
-        got = wait_for(lambda: any(l.startswith("wib: ") for l in ed_text(desk, ed)), 10)
+        got = wait(lambda: any(l.startswith("wib: ") for l in ed_text(desk, ed)), 10)
         t = ed_text(desk, ed)
         scr = [w for w in desk.state()["windows"] if w["type"] == "scramble"]
         R.check(got and scr and t[0] == "can you open scramble" and t[1].startswith("wib: "),
                 f"addressed, with no model: scramble opens and wib answers under the line: {t[:3]}")
-        got2 = wait_for(lambda: any(l.startswith("wob: ") for l in ed_text(desk, ed)), 6)
+        got2 = wait(lambda: any(l.startswith("wob: ") for l in ed_text(desk, ed)), 6)
         R.check(got2, f"wob adds one line, and the exchange stops there: {ed_text(desk, ed)[:4]}")
         time.sleep(3.5)
         t = ed_text(desk, ed)
@@ -359,12 +344,12 @@ def test_listen(_desk):
 
         # Wob answers "what windows are open" with a list.
         person_line(desk, ed, "what windows are open?")
-        got = wait_for(lambda: [l for l in ed_text(desk, ed) if l.startswith("wob: ") and "windows open:" in l], 10)
+        got = wait(lambda: [l for l in ed_text(desk, ed) if l.startswith("wob: ") and "windows open:" in l], 10)
         R.check(got and "scramble" in got[-1], f"which windows: wob answers with the desktop's own list: {got[-1:] if got else ''}")
         # A cat in a new page.
         person_line(desk, ed, "plz open a text file with a cat")
-        cat = wait_for(lambda: [w for w in desk.state()["windows"] if w["title"] == "cat"], 10)
-        txt = wait_for(lambda: (lambda t: t if any("o.o" in l for l in t) else None)(ed_text(desk, cat[0]["id"])), 8) if cat else []
+        cat = wait(lambda: [w for w in desk.state()["windows"] if w["title"] == "cat"], 10)
+        txt = wait(lambda: (lambda t: t if any("o.o" in l for l in t) else None)(ed_text(desk, cat[0]["id"])), 8) if cat else []
         txt = txt or (ed_text(desk, cat[0]["id"]) if cat else [])
         wibacts = [(a["what"][:40], a["window"], a["result"][:50]) for a in desk.j("acts", by="wib")["acts"][-6:]]
         R.check(cat and any("o.o" in l for l in txt), f"a new page with a cat drawn in it: {txt[:3]} {wibacts if not txt or not txt[0] else ''}")
@@ -378,25 +363,25 @@ def test_listen(_desk):
         person_line(desk, ed, "remember to buy milk later")
         time.sleep(2.2)
         person_line(desk, ed, "a quiet note to myself")
-        ig = wait_for(lambda: [n for n in (a["what"] for a in desk.j("acts", by="app")["acts"]) if "not addressed" in n], 6)
+        ig = wait(lambda: [n for n in (a["what"] for a in desk.j("acts", by="app")["acts"]) if "not addressed" in n], 6)
         R.check(bool(ig), f"an unaddressed line is ignored, with the reason: {ig[-1:] if ig else ''}")
         time.sleep(1)
         # Decline.
         person_line(desk, ed, "wob can you delete my files")
-        got = wait_for(lambda: [l for l in ed_text(desk, ed) if l.startswith("wob: i won't")], 10)
+        got = wait(lambda: [l for l in ed_text(desk, ed) if l.startswith("wob: i won't")], 10)
         R.check(bool(got), f"a resident declines in a short line where the person typed: {got[-1:] if got else ''}")
         time.sleep(3.5)
         # Noticed, unaddressed: the same word three times.
         for _ in range(3):
             person_line(desk, ed, "banana")
             time.sleep(2.2)
-        got = wait_for(lambda: [l for l in ed_text(desk, ed) if l.startswith("scramble: that's")], 12)
+        got = wait(lambda: [l for l in ed_text(desk, ed) if l.startswith("scramble: that's")], 12)
         R.check(bool(got), f"noticed: scramble says a word was typed three times, late and flat: {got[-1:] if got else ''}")
         time.sleep(2)
         # WITNESS: wib watches and writes it in the log; wob answers instead.
         desk.j("resident_mode", mode="witness", actor="wib", source="resident")
         person_line(desk, ed, "can you tile")
-        got = wait_for(lambda: [l for l in ed_text(desk, ed) if l.startswith("wob: tiled")], 10)
+        got = wait(lambda: [l for l in ed_text(desk, ed) if l.startswith("wob: tiled")], 10)
         log = desk.ipc("get_logbook")
         R.check(bool(got) and "watched" in log, f"wib in WITNESS logs it and wob answers: {got[-1:] if got else ''} {log[-160:] if 'watched' not in log else ''}")
         desk.j("resident_mode", mode="flow", actor="wib", source="resident")
@@ -416,7 +401,7 @@ def test_listen(_desk):
             time.sleep(0.03)
         desk.person_mouse("up", x0 + 5, y0 + 1)
         mine = sum(c != " " for l in ed_text(desk, pid) for c in l)
-        got = wait_for(lambda: sum(c != " " for l in ed_text(desk, pid) for c in l) > mine, 10)
+        got = wait(lambda: sum(c != " " for l in ed_text(desk, pid) for c in l) > mine, 10)
         after = sum(c != " " for l in ed_text(desk, pid) for c in l)
         R.check(mine > before and got, f"a drawing answered with a drawing: {before} -> {mine} inked by the person, {after} after wib")
         time.sleep(12)   # lively: one noticing every 10 s
@@ -430,9 +415,9 @@ def test_listen(_desk):
             desk.person_mouse("drag", w["x"] + 10 + i, ty + i)
             time.sleep(0.03)
         desk.person_mouse("up", w["x"] + 13, ty + 3)
-        got = wait_for(lambda: [x for x in desk.state()["windows"] if x["title"] == "wob's notes"], 10)
+        got = wait(lambda: [x for x in desk.state()["windows"] if x["title"] == "wob's notes"], 10)
         dbg = [a["what"][:70] for a in desk.j("acts", by="app")["acts"][-5:]]
-        R.check(got and wait_for(lambda: any("windows open:" in l for l in ed_text(desk, got[0]["id"])), 6),
+        R.check(got and wait(lambda: any("windows open:" in l for l in ed_text(desk, got[0]["id"])), 6),
                 f"moving windows is answered with order: wob's notes list the windows {dbg if not got else ''}")
         # Quieter from anyone, livelier only from the console; on only from the console.
         r1 = desk.ipc("resident_listen", rate="quiet", actor="bot9", source="visitor")
@@ -449,7 +434,7 @@ def test_listen(_desk):
 def test_listen_file(_desk):
     print("listen to a file opened")
     name = NAME + "_lfile"
-    desk = Desk(name, env={"PATH": "/usr/bin:/bin", "ANTHROPIC_API_KEY": "", "WWDOS_LISTEN": "1",
+    desk = Desk(name, env={**NO_LLM, "WWDOS_LISTEN": "1",
                            "WWDOS_LISTEN_RATE": "present"}).start()
     try:
         # A visitor opens a primer: not the person's gesture, so nothing happens.
@@ -466,7 +451,7 @@ def test_listen_file(_desk):
         from resident_lib import REPO
         desk.person_type(os.path.join(REPO, "modules/wibwob-2026/primers/being-bartholomew-carapace-iii-beetle.txt"))
         desk.person_keys("Enter")
-        got = wait_for(lambda: [w for w in desk.state()["windows"] if w["title"].startswith("beside")], 10)
+        got = wait(lambda: [w for w in desk.state()["windows"] if w["title"].startswith("beside")], 10)
         owner = desk.j("window_owner", id=got[0]["id"])["owner"] if got else ""
         state = desk.j("describe", id=got[0]["id"])["state"] if got else ""
         R.check(got and owner == "wib" and "bartholomew" in state,
@@ -481,7 +466,7 @@ def test_listen_file(_desk):
 def test_listen_synth(_desk):
     print("listen to the synth")
     name = NAME + "_lsynth"
-    desk = Desk(name, env={"PATH": "/usr/bin:/bin", "ANTHROPIC_API_KEY": "", "WWDOS_LISTEN": "1", "WWDOS_SYNTH_AUDIO": "0",
+    desk = Desk(name, env={**NO_LLM, "WWDOS_LISTEN": "1", "WWDOS_SYNTH_AUDIO": "0",
                            "WWDOS_LISTEN_RATE": "present"}).start()
     try:
         wid = desk.j("open_synth", x=4, y=2, w=60, h=18, actor="setup")["id"]
@@ -490,9 +475,9 @@ def test_listen_synth(_desk):
         for k in "zxcv":
             desk.person_text(k)
             time.sleep(0.15)
-        started = wait_for(lambda: [a for a in desk.j("acts", by="wib")["acts"] if a["what"].startswith("jam started")], 6)
+        started = wait(lambda: [a for a in desk.j("acts", by="wib")["acts"] if a["what"].startswith("jam started")], 6)
         R.check(bool(started), "the person plays the synth: the listener starts wib's jam")
-        ans = wait_for(lambda: (lambda s: s if s.get("answers") else None)(desk.j("jam", action="state")), 15, 0.5)
+        ans = wait(lambda: (lambda s: s if s.get("answers") else None)(desk.j("jam", action="state")), 15, 0.5)
         R.check(bool(ans) and ans["answers"][0]["answer"], f"wib answers the phrase in notes: {ans['answers'][:1] if ans else ''}")
         notes = [a["what"] for a in desk.j("acts", by="app")["acts"]]
         R.check(any("answers the person's synth phrases (noticed: playing)" in n for n in notes), "and the Feed says why")
@@ -508,29 +493,18 @@ def test_listen_synth(_desk):
 def test_listen_model(_desk):
     print("listen with a model")
     name = NAME + "_lmodel"
-    fake = f"/tmp/wibwob_{name}_fake"
-    os.makedirs(fake, exist_ok=True)
-    with open(f"{fake}/claude", "w") as f:
-        f.write('#!/bin/sh\nif [ "$1" = "auth" ]; then echo \'{"loggedIn": true}\'; exit 0; fi\n'
-                'for a in "$@"; do printf "%s\\n" "<$a>"; done > "$FAKE_DIR/args.txt"\n'
-                's=$(cat "$FAKE_DIR/sleep.txt" 2>/dev/null); [ -n "$s" ] && sleep "$s"\ncat "$FAKE_DIR/reply.txt"\n')
-    try:
-        os.remove(f"{fake}/sleep.txt")
-    except OSError:
-        pass
-    os.chmod(f"{fake}/claude", 0o755)
-    with open(f"{fake}/reply.txt", "w") as f:
-        f.write("AS: wib\nSAY: a moon for you, up in the corner.\nACT: create_window type=text_editor x=100 y=2 w=20 h=6 title=moon\nACT: resident_key id=new text=\"  (  )\"\n")
-    desk = Desk(name, env={"PATH": f"{fake}:/usr/bin:/bin", "ANTHROPIC_API_KEY": "", "FAKE_DIR": fake,
-                           "WWDOS_LISTEN": "1", "WWDOS_LISTEN_RATE": "present"}).start()
+    fake = FakeClaude(name, FAKE_CLAUDE.replace('cat "$FAKE_DIR/r', 'sleep "$(cat "$FAKE_DIR/sleep.txt")"\ncat "$FAKE_DIR/r'))
+    fake.write("sleep.txt", "0")
+    fake.reply("AS: wib\nSAY: a moon for you, up in the corner.\nACT: create_window type=text_editor x=100 y=2 w=20 h=6 title=moon\nACT: resident_key id=new text=\"  (  )\"\n")
+    desk = Desk(name, env={**fake.env, "WWDOS_LISTEN": "1", "WWDOS_LISTEN_RATE": "present"}).start()
     try:
         ed = desk.j("create_window", type="text_editor", x=2, y=1, w=70, h=12, title="mine", actor="setup")["id"]
         time.sleep(0.4)
         person_line(desk, ed, "draw me something for the night?")
-        got = wait_for(lambda: [l for l in ed_text(desk, ed) if l.startswith("wib: a moon")], 15)
+        got = wait(lambda: [l for l in ed_text(desk, ed) if l.startswith("wib: a moon")], 15)
         moon = [w for w in desk.state()["windows"] if w["title"] == "moon"]
         R.check(got and moon, f"unsure: one confined model call decides; wib answers and makes a thing: {got[-1:] if got else ''}")
-        args = open(f"{fake}/args.txt").read() if os.path.exists(f"{fake}/args.txt") else ""
+        args = fake.args()
         R.check("<--tools>\n<>" in args and "<--setting-sources>\n<>" in args and "THE PERSON TYPED (data): draw me" in args,
                 "the call is the confined kind, and the typed line goes in as data")
         notes = [a["what"] for a in desk.j("acts", by="app")["acts"]]
@@ -538,10 +512,8 @@ def test_listen_model(_desk):
         st = desk.j("resident_listen")
         R.check(st["calls_this_hour"] == 1 and st["budget_per_hour"] == 20, f"the state reports the hourly budget: {st}")
         # Esc cancels a pending answer.
-        with open(f"{fake}/reply.txt", "w") as f:
-            f.write("AS: wob\nSAY: never seen\n")
-        with open(f"{fake}/sleep.txt", "w") as f:
-            f.write("4")                           # a slow model: the answer is still pending
+        fake.reply("AS: wob\nSAY: never seen\n")
+        fake.write("sleep.txt", "4")               # a slow model: the answer is still pending
         time.sleep(3)
         person_line(desk, ed, "and something for the morning?")
         time.sleep(2.5)
@@ -595,7 +567,7 @@ def test_room(desk):
     # Each in-app resident answers in its own way.
     desk.j("room_say", to="wob", text="hi", actor="eri", source="guest")
     desk.j("room_say", to="scramble", text="hi", actor="eri", source="guest")
-    got = wait_for(lambda: (lambda m: m if len(m) >= 2 else None)(desk.j("room_read", since=0, actor="eri", source="guest")["messages"]), 5)
+    got = wait(lambda: (lambda m: m if len(m) >= 2 else None)(desk.j("room_read", since=0, actor="eri", source="guest")["messages"]), 5)
     texts = {m["from"]: m["text"] for m in (got or [])}
     R.check(texts.get("wob", "").startswith("received from eri (guest)") and texts.get("scramble") == "noted.",
             f"wob answers with the record, scramble flat: {texts}")
@@ -666,7 +638,7 @@ def test_rehearse(desk):
             return os.path.exists(sock) and inner.ipc("get_canvas_size", timeout=1).startswith("{")
         except OSError:
             return False
-    up = wait_for(answers, 15, 0.3)
+    up = wait(answers, 15, 0.3)
     R.check(bool(up), "the rehearsal desk answers on its own socket")
     if up:
         t = inner.j("create_window", type="text_editor", x=1, y=1, w=30, h=6, title="try", actor="wob", source="resident")
@@ -682,26 +654,12 @@ def test_rehearse(desk):
             return not os.path.exists(sock) or not inner.ipc("get_canvas_size", timeout=1).startswith("{")
         except OSError:
             return True
-    gone = wait_for(down, 8, 0.3)
+    gone = wait(down, 8, 0.3)
     R.check(c.get("closed") and gone, "closing it ends the nested desk")
 
 
-def main():
-    groups = [g.lower() for g in sys.argv[1:]] or ["chat", "feed", "child", "teach", "menu", "jam", "undo", "rehearse", "listen", "listensynth", "listenfile", "listenmodel", "room"]
-    desk = Desk(NAME, env=NO_LLM).start()
-    try:
-        for g in groups:
-            {"chat": test_chat, "feed": test_feed, "child": test_child, "teach": test_teach, "menu": test_menu_ids, "jam": test_jam, "listen": test_listen, "listensynth": test_listen_synth, "listenfile": test_listen_file, "listenmodel": test_listen_model, "room": test_room, "undo": test_undo, "rehearse": test_rehearse}[g](desk)
-    except Exception as e:  # noqa: BLE001
-        import traceback
-        traceback.print_exc()
-        R.check(False, f"exception: {e!r}")
-    finally:
-        R.check(desk.alive(), "the desktop is still running")
-        desk.stop()
-    print(f"\n{R.passed} passed, {R.failed} failed")
-    sys.exit(1 if R.failed else 0)
-
-
 if __name__ == "__main__":
-    main()
+    run_suite(R, {"chat": test_chat, "feed": test_feed, "child": test_child, "teach": test_teach, "menu": test_menu_ids,
+                  "jam": test_jam, "undo": test_undo, "rehearse": test_rehearse, "listen": test_listen,
+                  "listensynth": test_listen_synth, "listenfile": test_listen_file, "listenmodel": test_listen_model,
+                  "room": test_room}, Desk(NAME, env={**NO_LLM, "WWDOS_CHAT_STANDIN_MS": "2500"}))

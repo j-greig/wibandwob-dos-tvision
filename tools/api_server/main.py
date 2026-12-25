@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import time
 from typing import Any, Dict, Optional
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from .controller import Controller
@@ -21,74 +21,71 @@ except ImportError:
     MCP_AVAILABLE = False
 
 from .schemas import (
-    AppStateModel,
-    BatchLayoutRequest,
-    BatchLayoutResponse,
-    BatchPrimersRequest,
-    BatchPrimersResponse,
-    BrowserClipReq,
-    BrowserCopyReq,
-    BrowserFetchReq,
-    BrowserFindReq,
-    BrowserGetContentReq,
-    BrowserOpenReq,
-    BrowserRenderReq,
-    BrowserSetModeReq,
-    BrowserWindowReq,
-    BrowserFetchRequest,
-    CanvasInfo,
-    DesktopInfo,
-    Capabilities,
-    GalleryArrangeRequest,
-    GalleryArrangeResponse,
-    GalleryArrangement,
-    MenuCommand,
-    MonodrawLoadRequest,
-    MonodrawParseRequest,
-    PaintCellRequest,
-    PaintClearRequest,
-    PaintLineRequest,
-    PaintRectRequest,
-    PatternMode,
-    ThemeMode,
-    ThemeVariant,
-    PrimerInfo,
-    PrimerMetadata,
-    PrimersListResponse,
-    RenderBundle,
-    ScreenshotReq,
-    SendTextReq,
-    SendFigletReq,
-    SendMultiFigletReq,
-    StateExportReq,
-    StateImportReq,
-    WindowCreate,
-    WindowMoveResize,
-    WindowPropsUpdate,
-    WindowState,
-    WorkspaceOpen,
-    WorkspaceSave,
-    RectModel,
+    AppStateModel, BatchLayoutRequest, BatchLayoutResponse, BatchPrimersRequest, BatchPrimersResponse,
+    BrowserClipReq, BrowserCopyReq, BrowserFetchReq, BrowserFetchRequest, BrowserFindReq, BrowserGetContentReq,
+    BrowserOpenReq, BrowserRenderReq, BrowserSetModeReq, CanvasInfo, Capabilities, DesktopInfo,
+    GalleryArrangeRequest, GalleryArrangeResponse, GalleryArrangement, MenuCommand, MonodrawLoadRequest,
+    MonodrawParseRequest, PaintCellRequest, PaintClearRequest, PaintLineRequest, PaintRectRequest, PatternMode,
+    PrimerInfo, PrimerMetadata, PrimersListResponse, RectModel, RenderBundle, ScreenshotReq, SendFigletReq,
+    SendMultiFigletReq, SendTextReq, StateExportReq, StateImportReq, ThemeMode, ThemeVariant, WindowCreate,
+    WindowMoveResize, WindowPropsUpdate, WindowState, WorkspaceOpen, WorkspaceSave,
 )
 from .browser import BrowserSession, fetch_and_convert
-from pydantic import BaseModel
 
 
-def _wtype_str(wtype) -> str:
-    """Safely get window type as string, whether enum or raw string."""
-    return wtype.value if hasattr(wtype, 'value') else str(wtype)
+from .gallery import (SHADOW_W, SHADOW_H, CANVAS_BOTTOM_EXTRA, _get_primer_metadata, build_algo_map,
+                      find_primer, primer_files)
 
 
-# ─── Gallery layout engine ─────────────────────────────────────────────────
-from .gallery import (
-    SHADOW_W, SHADOW_H, CANVAS_BOTTOM_EXTRA, DEFAULT_MARGIN,
-    _get_primer_metadata, _usable, _prep_pieces,
-    _layout_masonry, _layout_fit_rows, _layout_masonry_horizontal,
-    _layout_packery, _layout_cells_by_row, _layout_poetry,
-    _layout_stamp, _layout_cluster,
-    _masonry_layout, _poetry_layout,
-    build_algo_map,
-)
+def _window_state(w) -> WindowState:
+    """A controller window as the API answers it. A type the Python enum does not know is a plain string."""
+    return WindowState(
+        id=w.id,
+        type=getattr(w.type, "value", w.type),
+        title=w.title,
+        rect=RectModel(x=w.rect.x, y=w.rect.y, w=w.rect.w, h=w.rect.h),
+        z=w.z,
+        focused=w.focused,
+        zoomed=w.zoomed,
+        props=w.props,
+    )
+
+
+def _checked(res: Dict[str, Any], error: str, status: int = 400) -> Dict[str, Any]:
+    """The controller's answer, or its error (`error` when it names none) as an HTTP status."""
+    if not res.get("ok"):
+        raise HTTPException(status_code=status, detail=res.get("error", error))
+    return res
+
+
+def _not_err(resp: Any) -> Any:
+    """An IPC reply, or its `err ...` as a 422."""
+    if isinstance(resp, str) and resp.lower().startswith("err"):
+        raise HTTPException(status_code=422, detail=resp)
+    return resp
+
+
+async def _window_or_404(call) -> WindowState:
+    try:
+        return _window_state(await call)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="window not found")
+
+
+def _primer_info(path: str) -> Dict[str, Any]:
+    meta = _get_primer_metadata(path)
+    return {"width": meta["width"], "height": meta["height"], "aspect_ratio": meta["aspect_ratio"],
+            "size_kb": round(os.path.getsize(path) / 1024, 1)}
+
+
+def _overlaps(rects) -> int:
+    """How many pairs of (x, y, w, h) share a cell."""
+    return sum(ax < bx + bw and ax + aw > bx and ay < by + bh and ay + ah > by
+               for i, (ax, ay, aw, ah) in enumerate(rects) for bx, by, bw, bh in rects[i + 1:])
+
+
+def _primer_key(name: str) -> str:
+    return os.path.basename(name).replace(".txt", "").lower()
 
 
 def make_app() -> FastAPI:
@@ -113,31 +110,6 @@ def make_app() -> FastAPI:
     register_ops(app, ctl)
     from .tr808 import register as register_tr808
     register_tr808(app, app.state.show_bus)
-
-    # ----- Helpers -----
-    def to_state_model() -> AppStateModel:
-        st = asyncio.get_event_loop().run_until_complete(ctl.get_state())
-        return AppStateModel(
-            pattern_mode=st.pattern_mode,
-            theme_mode=st.theme_mode,
-            theme_variant=st.theme_variant,
-            windows=[
-                WindowState(
-                    id=w.id,
-                    type=_wtype_str(w.type),
-                    title=w.title,
-                    rect=RectModel(x=w.rect.x, y=w.rect.y, w=w.rect.w, h=w.rect.h),
-                    z=w.z,
-                    focused=w.focused,
-                    zoomed=w.zoomed,
-                    props=w.props,
-                )
-                for w in st.windows
-            ],
-            last_workspace=st.last_workspace,
-            last_screenshot=st.last_screenshot,
-            uptime_sec=time.time() - st.started_at,
-        )
 
     # ----- Routes -----
     @app.get("/health")
@@ -179,19 +151,7 @@ def make_app() -> FastAPI:
             pattern_mode=st.pattern_mode,
             theme_mode=st.theme_mode,
             theme_variant=st.theme_variant,
-            windows=[
-                WindowState(
-                    id=w.id,
-                    type=_wtype_str(w.type),
-                    title=w.title,
-                    rect=RectModel(x=w.rect.x, y=w.rect.y, w=w.rect.w, h=w.rect.h),
-                    z=w.z,
-                    focused=w.focused,
-                    zoomed=w.zoomed,
-                    props=w.props,
-                )
-                for w in st.windows
-            ],
+            windows=[_window_state(w) for w in st.windows],
             canvas=CanvasInfo(
                 width=st.canvas_width,
                 height=st.canvas_height,
@@ -215,17 +175,7 @@ def make_app() -> FastAPI:
         except ValueError:
             raise HTTPException(status_code=400, detail="unknown window type")
         rect = Rect(**payload.rect.model_dump()) if payload.rect else None
-        win = await ctl.create_window(wtype, title=payload.title, rect=rect, props=payload.props)
-        return WindowState(
-            id=win.id,
-            type=win.type.value,
-            title=win.title,
-            rect=RectModel(x=win.rect.x, y=win.rect.y, w=win.rect.w, h=win.rect.h),
-            z=win.z,
-            focused=win.focused,
-            zoomed=win.zoomed,
-            props=win.props,
-        )
+        return _window_state(await ctl.create_window(wtype, title=payload.title, rect=rect, props=payload.props))
 
     @app.post("/windows/{win_id}/move", response_model=WindowState)
     async def move(win_id: str, payload: WindowMoveResize) -> WindowState:
@@ -234,54 +184,15 @@ def make_app() -> FastAPI:
                 raise HTTPException(status_code=400, detail="glide needs x and y")
             await show.glide(win_id, GlideReq(x=payload.x, y=payload.y, w=payload.w, h=payload.h,
                                               ms=payload.ms, ease=payload.ease or "inout", actor=payload.actor))
-        try:
-            win = await ctl.move_resize(win_id, x=payload.x, y=payload.y, w=payload.w, h=payload.h)
-        except KeyError:
-            raise HTTPException(status_code=404, detail="window not found")
-        return WindowState(
-            id=win.id,
-            type=win.type.value,
-            title=win.title,
-            rect=RectModel(x=win.rect.x, y=win.rect.y, w=win.rect.w, h=win.rect.h),
-            z=win.z,
-            focused=win.focused,
-            zoomed=win.zoomed,
-            props=win.props,
-        )
+        return await _window_or_404(ctl.move_resize(win_id, x=payload.x, y=payload.y, w=payload.w, h=payload.h))
 
     @app.post("/windows/{win_id}/focus", response_model=WindowState)
     async def focus(win_id: str) -> WindowState:
-        try:
-            win = await ctl.focus(win_id)
-        except KeyError:
-            raise HTTPException(status_code=404, detail="window not found")
-        return WindowState(
-            id=win.id,
-            type=win.type.value,
-            title=win.title,
-            rect=RectModel(x=win.rect.x, y=win.rect.y, w=win.rect.w, h=win.rect.h),
-            z=win.z,
-            focused=win.focused,
-            zoomed=win.zoomed,
-            props=win.props,
-        )
+        return await _window_or_404(ctl.focus(win_id))
 
     @app.post("/windows/{win_id}/clone", response_model=WindowState)
     async def clone(win_id: str) -> WindowState:
-        try:
-            win = await ctl.clone(win_id)
-        except KeyError:
-            raise HTTPException(status_code=404, detail="window not found")
-        return WindowState(
-            id=win.id,
-            type=win.type.value,
-            title=win.title,
-            rect=RectModel(x=win.rect.x, y=win.rect.y, w=win.rect.w, h=win.rect.h),
-            z=win.z,
-            focused=win.focused,
-            zoomed=win.zoomed,
-            props=win.props,
-        )
+        return await _window_or_404(ctl.clone(win_id))
 
     @app.post("/windows/{win_id}/close")
     async def close(win_id: str) -> Dict[str, Any]:
@@ -294,33 +205,21 @@ def make_app() -> FastAPI:
             return await show.type_text(win_id, TypeReq(content=payload.content, cps=payload.cps,
                                                         mode=payload.mode, position=payload.position,
                                                         actor=payload.actor))
-        res = await ctl.send_text(win_id, payload.content, payload.mode, payload.position)
-        if not res.get("ok"):
-            raise HTTPException(status_code=502, detail=res.get("error", "ipc_send_text_failed"))
-        return res
+        return _checked(await ctl.send_text(win_id, payload.content, payload.mode, payload.position), "ipc_send_text_failed", 502)
 
     @app.post("/text_editor/send_text")
     async def send_text_auto(payload: SendTextReq) -> Dict[str, Any]:
         """Send text to any text editor window, creating one if none exists"""
-        res = await ctl.send_text("auto", payload.content, payload.mode, payload.position)
-        if not res.get("ok"):
-            raise HTTPException(status_code=502, detail=res.get("error", "ipc_send_text_failed"))
-        return res
+        return _checked(await ctl.send_text("auto", payload.content, payload.mode, payload.position), "ipc_send_text_failed", 502)
 
     @app.post("/windows/{win_id}/send_figlet")
     async def send_figlet(win_id: str, payload: SendFigletReq) -> Dict[str, Any]:
-        res = await ctl.send_figlet(win_id, payload.text, payload.font, payload.width or 0, payload.mode)
-        if not res.get("ok"):
-            raise HTTPException(status_code=502, detail=res.get("error", "ipc_send_figlet_failed"))
-        return res
+        return _checked(await ctl.send_figlet(win_id, payload.text, payload.font, payload.width or 0, payload.mode), "ipc_send_figlet_failed", 502)
 
     @app.post("/text_editor/send_figlet")
     async def send_figlet_auto(payload: SendFigletReq) -> Dict[str, Any]:
         """Send figlet ASCII art to any text editor window, creating one if none exists"""
-        res = await ctl.send_figlet("auto", payload.text, payload.font, payload.width or 0, payload.mode)
-        if not res.get("ok"):
-            raise HTTPException(status_code=502, detail=res.get("error", "ipc_send_figlet_failed"))
-        return res
+        return _checked(await ctl.send_figlet("auto", payload.text, payload.font, payload.width or 0, payload.mode), "ipc_send_figlet_failed", 502)
 
     @app.post("/windows/{win_id}/send_multi_figlet")
     async def send_multi_figlet(win_id: str, payload: SendMultiFigletReq) -> Dict[str, Any]:
@@ -329,7 +228,7 @@ def make_app() -> FastAPI:
         combined_text = ""
         for segment in payload.segments:
             combined_text += f"[Font: {segment.font}] {segment.text}{payload.separator}"
-        
+
         # Use the first font as default for the combined text
         first_font = payload.segments[0].font if payload.segments else "standard"
         return await ctl.send_figlet(win_id, combined_text, first_font, 0, payload.mode)
@@ -365,7 +264,6 @@ def make_app() -> FastAPI:
     async def menu_command(payload: MenuCommand) -> Dict[str, Any]:
         res = await ctl.exec_command(payload.command, payload.args, actor=payload.actor or "api")
         if not res.get("ok"):
-            import logging
             logging.warning(f"[menu/command] {payload.command} failed: {res}")
             raise HTTPException(status_code=400, detail=res.get("error", "command_failed"))
         return res
@@ -377,87 +275,57 @@ def make_app() -> FastAPI:
 
     @app.post("/theme/mode")
     async def theme_mode(payload: ThemeMode) -> Dict[str, Any]:
-        result = await ctl.set_theme_mode(payload.mode)
-        if not result.get("ok"):
-            raise HTTPException(status_code=400, detail=result.get("error", "set_theme_mode_failed"))
-        return result
+        return _checked(await ctl.set_theme_mode(payload.mode), "set_theme_mode_failed")
 
     @app.post("/theme/variant")
     async def theme_variant(payload: ThemeVariant) -> Dict[str, Any]:
-        result = await ctl.set_theme_variant(payload.variant, payload.sweep_ms)
-        if not result.get("ok"):
-            raise HTTPException(status_code=400, detail=result.get("error", "set_theme_variant_failed"))
-        return result
+        return _checked(await ctl.set_theme_variant(payload.variant, payload.sweep_ms), "set_theme_variant_failed")
 
     @app.post("/theme/reset")
     async def theme_reset() -> Dict[str, Any]:
-        result = await ctl.reset_theme()
-        if not result.get("ok"):
-            raise HTTPException(status_code=400, detail=result.get("error", "reset_theme_failed"))
-        return result
+        return _checked(await ctl.reset_theme(), "reset_theme_failed")
 
     @app.post("/workspace/save")
     async def workspace_save(payload: WorkspaceSave) -> Dict[str, Any]:
-        res = await ctl.save_workspace(payload.path)
-        if not res.get("ok"):
-            raise HTTPException(status_code=400, detail=res.get("error", "workspace_save_failed"))
-        return res
+        return _checked(await ctl.save_workspace(payload.path), "workspace_save_failed")
 
     @app.post("/workspace/open")
     async def workspace_open(payload: WorkspaceOpen) -> Dict[str, Any]:
-        res = await ctl.open_workspace(payload.path)
-        if not res.get("ok"):
-            raise HTTPException(status_code=400, detail=res.get("error", "workspace_open_failed"))
-        return res
+        return _checked(await ctl.open_workspace(payload.path), "workspace_open_failed")
 
     @app.post("/state/export")
     async def state_export(payload: StateExportReq) -> Dict[str, Any]:
-        res = await ctl.export_state(payload.path, payload.format)
-        if not res.get("ok"):
-            raise HTTPException(status_code=400, detail=res.get("error", "export_failed"))
-        return res
+        return _checked(await ctl.export_state(payload.path, payload.format), "export_failed")
 
     @app.post("/state/import")
     async def state_import(payload: StateImportReq) -> Dict[str, Any]:
-        res = await ctl.import_state(payload.path, payload.mode)
-        if not res.get("ok"):
-            raise HTTPException(status_code=400, detail=res.get("error", "import_failed"))
-        return res
+        return _checked(await ctl.import_state(payload.path, payload.mode), "import_failed")
 
     @app.post("/paint/cell")
     async def paint_cell(payload: PaintCellRequest) -> Dict[str, Any]:
-        resp = await ctl.paint_cell(payload.win_id, payload.x, payload.y, payload.fg, payload.bg)
-        if isinstance(resp, str) and resp.lower().startswith("err"):
-            raise HTTPException(status_code=422, detail=resp)
+        _not_err(await ctl.paint("cell", payload.win_id, x=payload.x, y=payload.y, fg=payload.fg, bg=payload.bg))
         return {"ok": True}
+
+    stroke = {"win_id", "x0", "y0", "x1", "y1", "erase"}
 
     @app.post("/paint/line")
     async def paint_line(payload: PaintLineRequest) -> Dict[str, Any]:
-        resp = await ctl.paint_line(payload.win_id, payload.x0, payload.y0, payload.x1, payload.y1, erase=payload.erase)
-        if isinstance(resp, str) and resp.lower().startswith("err"):
-            raise HTTPException(status_code=422, detail=resp)
+        _not_err(await ctl.paint("line", **payload.model_dump(include=stroke)))
         return {"ok": True}
 
     @app.post("/paint/rect")
     async def paint_rect(payload: PaintRectRequest) -> Dict[str, Any]:
-        resp = await ctl.paint_rect(payload.win_id, payload.x0, payload.y0, payload.x1, payload.y1, erase=payload.erase)
-        if isinstance(resp, str) and resp.lower().startswith("err"):
-            raise HTTPException(status_code=422, detail=resp)
+        _not_err(await ctl.paint("rect", **payload.model_dump(include=stroke)))
         return {"ok": True}
 
     @app.post("/paint/clear")
     async def paint_clear(payload: PaintClearRequest) -> Dict[str, Any]:
-        resp = await ctl.paint_clear(payload.win_id)
-        if isinstance(resp, str) and resp.lower().startswith("err"):
-            raise HTTPException(status_code=422, detail=resp)
+        _not_err(await ctl.paint("clear", payload.win_id))
         return {"ok": True}
 
     @app.get("/paint/export/{win_id}")
     async def paint_export(win_id: str) -> Dict[str, Any]:
-        resp = await ctl.paint_export(win_id)
-        if isinstance(resp, str) and resp.lower().startswith("err"):
-            raise HTTPException(status_code=422, detail=resp)
-        return dict(resp)
+        return dict(_not_err(await ctl.paint_export(win_id)))
 
     # ── Generative Lab ──────────────────────────────────
     @app.post("/gen_lab/{win_id}")
@@ -492,116 +360,63 @@ def make_app() -> FastAPI:
 
     @app.post("/browser/open")
     async def browser_open(payload: BrowserOpenReq) -> Dict[str, Any]:
-        res = await ctl.browser_open(payload.url, payload.window_id, payload.mode)
-        if not res.get("ok"):
-            raise HTTPException(status_code=400, detail=res.get("error", "browser_open_failed"))
-        return res
+        return _checked(await ctl.browser_open(payload.url, payload.window_id, payload.mode), "browser_open_failed")
 
-    @app.post("/browser/{window_id}/back")
-    async def browser_back(window_id: str) -> Dict[str, Any]:
-        res = await ctl.browser_back(window_id)
-        if not res.get("ok"):
-            raise HTTPException(status_code=400, detail=res.get("error", "browser_back_failed"))
-        return res
+    def browser_verb(verb: str, act) -> None:
+        async def route(window_id: str) -> Dict[str, Any]:
+            return _checked(await act(window_id), f"browser_{verb}_failed")
+        app.post(f"/browser/{{window_id}}/{verb}", name=f"browser_{verb}")(route)
 
-    @app.post("/browser/{window_id}/forward")
-    async def browser_forward(window_id: str) -> Dict[str, Any]:
-        res = await ctl.browser_forward(window_id)
-        if not res.get("ok"):
-            raise HTTPException(status_code=400, detail=res.get("error", "browser_forward_failed"))
-        return res
-
-    @app.post("/browser/{window_id}/refresh")
-    async def browser_refresh(window_id: str) -> Dict[str, Any]:
-        res = await ctl.browser_refresh(window_id)
-        if not res.get("ok"):
-            raise HTTPException(status_code=400, detail=res.get("error", "browser_refresh_failed"))
-        return res
+    for verb, act in (("back", ctl.browser_back), ("forward", ctl.browser_forward), ("refresh", ctl.browser_refresh),
+                      ("summarise", ctl.browser_summarise), ("gallery", ctl.browser_toggle_gallery)):
+        browser_verb(verb, act)
 
     @app.post("/browser/{window_id}/find")
     async def browser_find(window_id: str, payload: BrowserFindReq) -> Dict[str, Any]:
-        res = await ctl.browser_find(window_id, payload.query, payload.direction)
-        if not res.get("ok"):
-            raise HTTPException(status_code=400, detail=res.get("error", "browser_find_failed"))
-        return res
+        return _checked(await ctl.browser_find(window_id, payload.query, payload.direction), "browser_find_failed")
 
     @app.post("/browser/{window_id}/set_mode")
     async def browser_set_mode(window_id: str, payload: BrowserSetModeReq) -> Dict[str, Any]:
-        res = await ctl.browser_set_mode(window_id, payload.headings, payload.images)
-        if not res.get("ok"):
-            raise HTTPException(status_code=400, detail=res.get("error", "browser_set_mode_failed"))
-        return res
+        return _checked(await ctl.browser_set_mode(window_id, payload.headings, payload.images), "browser_set_mode_failed")
 
     @app.post("/browser/fetch_ext")
     async def browser_fetch_ext(payload: BrowserFetchReq) -> Dict[str, Any]:
-        res = await ctl.browser_fetch(
+        return _checked(await ctl.browser_fetch(
             payload.url,
             payload.reader,
             payload.format,
             payload.images or "none",
             payload.width or 80,
-        )
-        if not res.get("ok"):
-            raise HTTPException(status_code=400, detail=res.get("error", "browser_fetch_failed"))
-        return res
+        ), "browser_fetch_failed")
 
     @app.post("/browser/render")
     async def browser_render(payload: BrowserRenderReq) -> Dict[str, Any]:
-        res = await ctl.browser_render(payload.markdown, payload.headings or "plain", payload.images or "none", payload.width or 80)
-        if not res.get("ok"):
-            raise HTTPException(status_code=400, detail=res.get("error", "browser_render_failed"))
-        return res
+        return _checked(await ctl.browser_render(payload.markdown, payload.headings or "plain", payload.images or "none", payload.width or 80), "browser_render_failed")
 
     @app.post("/browser/get_content")
     async def browser_get_content(payload: BrowserGetContentReq) -> Dict[str, Any]:
-        res = await ctl.browser_get_content(payload.window_id, payload.format)
-        if not res.get("ok"):
-            raise HTTPException(status_code=400, detail=res.get("error", "browser_get_content_failed"))
-        return res
-
-    @app.post("/browser/{window_id}/summarise")
-    async def browser_summarise(window_id: str) -> Dict[str, Any]:
-        res = await ctl.browser_summarise(window_id, target="new_window")
-        if not res.get("ok"):
-            raise HTTPException(status_code=400, detail=res.get("error", "browser_summarise_failed"))
-        return res
+        return _checked(await ctl.browser_get_content(payload.window_id, payload.format), "browser_get_content_failed")
 
     @app.post("/browser/{window_id}/extract_links")
     async def browser_extract_links(window_id: str, payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         pattern = (payload or {}).get("filter")
-        res = await ctl.browser_extract_links(window_id, pattern=pattern)
-        if not res.get("ok"):
-            raise HTTPException(status_code=400, detail=res.get("error", "browser_extract_links_failed"))
-        return res
+        return _checked(await ctl.browser_extract_links(window_id, pattern=pattern), "browser_extract_links_failed")
 
     @app.post("/browser/{window_id}/clip")
     async def browser_clip(window_id: str, payload: Optional[BrowserClipReq] = None) -> Dict[str, Any]:
         p = payload.path if payload else None
         include_images = payload.include_images if payload else False
-        res = await ctl.browser_clip(window_id, path=p, include_images=include_images)
-        if not res.get("ok"):
-            raise HTTPException(status_code=400, detail=res.get("error", "browser_clip_failed"))
-        return res
+        return _checked(await ctl.browser_clip(window_id, path=p, include_images=include_images), "browser_clip_failed")
 
     @app.post("/browser/{window_id}/copy")
     async def browser_copy(window_id: str, payload: Optional[BrowserCopyReq] = None) -> Dict[str, Any]:
         p = payload or BrowserCopyReq()
-        res = await ctl.browser_copy(
+        return _checked(await ctl.browser_copy(
             window_id,
             fmt=p.format,
             include_image_urls=p.include_image_urls,
             image_url_mode=p.image_url_mode,
-        )
-        if not res.get("ok"):
-            raise HTTPException(status_code=400, detail=res.get("error", "browser_copy_failed"))
-        return res
-
-    @app.post("/browser/{window_id}/gallery")
-    async def browser_gallery(window_id: str) -> Dict[str, Any]:
-        res = await ctl.browser_toggle_gallery(window_id)
-        if not res.get("ok"):
-            raise HTTPException(status_code=400, detail=res.get("error", "browser_gallery_failed"))
-        return res
+        ), "browser_copy_failed")
 
     @app.get("/terminal/{window_id}/output")
     async def terminal_output(window_id: str) -> Dict[str, Any]:
@@ -620,10 +435,7 @@ def make_app() -> FastAPI:
 
     @app.post("/screenshot")
     async def screenshot(payload: Optional[ScreenshotReq] = None) -> Dict[str, Any]:
-        res = await ctl.screenshot((payload or ScreenshotReq()).path)
-        if not res.get("ok"):
-            raise HTTPException(status_code=400, detail=res.get("error", "screenshot_failed"))
-        return res
+        return _checked(await ctl.screenshot((payload or ScreenshotReq()).path), "screenshot_failed")
 
     @app.post("/windows/batch_layout", response_model=BatchLayoutResponse)
     async def windows_batch_layout(payload: BatchLayoutRequest) -> BatchLayoutResponse:
@@ -634,7 +446,7 @@ def make_app() -> FastAPI:
         """Spawn up to 20 primer windows at specified positions"""
         windows = []
         skipped = []
-        
+
         for primer_spec in payload.primers:
             try:
                 # Create text_view window with primer path
@@ -645,84 +457,22 @@ def make_app() -> FastAPI:
                     rect=Rect(x=primer_spec.x, y=primer_spec.y, w=-1, h=-1),  # -1 = auto-size
                     props={"path": primer_spec.primer_path}
                 )
-                windows.append(WindowState(
-                    id=win.id,
-                    type=win.type.value,
-                    title=win.title,
-                    rect=RectModel(x=win.rect.x, y=win.rect.y, w=win.rect.w, h=win.rect.h),
-                    z=win.z,
-                    focused=win.focused,
-                    zoomed=win.zoomed,
-                    props=win.props,
-                ))
+                windows.append(_window_state(win))
             except Exception as e:
                 skipped.append(f"{primer_spec.primer_path}: {str(e)}")
-                
+
         return BatchPrimersResponse(windows=windows, skipped=skipped)
 
     @app.get("/primers/list", response_model=PrimersListResponse)
     async def list_primers() -> PrimersListResponse:
         """List all available primer files across module directories"""
-        import os
-        import glob
-
         primers = []
-        seen = set()
-
-        # Scan module dirs: modules-private/*/primers/ then modules/*/primers/
-        # Also check legacy app/primers/ as fallback
-        search_bases = ["modules-private", "modules"]
-        for base in search_bases:
-            if not os.path.isdir(base):
+        for path in primer_files():
+            try:
+                name = os.path.basename(path)
+                primers.append(PrimerInfo(name=name.replace(".txt", ""), path=path, **_primer_info(path)))
+            except Exception:
                 continue
-            for module_name in sorted(os.listdir(base)):
-                primers_dir = os.path.join(base, module_name, "primers")
-                if not os.path.isdir(primers_dir):
-                    continue
-                for primer_path in sorted(glob.glob(os.path.join(primers_dir, "*.txt"))):
-                    try:
-                        basename = os.path.basename(primer_path)
-                        if basename in seen:
-                            continue
-                        seen.add(basename)
-                        stat = os.stat(primer_path)
-                        name = basename.replace('.txt', '')
-                        meta = _get_primer_metadata(primer_path)
-                        primers.append(PrimerInfo(
-                            name=name,
-                            path=primer_path,
-                            size_kb=round(stat.st_size / 1024, 1),
-                            width=meta["width"],
-                            height=meta["height"],
-                            aspect_ratio=meta["aspect_ratio"],
-                        ))
-                    except Exception:
-                        continue
-
-        # Legacy fallback
-        for legacy_dir in ["app/primers"]:
-            if not os.path.isdir(legacy_dir):
-                continue
-            for primer_path in sorted(glob.glob(os.path.join(legacy_dir, "*.txt"))):
-                try:
-                    basename = os.path.basename(primer_path)
-                    if basename in seen:
-                        continue
-                    seen.add(basename)
-                    stat = os.stat(primer_path)
-                    name = basename.replace('.txt', '')
-                    meta = _get_primer_metadata(primer_path)
-                    primers.append(PrimerInfo(
-                        name=name,
-                        path=primer_path,
-                        size_kb=round(stat.st_size / 1024, 1),
-                        width=meta["width"],
-                        height=meta["height"],
-                        aspect_ratio=meta["aspect_ratio"],
-                    ))
-                except Exception:
-                    continue
-
         return PrimersListResponse(primers=primers, count=len(primers))
 
     @app.get("/primers/{filename}/metadata", response_model=PrimerMetadata,
@@ -731,38 +481,12 @@ def make_app() -> FastAPI:
                          "and aspect_ratio. Cached after first read. Filename is the basename, e.g. 'foo.txt'.")
     async def primer_metadata(filename: str) -> PrimerMetadata:
         """Dimension lookup for a single primer — foundation for smart_gallery_arrange."""
-        import os, glob
-
-        # Find the primer across module dirs
-        found_path: str | None = None
-        for base in ["modules-private", "modules"]:
-            if not os.path.isdir(base):
-                continue
-            for module in sorted(os.listdir(base)):
-                candidate = os.path.join(base, module, "primers", filename)
-                if os.path.isfile(candidate):
-                    found_path = candidate
-                    break
-            if found_path:
-                break
-        if not found_path:
-            legacy = os.path.join("app", "primers", filename)
-            if os.path.isfile(legacy):
-                found_path = legacy
-        if not found_path:
+        path = find_primer(filename)
+        if not path:
             raise HTTPException(status_code=404, detail=f"primer not found: {filename}")
-
-        meta = _get_primer_metadata(found_path)
-        size_kb = round(os.path.getsize(found_path) / 1024, 1)
-        return PrimerMetadata(
-            filename=filename,
-            width=meta["width"],
-            height=meta["height"],
-            aspect_ratio=meta["aspect_ratio"],
-            line_count=meta["line_count"],
-            max_line_width=meta["max_line_width"],
-            size_kb=size_kb,
-        )
+        meta = _get_primer_metadata(path)
+        return PrimerMetadata(filename=filename, line_count=meta["line_count"],
+                              max_line_width=meta["max_line_width"], **_primer_info(path))
 
     @app.post("/gallery/arrange", response_model=GalleryArrangeResponse,
               operation_id="gallery_arrange",
@@ -784,8 +508,6 @@ def make_app() -> FastAPI:
         3. Apply via tui_move_window (unless preview=true).
         4. Return the arrangement plan + utilisation stats.
         """
-        import os
-
         # 1. Resolve canvas dimensions
         canvas_w = payload.canvas_width
         canvas_h = payload.canvas_height
@@ -794,61 +516,25 @@ def make_app() -> FastAPI:
             canvas_w = canvas_w or state.canvas_width or 320
             canvas_h = canvas_h or state.canvas_height or 78
 
-        # 2. Gather metadata for each requested filename
-        primers_meta: list[dict] = []
-        for filename in payload.filenames:
-            found: str | None = None
-            for base in ["modules-private", "modules"]:
-                if not os.path.isdir(base):
-                    continue
-                for module in sorted(os.listdir(base)):
-                    candidate = os.path.join(base, module, "primers", filename)
-                    if os.path.isfile(candidate):
-                        found = candidate
-                        break
-                if found:
-                    break
-            if not found:
-                legacy = os.path.join("app", "primers", filename)
-                if os.path.isfile(legacy):
-                    found = legacy
-            if found:
-                meta = _get_primer_metadata(found)
-                primers_meta.append({
-                    "filename": filename,
-                    "path": found,
-                    "width": meta["width"] or 80,
-                    "height": meta["height"] or 24,
-                })
-            # Silently skip missing primers (caller can check count vs input)
+        # 2. Gather metadata for each requested filename. Missing primers are skipped (the caller can compare counts).
+        found = {name: find_primer(name) for name in payload.filenames}
+        primers_meta = [{"filename": name, "path": found[name],
+                         "width": _get_primer_metadata(found[name])["width"] or 80,
+                         "height": _get_primer_metadata(found[name])["height"] or 24}
+                        for name in payload.filenames if found[name]]
 
         # 3. Run layout algorithm
-        algo    = payload.algorithm.lower()
-        padding = payload.padding
-        margin  = payload.margin
-
-        opts      = payload.options or {}
-        _algo_map = build_algo_map(primers_meta, canvas_w, canvas_h, padding, margin, opts)
-        if algo not in _algo_map:
+        algo = payload.algorithm.lower()
+        algo_map = build_algo_map(primers_meta, canvas_w, canvas_h, payload.padding, payload.margin,
+                                  payload.options or {})
+        if algo not in algo_map:
             algo = "masonry"
-        raw_placements = _algo_map[algo]()
 
         # 4. Build arrangement objects + compute stats
-        arrangement = [GalleryArrangement(**p) for p in raw_placements]
-
-        total_area = sum(a.width * a.height for a in arrangement)
+        arrangement = [GalleryArrangement(**p) for p in algo_map[algo]()]
         canvas_area = canvas_w * canvas_h
-        utilization = round(total_area / canvas_area, 3) if canvas_area > 0 else 0.0
-
-        # Overlap detection
-        overlaps = 0
-        rects = [(a.x, a.y, a.x + a.width, a.y + a.height) for a in arrangement]
-        for i in range(len(rects)):
-            for j in range(i + 1, len(rects)):
-                ax1, ay1, ax2, ay2 = rects[i]
-                bx1, by1, bx2, by2 = rects[j]
-                if ax1 < bx2 and ax2 > bx1 and ay1 < by2 and ay2 > by1:
-                    overlaps += 1
+        utilization = round(sum(a.width * a.height for a in arrangement) / canvas_area, 3) if canvas_area > 0 else 0.0
+        overlaps = _overlaps([(a.x, a.y, a.width, a.height) for a in arrangement])
 
         # Bounds check — window + shadow must stay within canvas
         out_of_bounds = 0
@@ -857,7 +543,6 @@ def make_app() -> FastAPI:
                     or a.x + a.width  + SHADOW_W > canvas_w
                     or a.y + a.height + SHADOW_H + CANVAS_BOTTOM_EXTRA > canvas_h):
                 out_of_bounds += 1
-                import logging
                 logging.warning(
                     "OOB %s: x=%d y=%d w=%d h=%d shadow_right=%d shadow_bottom=%d canvas=%dx%d",
                     a.filename, a.x, a.y, a.width, a.height,
@@ -872,59 +557,39 @@ def make_app() -> FastAPI:
             all_fnames = [a.filename for a in arrangement]
             has_dupes  = payload.force_open or len(all_fnames) != len(set(all_fnames))
 
-            # Build map: basename-without-ext → window id  (unique-filename mode only)
+            # Open windows by primer name, then by title (unique-filename mode only)
             win_map: dict[str, str] = {}
             if not has_dupes:
-                state = await ctl.get_state()
-                for w in state.windows:
+                for w in (await ctl.get_state()).windows:
                     if w.props and "path" in w.props:
-                        basename = os.path.basename(w.props["path"]).replace(".txt", "").lower()
-                        win_map[basename] = w.id
+                        win_map[_primer_key(w.props["path"])] = w.id
                     title_key = (w.title or "").lower().replace(".txt", "").split(" - ")[0].strip()
                     if title_key and w.id not in win_map.values():
                         win_map[title_key] = w.id
 
-            # Track used window IDs so duplicates don't reuse the same one
+            # A window placed once is not used again, so duplicates each get their own
             used_ids: set[str] = set()
 
+            async def open_fresh(place) -> Optional[str]:
+                open_args: dict = {"path": found[place.filename], "x": place.x, "y": place.y,
+                                   "w": place.width, "h": place.height}
+                if payload.frameless:
+                    open_args["frameless"] = "true"
+                if payload.shadowless:
+                    open_args["shadowless"] = "true"
+                if payload.show_title:
+                    open_args["title"] = place.filename.removesuffix(".txt")
+                res = await ctl.exec_command("open_primer", open_args, actor="gallery_arrange")
+                if not res.get("ok"):
+                    return None
+                return next((w.id for w in (await ctl.get_state()).windows
+                             if w.props and "path" in w.props and w.id not in used_ids
+                             and _primer_key(w.props["path"]) == _primer_key(place.filename)), None)
+
             for place in arrangement:
-                key     = place.filename.replace(".txt", "").lower()
-                win_id  = None
-
-                if not has_dupes:
-                    candidate = win_map.get(key)
-                    if candidate and candidate not in used_ids:
-                        win_id = candidate
-
-                if not win_id:
-                    # Open a fresh window for this placement
-                    primer_path = next(
-                        (p["path"] for p in primers_meta if p["filename"] == place.filename),
-                        None
-                    )
-                    if primer_path:
-                        open_args: dict = {
-                            "path": primer_path,
-                            "x": place.x, "y": place.y,
-                            "w": place.width, "h": place.height,
-                        }
-                        if payload.frameless:
-                            open_args["frameless"] = "true"
-                        if payload.shadowless:
-                            open_args["shadowless"] = "true"
-                        if payload.show_title:
-                            open_args["title"] = place.filename.removesuffix(".txt")
-                        res = await ctl.exec_command("open_primer", open_args, actor="gallery_arrange")
-                        if res.get("ok"):
-                            new_state = await ctl.get_state()
-                            for nw in new_state.windows:
-                                if nw.props and "path" in nw.props:
-                                    nb = os.path.basename(nw.props["path"]).replace(".txt", "").lower()
-                                    if nb == key and nw.id not in used_ids:
-                                        win_id = nw.id
-                                        place.window_id = nw.id
-                                        break
-
+                win_id = win_map.get(place.filename.replace(".txt", "").lower())
+                if not win_id or win_id in used_ids:
+                    win_id = place.window_id = await open_fresh(place)
                 if win_id:
                     try:
                         await ctl.move_resize(win_id, x=place.x, y=place.y, w=place.width, h=place.height)
@@ -1053,10 +718,8 @@ app = make_app()
 
 
 if __name__ == "__main__":
-    import uvicorn
-
     import argparse
-    import os
+    import uvicorn
 
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=int(os.environ.get("WIBWOB_API_PORT", "8089")))

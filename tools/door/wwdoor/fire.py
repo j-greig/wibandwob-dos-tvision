@@ -10,10 +10,6 @@ import random
 RAMP = " .,:;*ixX%#@"
 
 
-def frames_cache():
-    return {}
-
-
 _CACHE: dict = {}
 
 

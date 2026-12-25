@@ -10,7 +10,6 @@ import pytest
 sys.path.insert(0, str(Path(__file__).parent.parent.parent / "tools" / "room"))
 
 from room_config import (
-    RoomConfig,
     extract_section,
     parse_frontmatter,
     parse_room_config,

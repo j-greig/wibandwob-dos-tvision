@@ -8,11 +8,8 @@ AC-2 and AC-5 require manual smoke testing with the running TUI.
 from __future__ import annotations
 
 import json
-import socket
-import time
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
-import pytest
 
 from tools.api_server.models import WindowType
 from tools.api_server.schemas import WindowCreate

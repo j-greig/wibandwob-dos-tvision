@@ -56,10 +56,6 @@ class WindowCreate(BaseModel):
     props: Dict[str, Any] = Field(default_factory=dict)
 
 
-class WindowRef(BaseModel):
-    id: str
-
-
 class WindowMoveResize(BaseModel):
     x: Optional[int] = None
     y: Optional[int] = None
@@ -247,10 +243,6 @@ class BrowserOpenReq(BaseModel):
     url: str
     window_id: Optional[str] = None
     mode: Literal["same", "new"] = "new"
-
-
-class BrowserWindowReq(BaseModel):
-    window_id: str
 
 
 class BrowserFindReq(BaseModel):

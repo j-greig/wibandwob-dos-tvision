@@ -149,7 +149,7 @@ def build_svg(snapshot: dict) -> str:
                  f'fill="{COL_CANVAS_FILL}" stroke="{COL_BORDER}" stroke-width="2"/>')
 
     # Menu bar (above desktop)
-    lines.append(f'  <!-- Menu bar -->')
+    lines.append('  <!-- Menu bar -->')
     lines.append(f'  <rect x="0" y="0" width="{svg_w}" height="{desk_y0}" '
                  f'fill="{COL_MENU_FILL}"/>')
     lines.append(f'  <text x="4" y="{desk_y0 - 3}" fill="{COL_WIN_META}" font-size="9">'

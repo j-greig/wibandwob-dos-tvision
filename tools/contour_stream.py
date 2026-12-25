@@ -27,8 +27,7 @@ import argparse
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'scratch'))
 from contour_tui import (
     TERRAINS, generate, generate_triptych, GrowState,
-    TICK_INTERVAL, render_from_hills,
-    generate_ordered, generate_hybrid
+    TICK_INTERVAL, generate_ordered, generate_hybrid
 )
 
 RS = '\x1E'  # ASCII record separator — frame delimiter

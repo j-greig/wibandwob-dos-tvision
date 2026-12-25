@@ -6,12 +6,8 @@ using a minimal Python socket server to simulate live/stale sockets.
 
 import os
 import socket
-import tempfile
-import threading
-import time
 import uuid
 
-import pytest
 
 
 def short_sock_path(name: str) -> str:

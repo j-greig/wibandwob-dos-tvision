@@ -13,7 +13,9 @@ mouth moves for as long as the macOS `say` process runs (Wib = Sandy, Wob = Gran
 last line changes the eyes, and opens and closes are spoken (at most one line every GAP seconds). --quiet keeps
 the faces and drops the voices. The script writes the slot with cmd:chrome_set part=kaomoji.
 """
-import json, random, socket, subprocess, sys, time, urllib.parse
+import json, random, subprocess, sys, time
+
+import deskipc
 
 SOCK = sys.argv[sys.argv.index("--sock") + 1] if "--sock" in sys.argv else "/tmp/wibwob_pan.sock"
 QUIET = "--quiet" in sys.argv
@@ -24,21 +26,7 @@ REST = "◕◕◕"
 
 
 def ipc(cmd, **kv):
-    parts = ["cmd:" + cmd] + [f"{k}={urllib.parse.quote(str(v), safe='')}" for k, v in kv.items()]
-    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    s.settimeout(2)
-    s.connect(SOCK)
-    s.sendall((" ".join(parts) + "\n").encode())
-    out = b""
-    try:
-        while True:
-            b = s.recv(65536)
-            if not b:
-                break
-            out += b
-    except socket.timeout:
-        pass
-    return out.decode("utf-8", "replace").strip()
+    return deskipc.call(SOCK, cmd, timeout=2, partial=True, **kv)
 
 
 def face(eyes=REST, mouth="‿"):
