@@ -43,6 +43,7 @@ static bool pinned(TWindow* w)
 
 TPoint offset() { TPoint p; p.x = g.x; p.y = g.y; return p; }
 void setOffset(int x, int y) { g.x = x; g.y = y; }
+void forgetBounds() { g.keep.clear(); }
 
 void panBy(int dx, int dy)
 {

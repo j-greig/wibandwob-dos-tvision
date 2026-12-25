@@ -10,6 +10,7 @@ namespace pan {
 
 TPoint offset();                // the camera's place in the world
 void setOffset(int x, int y);   // without moving a window: a workspace is opened at its own camera
+void forgetBounds();            // the windows on the desk are new ones: afterEvent has nothing of theirs to put back
 void panBy(int dx, int dy);
 void panTo(int x, int y);
 

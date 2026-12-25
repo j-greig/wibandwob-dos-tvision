@@ -282,6 +282,7 @@ bool TWwdosApp::loadWorkspaceFromFile(const std::string& path)
     if (!ok) return false;
 
     closeAll();
+    pan::forgetBounds();   // a new window can stand at a closed one's address, and gallery mode has resized the desk
 
     // Camera offset the bounds were saved at (pan mode); a file without it is at home.
     // A file with it keeps off-screen windows where they were (no clamp to the screen below).
