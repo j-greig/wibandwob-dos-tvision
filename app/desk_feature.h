@@ -15,7 +15,8 @@
 //   an "ok" answer after a window was registered becomes {"ok":true,"id":...} like every other command.
 // - A command name must be new: built-in commands and earlier features win, and a clash is refused at start
 //   (stderr) rather than silently shadowed.
-// - A menu item runs its line through the socket's dispatcher in process, as the person.
+// - A menu item the person chooses runs as theirs, and an "err" answer from a feature's command is shown in a
+//   box. An item a resident chooses with resident_menu goes to the socket's dispatcher in process.
 // - Window types join create_window, the capabilities manifest and the taught grammar; each window class
 //   still needs a describer (app/describe.h).
 // - says writes the act log's line for a call, for arguments the log should not hold or reads it need not
@@ -86,6 +87,8 @@ std::string featuresExec(TWwdosApp& app, const std::string& name,
                          const std::map<std::string, std::string>& kv, bool* handled);
 // True when a feature writes this command's act line itself (DeskFeature::says); line receives it.
 bool featuresSay(const std::string& name, const std::map<std::string, std::string>& kv, std::string& line);
+// Runs a feature's command line as the author of the event in hand; logged as their act. For keys and menus.
+std::string featureRunAs(TWwdosApp& app, const std::string& line);
 void featuresAppendCommands(std::vector<CommandCapability>& out);
 void featuresAppendWindowTypes(std::vector<WindowTypeSpec>& out);
 // Menu: every feature's items in order; command id = kFeatureMenuBase + index.

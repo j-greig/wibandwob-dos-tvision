@@ -124,6 +124,10 @@ set(WWDOS_SOURCES
     desk_weather.cpp
     leave_window.cpp
     notebook_window.cpp
+    desk_arrange.cpp
+    desk_undo.cpp
+    came_back.cpp
+    layout_check.cpp
 )
 
 # Left out of the browser build.

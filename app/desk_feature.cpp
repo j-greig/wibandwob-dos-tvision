@@ -1,8 +1,15 @@
 // The desk feature list (desk_feature.h).
+#define Uses_TEvent
+#define Uses_MsgBox
+#include <tvision/tv.h>
+
 #include "desk_feature.h"
+#include "resident_senses.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <sstream>
 
 namespace ww {
 
@@ -25,7 +32,26 @@ void featuresStart(TWwdosApp& app) {
 void featuresTick(TWwdosApp& app) {
     for (auto& f : deskFeatures()) if (f.tick) f.tick(app);
 }
+
+static bool ownsCommand(const DeskFeature& f, const std::string& name) {
+    for (const auto& c : f.commands) if (name == c.name) return true;
+    return false;
+}
+
 void featuresAfterEvent(TWwdosApp& app, TEvent& event) {
+    // A menu item for a feature's own command is run here, while the event's author is known: the socket's
+    // dispatcher would call the person a visitor.
+    if (event.what == evCommand && event.message.command >= kFeatureMenuBase &&
+        event.message.command < kFeatureMenuBase + featureMenuItems().size()) {
+        std::string line = featureMenuItems()[event.message.command - kFeatureMenuBase].line;
+        std::string name = line.substr(0, line.find(' '));
+        for (auto& f : deskFeatures())
+            if (f.exec && ownsCommand(f, name)) {
+                event.what = evNothing;
+                featureRunAs(app, line);
+                break;
+            }
+    }
     for (auto& f : deskFeatures()) if (f.afterEvent) f.afterEvent(app, event);
 }
 void featuresStop(TWwdosApp& app) {
@@ -59,6 +85,35 @@ std::string featuresExec(TWwdosApp& app, const std::string& name,
         if (h) { *handled = true; return r; }
     }
     return "";
+}
+
+std::string featureRunAs(TWwdosApp& app, const std::string& line) {
+    std::istringstream in(line);
+    std::string name, word;
+    std::map<std::string, std::string> kv;
+    in >> name;
+    while (in >> word) {
+        size_t eq = word.find('=');
+        if (eq == std::string::npos) continue;
+        std::string v;
+        for (size_t i = eq + 1; i < word.size(); ++i) {
+            if (word[i] == '%' && i + 2 < word.size()) { v += (char)std::strtol(word.substr(i + 1, 2).c_str(), nullptr, 16); i += 2; }
+            else v += word[i];
+        }
+        kv[word.substr(0, eq)] = v;
+    }
+    resident::Who who = resident::eventWho();
+    resident::WhoScope scope(who);
+    std::string r = resident::modeGate(name, kv);
+    if (r.empty()) {
+        bool handled = false;
+        r = featuresExec(app, name, kv, &handled);
+        resident::addAct(who, line, "", r.rfind("err", 0) == 0 ? r : "ok");
+        resident::settle();
+    }
+    if (r.rfind("err ", 0) == 0 && who.source == resident::Source::Console)
+        messageBox(r.c_str() + 4, mfInformation | mfOKButton);
+    return r;
 }
 
 // Built-in names and earlier features win; a clash is said once on stderr.
