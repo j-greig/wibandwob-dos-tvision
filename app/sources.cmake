@@ -128,6 +128,9 @@ set(WWDOS_SOURCES
     desk_undo.cpp
     came_back.cpp
     layout_check.cpp
+    sound/soft.cpp
+    garden.cpp
+    door_window.cpp
 )
 
 # Left out of the browser build.
