@@ -47,7 +47,7 @@ Plain plain(const PaintCell& c, const char* const (&quarters)[16]) {
 } // namespace
 
 TPaintCanvasView::TPaintCanvasView(const TRect& bounds)
-    : TView(bounds), cols(std::max(1, size.x)), rows(std::max(1, size.y)), cells(cols * rows) {
+    : TView(bounds), cols(std::max(1, size.x)), rows(std::max(1, size.y)), stride(cols), cells(cols * rows) {
     options |= ofFramed | ofSelectable;
     growMode = gfGrowHiX | gfGrowHiY;
     eventMask |= evKeyboard | evMouseDown | evMouseUp | evMouseAuto | evMouseMove;
@@ -172,15 +172,19 @@ void TPaintCanvasView::handleEvent(TEvent& ev) {
     }
 }
 
+// What a smaller size hides is kept, and there again when the canvas grows.
 void TPaintCanvasView::changeBounds(const TRect& bounds) {
     TView::changeBounds(bounds);
-    if (size.x == cols && size.y == rows) return;
-    std::vector<PaintCell> resized(size.x * size.y);
-    for (int y = 0; y < std::min(rows, size.y); ++y)
-        for (int x = 0; x < std::min(cols, size.x); ++x) resized[y * size.x + x] = cellAt(x, y);
-    cells = std::move(resized);
-    cols = size.x;
-    rows = size.y;
+    const int kept = (int)cells.size() / stride, wide = std::max(stride, size.x), high = std::max(kept, size.y);
+    if (wide != stride || high != kept) {
+        std::vector<PaintCell> larger(wide * high);
+        for (int y = 0; y < kept; ++y) std::copy_n(cells.begin() + y * stride, stride, larger.begin() + y * wide);
+        cells = std::move(larger);
+        stride = wide;
+    }
+    cols = std::max(1, size.x);
+    rows = std::max(1, size.y);
+    moveCursor(curX, curY);
 }
 
 void TPaintCanvasView::sizeLimits(TPoint& min, TPoint& max) {

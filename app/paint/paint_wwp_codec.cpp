@@ -97,15 +97,16 @@ bool loadWwpFromString(const std::string& data, TPaintCanvasView* cv)
         if (objStart == std::string::npos || objStart >= arrEnd) break;
         size_t objEnd = data.find('}', objStart);
         if (objEnd == std::string::npos) break;
+        const std::string one = data.substr(objStart, objEnd - objStart);   // what a cell does not say, it does not have
 
-        int cx = parseIntAfter(data, objStart, "x");
-        int cy = parseIntAfter(data, objStart, "y");
+        int cx = parseIntAfter(one, 0, "x");
+        int cy = parseIntAfter(one, 0, "y");
         if (cx >= 0 && cy >= 0 && cx < cv->getCols() && cy < cv->getRows()) {
             PaintCell& cell = cv->cellAt(cx, cy);
-            cell.uOn = parseBoolAfter(data, objStart, "uOn");
-            cell.lOn = parseBoolAfter(data, objStart, "lOn");
+            cell.uOn = parseBoolAfter(one, 0, "uOn");
+            cell.lOn = parseBoolAfter(one, 0, "lOn");
             auto number = [&](const char* key, uint8_t& to) {
-                const int v = parseIntAfter(data, objStart, key);
+                const int v = parseIntAfter(one, 0, key);
                 if (v >= 0) to = (uint8_t)v;
             };
             number("uFg", cell.uFg);

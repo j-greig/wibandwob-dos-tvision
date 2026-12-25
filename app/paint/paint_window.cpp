@@ -51,17 +51,21 @@ TPaintWindow::TPaintWindow(const TRect& bounds) : TWindowInit(&TWindow::initFram
     buildLayout();
 }
 
-// The views are made again for every new size; the tool stays picked.
+// The views are made again for every new size, all but the canvas: the painting, the tool, the inks and the
+// mode are its own.
 void TPaintWindow::buildLayout() {
-    const PaintTool tool = canvas ? canvas->tool : PaintTool::Pencil;
+    if (canvas) canvas->statusView = nullptr;
     std::vector<TView*> old;
     for (TView* v = first(); v; v = v->nextView()) if (v != frame) old.push_back(v);
-    for (TView* v : old) { remove(v); destroy(v); }
+    for (TView* v : old) { remove(v); if (v != canvas) destroy(v); }
+    auto placeCanvas = [this](const TRect& r) {
+        if (canvas) canvas->changeBounds(r); else canvas = new TPaintCanvasView(r);
+        insert(canvas);
+    };
 
     TRect r = inside();
     if (bare) {
-        insert(canvas = new TPaintCanvasView(r));
-        canvas->tool = tool;
+        placeCanvas(r);
         canvas->select();
         return;
     }
@@ -93,8 +97,7 @@ void TPaintWindow::buildLayout() {
     TRect tools = r, palette = r;
     r.a.x = tools.b.x = std::min(r.a.x + kToolsWidth, r.b.x);
     r.b.x = palette.a.x = std::max(r.b.x - kPaletteWidth, r.a.x);
-    insert(canvas = new TPaintCanvasView(r));
-    canvas->tool = tool;
+    placeCanvas(r);
     insert(new TPaintToolPanel(tools, canvas));
     insert(new TPaintPaletteView(palette, canvas));
     insert(canvas->statusView = new TPaintStatusView(status, canvas));
@@ -102,8 +105,9 @@ void TPaintWindow::buildLayout() {
 }
 
 void TPaintWindow::changeBounds(const TRect& bounds) {
+    const TPoint was = size;
     TWindow::changeBounds(bounds);
-    buildLayout();
+    if (size != was) buildLayout();
 }
 
 void TPaintWindow::handleEvent(TEvent& event) {

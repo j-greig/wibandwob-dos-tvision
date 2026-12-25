@@ -1,4 +1,5 @@
 #include "script_view.h"
+#include "llm/base/command_pipe.h"
 
 #include <fstream>
 
@@ -63,7 +64,7 @@ void TScriptView::launch() {
     setLimit(0, 0);
 
     stopScript();
-    const std::string cmd = "python3 " + toolPath(script) + " --width " + std::to_string(std::max(5, size.x - 2)) +
+    const std::string cmd = "python3 " + shell_quote(toolPath(script)) + " --width " + std::to_string(std::max(5, size.x - 2)) +
                             " --height " + std::to_string(std::max(5, size.y - spareRows())) + " --seed " + std::to_string(seed) +
                             arguments() + " 2>/tmp/" + name + "_bridge_err.log";
     fprintf(stderr, "[%s] cmd: %s\n", name, cmd.c_str());

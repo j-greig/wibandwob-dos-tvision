@@ -5,6 +5,7 @@
 #include <tvision/tv.h>
 
 #include "core/files.h"
+#include "llm/base/command_pipe.h"
 
 #include <cstdio>
 #include <iterator>
@@ -126,10 +127,8 @@ FontCatalogue readCatalogue() {
 
 std::string render(const std::string& text, const std::string& font, int width) {
     if (!isAvailable()) return {};
-    std::string quoted;
-    for (char c : text) quoted += c == '"' ? std::string("\\\"") : std::string(1, c);
-    return output("figlet" + (fontDir().empty() ? "" : " -d \"" + fontDir() + "\"") + " -f \"" + font + "\"" +
-                  (width > 0 ? " -w " + std::to_string(width) : "") + " \"" + quoted + "\" </dev/null 2>/dev/null");
+    return output("figlet" + (fontDir().empty() ? "" : " -d " + shell_quote(fontDir())) + " -f " + shell_quote(font) +
+                  (width > 0 ? " -w " + std::to_string(width) : "") + " -- " + shell_quote(text) + " </dev/null 2>/dev/null");
 }
 
 std::vector<std::string> renderLines(const std::string& text, const std::string& font, int width) {

@@ -83,7 +83,8 @@ public:
     void saveWorkspace();
     void saveWorkspaceAs();
     void manageWorkspaces();
-    bool loadWorkspaceFromFile(const std::string& path);
+    std::string loadWorkspaceFromFile(const std::string& path);   // "" or why it did not open; asks and shows nothing
+    bool openWorkspaceFile(const std::string& path);              // for a person: a dialog says why not
     bool saveWorkspacePath(const std::string& path);
     std::string buildWorkspaceJson();
     void rescanWorkspaces();

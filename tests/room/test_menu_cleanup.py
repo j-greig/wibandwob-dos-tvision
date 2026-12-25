@@ -45,7 +45,11 @@ def _parse_menu_items():
 
 
 def _parse_menu_accelerators():
-    """Extract per-menu accelerator keys from initMenuBar()."""
+    """Extract per-menu accelerator keys from initMenuBar().
+
+    A menu inside a menu, "(TMenuItem&)( new TSubMenu(...) + ... )", has letters of its own: only its title's
+    letter belongs to the menu it is in.
+    """
     src = MENUS_CPP.read_text()
     start = src.find("TWwdosApp::initMenuBar")
     assert start != -1, "initMenuBar not found"
@@ -56,7 +60,22 @@ def _parse_menu_accelerators():
 
     menus = {}
     current_menu = None
+    outer = None          # the menu around the nested one being read
+    nested_next = False
     for line in menu_src.splitlines():
+        nested_next = nested_next or "(TMenuItem&)" in line
+        title = re.search(r'new TSubMenu\("([^"]+)"', line)
+        if nested_next and title and current_menu:
+            nested_next = False
+            acc = re.search(r"~(\w)~", title.group(1))
+            if acc:
+                menus[current_menu].append((acc.group(1).upper(), title.group(1)))
+            outer, current_menu = current_menu, title.group(1)
+            menus[current_menu] = []
+            continue
+        if outer and line.strip().startswith(")"):
+            current_menu, outer = outer, None
+            continue
         # Detect submenu headers
         sm = re.search(r'new TSubMenu\("~(\w)~(\w+)"', line)
         if sm:

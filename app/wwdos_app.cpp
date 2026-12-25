@@ -28,7 +28,9 @@
 #include "figlet_utils.h"
 #include "frame_file_player_view.h"
 #include "llm/base/auth_config.h"
+#include "llm/base/command_pipe.h"
 #include "backrooms_tv_view.h"
+#include "core/json_utils.h"
 #include "paint/paint_window.h"
 #include "pan_mode.h"
 #include "resident_hands.h"
@@ -71,6 +73,21 @@ const ushort cmDeepSignalTerminal = 220;
 // from idle(), then the app quits. tvision's own SIGTERM handler chains to this one.
 static volatile sig_atomic_t g_quitSignal = 0;
 static void onQuitSignal(int signo) { g_quitSignal = signo; }
+
+// After the signal the desk has one thing left to do. A dialog, a menu or a drag has an event loop of its own,
+// where Exit alone would be lost, so every loop gets what ends it, over and over, until the app's own takes Exit.
+static bool g_closing = false;
+static void closingEvent(TEvent& event)
+{
+    static int turn = 0;
+    event = {};
+    switch (turn++ % 4) {
+        case 0: event.what = evCommand; event.message.command = cmQuit; break;
+        case 1: event.what = evKeyDown; event.keyDown.keyCode = kbEsc; break;
+        case 2: event.what = evCommand; event.message.command = cmCancel; break;   // a dialog puts its own back for Esc
+        case 3: event.what = evMouseUp; break;
+    }
+}
 static std::string g_closeHow = "Exit";   // how the app closed, for the desk's resume report
 
 // The key typed into Tools > API Key, shared by every chat window (wibwob_view.cpp asks for it).
@@ -139,8 +156,8 @@ TWwdosApp::TWwdosApp() :
     const char* layoutPath = std::getenv("WIBWOB_LAYOUT_PATH");
     if (layoutPath && layoutPath[0] != '\0') {
         fprintf(stderr, "[wibwob] Restoring layout from WIBWOB_LAYOUT_PATH=%s\n", layoutPath);
-        if (!loadWorkspaceFromFile(layoutPath))
-            fprintf(stderr, "[wibwob] WARNING: Failed to restore layout from %s\n", layoutPath);
+        const std::string why = loadWorkspaceFromFile(layoutPath);
+        if (!why.empty()) fprintf(stderr, "[wibwob] WARNING: Failed to restore layout from %s: %s\n", layoutPath, why.c_str());
     }
 
     scrambleEngine.init(".");
@@ -209,6 +226,7 @@ int main()
 
 void TWwdosApp::getEvent(TEvent& event)
 {
+    if (g_closing) return closingEvent(event);
     resident::settle();   // window changes since the last event belong to its author
     if (resident::takeEvent(event)) return;
     bool fromPut = pending.what != evNothing;
@@ -253,10 +271,7 @@ void TWwdosApp::idle()
         life::close(g_quitSignal == SIGTERM ? "SIGTERM" : "SIGHUP");
         g_closeHow = g_quitSignal == SIGTERM ? "SIGTERM" : "SIGHUP";
         g_quitSignal = 0;
-        TEvent quit = {};
-        quit.what = evCommand;
-        quit.message.command = cmQuit;
-        putEvent(quit);
+        g_closing = true;
     }
 
     // Poll IPC server for incoming API commands
@@ -356,7 +371,7 @@ bool TWwdosApp::runCommand(ushort cmd, const TEvent& event)
     }
     if (cmd >= cmRecentWorkspace && cmd < cmRecentWorkspace + kMaxRecentWorkspaces) {
         const size_t i = cmd - cmRecentWorkspace;
-        if (i < recentWorkspaces_.size()) loadWorkspaceFromFile(std::string(recentWorkspaces_[i]));
+        if (i < recentWorkspaces_.size()) openWorkspaceFile(std::string(recentWorkspaces_[i]));
         return true;
     }
 
@@ -574,9 +589,10 @@ bool TWwdosApp::pickFile(const char* pattern, const char* title, ushort history,
 // The API server turns a Monodraw file into text and sends it to the text editor.
 void TWwdosApp::openMonodrawFile(const std::string& fileName)
 {
+    const std::string body = "{\"file_path\": \"" + json_escape(fileName) + "\", \"target\": \"text_editor\", "
+                             "\"mode\": \"replace\", \"flatten\": true, \"insert_header\": true}";
     const std::string cmd = "curl -s -X POST 'http://127.0.0.1:8089/monodraw/load' -H 'Content-Type: application/json' "
-                            "-d '{\"file_path\": \"" + fileName + "\", \"target\": \"text_editor\", \"mode\": \"replace\", "
-                            "\"flatten\": true, \"insert_header\": true}' > /dev/null 2>&1 &";
+                            "-d " + shell_quote(body) + " > /dev/null 2>&1 &";
     if (std::system(cmd.c_str()) == 0) messageBox("Importing Monodraw file to text editor...", mfInformation | mfOKButton);
     else messageBox("Failed to import Monodraw file. Is API server running?", mfError | mfOKButton);
 }
@@ -609,6 +625,7 @@ void TWwdosApp::showApiKeyDialog()
     dlg->insert(new TStaticText(TRect(3, 8, 53, 9), "See Help > API Key Help for details."));
     dlg->insert(new TButton(TRect(12, 10, 24, 12), "~O~K", cmOK, bfDefault));
     dlg->insert(new TButton(TRect(30, 10, 42, 12), "Cancel", cmCancel, bfNormal));
+    input->select();   // or the last one inserted has the keys
     const bool chosen = deskTop->execView(dlg) == cmOK;
     char typed[256] = "";
     if (chosen) input->getData(typed);

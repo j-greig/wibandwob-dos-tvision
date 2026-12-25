@@ -154,7 +154,7 @@ static bool readBounds(const std::string& s, int& x, int& y, int& w, int& h)
     return true;
 }
 
-// The text of each object in the windows list; ok is false when there is no list.
+// The text of each object in the windows list; ok is false when there is no whole list.
 static std::vector<std::string> windowObjects(const std::string& data, bool& ok)
 {
     std::vector<std::string> out;
@@ -167,6 +167,7 @@ static std::vector<std::string> windowObjects(const std::string& data, bool& ok)
         if (data[p] == '{' || data[p] == '"') skipValue(data, p); else ++p;
         if (data[start] == '{') out.push_back(data.substr(start, p - start));
     }
+    ok = p < data.size();   // a list without an end is a file cut short
     return out;
 }
 
@@ -252,17 +253,13 @@ static TWindow* openByType(TWwdosApp& app, const std::string& type, const std::m
     return nullptr;
 }
 
-bool TWwdosApp::loadWorkspaceFromFile(const std::string& path)
+std::string TWwdosApp::loadWorkspaceFromFile(const std::string& path)
 {
     std::string data;
-    if (!readFileText(path, data)) {
-        messageBox(("Failed to open " + path).c_str(), mfError | mfOKButton);
-        return false;
-    }
-    if (data.find("\"version\"") == std::string::npos || data.find("\"windows\"") == std::string::npos) {
-        messageBox("Invalid workspace file.", mfError | mfOKButton);
-        return false;
-    }
+    if (!readFileText(path, data)) return "Failed to open " + path;
+    bool ok;
+    const std::vector<std::string> objects = windowObjects(data, ok);
+    if (!ok || data.find("\"version\"") == std::string::npos) return "Invalid workspace file.";
 
     // The desk's texture, colour and gallery mode: a preset, or its parts.
     const size_t desk = inObject(data, "desktop");
@@ -276,10 +273,6 @@ bool TWwdosApp::loadWorkspaceFromFile(const std::string& path)
         if (get(data, desk, "fg", fg) && get(data, desk, "bg", bg)) api_desktop_color(*this, fg, bg);
     }
     if (get(data, desk, "gallery", gallery) && gallery) api_desktop_gallery(*this, true);
-
-    bool ok;
-    const std::vector<std::string> objects = windowObjects(data, ok);
-    if (!ok) return false;
 
     closeAll();
     pan::forgetBounds();   // a new window can stand at a closed one's address, and gallery mode has resized the desk
@@ -299,8 +292,10 @@ bool TWwdosApp::loadWorkspaceFromFile(const std::string& path)
     std::string pattern;
     if (get(data, inObject(data, "globals"), "patternMode", pattern)) USE_CONTINUOUS_PATTERN = pattern == "continuous";
 
-    std::vector<TWindow*> created;
-    for (const auto& obj : objects) {
+    // Saved front to back, so the last is opened first and the windows are stacked as they were.
+    std::vector<TWindow*> created(objects.size());   // by their place in the file, null for one that did not open
+    for (size_t i = objects.size(); i-- > 0;) {
+        const std::string& obj = objects[i];
         std::string type, title, anchor;
         if (!get(obj, 0, "type", type)) continue;
         get(obj, 0, "title", title);
@@ -324,7 +319,7 @@ bool TWwdosApp::loadWorkspaceFromFile(const std::string& path)
 
         const size_t props = inObject(obj, "props");
         std::string file;
-        TWindow* win = nullptr;
+        TWindow*& win = created[i];
         if (type == "test_pattern") {
             deskTop->insert(win = new TTestPatternWindow(bounds));
         } else if (type == "gradient") {
@@ -332,7 +327,7 @@ bool TWwdosApp::loadWorkspaceFromFile(const std::string& path)
             get(obj, props, "gradientType", kind);
             deskTop->insert(win = new TGradientWindow(bounds, TGradientWindow::kindOf(kind)));
         } else if (type == "room_chat") {
-            openOnDesk(createRoomChatWindow(bounds));
+            openOnDesk(win = createRoomChatWindow(bounds));
             windowNumber++;
             continue;
         } else if (type == "scramble") {
@@ -341,7 +336,7 @@ bool TWwdosApp::loadWorkspaceFromFile(const std::string& path)
             auto* cat = static_cast<TScrambleWindow*>(createScrambleWindow(
                 bounds, display == "tall" ? sdsTall : display == "hidden" ? sdsHidden : sdsSmol));
             adoptScramble(cat);
-            openOnDesk(cat);
+            openOnDesk(win = cat);
             windowNumber++;
             continue;
         } else if (type == "frame_player") {
@@ -349,11 +344,15 @@ bool TWwdosApp::loadWorkspaceFromFile(const std::string& path)
             get(obj, props, "path", file);
             get(obj, props, "frameless", frameless);
             get(obj, props, "shadowless", shadowless);
-            if (!file.empty()) openAnimationFilePath(file, bounds, frameless, shadowless, title);
+            if (file.empty()) continue;
+            openAnimationFilePath(file, bounds, frameless, shadowless, title);
+            win = ww::frontWindow<TFrameAnimationWindow>();   // the new one is in front
             continue;
         } else if (type == "text_view") {
             get(obj, props, "path", file);
-            api_open_text_view_path(*this, file, &bounds);   // nothing without a path
+            if (file.empty()) continue;
+            api_open_text_view_path(*this, file, &bounds);
+            win = ww::frontWindow<TTransparentTextWindow>();
             continue;
         } else if (type == "figlet_text") {
             std::string text, font = "standard", ink, paper;
@@ -365,7 +364,7 @@ bool TWwdosApp::loadWorkspaceFromFile(const std::string& path)
             get(obj, props, "frameless", frameless);
             get(obj, props, "shadowless", shadowless);
             api_spawn_figlet_text(*this, &bounds, text.empty() ? "Hello" : text, font, frameless, shadowless);
-            win = ww::frontWindow<TFigletTextWindow>();   // the new one is in front
+            win = ww::frontWindow<TFigletTextWindow>();
             if (!ink.empty() || !paper.empty()) api_figlet_set_color(*this, "", ink, paper);
         } else {
             std::map<std::string, std::string> kv{{"x", std::to_string(x)}, {"y", std::to_string(y)},
@@ -381,33 +380,36 @@ bool TWwdosApp::loadWorkspaceFromFile(const std::string& path)
                 shelf->setSelected(tab);
             }
         }
-        if (!win) continue;
-        if (zoomed) win->zoom();
-        created.push_back(win);
+        if (win && zoomed) win->zoom();
     }
 
     int focused = -1;
     size_t at = data.find("\"focusedIndex\"");
     if (at != std::string::npos && (at = data.find(':', at)) != std::string::npos) readValue(data, ++at, focused);
-    if (focused >= 0 && focused < (int) created.size()) created[focused]->select();
+    if (focused >= 0 && focused < (int) created.size() && created[focused]) created[focused]->select();
 
     currentWorkspacePath_ = path;
-    return true;
+    return "";
+}
+
+bool TWwdosApp::openWorkspaceFile(const std::string& path)
+{
+    const std::string why = loadWorkspaceFromFile(path);
+    if (!why.empty()) messageBox(why.c_str(), mfError | mfOKButton);
+    return why.empty();
 }
 
 void TWwdosApp::openWorkspace()
 {
     char fileName[MAXPATH] = "workspaces/*.json";
     TFileDialog* dlg = new TFileDialog(fileName, "Open Workspace", "~N~ame", fdOpenButton, 101);
-    std::string path = kLastWorkspace;   // Cancel, or a file that is not there, opens the last one
-    if (deskTop->execView(dlg) != cmCancel) {
-        dlg->getData(fileName);
-        std::string chosen = fileName;
-        if (!chosen.empty() && chosen.find('/') == std::string::npos) chosen = std::string(kDir) + "/" + chosen;
-        if (std::ifstream(chosen).good()) path = chosen;
-    }
+    const bool chosen = deskTop->execView(dlg) != cmCancel;
+    if (chosen) dlg->getData(fileName);
     destroy(dlg);
-    if (loadWorkspaceFromFile(path)) messageBox("Workspace loaded.", mfInformation | mfOKButton);
+    if (!chosen) return;
+    std::string path = fileName;
+    if (path.find('/') == std::string::npos) path = std::string(kDir) + "/" + path;
+    if (openWorkspaceFile(path)) messageBox("Workspace loaded.", mfInformation | mfOKButton);
 }
 
 // --- Save ---
@@ -694,7 +696,7 @@ void TWwdosApp::manageWorkspaces()
         }
     }
     destroy(dlg);
-    if (!load.empty()) loadWorkspaceFromFile(load);
+    if (!load.empty()) openWorkspaceFile(load);
 }
 
 // --- For the socket and the command registry: the same without dialogs, which would hold the event loop ---
@@ -704,7 +706,7 @@ bool api_save_workspace_path(TWwdosApp& app, const std::string& path) { return a
 
 bool api_open_workspace_path(TWwdosApp& app, const std::string& path)
 {
-    bool ok = app.loadWorkspaceFromFile(path);
-    fprintf(stderr, "[workspace] open path=%s ok=%s\n", path.c_str(), ok ? "true" : "false");
-    return ok;
+    const std::string why = app.loadWorkspaceFromFile(path);
+    fprintf(stderr, "[workspace] open path=%s ok=%s%s%s\n", path.c_str(), why.empty() ? "true" : "false", why.empty() ? "" : " ", why.c_str());
+    return why.empty();
 }

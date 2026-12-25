@@ -54,7 +54,7 @@ void TTextEditorView::draw() {
         b.moveChar(0, ' ', colour, size.x);
         if (scrollTop + y < rows.size()) {
             const Row& r = rows[scrollTop + y];
-            b.moveCStr(0, lines[r.line].substr(r.start, r.len).c_str(), TAttrPair {colour, colour}, size.x);
+            b.moveStr(0, TStringView(lines[r.line]).substr(r.start, r.len), colour, size.x);
         }
         writeLine(0, y, size.x, 1, b);
     }

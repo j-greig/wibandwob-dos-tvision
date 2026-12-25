@@ -8,6 +8,7 @@
 #include "generative_lab_view.h"
 
 #include "core/files.h"
+#include "llm/base/command_pipe.h"
 #include "ui/ui_helpers.h"
 
 #include <fstream>
@@ -264,9 +265,9 @@ std::string TGenerativeLabView::preset() const { return presetIndex < kRandom ? 
 void TGenerativeLabView::nextPreset() { presetIndex = (presetIndex + 1) % (kRandom + 1); }
 
 std::string TGenerativeLabView::arguments() const {
-    std::string s = " --preset " + preset() + " --max-ticks " + std::to_string(maxTicks) + " --snapshot \"" + fileName(".yml") + "\"";
+    std::string s = " --preset " + preset() + " --max-ticks " + std::to_string(maxTicks) + " --snapshot " + shell_quote(fileName(".yml"));
     for (const GenStamp& st : stamps)
-        s += " --stamp \"" + st.path + ":" + std::to_string(st.x) + ":" + std::to_string(st.y) + (st.locked ? ":locked\"" : ":seeded\"");
+        s += " --stamp " + shell_quote(st.path + ":" + std::to_string(st.x) + ":" + std::to_string(st.y) + (st.locked ? ":locked" : ":seeded"));
     return canvasMode ? s + " --canvas" : s;
 }
 

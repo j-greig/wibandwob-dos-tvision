@@ -59,8 +59,8 @@ public:
     std::string exportAnsi() const;
     int getCols() const { return cols; }
     int getRows() const { return rows; }
-    PaintCell& cellAt(int x, int y) { return cells[y * cols + x]; }
-    const PaintCell& cellAt(int x, int y) const { return cells[y * cols + x]; }
+    PaintCell& cellAt(int x, int y) { return cells[y * stride + x]; }
+    const PaintCell& cellAt(int x, int y) const { return cells[y * stride + x]; }
 
     PaintTool tool = PaintTool::Pencil;
     TView* statusView = nullptr;            // redrawn with the canvas
@@ -74,6 +74,7 @@ private:
     bool typed(const KeyDownEvent& key);
 
     int cols, rows;
+    int stride;                             // the cells of a row, seen or hidden by a smaller size
     std::vector<PaintCell> cells;
     int curX = 0, curY = 0;
     int xSub = 0, ySub = 0;                 // which half or quarter of the cell: 1 is right, lower

@@ -355,7 +355,6 @@ def key_desk():
     try:
         d.ipc("inject_command", command=171, cmd_id=171)
         time.sleep(0.5)
-        d.person_keys("Tab")   # the dialog opens on Cancel
         for c in "sk-ant-given":   # one at a time: three in one read are a paste
             d.person_keys(c)
             time.sleep(0.05)

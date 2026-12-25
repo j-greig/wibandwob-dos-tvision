@@ -82,7 +82,7 @@ void TPaintPaletteView::draw() {
         writeLine(0, kTop + y, size.x, 1, b);
     }
     const int hint = kTop + 4 * kTall + 1;
-    for (int y = hint; y < size.y; ++y) line(y, y == hint ? "Left:FG Right:BG" : "");
+    for (int y = hint - 1; y < size.y; ++y) line(y, y == hint ? "Left:FG Right:BG" : "");
 }
 
 void TPaintPaletteView::handleEvent(TEvent& ev) {

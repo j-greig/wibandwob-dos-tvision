@@ -168,20 +168,7 @@ bool loadSheet(const Sheet& s, TPaintCanvasView* canvas) {
     std::ifstream in(fileOf(s.n));
     std::string data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     canvas->clear();
-    if (data.empty() || !loadWwpFromString(data, canvas)) return false;
-    // The codec looks for a missing field past the end of its cell and takes the next cell's, so a block
-    // before a letter comes back with the letter on it. What a cell does not say, it does not have.
-    for (size_t p = data.find('{', data.find("\"cells\"")); p != std::string::npos; p = data.find('{', p + 1)) {
-        const std::string one = data.substr(p, data.find('}', p) - p);
-        const int x = parseIntAfter(one, 0, "x"), y = parseIntAfter(one, 0, "y");
-        if (x < 0 || y < 0 || x >= canvas->getCols() || y >= canvas->getRows()) continue;
-        PaintCell& c = canvas->cellAt(x, y);
-        c.uOn = parseBoolAfter(one, 0, "uOn");
-        c.lOn = parseBoolAfter(one, 0, "lOn");
-        c.qMask = (uint8_t)std::max(0, parseIntAfter(one, 0, "qMask"));
-        c.textChar = (char)std::max(0, parseIntAfter(one, 0, "textChar"));
-    }
-    return true;
+    return !data.empty() && loadWwpFromString(data, canvas);
 }
 
 // ---------------------------------------------------------------- the window

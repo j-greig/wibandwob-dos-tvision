@@ -46,14 +46,6 @@ const App kApps[] = {
 
 const int kCellW = 20, kCellH = 4;
 
-// Its clicks count columns from the desk's left edge, not its own.
-class TCategoryBar : public TTabBar {
-public:
-    using TTabBar::TTabBar;
-protected:
-    int column(TPoint where) override { return where.x; }
-};
-
 } // namespace
 
 class TAppGridView : public TView {
@@ -149,9 +141,10 @@ void TAppGridView::handleEvent(TEvent& event) {
             default: return;
         }
         if (to != focused && to >= 0 && to < count) focusOn(to);
-    } else if (event.what == evMouseDown) {         // counted from the desk's corner, as the tabs are
-        const int index = (top + event.mouse.where.y / kCellH) * across + event.mouse.where.x / kCellW;
-        if (index >= 0 && index < count) {
+    } else if (event.what == evMouseDown) {
+        const TPoint at = makeLocal(event.mouse.where);
+        const int index = (top + at.y / kCellH) * across + at.x / kCellW;
+        if (at.x / kCellW < across && index >= 0 && index < count) {
             if (index == focused && (event.mouse.eventFlags & meDoubleClick)) launch();
             focusOn(index);
         }
@@ -165,7 +158,7 @@ TAppLauncherWindow::TAppLauncherWindow(const TRect& bounds)
     TRect r = getExtent();
     r.grow(-1, -1);
     const TTabBar::Look look = {ink(0xB4B4B4, 0x1E1E28), ink(0xFFFFFF, 0x0050A0), ink(0xB4B4B4, 0x1E1E28), {}};
-    insert(tabs = new TCategoryBar(TRect(r.a.x, r.a.y, r.b.x, r.a.y + 1), kCategories, look, cmCategoryChanged));
+    insert(tabs = new TTabBar(TRect(r.a.x, r.a.y, r.b.x, r.a.y + 1), kCategories, look, cmCategoryChanged));
     auto* bar = new TScrollBar(TRect(r.b.x - 1, r.a.y + 2, r.b.x, r.b.y));
     insert(bar);
     insert(grid = new TAppGridView(TRect(r.a.x, r.a.y + 2, r.b.x - 1, r.b.y), bar));
