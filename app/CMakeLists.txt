@@ -20,6 +20,7 @@ set(TV_COMMON_SOURCES
     carry.cpp
     carry_country.cpp
     dive.cpp
+    still.cpp
     when_place.cpp
     when_window.cpp
     desk_mosh.cpp

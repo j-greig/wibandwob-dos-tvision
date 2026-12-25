@@ -2,6 +2,7 @@
 #include "sun.h"
 #include "carry.h"
 #include "dive.h"
+#include "still.h"
 #include "when_window.h"
 #include "command_registry.h"
 #include "window_type_registry.h"
@@ -257,6 +258,10 @@ const std::vector<CommandCapability>& get_command_capabilities() {
         {"dive", "Breathe in (docs/dive.md): the sea, and a window of air going down in it that gets smaller by Boyle's law. on=1|0, to= metres to go to, rate= metres a second, stay=1 stops about here, at= be there now, air=how many roomfuls, eye=0..1 the enormous one's eye, inside=1 it is in the room, breath=1 it breathes out, asleep=0|1 the cat, auto=0 waits for dive_step; returns dive_state", false},
         {"dive_state", "How deep, how much air, the room's place and size, and the words of each that still fit", false},
         {"dive_step", "Move everything on by n= steps of a 25th of a second", false},
+        {"still", "Stand still very fast (docs/still.md): the floor is a picture that only changes where a window has covered it. on=1|0, picture= start at this one, auto=0 keeps the bus away", false},
+        {"still_state", "Which picture they are in, what they say, and how much of the desk is the next one already", false},
+        {"still_pass", "Send the number 9 bus past: w= columns, way=1 to the right or -1, rate= columns a second", false},
+        {"still_blink", "Shut the eyes of whoever is looking, for a moment: everything is covered at once", false},
         {"dive_say", "who=wib|wob|cat|sea says= ; keep= for wib and wob, the words that go last, the very last first", false},
         {"wild", "The wild (docs/wild.md): a desktop left alone goes back to nature. on=1|0; speed=N (days pass N times faster), skip=DAYS, date=YYYY-MM-DD (the season), sky=clear|rain|snow|wind|auto, still=SECONDS of nobody before words come loose, seed=N; returns wild_state", false},
         {"wild_state", "What is growing: days alone, date, sky, every plant with its word, kind, source window, place and share grown, and the creatures", false},
@@ -883,6 +888,7 @@ static std::string exec_registry_command_inner(
     if (sun::isCommand(name)) return sun::command(name, kv);
     if (carry::isCommand(name)) return carry::command(name, kv);
     if (dive::isCommand(name)) return dive::command(name, kv);
+    if (still::isCommand(name)) return still::command(name, kv);
     if (wild::isCommand(name)) return wild::command(name, kv);
     if (when::isCommand(name)) return when::command(name, kv);
     if (name == "sprite" || name == "sprite_clear" || name == "sprite_state") return api_sprite_command(name, kv);

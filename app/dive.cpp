@@ -10,6 +10,7 @@
 #define Uses_TText
 #include "dive.h"
 #include "art_view.h"
+#include "cell_canvas.h"
 #include "ega_theme.h"
 
 #include <chrono>
@@ -24,6 +25,9 @@ void (*heard)(const std::string& what) = nullptr;
 
 namespace {
 
+using cells::Canvas;
+using cells::glyphs;
+using cells::length;
 using Clock = std::chrono::steady_clock;
 const double kStep = 1. / 25;
 const double kRow = .5;                         // metres in a row of the desk
@@ -47,17 +51,6 @@ struct State {
 } g;
 
 void tell(const std::string& s) { if (heard) heard(s); }
-
-template <class F> int glyphs(const std::string& text, F&& f) {
-    int x = 0;
-    for (const char* s = text.c_str(); *s; ++x) {
-        const int n = (*s & 0x80) == 0 ? 1 : (*s & 0xE0) == 0xC0 ? 2 : (*s & 0xF0) == 0xE0 ? 3 : 4;
-        f(x, std::string(s, n));
-        s += n;
-    }
-    return x;
-}
-int length(const std::string& s) { return glyphs(s, [](int, const std::string&) {}); }
 
 std::vector<std::string> wordsOf(const std::string& s) {
     std::istringstream in(s);
@@ -92,24 +85,6 @@ std::vector<std::string> wrap(const std::string& s, int columns) {
 }
 
 // ---------------------------------------------------------------- drawing
-
-struct Canvas {
-    int W, H;
-    std::vector<TScreenCell> cells;
-    std::vector<unsigned char> back;
-    Canvas(int w, int h, int bg) : W(w), H(h), cells((size_t) w * h), back((size_t) w * h, (unsigned char) bg) {}
-
-    void put(int x, int y, const std::string& ch, int fg, int bg = -1) {
-        if (x < 0 || y < 0 || x >= W || y >= H) return;
-        const size_t i = (size_t) y * W + x;
-        if (bg >= 0) back[i] = (unsigned char) bg;
-        TText::drawStr(TSpan<TScreenCell>(&cells[i], 1), 0, ch.c_str(), 0, TColorAttr(0));
-        cells[i].attribute = TColorAttr(TColor(ww::egaRGB(fg)), TColor(ww::egaRGB(back[i])));
-    }
-    void text(int x, int y, const std::string& s, int fg, int bg = -1, bool solid = false) {
-        glyphs(s, [&](int i, const std::string& ch) { if (solid || ch != " ") put(x + i, y, ch == "`" ? " " : ch, fg, bg); });
-    }
-};
 
 // The eye of the enormous one, open from 0 to 1.
 void drawEye(Canvas& c, int cx, int cy, double rx, double ry, double open, bool lamp) {
