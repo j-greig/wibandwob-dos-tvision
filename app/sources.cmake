@@ -135,6 +135,7 @@ set(WWDOS_SOURCES
     garden.cpp
     door_window.cpp
     crossing.cpp
+    colour_film.cpp
     board.cpp
 )
 

@@ -47,6 +47,8 @@ sprite_state
   `WWDOS_TERM_PALETTE=rrggbb,...` (16 values, ANSI order 0-15). `tools/term_palette.py` prints that value by asking
   the terminal it runs in (OSC 4), in Ghostty, Rex or any terminal that answers: `export WWDOS_TERM_PALETTE=$(python3 tools/term_palette.py)`. Unset, the EGA table is used and the cell can show
   as a box of another colour.
+- `ink paper`: colours cell by cell, as rows of hex digits in the shape of the text (`.` is none): `ink` over `fg`, `paper` over `bg`. A space
+  with a paper colour is drawn.
 - A `sprite` call with a new name creates the sprite; later calls change only the fields given.
 - `sprite_state` returns `layouts`, `ticks`, `runs` and each sprite's name, win, x, y, w, h, frames, moving, air.
 

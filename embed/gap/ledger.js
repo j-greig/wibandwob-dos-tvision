@@ -24,6 +24,7 @@ const WORD = named(/^[\w.-]{1,24}$/), ID = named(/^[\w.-]{1,32}$/);
 
 const line = (s, n) => [...String(s == null ? '' : s)].filter(c => c >= ' ' && c !== '\x7f').slice(0, n).join('');
 const rows = s => String(s == null ? '' : s).split('\n').slice(0, 12).map(l => line(l, 40)).join('\n');
+const colours = s => String(s == null ? '' : s).slice(0, 492).replace(/[^0-9a-fA-F.\n]/g, '.');      // a hex digit for each cell of a drawing
 export const whole = (v, low, high, or) => Number.isFinite(+v) ? Math.max(low, Math.min(high, Math.round(+v))) : or;
 
 export class Ledger {
@@ -73,7 +74,7 @@ export class Ledger {
     if (!old && Object.keys(s.things).length >= MOST) return 'the ledger is full';
     if (!old && d.guest && Object.values(s.things).filter(o => o.home === desk).length >= GUEST_THINGS) return 'a guest has enough out already';
     const now_ = { kind: t.kind, text: d.guest ? '' : rows(t.text), name: d.guest ? t.kind : line(t.name, 32) || t.kind, by: d.guest ? desk : line(t.by, 24),
-      fg: whole(t.fg, 0, 15, 7), key: WORD.test(t.key) && WORD.test(t.value) ? t.key : '', value: WORD.test(t.key) && WORD.test(t.value) ? t.value : '' };
+      fg: whole(t.fg, 0, 15, 7), ink: d.guest ? '' : colours(t.ink), paper: d.guest ? '' : colours(t.paper), key: WORD.test(t.key) && WORD.test(t.value) ? t.key : '', value: WORD.test(t.key) && WORD.test(t.value) ? t.value : '' };
     if (old) Object.assign(old, now_);
     else s.things[t.id] = { id: t.id, hop: whole(t.hop, 0, 1e5, 0), ...now_, home: desk, where: desk, since: now, travelled: 0, log: [] };
     s.n++;

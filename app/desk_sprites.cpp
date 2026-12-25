@@ -93,6 +93,7 @@ struct Sprite {
     int fps = 0;
     bool loop = false;                   // cycle frames when still too
     int fg = 7, bg = -1, air = 0;
+    std::vector<std::string> ink, paper; // a hex digit for each cell, over fg and bg; any other character is none
     bool shown = true;
 };
 
@@ -115,6 +116,17 @@ std::vector<std::string> splitCells(const std::string& s) {
 }
 
 // Text in the primer-file form: optional first line FPS=n, frames separated by a line ----.
+std::vector<std::string> lines(const std::string& text) {
+    std::vector<std::string> out;
+    std::istringstream in(text);
+    for (std::string l; std::getline(in, l);) out.push_back(l);
+    return out;
+}
+// The colour written for a cell, or otherwise.
+int digit(const std::vector<std::string>& rows, size_t r, size_t c, int otherwise) {
+    if (r >= rows.size() || c >= rows[r].size() || !std::isxdigit((unsigned char)rows[r][c])) return otherwise;
+    return std::stoi(std::string(1, rows[r][c]), nullptr, 16);
+}
 void parseText(Sprite& s, const std::string& text) {
     s.frames.clear();
     Frame cur;
@@ -292,7 +304,8 @@ std::vector<Cell> wanted(Clock::time_point now) {
         const Frame& f = frameOf(s, now);
         for (size_t r = 0; r < f.size(); ++r)
             for (size_t c = 0; c < f[r].size(); ++c) {
-                if (f[r][c] == " ") continue;
+                const int bg = digit(s.paper, r, c, s.bg);
+                if (f[r][c] == " " && (s.paper.empty() || bg < 0)) continue;
                 TPoint p; p.x = bx + (int)c; p.y = by + (int)r;
                 if (p.x < 0 || p.y < 0 || p.x >= desk->size.x || p.y >= desk->size.y) continue;
                 bool show = s.air >= 2 || (!s.win && s.air >= 1);
@@ -306,7 +319,7 @@ std::vector<Cell> wanted(Clock::time_point now) {
                         show = in.contains(p) && (!s.win || s.win == top);
                     }
                 }
-                if (show) out.push_back({p.x, p.y, &f[r][c], s.fg, s.bg});
+                if (show) out.push_back({p.x, p.y, &f[r][c], digit(s.ink, r, c, s.fg), bg});
             }
     }
     // A later sprite covers an earlier one on the same cell.
@@ -478,6 +491,8 @@ std::string command(const std::string& name, const std::map<std::string, std::st
     if (has("fps")) s->fps = (int)num("fps", 0);
     if (has("loop")) s->loop = num("loop", 0) != 0;
     if (has("fg")) s->fg = str("fg") == "auto" ? -1 : (int)num("fg", 7);
+    if (has("ink")) s->ink = lines(str("ink"));
+    if (has("paper")) s->paper = lines(str("paper"));
     if (has("bg")) s->bg = (int)num("bg", -1);
     if (has("air")) s->air = (int)num("air", 0);
     if (has("show")) s->shown = num("show", 1) != 0;

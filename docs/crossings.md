@@ -10,11 +10,12 @@ Try it: `python3 -m http.server` in the repository, then `/embed/demos.html`.
 
 | command | what |
 |---|---|
-| `thing_make kind=seed\|rain\|note\|drawing\|beat` | it falls and lands on a window or the bare desk (`text= name= value= x= y= fg=`) |
+| `thing_make kind=seed\|rain\|note\|drawing\|beat` | it falls and lands on a window or the bare desk (`text= name= value= x= y= fg=`; a drawing's cells take colours of their own with `ink= paper=`, `docs/desk-sprites.md`) |
 | `thing_send id= to=left\|right\|<desk>\|<window>` | over the edge, to a desk by name, or a jump into another window |
 | `things`, `thing_mend`, `thing_drop` | list, change a drawing, take one away |
 | `share key= value=`, `wire` | a value every desk knows; a wire says what a value does here (`tempo` sets the TR-808 and the tracker) |
-| `gap_door open=0\|1` | shut or open this desk to things from outside (`WWDOS_GAP_DOOR=shut` starts it shut) |
+| `gap_door open=0\|1` | shut or open this desk to things from outside (`WWDOS_GAP_DOOR=shut` starts it shut); `stop=<column>` is where arrivals rest, `pace=<ms>` the time a thing takes over a cell |
+| `open_colour_film path=`, `film_play id=` | a text film in colour (SGR codes, frames between lines of `----`, `FPS=n` first), and a part of it: `first= last= loop=` |
 
 A window decides what a landing means: a seed grows by what it stands on, a beat sets the drum machine. The other `gap_` commands are
 the ledger's side: a page or server that links desks calls them, nobody else needs to.

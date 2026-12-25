@@ -41,7 +41,7 @@ using Rows = std::vector<std::string>;
 
 const size_t kMostThings = 16;          // on one desk
 const int kMostW = 40, kMostH = 12;     // cells of a drawing that arrives
-const double kRoll = 90, kFall = 45, kGrow = 900;   // milliseconds for a cell, a row and a stage
+const double kFall = 45, kGrow = 900;   // milliseconds for a cell, a row and a stage
 
 double nowMs() { return (double)resident::actsClockMs(); }
 
@@ -65,6 +65,7 @@ const Kind* kindOf(const std::string& name) {
 
 struct Thing {
     std::string id, kind, text, name, by, key, value;
+    std::string ink, paper;             // colours of a drawing cell by cell, rows of hex digits (docs/desk-sprites.md)
     int hop = 0, travelled = 0, fg = 7;
     Mode mode = Falling;
     std::string on;                     // the window it is bound to, "" for the bare desk
@@ -84,6 +85,8 @@ std::vector<Thing> g_things;
 struct Next { std::string desk; bool open = false; double warmth = 0; };   // a desk of the gap
 struct Gap {
     bool joined = false, door = true;
+    int pace = 90;                      // milliseconds a cell when something rolls
+    int stop = -1;                      // the column where what arrives comes to rest; -1: each thing its own
     std::string desk;
     std::vector<Next> row;              // every desk of the gap from left to right, this one too
     size_t here = 0;                    // this one's place in it
@@ -146,6 +149,12 @@ std::string join(const Rows& r) {
     std::string s;
     for (size_t i = 0; i < r.size(); ++i) s += (i ? "\n" : "") + r[i];
     return s;
+}
+// Colours cell by cell: hex digits, '.' for none, and no more of them than a drawing has cells.
+std::string colours(const std::string& s) {
+    std::string out;
+    for (char c : s.substr(0, (size_t)(kMostW + 1) * kMostH)) out += c == '\n' || std::isxdigit((unsigned char)c) ? c : '.';
+    return out;
 }
 int widthOf(const Rows& r) {
     size_t w = 1;
@@ -223,7 +232,7 @@ std::string spriteOf(const Thing& t) { return "thing:" + t.id; }
 void hide(const Thing& t) { sprites::command("sprite_clear", {{"name", spriteOf(t)}}); }
 void draw(const Thing& t, const KV& more = {}) {
     const Rows r = looks(t);
-    KV kv{{"name", spriteOf(t)}, {"text", join(r)}, {"fg", std::to_string(t.fg)}, {"win", t.on}};
+    KV kv{{"name", spriteOf(t)}, {"text", join(r)}, {"fg", std::to_string(t.fg)}, {"win", t.on}, {"ink", t.ink}, {"paper", t.paper}};
     const int top = (int)r.size() - 1;
     kv["x"] = std::to_string(t.on.empty() ? t.x + api_pan_x() : t.relX);
     kv["y"] = std::to_string((t.on.empty() ? t.y + api_pan_y() : t.relY) - top);
@@ -330,7 +339,7 @@ void step(TWwdosApp& app, Thing& t, double now) {
         return;
     }
     if (t.mode == Rolling) {
-        t.at = now + kRoll;
+        t.at = now + g.pace;
         const int dir = t.goal == "left" || (t.goal.empty() && t.steps < 0) ? -1 : 1;
         if (!t.on.empty() && t.inside) {                       // along the inside of a window, to its frame and out
             t.relX += dir;
@@ -415,7 +424,7 @@ std::string json(const Thing& t, bool whole) {
         ",\"by\":" + q(t.by) + ",\"mode\":" + q(t.spent ? "spent" : kModes[t.mode]) + ",\"on\":" + q(t.on) + ",\"soil\":" + q(t.soil) +
         ",\"x\":" + std::to_string(t.x) + ",\"y\":" + std::to_string(t.y) + ",\"travelled\":" + std::to_string(t.travelled) +
         ",\"says\":" + q(says(t));
-    if (whole) s += ",\"text\":" + q(t.text) + ",\"fg\":" + std::to_string(t.fg) + ",\"key\":" + q(t.key) + ",\"value\":" + q(t.value);
+    if (whole) s += ",\"text\":" + q(t.text) + ",\"fg\":" + std::to_string(t.fg) + ",\"ink\":" + q(t.ink) + ",\"paper\":" + q(t.paper) + ",\"key\":" + q(t.key) + ",\"value\":" + q(t.value);
     return s + "}";
 }
 std::string list(bool (*keep)(const Thing&), bool whole) {
@@ -468,6 +477,7 @@ std::string read(const Params& p, Thing& t) {
     if (t.name.empty()) t.name = k->name;
     t.by = clean(p.str("by"), 24);
     t.fg = most(p, "fg", k->fg, 0, 15);
+    if (t.kind == "drawing") { t.ink = colours(p.str("ink")); t.paper = colours(p.str("paper")); }
     t.key = p.str("key", t.kind == "beat" ? "tempo" : "");
     t.value = p.str("value", t.kind == "beat" ? "120" : "");
     if (!t.key.empty() && (!word(t.key) || !word(t.value))) return "err key and value are up to 24 letters, digits, '.', '-' or '_'";
@@ -566,6 +576,7 @@ std::string take(const Params& p) {
         t.x = edge == "left" ? 1 - wide : deskW() - 1;
         t.mode = Rolling;
         t.steps = dir * (wide + deskW() / 6 + (int)(mix(id + p.str("hop")) % (unsigned)std::max(1, deskW() / 2)));
+        if (g.stop >= 0 && g.stop != t.x) t.steps = std::min(g.stop, std::max(0, deskW() - wide)) - t.x;
     }
     if (old) *old = t;
     else g_things.push_back(t);
@@ -621,6 +632,8 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
         const std::string text = join(rowsOf(p.str("text", t->text.c_str())));
         if (text.find_first_not_of(" \n") == std::string::npos) return "err a thing needs text";
         t->text = text;
+        if (t->kind == "drawing" && p.has("ink")) t->ink = colours(p.str("ink"));
+        if (t->kind == "drawing" && p.has("paper")) t->paper = colours(p.str("paper"));
         if (p.has("name") && !clean(p.str("name"), 32).empty()) t->name = clean(p.str("name"), 32);
         t->fresh = true;                                       // the ledger writes down what it is now
         draw(*t);
@@ -655,6 +668,8 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
     if (name == "gap_door") {
         if (p.has("open")) { g.door = p.on("open"); }
         else if (p.on("toggle")) g.door = !g.door;
+        if (p.has("pace")) g.pace = most(p, "pace", 90, 20, 1000);
+        if (p.has("stop")) g.stop = most(p, "stop", -1, -1, 500);
         return std::string("{\"ok\":true,\"door\":\"") + (g.door ? "open" : "shut") + "\"}";
     }
     if (name == "gap_state") return gapState();
@@ -721,7 +736,7 @@ WW_DESK_FEATURE(crossing) {
         {"thing_drop", "Put a thing away for good: id=", false},
         {"share", "Set a value that windows and neighbouring desks can follow: key=tempo value=128. With no key: every shared value", false},
         {"wire", "Let a window follow a shared value: key=tempo to=<window type or id> run='tr808 action=tempo bpm={}' (no run= takes the wire out; no key= lists them). Only this desk's own wires decide what a value does here", false},
-        {"gap_door", "Open or shut this desk's door to things from other desks: open=1|0, or toggle=1. What is already here may leave, and its own things may come home", false},
+        {"gap_door", "Open or shut this desk's door to things from other desks: open=1|0, or toggle=1. What is already here may leave, and its own things may come home. stop=<column> is where arrivals come to rest, stop=-1 lets each find its own; pace=<ms> is the time a thing takes over a cell", false},
         {"gap_state", "What the ledger that links desks reads: the door, warmth, things here, made, used up and gone over an edge. Changes nothing", false},
         {"gap_join", "This desk joins a gap as desk=<name> (sent by the program that links desks, embed/gap/)", false},
         {"gap_row", "The desks of the gap from left to right, this one too: desks=name:open:warmth,name:open:warmth,...", false},

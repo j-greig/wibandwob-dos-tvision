@@ -5,7 +5,7 @@ Starts its own desks (tmux -L <name>, socket /tmp/wibwob_<name>.sock) and hub, a
 Binary: WWDOS_BIN or build-resident/app/wwdos. Name: GAP_TEST_NAME (default gaptest). Needs node 22 for the hub.
 
 Usage:
-    python3 tests/gap/live.py [windows] [desks]
+    python3 tests/gap/live.py [windows] [film] [desks]
 """
 
 import json
@@ -70,8 +70,31 @@ def windows():
         R.check(wait(lambda: d.j("get_weather")["sky"] == "rain", 8), "rain rains")
         R.check(wait(lambda: thing(d, rain) is None, 12), "and is used up")
         R.check(d.ipc("thing_make", kind="virus").startswith("err"), "no other kinds")
+        snail = d.j("thing_make", kind="drawing", text="abc", ink="9.f", paper="4.zz<", x=60, y=2)["id"]
+        t = thing(d, snail)
+        R.check(t["ink"] == "9.f" and t["paper"] == "4....", "a drawing keeps its colours, and only hex digits of them")
+        d.ipc("thing_mend", id=snail, text="abcd", ink="1234")
+        R.check(thing(d, snail)["ink"] == "1234" and thing(d, snail)["paper"] == "4....", "mending changes what is named")
     finally:
         d.stop()
+
+
+def film():
+    print("\n[film] a text film in colour")
+    d = desk("f")
+    path = f"/tmp/{NAME}-film.txt"
+    try:
+        with open(path, "w") as f:
+            f.write("FPS=20\n\x1b[31;44mONE\x1b[0m\n----\nTWO\n----\nTHREE\n")
+        wid = d.j("open_colour_film", path=path, title="film", x=4, y=2, w=30, h=8, first=0, last=0)["id"]
+        R.check(wait(lambda: any("ONE" in r for r in d.screen())), "the part asked for is on the screen")
+        R.check(d.ipc("film_play", id=wid, first=1, last=2, loop=0) == "ok" and wait(lambda: any("THREE" in r for r in d.screen())), "another part plays and rests on its last frame")
+        R.check(d.ipc("film_play", id="nobody", first=0).startswith("err"), "no film, no play")
+        R.check(d.ipc("open_colour_film", path="/nowhere.txt").startswith("err"), "no file, no window")
+    finally:
+        d.stop()
+        if os.path.exists(path):
+            os.remove(path)
 
 
 def hub(a, b, ledger):
@@ -140,4 +163,4 @@ def desks():
 
 
 if __name__ == "__main__":
-    run_suite(R, {"windows": windows, "desks": desks})
+    run_suite(R, {"windows": windows, "film": film, "desks": desks})
