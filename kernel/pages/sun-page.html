@@ -1,0 +1,147 @@
+<!-- A snowman and a hot desktop, as a page (docs/sun.md): kernel/tools/make_page.py sun puts this in front of the built desktop. -->
+<title>Just stay in the blue</title>
+<meta name="claude:search" content="A small text-mode desktop with a sun over it. Every window casts a real shadow that swings and stretches through the day. A snowman can only stand in the shade and has to reach the freezer: drag windows to make him a way across. What melts off him comes up as flowers. A gentle puzzle and a day in ASCII.">
+<style>
+  :root { color-scheme: dark; }
+  body { background: #000 !important; }
+  #term { image-rendering: auto !important; }
+  #boot { display: none; }
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; height: 56px; display: flex; gap: 1px; background: #000; z-index: 3; }
+  #bar button { flex: 1 1 0; min-width: 0; border: 0; background: #aaa; color: #000; font: 16px/1.1 ui-monospace, Menlo, Consolas, monospace; padding: 0 4px; cursor: pointer; }
+  #bar button:active, #bar button[aria-pressed=true] { background: #ffff55; color: #000; }
+  #bar button:focus-visible { outline: 3px solid #0000aa; outline-offset: -4px; }
+</style>
+<div id="bar">
+  <button id="again" type="button">another day</button>
+  <button id="wait" type="button" aria-pressed="false">hurry the sun</button>
+  <button id="window" type="button">another window</button>
+  <button id="sound" type="button" aria-pressed="false">sound</button>
+</div>
+<script>
+(function () {
+  var BAR = 56, $ = function (id) { return document.getElementById(id); };
+  // Fifty-six cells across at least. The snowman starts bottom left, the freezer is top right.
+  var w = Math.max(320, innerWidth), h = Math.max(400, innerHeight - BAR);
+  var across = Math.max(56, Math.ceil(w * 92 / h)), down = Math.floor(h / (w / across * 2)), floor = down - 2;
+  var FIRST = 0.085, DAY = FIRST, days = 0, water = 100, state = null, busy = false;
+  var TEXT = {
+    freezer: '\n peas\n\n peas\n\n the moon\n', 'are you sure?': '\n  are you sure?\n\n  [ yes ]  [ no ]\n', 'to do': '\n 1 sit down\n 2 list\n',
+    later: '\n ask again\n later\n', umbrella: '\n not an umbrella\n', minutes: '\n present: us\n absent: also us\n', soup: '\n 1 soup\n 2 see 1\n', untitled: '\n\n'
+  };
+  var files = {}, spare = ['umbrella', 'minutes', 'soup', 'untitled'], made = 0;
+  Object.keys(TEXT).forEach(function (k) { files['/' + k + '.txt'] = TEXT[k]; });
+  function open(name, x, y, ww, hh) { return ['open_text', { path: '/' + name + '.txt', x: Math.round(Math.max(0, x)), y: Math.round(Math.max(0, Math.min(floor - 4, y))), w: ww, h: hh }]; }
+  var homeX = across - 7, homeY = 13;
+  function morning() {
+    return [['sun_clear'], ['sun', { on: 1, hour: 6.4, rate: DAY, walk: 1, home_x: homeX, home_y: homeY }],
+      ['sun_put', { who: 'snowman', x: 8, y: floor - 3, water: 100, says: days % 2 ? 'again.' : 'is it far?' }],
+      ['sun_put', { who: 'cat', x: Math.round(across * .7), y: floor - 2 }],
+      ['sun_put', { who: 'wib', x: 20, y: floor - 1, says: days % 2 ? '' : 'just stay in the blue.' }],
+      ['sun_put', { who: 'wob', x: 32, y: floor - 1 }]];
+  }
+  var queue = [['set_theme_variant', { variant: 'ega' }],
+    open('freezer', across - 18, 3, 17, 10), open('later', across - 26, Math.round(down * .3), 15, 6),
+    open('to do', 2, Math.round(down * .28), 17, 7), open('are you sure?', Math.round(across * .42), Math.round(down * .56), 24, 9), ['get_state']].concat(morning());
+
+  function send(name, args) { var m = window.wwdosModule; if (m) { m.wwdosCommands.push([name, args || {}]); if (m.wwdosWake) m.wwdosWake(); } }
+  function says(who, what) { send('sun_put', { who: who, says: what }); }
+  function answer(name, text) {
+    if (name === 'sun_state' && text[0] === '{') try { state = JSON.parse(text); watch(); } catch (e) {}
+    if (name === 'get_state') try { dress(JSON.parse(text).windows); } catch (e) {}
+    if (window.sunAnswers) window.sunAnswers.push([name, text]);
+  }
+
+  // Windows get colours the shade does not have, and names without the file's.
+  var COLOURS = { freezer: 'cyan', later: 'magenta', 'to do': 'green', 'are you sure?': 'red' }, dressed = {};
+  function dress(list) {
+    list.forEach(function (o) {
+      var name = o.title.replace(/\.txt$/, '');
+      if (dressed[o.id] || !TEXT[name]) return;
+      dressed[o.id] = 1;
+      send('window_colour', { id: o.id, colour: COLOURS[name] || ['red', 'magenta', 'green'][made % 3], ink: 15 });
+      send('window_title', { id: o.id, title: name });
+    });
+  }
+
+  // ---- what they say, from how it is going ----
+  var said = {}, quiet = 0;
+  function once(key, who, what) { if (said[key] || busy) return false; said[key] = 1; quiet = 9; says('snowman', ''); says('wib', ''); says('wob', ''); says(who, what); return true; }
+  function watch() {
+    if (quiet > 0 && --quiet === 0 && !busy) { says('snowman', ''); says('wib', ''); says('wob', ''); says('cat', ''); }
+    if (quiet > 0 || busy || !state.snowman) return;
+    var s = state.snowman, t = state.hour;
+    if (s.shade < .4 && !state.night) { once('sun' + Math.floor(state.water / 20), 'snowman', ['warm.', 'warm. very warm.', 'has anyone seen our middle?', 'we were taller.', 'ow.', 'ow.'][5 - Math.floor(state.water / 20)] || 'ow.'); return; }
+    if (t > 8 && once('leaving', 'snowman', 'the blue is leaving.')) return;
+    if (t > 6.8 && once('move', 'wib', 'move a window. the blue comes too.')) return;
+    if (t > 11.6 && once('noon', 'wob', 'it is nearly one.')) return;
+    if (t > 14.5 && once('long', 'wob', 'it gets longer from here.')) return;
+    if (t > 17.5 && once('way', 'wib', "it's going our way.")) return;
+    if (t > 11 && state.water < 40 && once('hat', 'snowman', "the hat's gone.") ) return;
+    if (state.water < 40 && once('nohat', 'wob', 'there was no hat.')) return;
+    if (state.night && once('night', 'snowman', "who's holding this one?")) { quiet = 6; return; }
+    if (state.night && once('world', 'wob', 'the whole world is.')) return;
+  }
+  setInterval(function () { send('sun_state'); }, 500);
+  function script(lines, then) {
+    busy = true;
+    var t = 200;
+    lines.forEach(function (l) { setTimeout(function () { ['wib', 'wob', 'cat', 'snowman'].forEach(function (k) { if (k !== l[0]) says(k, ''); }); says(l[0], l[1]); }, t); t += 2700; });
+    setTimeout(function () { busy = false; if (then) then(); }, t);
+  }
+  function start() { days++; DAY = FIRST * (1 + Math.min(days, 6) * .3);       // the days get shorter
+     said = {}; quiet = 6; busy = false; hurry(false); morning().forEach(function (c) { send(c[0], c[1]); }); }
+
+  // ---- the buttons ----
+  function done() { var a = document.activeElement; if (a && a.blur) a.blur(); }
+  function hurry(on) { $('wait').setAttribute('aria-pressed', on); send('sun', { rate: on ? DAY * 8 : DAY }); }
+  $('again').onclick = function () { start(); done(); };
+  $('wait').onclick = function () { hurry(this.getAttribute('aria-pressed') !== 'true'); done(); };
+  $('window').onclick = function () {
+    var o = open(spare[made++ % spare.length], Math.random() * (across - 22), 2 + Math.random() * (down - 16), 20, 7);
+    send(o[0], o[1]); send('get_state'); done();
+  };
+
+  // ---- the sound: a flower is a note, further right is higher ----
+  var ac = null, out = null, SCALE = [0, 2, 4, 7, 9], left = [];
+  $('sound').onclick = function () {
+    if (!ac) {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      var comp = ac.createDynamicsCompressor(), echo = ac.createDelay(2), back = ac.createGain();
+      out = ac.createGain(); out.gain.value = 0; echo.delayTime.value = .33; back.gain.value = .4;
+      out.connect(comp); out.connect(echo); echo.connect(back); back.connect(echo); back.connect(comp); comp.connect(ac.destination);
+    }
+    ac.resume();
+    var on = this.getAttribute('aria-pressed') !== 'true';
+    this.setAttribute('aria-pressed', on);
+    out.gain.setTargetAtTime(on ? .7 : 0, ac.currentTime, .1);
+    done();
+  };
+  function tone(f, len, vol, type, wait) {
+    if (!ac) return;
+    var o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + (wait || 0);
+    o.type = type || 'triangle'; o.frequency.value = f;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + len);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + len + .05);
+  }
+  function note(x) { var i = Math.floor(Math.max(0, Math.min(1, x / across)) * 15); return 146.83 * Math.pow(2, (SCALE[i % 5] + 12 * Math.floor(i / 5)) / 12); }
+  function again() { left.forEach(function (x, i) { tone(note(x), 2.2, .11, 'triangle', i * .2); }); }
+
+  function heard(what) {
+    var a = what.split(' ');
+    if (window.sunHeard) window.sunHeard.push(what);
+    if (a[0] === 'drip') { left.push(+a[1]); tone(note(+a[1]), 1.6, .12); tone(note(+a[1]) * 2, 1, .04, 'sine', .02); }
+    else if (a[0] === 'down') [73.42, 110, 146.83, 220].forEach(function (f, i) { tone(f, 5, .08, 'triangle', i * .1); });
+    else if (a[0] === 'up') { left = []; [146.83, 220, 293.66, 369.99].forEach(function (f, i) { tone(f, 3, .07, 'triangle', i * .14); }); }
+    else if (a[0] === 'cat') tone(660, .15, .04, 'sine');
+    else if (a[0] === 'home') {
+      var n = +a[1]; again();
+      script([['wib', n > 92 ? 'all of you!' : n > 40 ? 'most of you!' : 'some of you!'], ['wob', n > 92 ? 'nothing was lost. how dull.' : 'the rest is flowers.'], ['cat', 'leave the yellow.']], start);
+    } else if (a[0] === 'gone') {
+      again();
+      script([['wib', 'where did you go?'], ['wob', 'everywhere. look.'], ['wib', 'you suit it.'], ['wob', 'there is more in the freezer.']], start);
+    }
+  }
+
+  window.wwdosOpts = { scale: 2, below: BAR, fit: { cols: across }, empty: true, files: files, commands: queue, answer: answer, heard: heard };
+})();
+</script>

@@ -94,6 +94,7 @@ struct Sprite {
     bool loop = false;                   // cycle frames when still too
     int fg = 7, bg = -1, air = 0;
     bool shown = true;
+    bool solid = false;                  // spaces are drawn, not see-through
 };
 
 std::vector<Sprite> g_sprites;           // draw order: later sprites are in front
@@ -292,7 +293,7 @@ std::vector<Cell> wanted(Clock::time_point now) {
         const Frame& f = frameOf(s, now);
         for (size_t r = 0; r < f.size(); ++r)
             for (size_t c = 0; c < f[r].size(); ++c) {
-                if (f[r][c] == " ") continue;
+                if (f[r][c] == " " && !s.solid) continue;
                 TPoint p; p.x = bx + (int)c; p.y = by + (int)r;
                 if (p.x < 0 || p.y < 0 || p.x >= desk->size.x || p.y >= desk->size.y) continue;
                 bool show = s.air >= 2 || (!s.win && s.air >= 1);
@@ -476,6 +477,7 @@ std::string command(const std::string& name, const std::map<std::string, std::st
     if (has("fg")) s->fg = str("fg") == "auto" ? -1 : (int)num("fg", 7);
     if (has("bg")) s->bg = (int)num("bg", -1);
     if (has("air")) s->air = (int)num("air", 0);
+    if (has("solid")) s->solid = num("solid", 0) != 0;
     if (has("show")) s->shown = num("show", 1) != 0;
     bool rebound = false;
     if (has("win")) {

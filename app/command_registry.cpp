@@ -1,4 +1,5 @@
 #include "wild.h"
+#include "sun.h"
 #include "when_window.h"
 #include "command_registry.h"
 #include "window_type_registry.h"
@@ -240,8 +241,12 @@ const std::vector<CommandCapability>& get_command_capabilities() {
         {"pan", "Pan the camera by dx=, dy= cells (world is unbounded; windows move by -dx,-dy on screen); returns pan_state", true},
         {"pan_to", "Set the camera's world offset to x=, y= (0,0 is home); returns pan_state", true},
         {"pan_home", "Return the camera to world offset 0,0; returns pan_state", true},
-        {"sprite", "Put or change a desk sprite (docs/desk-sprites.md): name=, text= rows (primer form: optional FPS=n line, frames split by a ---- line), win= window id (x,y are then cells inside its frame) or none (world cells), x= y=, to_x= to_y= ms= arc= to move, fg= bg=, air=0|1|2, loop=, show=, front=1; returns sprite_state", true},
+        {"sprite", "Put or change a desk sprite (docs/desk-sprites.md): name=, text= rows (primer form: optional FPS=n line, frames split by a ---- line), win= window id (x,y are then cells inside its frame) or none (world cells), x= y=, to_x= to_y= ms= arc= to move, fg= bg=, air=0|1|2, loop=, show=, front=1, solid=1 (spaces are drawn too); returns sprite_state", true},
         {"sprite_clear", "Remove the desk sprite name=, or every sprite", false},
+        {"sun", "The sun (docs/sun.md): every window casts a shadow that swings and stretches with the hour. on=1|0, hour=0..24, rate=hours a second, walk=1 (the snowman goes home by himself), home_x= home_y=, label=0 hides the time; returns sun_state", false},
+        {"sun_state", "The hour, how far shadows reach, the snowman's water, the flowers, and who is where and how much of them is in the shade", false},
+        {"sun_put", "Put who=snowman|wib|wob|cat on the floor at x= y=, says=; gone=1 takes them away; water=0..100 (with drip=1 what he loses comes up as flowers); walking=1; asleep=1 for the cat", false},
+        {"sun_clear", "Nobody on the floor and no flowers", false},
         {"wild", "The wild (docs/wild.md): a desktop left alone goes back to nature. on=1|0; speed=N (days pass N times faster), skip=DAYS, date=YYYY-MM-DD (the season), sky=clear|rain|snow|wind|auto, still=SECONDS of nobody before words come loose, seed=N; returns wild_state", false},
         {"wild_state", "What is growing: days alone, date, sky, every plant with its word, kind, source window, place and share grown, and the creatures", false},
         {"wild_loose", "Let one word go from a window's text (word=, id= window, row= col= in it, now=1 with no flight, to= window id or floor, at= column there, as=grass|mushroom|flower|fern|vine|tree|pine)", false},
@@ -864,6 +869,7 @@ static std::string exec_registry_command_inner(
            << "}";
         return os.str();
     }
+    if (sun::isCommand(name)) return sun::command(name, kv);
     if (wild::isCommand(name)) return wild::command(name, kv);
     if (when::isCommand(name)) return when::command(name, kv);
     if (name == "sprite" || name == "sprite_clear" || name == "sprite_state") return api_sprite_command(name, kv);
