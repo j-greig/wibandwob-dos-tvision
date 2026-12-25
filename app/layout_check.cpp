@@ -509,5 +509,5 @@ WW_DESK_FEATURE(layout_check) {
         {"look_layout", "layout_check as a look: reads only, logs no act", false},
     };
     f.exec = exec;
-    f.menu = {{"~L~ayout check", "layout_check action=show"}};
+    f.menu = {{"La~y~out check", "layout_check action=show"}};
 }
