@@ -325,6 +325,19 @@ def paint(d):
     R.check([c for c in cells if c["x"] == 1] == [{"x": 1, "y": 1, "uOn": True, "uFg": 4}], f"and saves as it was ({cells})")
 
 
+def launcher(d):
+    wid = opened(d, "app_launcher", x=40, y=12, w=70, h=24)
+    time.sleep(0.3)
+    x, y = where(d, "Snake")
+    click(d, x, y)
+    said = json.dumps(d.j("describe", id=wid))
+    R.check("Snake is highlighted" in said, f"a click on an app picks that app ({said[:200]})")
+    x, y = where(d, "Games")
+    click(d, x + 1, y)
+    said = json.dumps(d.j("describe", id=wid))
+    R.check("in games" in said, f"a click on a tab picks that tab ({said[:200]})")
+
+
 def menu(d):
     d.person_keys("M-v")
     time.sleep(0.3)
@@ -341,7 +354,7 @@ def menu(d):
     R.check("snake" in [w["type"] for w in d.j("look_glance")["windows"]], "View, Games, S is Snake")
 
 
-ONE_WINDOW = {f.__name__: f for f in (hill, snake, paint)}
+ONE_WINDOW = {f.__name__: f for f in (hill, snake, paint, launcher)}
 
 if __name__ == "__main__":
     named = {"shell": group_shell, "workspace": group_workspace, "signal": group_signal,
