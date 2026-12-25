@@ -516,10 +516,6 @@ std::string runCommand(TWwdosApp& app, const std::string& name, const KV& kv) {
         r = terminal_registry_command(name, kv, &handled);
         if (handled) return r;
     }
-    handled = false;
-    r = ww::featuresExec(app, name, kv, &handled);
-    if (handled) return r;
-
     Call c(app, name, kv);
     for (const Command& command : kCommands) {
         if (name != command.name) continue;
@@ -527,6 +523,9 @@ std::string runCommand(TWwdosApp& app, const std::string& name, const KV& kv) {
         if (!refusal.empty()) return refusal;
         return command.run ? command.run(c) : "err unknown command";
     }
+    handled = false;
+    r = ww::featuresExec(app, name, kv, &handled);   // after the table: a built-in command keeps its name
+    if (handled) return r;
     // Two families answer to names that are not in the table.
     if (name.rfind("open_", 0) == 0) return openType(c);
     if (deskmosh::isCommand(name)) return deskmosh::command(name, kv);

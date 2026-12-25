@@ -72,8 +72,6 @@ std::string ownerName(TView* v);
 
 // IPC: every command runs as the caller it names (actor=, source=).
 void ipcBegin(const std::string& cmd, const KV& kv);
-// The next command line is the person's own (a menu item's): it runs as the person instead of as a false claim.
-void nextLineIsThePersons();
 void ipcEnd(const std::string& cmd, const KV& kv, const std::string& resp);
 
 // The visible hand: false while the actor's pointer is still moving to (x, y) in

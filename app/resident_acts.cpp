@@ -774,17 +774,8 @@ std::vector<IpcFrame> g_ipc;
 
 }  // namespace
 
-static bool g_personsLine = false;
-void nextLineIsThePersons() { g_personsLine = true; }
-
 void ipcBegin(const std::string& cmd, const KV& kv) {
     std::string name = cmd == "exec_command" ? str(kv, "name") : cmd;
-    if (g_personsLine) {
-        g_personsLine = false;
-        g_stack.push_back(personWho());
-        g_ipc.push_back(IpcFrame{name, true});
-        return;
-    }
     Who w;
     w.actor = str(kv, "actor");
     bool resident = name.rfind("resident_", 0) == 0;

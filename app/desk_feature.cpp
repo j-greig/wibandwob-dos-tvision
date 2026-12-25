@@ -4,10 +4,8 @@
 #include <tvision/tv.h>
 
 #include "desk_feature.h"
-#include "resident_senses.h"
 
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
 #include <sstream>
 
@@ -27,6 +25,7 @@ bool addDeskFeature(const char* name, void (*fill)(DeskFeature&)) {
 }
 
 void featuresStart(TWwdosApp& app) {
+    get_command_capabilities();   // names that clash are refused now, not at the first question about commands
     for (auto& f : deskFeatures()) if (f.start) f.start(app);
 }
 void featuresTick(TWwdosApp& app) {
@@ -39,19 +38,6 @@ static bool ownsCommand(const DeskFeature& f, const std::string& name) {
 }
 
 void featuresAfterEvent(TWwdosApp& app, TEvent& event) {
-    // A menu item for a feature's own command is run here, while the event's author is known: the socket's
-    // dispatcher would call the person a visitor.
-    if (event.what == evCommand && event.message.command >= kFeatureMenuBase &&
-        event.message.command < kFeatureMenuBase + featureMenuItems().size()) {
-        std::string line = featureMenuItems()[event.message.command - kFeatureMenuBase].line;
-        std::string name = line.substr(0, line.find(' '));
-        for (auto& f : deskFeatures())
-            if (f.exec && ownsCommand(f, name)) {
-                event.what = evNothing;
-                featureRunAs(app, line);
-                break;
-            }
-    }
     for (auto& f : deskFeatures()) if (f.afterEvent) f.afterEvent(app, event);
 }
 void featuresStop(TWwdosApp& app) {
@@ -82,44 +68,40 @@ std::string featuresExec(TWwdosApp& app, const std::string& name,
     return "";
 }
 
-std::string featureRunAs(TWwdosApp& app, const std::string& line) {
+std::string featureRunAs(TWwdosApp& app, const std::string& line, const resident::Who& who) {
     std::istringstream in(line);
     std::string name, word;
     std::map<std::string, std::string> kv;
     in >> name;
     while (in >> word) {
         size_t eq = word.find('=');
-        if (eq == std::string::npos) continue;
-        std::string v;
-        for (size_t i = eq + 1; i < word.size(); ++i) {
-            if (word[i] == '%' && i + 2 < word.size()) { v += (char)std::strtol(word.substr(i + 1, 2).c_str(), nullptr, 16); i += 2; }
-            else v += word[i];
-        }
-        kv[word.substr(0, eq)] = v;
+        if (eq != std::string::npos) kv[word.substr(0, eq)] = word.substr(eq + 1);
     }
-    resident::Who who = resident::eventWho();
+    // The Laws of Jam are not asked here: they were when the resident's resident_menu came in, and that act
+    // would now hold back its own item in FOLLOW.
     resident::WhoScope scope(who);
-    std::string r = resident::modeGate(name, kv);
-    if (r.empty()) {
-        bool handled = false;
-        r = featuresExec(app, name, kv, &handled);
-        resident::addAct(who, line, "", r.rfind("err", 0) == 0 ? r : "ok");
-        resident::settle();
-    }
+    std::string r = exec_registry_command(app, name, kv);
+    resident::addAct(who, line, "", r.rfind("err", 0) == 0 ? r : "ok");
+    resident::settle();
     if (r.rfind("err ", 0) == 0 && who.source == resident::Source::Console)
         messageBox(r.c_str() + 4, mfInformation | mfOKButton);
     return r;
 }
 
-// Built-in names and earlier features win; a clash is said once on stderr.
+// Built-in names and earlier features win. The later one loses the name for good, so its words for the act log
+// are not used for somebody else's command; the clash is said once on stderr.
 void featuresAppendCommands(std::vector<CommandCapability>& out) {
-    for (const auto& f : deskFeatures())
+    for (auto& f : deskFeatures()) {
+        std::vector<CommandCapability> kept;
         for (const auto& c : f.commands) {
             bool clash = false;
             for (const auto& have : out) if (!strcmp(have.name, c.name)) { clash = true; break; }
-            if (clash) fprintf(stderr, "desk feature %s: command %s already exists, not added\n", f.name, c.name);
-            else out.push_back(c);
+            if (clash) { fprintf(stderr, "desk feature %s: command %s already exists, not added\n", f.name, c.name); continue; }
+            out.push_back(c);
+            kept.push_back(c);
         }
+        f.commands.swap(kept);
+    }
 }
 
 void featuresAppendWindowTypes(std::vector<WindowTypeSpec>& out) {

@@ -288,7 +288,7 @@ void afterEvent(TWwdosApp& app, TEvent& ev) {
     TDeskTop* d = TProgram::deskTop;
     auto* w = d ? dynamic_cast<TWindow*>(d->current) : nullptr;
     if (busy() || (w && resident::hooks().typeOf && resident::hooks().typeOf(w) == "terminal")) return;
-    ww::featureRunAs(app, ev.keyDown.keyCode == kbAltZ ? "desk_undo" : "desk_redo");
+    ww::featureRunAs(app, ev.keyDown.keyCode == kbAltZ ? "desk_undo" : "desk_redo", resident::eventWho());
     ev.what = evNothing;
 }
 

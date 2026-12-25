@@ -328,12 +328,9 @@ void TWwdosApp::handleEvent(TEvent& event)
         clearEvent(event);
         return;
     }
-    // A desk feature's menu item runs its command line as the person (desk_feature.h).
+    // A desk feature's menu item runs its command line as whoever chose it (desk_feature.h).
     if (cmd >= ww::kFeatureMenuBase && featureItem < ww::featureMenuItems().size()) {
-        if (ipcServer) {
-            resident::nextLineIsThePersons();
-            ipcServer->runLine(std::string("cmd:") + ww::featureMenuItems()[featureItem].line);
-        }
+        ww::featureRunAs(*this, ww::featureMenuItems()[featureItem].line, resident::currentWho());
         clearEvent(event);
         return;
     }

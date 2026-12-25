@@ -10,20 +10,21 @@
 //       f.menu = {{"~W~arm spot", "warm_spot action=show"}};
 //   }
 //
-// Add the file to app/sources.cmake (both builds read it). Rules:
-// - exec sets *handled = true for a command it owns and returns the answer ("ok", "err ...", or JSON);
-//   an "ok" answer after a window was registered becomes {"ok":true,"id":...} like every other command.
-// - A command name must be new: built-in commands and earlier features win, and a clash is refused at start
-//   (stderr) rather than silently shadowed.
-// - A menu item the person chooses runs as theirs, and an "err" answer from a feature's command is shown in a
-//   box. An item a resident chooses with resident_menu goes to the socket's dispatcher in process.
-// - Window types join create_window, the capabilities manifest and the taught grammar; each window class
-//   still needs a describer (app/describe.h).
-// - says writes the act log's line for a call, for arguments the log should not hold or reads it need not
-//   mention; without it the log shows the command and its first arguments.
-// - A window that embeds a paint canvas derives from ww::CanvasHost, and the paint_* commands reach it by id.
-// - tick runs once per TWwdosApp::idle(); afterEvent sees every event after the base getEvent and the
-//   residents' hooks, and may read it but should not clear it unless the event is its own.
+// Add the file to app/sources.cmake (both builds read it). What a feature can count on:
+// - Commands. exec sets *handled = true for a command it owns and returns the answer ("ok", "err ...", or JSON);
+//   an "ok" after a window was registered becomes {"ok":true,"id":...} like every other command. Built-in
+//   commands and earlier features keep their names: a later clash is dropped at start with a line on stderr.
+// - Menu. Items go to Tools > Desk things in registration order; give each its own letter. An item runs its
+//   command line as whoever chose it, the person or a resident (resident_menu), and shows the person an "err" in a
+//   box. A key of the feature's own does the same through featureRunAs.
+// - Window types join create_window, the capabilities manifest and the taught grammar. Each window class needs a
+//   describer (app/describe.h); one that embeds a paint canvas derives from ww::CanvasHost, and the paint_*
+//   commands reach it by id.
+// - The act log shows a command and its first arguments, unless says writes the line itself.
+// - Time. start, then tick in every idle() and afterEvent for every event the person or the app made (not a
+//   resident's), after the base getEvent and the residents' hooks; it may read the event but should not clear it
+//   unless the event is its own. stop comes before the residents' self is written.
+// - Screen. screenShow and screenLift put a layer over the finished screen while it flushes, and nothing else sees it.
 #pragma once
 
 #include <map>
@@ -31,6 +32,7 @@
 #include <vector>
 
 #include "command_registry.h"
+#include "resident_senses.h"
 #include "window_type_registry.h"
 
 class TWwdosApp;
@@ -83,12 +85,13 @@ void featuresAfterEvent(TWwdosApp& app, TEvent& event);
 void featuresStop(TWwdosApp& app);
 void featuresScreenShow();
 void featuresScreenLift();   // in reverse order, so stacked layers come off as they went on
+// Asked after the built-in table and before the open_<type> and mosh_ families (command_registry.cpp).
 std::string featuresExec(TWwdosApp& app, const std::string& name,
                          const std::map<std::string, std::string>& kv, bool* handled);
 // True when a feature writes this command's act line itself (DeskFeature::says); line receives it.
 bool featuresSay(const std::string& name, const std::map<std::string, std::string>& kv, std::string& line);
-// Runs a feature's command line as the author of the event in hand; logged as their act. For keys and menus.
-std::string featureRunAs(TWwdosApp& app, const std::string& line);
+// Runs a command line ("name key=value ...", no spaces in a value) as who, logged as their act. For keys and menus.
+std::string featureRunAs(TWwdosApp& app, const std::string& line, const resident::Who& who);
 void featuresAppendCommands(std::vector<CommandCapability>& out);
 void featuresAppendWindowTypes(std::vector<WindowTypeSpec>& out);
 // Menu: every feature's items in order; command id = kFeatureMenuBase + index.
