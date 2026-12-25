@@ -110,6 +110,8 @@ def make_app() -> FastAPI:
     register_ops(app, ctl)
     from .tr808 import register as register_tr808
     register_tr808(app, app.state.show_bus)
+    from .board import register as register_board
+    register_board(app)
 
     # ----- Routes -----
     @app.get("/health")
