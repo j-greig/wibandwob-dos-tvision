@@ -276,7 +276,47 @@ def group_signal():
         d.person_keys("a")
         return on_screen(d, "OK")
 
-    # ---------------------------------------------------------------- one window each
+    def menu(d):
+        d.person_keys("M-t")
+        time.sleep(0.3)
+        d.person_keys("s")
+        return on_screen(d, "Console key")
+
+    def two(d):   # a file dialog, with a message box over it
+        d.person_keys("M-f")
+        time.sleep(0.3)
+        d.person_keys("w")
+        return on_screen(d, "Open Workspace")
+
+    def drag(d):   # the person holds a title bar
+        wid = opened(d, "text_editor", x=10, y=5, w=40, h=10)
+        w = d.windows()[wid]
+        d.person_mouse("down", w["x"] + 12, w["y"] + 1)
+        d.person_mouse("drag", w["x"] + 14, w["y"] + 2)
+        time.sleep(0.3)
+        return True
+
+    for name, opens, sig in (("a dialog", about, signal.SIGHUP), ("a menu", menu, signal.SIGHUP),
+                             ("a file dialog", two, signal.SIGTERM), ("a window held by the mouse", drag, signal.SIGHUP),
+                             ("nothing", lambda d: True, signal.SIGHUP)):
+        d = desk()
+        shutil.rmtree(d.home, ignore_errors=True)
+        d.stop()
+        d.start()
+        pid = app_pid(d)
+        try:
+            R.check(opens(d), f"{name} is open")
+            os.kill(pid, sig)
+            R.check(wait(lambda: not runs(pid), 5), f"{sig.name} ends the app within 5 s with {name} open")
+            R.check("closed=clean" in read(f"{d.home}/SELF.INI") and f"({sig.name})" in read(f"{d.home}/LOG.TXT"),
+                    "and the self is written")
+        finally:
+            if runs(pid):
+                os.kill(pid, signal.SIGKILL)
+            d.stop()
+
+
+# ---------------------------------------------------------------- one window each
 
 def alone(name):
     def group():
@@ -435,7 +475,7 @@ def menu(d):
     R.check("snake" in [w["type"] for w in d.j("look_glance")["windows"]], "View, Games, S is Snake")
 
 
-ONE_WINDOW = {f.__name__: f for f in (hill, snake, paint, launcher, tilde, apikey, backrooms)}
+ONE_WINDOW = {f.__name__: f for f in (hill, snake, paint, launcher, tilde, apikey, backrooms, menu)}
 
 if __name__ == "__main__":
     named = {"shell": group_shell, "workspace": group_workspace, "manage": group_manage, "signal": group_signal,
