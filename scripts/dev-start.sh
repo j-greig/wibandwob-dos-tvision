@@ -69,7 +69,7 @@ echo "   Socket ready."
 echo "🌐 Starting API (tmux session: wibwob-api, port $PORT)..."
 tmux new-session -d -s "$API_SESSION" \
   "WIBWOB_INSTANCE=$INSTANCE $VENV_UVICORN tools.api_server.main:app \
-   --host 127.0.0.1 --port $PORT --reload 2>&1 | tee /tmp/wibwob__api.log"
+   --host 127.0.0.1 --port $PORT --reload 2>&1 | tee /tmp/wibwob_${INSTANCE}_api.log"
 
 # ── Wait for API health ───────────────────────────────────────────────────────
 echo "⏳ Waiting for API health..."
@@ -87,7 +87,7 @@ echo "✅ WibWobDOS running (instance=$INSTANCE)"
 echo ""
 echo "   TUI:   tmux attach -t $TUI_SESSION         (Ctrl-B D to detach)"
 echo "   API:   http://127.0.0.1:$PORT"
-echo "   Logs:  tmux attach -t "$API_SESSION"     or  cat /tmp/wibwob_api.log"
+echo "   Logs:  tmux attach -t "$API_SESSION"     or  cat /tmp/wibwob_${INSTANCE}_api.log"
 echo "   Stop:  ./scripts/dev-stop.sh"
 echo ""
 echo "   ⚠️  Attach to TUI once so canvas locks to your terminal size:"

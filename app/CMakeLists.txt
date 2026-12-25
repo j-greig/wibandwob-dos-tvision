@@ -39,14 +39,12 @@ add_executable(frame_file_player
 )
 target_link_libraries(frame_file_player PRIVATE tvision)
 
-# ansi_viewer (optional demo; only if main exists)
-if (EXISTS ${CMAKE_CURRENT_LIST_DIR}/ansi_viewer_main.cpp)
-    add_executable(ansi_viewer
-        ansi_viewer_main.cpp
-        ansi_view.cpp
-    )
-    target_link_libraries(ansi_viewer PRIVATE tvision)
-endif()
+# ansi_viewer (one ANSI file in a window)
+add_executable(ansi_viewer
+    ansi_viewer_main.cpp
+    ansi_view.cpp
+)
+target_link_libraries(ansi_viewer PRIVATE tvision)
 
 # tuiforge_viewer (static viewer for tuiforge classified renders)
 add_executable(tuiforge_viewer

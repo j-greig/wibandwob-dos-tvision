@@ -17,7 +17,7 @@ sequenceDiagram
 
     A->>PY: POST /menu/command<br/>{command: wibwob_ask, text: "hi"}
     PY->>IPC: send_cmd("exec_command",<br/>name=wibwob_ask text=hi)
-    Note over IPC: polled by TTestPatternApp::idle()<br/>— always main UI thread
+    Note over IPC: polled by TWwdosApp::idle()<br/>— always main UI thread
     IPC->>REG: exec_registry_command()
     REG->>APP: api_wibwob_ask(app, "hi")
     APP->>APP: findTargetWibWobWindow()<br/>(prefers deskTop->current)

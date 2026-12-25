@@ -118,7 +118,7 @@ fi
 # ── 9. Python ipc_client resolver ──
 echo ""
 echo "── Step 9: Python resolver ──"
-PY_SOCK=$(cd /Users/james/Repos/wibandwob-dos && python3 -c "
+PY_SOCK=$(cd "$(dirname "$0")/.." && python3 -c "
 import sys; sys.path.insert(0, 'tools/api_server')
 from ipc_client import resolve_sock_path
 print(resolve_sock_path())

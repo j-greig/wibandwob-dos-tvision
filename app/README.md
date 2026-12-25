@@ -2,19 +2,15 @@
 
 This directory contains the C++ Turbo Vision applications built in this repo.
 
-Operational run recipes (tmux, API, screenshots, Docker) are documented in `.pi/skills/wibwobdos/SKILL.md`. API server behavior and endpoints live in `../tools/api_server/README.md`.
+Where each part lives and how to run the tests: [docs/architecture/MAP.md](../docs/architecture/MAP.md). API server behavior and endpoints live in `../tools/api_server/README.md`.
 
 ## Applications
 
 ### wwdos
-Multi-window test pattern generator with gradients and wallpaper:
-- **Features**: Creates unlimited resizable windows with test patterns, gradient windows (horizontal, vertical, radial, diagonal), cascading/tiling window management, screenshot capability
-- **Animations**: View → Animated Blocks, Animated Gradient, Animated Score (musical ASCII score)
-- **Pattern modes**: Continuous (diagonal flowing patterns) or Tiled (cropped at window edges)
-- **Background**: ASCII art wallpaper with custom desktop
+The desktop itself: windows, residents, sound, terminals, paint, games and pictures.
 - **Build**: `cmake . -B ./build && cmake --build ./build`
 - **Run**: `./build/app/wwdos`
-- **Debug logging**: `./run_wwdos_logged.sh` (logs to `wibwob_debug.log` for session IDs, raw JSON, IPC traces)
+- **Debug logging**: `app/run_wwdos_logged.sh` (stderr to `app/logs/wwdos_<time>.log`: session IDs, raw JSON, IPC traces)
 
 ### simple_tui
 Basic TUI application demonstrating fundamental Turbo Vision usage:
@@ -69,32 +65,32 @@ cmake --build ./build
 ## Files Structure
 
 **Core Applications:**
-- `wwdos_app.cpp` - Main test pattern application
+- `sources.cmake` - Every file of wwdos, for the terminal and the browser build
+- `wwdos_app.cpp` - The desktop application
 - `simple_tui.cpp` - Basic TUI example
 - `frame_file_player_main.cpp` - Frame animation player
 
 **Support Files:**
 - `test_pattern.h`, `test_pattern.cpp` - Test pattern generation
-- `gradient.{h,cpp}` - Gradient rendering views  
-- `wallpaper.{h,cpp}` - ASCII art wallpaper
+- `gradient.{h,cpp}` - Gradient rendering views
 - `frame_file_player_view.{h,cpp}` - Animation player view
 - `art_view.{h,cpp}` - Base for the animated pictures: timer, keys, window and shared arithmetic; `art_windows.h` lists them
 - `screen_text.{h,cpp}` - Reads the screen as text or colour text; writes screenshots, casts and `desk_record`
 - `hill_view.cpp`, `hills/*.inc` - The Hill: a sentence climbed by taking words out of it
 - `animated_score_view.{h,cpp}` - Musical-score style ASCII animation
-- `CMakeLists.txt` - Build configuration
+- `CMakeLists.txt` - Targets: wwdos, the small programs and the unit tests
 - `frames_demo.txt` - Sample animation file
+- `*.monojson` - Sample drawings for File > Open Monodraw
 
 **Documentation:**
 - `README.md` - This file
 - `FRAME_PLAYER.md` - Animation player documentation
+- `BACKROOMS_TV.md` - The live ASCII art generator window
 
 ## Programmatic Control API
 
 The WibWob-DOS app can be controlled remotely via a REST API + MCP server.
-Keep operational setup commands in one place:
 
-- **Ops manual (authoritative)**: `.pi/skills/wibwobdos/SKILL.md`
 - **API server details + endpoint examples**: [../tools/api_server/README.md](../tools/api_server/README.md)
 - **Interactive docs** (when server is running): `http://127.0.0.1:8089/docs`
 

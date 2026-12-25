@@ -37,11 +37,10 @@
 ## Run
 
 ```bash
-cd test-tui
-cmake . -B ./build -DCMAKE_BUILD_TYPE=Release
-cmake --build ./build
-./build/frame_file_player --file frames_demo.txt           # default ~3.33 FPS
-./build/frame_file_player --file frames_demo.txt --fps 30  # ~30 FPS
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target frame_file_player
+./build/app/frame_file_player --file app/frames_demo.txt           # default ~3.33 FPS
+./build/app/frame_file_player --file app/frames_demo.txt --fps 30  # ~30 FPS
 ```
 
 Tip: `TVISION_MAX_FPS=-1` can remove the refresh cap for smoother animation.

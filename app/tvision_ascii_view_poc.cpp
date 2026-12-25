@@ -18,12 +18,12 @@ This file is intentionally single-file and self-contained:
 How to build
 ------------
 1) With Turbo Vision available in this repo (via CMake target):
-   - `cmake -S test-tui -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build --target tv_ascii_view`
-   - Run: `./build/tv_ascii_view path/to/image.png`
+   - `cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build --target tv_ascii_view`
+   - Run: `./build/app/tv_ascii_view path/to/image.png [cols rows]`
 
 2) Without Turbo Vision (stdout fallback):
    - `cmake --build build --target ascii_dump`
-   - Run: `./build/ascii_dump path/to/image.png`
+   - Run: `./build/app/ascii_dump path/to/image.png [cols rows]`
 
 Notes
 -----
