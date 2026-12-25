@@ -284,6 +284,13 @@ def hill(d):
     R.check('"ok":true' in got and "hums" not in said and said, "open_hill alone climbs its own")
 
 
+def snake(d):
+    wid = opened(d, "snake")
+    time.sleep(0.9)
+    said = json.dumps(d.j("describe", id=wid))
+    R.check("playing" in said, f"nobody steers and the snake goes on for a second ({said[:200]})")
+
+
 def menu(d):
     d.person_keys("M-v")
     time.sleep(0.3)
@@ -300,7 +307,7 @@ def menu(d):
     R.check("snake" in [w["type"] for w in d.j("look_glance")["windows"]], "View, Games, S is Snake")
 
 
-ONE_WINDOW = {f.__name__: f for f in (hill,)}
+ONE_WINDOW = {f.__name__: f for f in (hill, snake)}
 
 if __name__ == "__main__":
     named = {"shell": group_shell, "workspace": group_workspace, "signal": group_signal,

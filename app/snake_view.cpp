@@ -29,7 +29,7 @@ TSnakeView::TSnakeView(const TRect& bounds) : TArtView(bounds, "snake", 120) {
 void TSnakeView::newGame() {
     body.clear();
     int cx = std::max(4, boardW() / 2), cy = std::max(2, boardH() / 2);
-    for (int i = 3; i >= 0; --i) body.push_back({cx - i, cy});
+    for (int i = 0; i < 4; ++i) body.push_back({cx - i, cy});
     dir = nextDir = Right;
     gameOver = paused = false;
     score = eaten = frame = 0;
