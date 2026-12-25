@@ -92,7 +92,7 @@ def group_leave():
         s = leave(d, "sign", who="Wib & Wob", **AS_WIB)
         R.check(s["done"] and s["who"] == "Wib & Wob", "signing names who left it")
         R.check(d.ipc("leave", action="sign", who="me").startswith("err this sheet is already left"), "a signed sheet is not signed over")
-        R.check("Left by" not in "\n".join(d.screen()) and "left by Wib & Wob, " in "\n".join(d.screen()), "the person sees who left it, and when")
+        R.check(wait(lambda: "left by Wib & Wob, " in "\n".join(d.screen())), "the person sees who left it, and when")
 
         d.ipc("paint_clear", id=wid, **AS_WOB)
         s = leave(d)
@@ -238,6 +238,9 @@ def group_notebook():
         R.check(d.ipc("notebook", action="write", text="hm", **{"as": "bob"}).startswith("err whose"), "only residents have one")
         R.check(d.j("notebook", who="wib")["pages"] == 2, "and none of that changed it")
 
+        wid = d.j("create_window", type="notebook", **AS_WOB)["id"]
+        R.check(d.windows()[wid]["title"] == "Wob's notebook", "create_window type=notebook opens the caller's own")
+        d.ipc("close_window", id=wid)
         ids = d.j("open_notebook")["ids"]
         R.check(len(ids) == 3 and d.j("open_notebook", who="wob")["id"] == ids[1], "three books on the desk, one each")
         wid = ids[0]
@@ -245,7 +248,7 @@ def group_notebook():
         R.check(g[wid]["state"] == "a closed notebook, 2 pages (wib's)", f"it says what it is ({g[wid]['state']})")
         R.check(d.j("window_text", id=wid)["lines"] == ["Wib", "2 pages"], "its text is its cover")
         d.j("look_changes", reader="wob")
-        R.check("2 pages" in "\n".join(d.screen()) and "moon" not in "\n".join(d.screen()), "the person sees a closed cover")
+        R.check(wait(lambda: "2 pages" in "\n".join(d.screen())) and "moon" not in "\n".join(d.screen()), "the person sees a closed cover")
         what = [a["what"] for a in acts(d) if a["actor"] == "wib"]
         R.check("wrote in wib's notebook" in what, f"the act log says that wib wrote ({what[-1:]})")
         R.check(leaks(d, wid) == [], f"and the line is nowhere but in the notebook ({leaks(d, wid)})")

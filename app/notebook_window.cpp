@@ -452,11 +452,14 @@ void tick(TWwdosApp&) { if (life::asleep()) closeAll(); }
 
 const char* spawn(TWwdosApp& app, const KV& kv) {
     std::string who = lower(get(kv, "who"));
-    if (who.empty()) {   // a window put back from its title
+    if (!who.empty() && !isOwner(who)) return "err who= is wib, wob or scramble";
+    if (who.empty()) {   // a window put back from its title, a resident's own, or the first book not on the desk
         const std::string t = lower(get(kv, "title"));
         who = t.substr(0, t.find('\''));
+        if (!isOwner(who)) who = lower(resident::currentWho().actor);
+        for (auto o : kOwners) if (!isOwner(who) && !bookOf(o)) who = o;
+        if (!isOwner(who)) who = kOwners[0];
     }
-    if (!isOwner(who)) return "err who= is wib, wob or scramble";
     openWindow(app, who, kv, 0);
     return nullptr;
 }
