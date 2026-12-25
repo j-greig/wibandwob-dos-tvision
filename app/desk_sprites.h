@@ -19,6 +19,9 @@ extern std::function<TWindow*(const std::string&)> findWindow;
 // IPC commands sprite, sprite_clear, sprite_state. Returns JSON or "err ...".
 std::string command(const std::string& name, const std::map<std::string, std::string>& kv);
 
+// The sprite Scramble is while she walks the desk (warm_spot.cpp). She goes where she likes: nobody's layout.
+const char* const kScramble = "scramble-on-the-desk";
+
 // Call once before the screen starts: asks the terminal for its 16 colours (OSC 4) and sets WWDOS_TERM_PALETTE,
 // unless the variable is already set or there is no terminal. Waits at most 300 ms.
 void readTermPalette();

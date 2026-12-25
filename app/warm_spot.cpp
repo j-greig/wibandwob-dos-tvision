@@ -326,7 +326,7 @@ void placeMark(TWwdosApp& app) {
 
 // ---------------------------------------------------------------- Scramble
 
-const char* const kSprite = "scramble-on-the-desk";
+const char* const kSprite = sprites::kScramble;
 
 int rowsOf(const char* pose) {
     int n = 0;

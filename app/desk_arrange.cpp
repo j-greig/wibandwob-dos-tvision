@@ -43,7 +43,7 @@ TWindow* find(const std::string& id) {
 bool isZoomed(TWindow* w) {
     TPoint mn, mx;
     w->sizeLimits(mn, mx);
-    return w->size == mx;   // TWindow::zoom's own test
+    return w->size == mx && !(mn == mx);   // TWindow::zoom's own test; a window of one size only is never zoomed
 }
 
 std::string titleOf(TWindow* w) {

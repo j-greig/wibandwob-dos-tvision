@@ -361,18 +361,37 @@ struct Check {
         }
     }
 
+    // Cells of a figure bound to w that lie outside it and not on the bare desk: its frame or a window behind
+    // hides them there. What stands in front of w hides the figure with it and is an overlap, not a cut.
+    int lostOutside(TRect r, TWindow* w) {
+        r.move(w->origin.x + 1, w->origin.y + 1);
+        TRect in = w->getBounds();
+        if (w->frame) in.grow(-1, -1);
+        int n = 0;
+        for (int y = r.a.y; y < r.b.y; ++y)
+            for (int x = r.a.x; x < r.b.x; ++x) {
+                if (in.contains(TPoint{x, y})) continue;
+                bool behind = false;
+                for (auto& v : wins) {
+                    behind = behind || v.w == w;
+                    if (v.r.contains(TPoint{x, y})) { n += behind; break; }
+                }
+            }
+        return n;
+    }
+
     void checkSprites() {
         std::vector<Sprite> all = spritesNow();
         for (auto& s : all) {
-            if (s.moving || !s.w || !s.h) continue;
+            if (s.moving || !s.w || !s.h || s.name == sprites::kScramble) continue;
             TRect r(s.x, s.y, s.x + s.w, s.y + s.h);
-            if (!s.win.empty()) {   // bound: at home in its window, clipped by it unless air=2
+            if (!s.win.empty()) {   // bound: at home in its window; air=1 shows on the bare desk too, air=2 anywhere
                 TWindow* w = arrange::find(s.win);
                 if (!w) continue;
                 TRect in = inside(w);
                 in.move(-in.a.x, -in.a.y);
-                int cut = area(r) - area(meet(r, in));
-                if (cut && s.air < 2)
+                int cut = s.air >= 2 ? 0 : s.air == 1 ? lostOutside(r, w) : area(r) - area(meet(r, in));
+                if (cut)
                     add("sprite_cut", {s.win}, ",\"sprite\":" + q(s.name) + num("cells", cut),
                         "sprite " + s.name + " loses " + count(cut, "cell", "cells") + " at the edge of " + named(s.win, arrange::titleOf(w)),
                         s.w <= in.b.x && s.h <= in.b.y ? "sprite name=" + s.name + " x=" + std::to_string(std::max(0, std::min(s.x, in.b.x - s.w))) +
@@ -422,7 +441,7 @@ struct Check {
         for (auto& l : model) if (!rtrim(l).empty()) blank = false;
         Views views = viewsOf(v.w);
         if (blank && (hasModel || (v.w->buffer && !views.player && !views.file))) {
-            if (hasModel || ink(v.w, inside(v.w)) <= 0) {
+            if (ink(v.w, inside(v.w)) <= 0) {   // a clean sheet with its inks under it is not empty: it is waiting
                 add("empty", {v.id}, "", named(v.id, v.title) + " (" + v.type + ") is empty",
                     resident::ownerName(v.w) == resident::currentWho().actor ? "close_window id=" + v.id : "");
                 return;
@@ -509,5 +528,5 @@ WW_DESK_FEATURE(layout_check) {
         {"look_layout", "layout_check as a look: reads only, logs no act", false},
     };
     f.exec = exec;
-    f.menu = {{"~L~ayout check", "layout_check action=show"}};
+    f.menu = {{"La~y~out check", "layout_check action=show"}};
 }
