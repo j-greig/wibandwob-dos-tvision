@@ -389,7 +389,7 @@ std::vector<TDoorWindow*> doors(TWwdosApp&) {              // front first
     return out;
 }
 
-const int kW = 44, kH = 19;
+const int kW = 52, kH = 19;   // the widest picture whole, on a screen of 24 rows
 
 // The new door's window, or nullptr and why.
 TDoorWindow* hang(TWwdosApp& app, const KV& kv, std::string& err) {
@@ -471,7 +471,8 @@ WW_DESK_FEATURE(door) {
     };
     f.exec = exec;
     f.says = says;
-    f.windowTypes = {{"door", spawn, matches, nullptr, kW, kH}};
+    // The slug "door" is taken by the residents' list of who came in (life::isDoorWindow).
+    f.windowTypes = {{"castle_door", spawn, matches, nullptr, kW, kH}};
     f.menu = {{"A ~d~oor", "open_door"}};
     f.start = [](TWwdosApp& app) { g_app = &app; };
     f.tick = [](TWwdosApp& app) { for (auto* d : doors(app)) d->live(); };
