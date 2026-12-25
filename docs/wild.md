@@ -10,7 +10,8 @@ A desktop left alone goes back to nature. Words come loose from the open windows
   - `skip`: lives through that many days at once. `date` is applied after `skip`.
   - `still`: seconds without the person's hand before words come loose.
 - `wild_state`: JSON of the date, sky, creatures and every plant.
-- `wild_loose word= id= to=WINDOW|floor at=COLUMN as=grass|mushroom|flower|fern|vine|tree|pine`: one word, by hand.
+- `wild_loose word= id= row= col= to=WINDOW|floor at=COLUMN as=grass|mushroom|flower|fern|vine|tree|pine now=1`: one word, by hand.
+- `wild_home word= id= row= col=`: sends words home and takes their plants away. `wild_state` gives each word's row and column.
 - `wild_visit who=bird|bee|snail|deer`, `wild_harvest` (every flower so far, as HERBARIUM.TXT), `wild_clear`.
 - `WWDOS_WILD=1|0` turns it on or off at the start.
 
