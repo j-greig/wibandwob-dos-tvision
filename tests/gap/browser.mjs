@@ -12,7 +12,6 @@ const errors = [];
 export const check = (name, ok, got) => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok && got === undefined ? '' : '  ' + JSON.stringify(got)}`); };
 
 export async function launch() {
-  // Not python's http.server: it lets five connections wait, and three pages that open at once sometimes left one hanging.
   const TYPES = { html: 'text/html', js: 'text/javascript', json: 'application/json', txt: 'text/plain', png: 'image/png' };
   const server = createServer(async (q, r) => {
     const path = decodeURIComponent(new URL(q.url, 'http://x').pathname).slice(1);

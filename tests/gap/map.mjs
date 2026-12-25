@@ -7,7 +7,7 @@ import { writeFileSync } from 'node:fs';
 import { check, done, launch, ROOT, sleep } from './browser.mjs';
 
 const { open, shut } = await launch(), arg = process.argv[2], SHOTS = arg && !arg.startsWith('--') ? arg : '';
-const MAP = '/embed/gap-map.html?fresh&lives=0';
+const MAP = '/embed/gap-map.html?fresh&lives=0' + (process.env.WWDOS_PAGE ? '&page=' + process.env.WWDOS_PAGE : '');      // WWDOS_PAGE=../dist-web/wwdos-webgl.html tries another build
 const ready = p => p.until(() => document.body.dataset.ready && window.gap);
 const awake = (p, n) => p.until(n => gap.ledger.state.desks[n].here && document.getElementById('node-' + n).state === 'playing', n);
 const cmd = (p, n, c, a) => p.evaluate(([n, c, a]) => document.getElementById('node-' + n).command(c, a), [n, c, a]);

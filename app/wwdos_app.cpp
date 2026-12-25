@@ -154,6 +154,7 @@ TWwdosApp::TWwdosApp() :
     page::takeFiles();
     if (!page::startsEmpty()) for (const auto &bw : bootScene)
         openAnimationFilePath(bw.file, TRect(bw.x, bw.y, bw.x + bw.w, bw.y + bw.h), false, false, bw.title);
+    wireResidents();   // they sleep and dream here too: a dream asks these hooks for its window's id
     wireSound();   // the machine's sound plays in the browser too (WebAudio, started on the first key or click)
     sprites::findWindow = [this](const std::string& id) { return findWindowById(id); };
     wild::openText = openHerbarium;

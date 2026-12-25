@@ -11,8 +11,8 @@ import { check, done, launch, ROOT, sleep } from './browser.mjs';
 const { open, shut } = await launch(), SHOTS = process.argv[2];
 const shot = (p, n, more) => SHOTS && p.screenshot({ path: `${SHOTS}/${n}.png`, ...more });
 const cmd = (p, n, c, a) => p.evaluate(([n, c, a]) => document.getElementById('desk-' + n).command(c, a), [n, c, a]);
-const up = async (p, n) => {
-  const ok = await p.until(n => window.gap && gap.ledger.state.order.filter(o => gap.ledger.state.desks[o].here).length >= n, n);
+const up = async (p, n) => {       // before the page's script has run, window.gap is the element with that id
+  const ok = await p.until(n => window.gap && gap.ledger && gap.ledger.state.order.filter(o => gap.ledger.state.desks[o].here).length >= n, n);
   if (!ok) console.log('     not up:', JSON.stringify(await p.evaluate(() => [document.body.dataset.ready, document.hidden, window.WibwobEmbed && WibwobEmbed.all().map(d => [d.id, d.state, d._seen, d._hears, d._hint.textContent])])));
   return ok;
 };
