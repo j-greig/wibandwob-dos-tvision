@@ -242,7 +242,16 @@ def runs(pid):
         return False
 
 
-# ---------------------------------------------------------------- one window each
+def group_signal():
+    print("signal: SIGHUP and SIGTERM end the desk whatever is open")
+
+    def about(d):
+        d.person_keys("M-h")
+        time.sleep(0.3)
+        d.person_keys("a")
+        return on_screen(d, "OK")
+
+    # ---------------------------------------------------------------- one window each
 
 def alone(name):
     def group():
@@ -256,9 +265,25 @@ def alone(name):
     return group
 
 
+def menu(d):
+    d.person_keys("M-v")
+    time.sleep(0.3)
+    d.person_keys("s")
+    time.sleep(0.5)
+    R.check("app_launcher" in [w["type"] for w in d.j("look_glance")["windows"]], "View, S is Applications")
+    d.ipc("close_all")
+    d.person_keys("M-v")
+    time.sleep(0.3)
+    d.person_keys("e")
+    time.sleep(0.3)
+    d.person_keys("s")
+    time.sleep(0.5)
+    R.check("snake" in [w["type"] for w in d.j("look_glance")["windows"]], "View, Games, S is Snake")
+
+
 ONE_WINDOW = {f.__name__: f for f in ()}
 
 if __name__ == "__main__":
-    named = {"shell": group_shell, "workspace": group_workspace, 
+    named = {"shell": group_shell, "workspace": group_workspace, "signal": group_signal,
              **{n: alone(n) for n in ONE_WINDOW}}
     run_suite(R, named)

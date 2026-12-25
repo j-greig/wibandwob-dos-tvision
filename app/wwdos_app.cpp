@@ -73,6 +73,21 @@ const ushort cmDeepSignalTerminal = 220;
 // from idle(), then the app quits. tvision's own SIGTERM handler chains to this one.
 static volatile sig_atomic_t g_quitSignal = 0;
 static void onQuitSignal(int signo) { g_quitSignal = signo; }
+
+// After the signal the desk has one thing left to do. A dialog, a menu or a drag has an event loop of its own,
+// where Exit alone would be lost, so every loop gets what ends it, over and over, until the app's own takes Exit.
+static bool g_closing = false;
+static void closingEvent(TEvent& event)
+{
+    static int turn = 0;
+    event = {};
+    switch (turn++ % 4) {
+        case 0: event.what = evCommand; event.message.command = cmQuit; break;
+        case 1: event.what = evKeyDown; event.keyDown.keyCode = kbEsc; break;
+        case 2: event.what = evCommand; event.message.command = cmCancel; break;   // a dialog puts its own back for Esc
+        case 3: event.what = evMouseUp; break;
+    }
+}
 static std::string g_closeHow = "Exit";   // how the app closed, for the desk's resume report
 
 // The key typed into Tools > API Key, shared by every chat window (wibwob_view.cpp asks for it).
@@ -211,6 +226,7 @@ int main()
 
 void TWwdosApp::getEvent(TEvent& event)
 {
+    if (g_closing) return closingEvent(event);
     resident::settle();   // window changes since the last event belong to its author
     if (resident::takeEvent(event)) return;
     bool fromPut = pending.what != evNothing;
@@ -255,10 +271,7 @@ void TWwdosApp::idle()
         life::close(g_quitSignal == SIGTERM ? "SIGTERM" : "SIGHUP");
         g_closeHow = g_quitSignal == SIGTERM ? "SIGTERM" : "SIGHUP";
         g_quitSignal = 0;
-        TEvent quit = {};
-        quit.what = evCommand;
-        quit.message.command = cmQuit;
-        putEvent(quit);
+        g_closing = true;
     }
 
     // Poll IPC server for incoming API commands
