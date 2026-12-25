@@ -5,9 +5,10 @@
 /*---------------------------------------------------------*/
 
 #include "auth_config.h"
+#include "path_search.h"
+#include "../../core/json_utils.h"
 #include <cstdlib>
 #include <cstdio>
-#include <unistd.h>
 #include <string>
 #include <sstream>
 
@@ -113,28 +114,8 @@ std::string AuthConfig::statusSummary() const {
 }
 
 bool AuthConfig::detectClaudeCli() {
-    // Scan PATH for an executable named "claude"
-    const char* pathEnv = std::getenv("PATH");
-    if (!pathEnv) return false;
-
-    std::string paths(pathEnv);
-    size_t start = 0;
-    while (start <= paths.size()) {
-        size_t end = paths.find(':', start);
-        std::string dir = (end == std::string::npos)
-            ? paths.substr(start)
-            : paths.substr(start, end - start);
-        if (!dir.empty()) {
-            std::string candidate = dir + "/claude";
-            if (access(candidate.c_str(), X_OK) == 0) {
-                cachedClaudePath = candidate;
-                return true;
-            }
-        }
-        if (end == std::string::npos) break;
-        start = end + 1;
-    }
-    return false;
+    cachedClaudePath = ww_find_on_path("claude");
+    return !cachedClaudePath.empty();
 }
 
 bool AuthConfig::detectApiKey() {
@@ -166,31 +147,12 @@ bool AuthConfig::probeClaudeAuth() {
         return false;
     }
 
-    // Simple JSON parsing — look for "loggedIn": true
-    if (output.find("\"loggedIn\": true") == std::string::npos &&
-        output.find("\"loggedIn\":true") == std::string::npos) {
+    const size_t loggedIn = json_find_value(output, "loggedIn");
+    if (loggedIn == std::string::npos || output.compare(loggedIn, 4, "true") != 0) {
         fprintf(stderr, "[auth] claude auth status: not logged in\n");
         return false;
     }
-
-    // Extract email
-    auto extractField = [&output](const std::string& key) -> std::string {
-        std::string pattern = "\"" + key + "\": \"";
-        size_t pos = output.find(pattern);
-        if (pos == std::string::npos) {
-            // Try without space after colon
-            pattern = "\"" + key + "\":\"";
-            pos = output.find(pattern);
-        }
-        if (pos == std::string::npos) return "";
-        pos += pattern.size();
-        size_t end = output.find("\"", pos);
-        if (end == std::string::npos) return "";
-        return output.substr(pos, end - pos);
-    };
-
-    cachedClaudeEmail = extractField("email");
-    cachedClaudeAuthMethod = extractField("authMethod");
-
+    cachedClaudeEmail = json_string_field(output, "email");
+    cachedClaudeAuthMethod = json_string_field(output, "authMethod");
     return true;
 }

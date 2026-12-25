@@ -8,12 +8,12 @@
 #ifndef SCRAMBLE_ENGINE_H
 #define SCRAMBLE_ENGINE_H
 
+#include "llm/base/command_pipe.h"
+
+#include <ctime>
+#include <functional>
 #include <string>
 #include <vector>
-#include <functional>
-#include <ctime>
-#include <cstdlib>
-#include <cstdio>
 
 /*---------------------------------------------------------*/
 /* ScrambleHaikuClient - curl/CLI Haiku LLM calls          */
@@ -21,76 +21,37 @@
 
 class ScrambleHaikuClient {
 public:
-    ScrambleHaikuClient();
-    ~ScrambleHaikuClient();
-
-    // Configure from AuthConfig singleton. Returns true if auth available.
-    bool configure();
-
-    // Set key directly at runtime (e.g. from Tools > API Key dialog).
+    // The key from Tools > API Key: goes before the claude CLI and OpenRouter.
     void setApiKey(const std::string& key);
 
-    // Synchronous ask (BLOCKS — only use from tests or background threads).
-    std::string ask(const std::string& question) const;
-
-    // Async ask: starts subprocess, returns immediately. Call poll() from event loop.
+    // One question at a time: starts the call and returns; poll() delivers the reply ("" when it failed).
     using ResponseCallback = std::function<void(const std::string&)>;
     bool startAsync(const std::string& question, ResponseCallback callback);
-    void poll();       // Non-blocking check for completion
-    bool isBusy() const { return activePipe != nullptr; }
+    void poll();
+    bool isBusy() const { return pipe.running(); }
     void cancelAsync();
 
-    // Check if client is usable (API key, CLI mode, or OpenRouter free).
-    bool isAvailable() const { return !apiKey.empty() || useCliMode || openRouterMode; }
+    // The same, waiting for the reply: for tests, never from the event loop.
+    std::string ask(const std::string& question);
 
-    // Rate limiting: returns true if enough time has passed since last call.
+    bool isAvailable() const { return backend() != Backend::None; }
+
+    // Rate limiting: true when a model can be asked and enough time has passed since the last call.
     bool canCall() const;
-
-    // Mark that a call was just made (updates rate limit timer).
-    void markCalled();
+    void markCalled() { lastCallTime = std::time(nullptr); }
 
 private:
-    std::string apiKey;
-    std::string endpoint;
-    std::string model;
-    int maxTokens;
-    mutable time_t lastCallTime;
-    static const int kRateLimitSeconds = 1;  // min gap between API calls
+    enum class Backend { None, Cli, OpenRouter, Anthropic };
 
-    // Claude Code CLI mode (when logged in via `claude /login`)
-    bool useCliMode = false;
-    std::string claudeCliPath;
-
-    // OpenRouter free fallback (when no Anthropic key or CLI)
-    bool openRouterMode = false;
-    std::string openRouterKey;  // from OPENROUTER_API_KEY env var
-
-    // Async state
-    FILE* activePipe = nullptr;
-    std::string outputBuffer;
+    std::string runtimeKey;
+    time_t lastCallTime = 0;
+    CommandPipe pipe;
+    Backend asked = Backend::None;   // who the running call went to
     ResponseCallback pendingCallback;
-    bool asyncIsCliMode = false;     // Which backend the active pipe uses
-    bool asyncIsOpenRouter = false;  // OpenRouter free tier mode
 
-    // Scramble system prompt (personality + context).
-    std::string buildSystemPrompt() const;
-
-    // Backend-specific command builders (return the popen command string).
-    std::string buildCliCommand(const std::string& question) const;
-    std::string buildCurlCommand(const std::string& question) const;
-
-    // Synchronous implementations (kept for tests).
-    std::string askViaCli(const std::string& question) const;
-    std::string askViaCurl(const std::string& question) const;
-    std::string askViaOpenRouter(const std::string& question) const;
-    std::string buildOpenRouterCommand(const std::string& question) const;
-    std::string parseOpenRouterResponse(const std::string& raw) const;
-
-    // Parse curl JSON response → text.
-    std::string parseCurlResponse(const std::string& raw) const;
-
-    // JSON helpers.
-    static std::string jsonEscape(const std::string& s);
+    // Who would answer now: read from AuthConfig at every call, never kept, so the operator's safe
+    // mode (None) counts at once, and ends at once.
+    Backend backend() const;
 };
 
 /*---------------------------------------------------------*/
@@ -99,12 +60,10 @@ private:
 
 class ScrambleEngine {
 public:
-    ScrambleEngine();
-
-    // Initialise: load command list, configure Haiku client.
+    // Initialise: load her idle lines and the command list.
     void init(const std::string& projectRoot);
 
-    // Synchronous process user input (blocks on LLM — use askAsync instead).
+    // askAsync, waiting for the reply: for tests.
     std::string ask(const std::string& input);
 
     // Async ask: starts LLM call, returns "" for slash commands handled inline,

@@ -5,98 +5,23 @@
 /*                                                         */
 /*---------------------------------------------------------*/
 
-#include "resident_senses.h"
-#include <chrono>
-#include "resident_hands.h"
 #include "scramble_engine.h"
 #include "command_registry.h"
+#include "core/json_utils.h"
 #include "llm/base/auth_config.h"
+#include "resident_hands.h"
+#include "resident_senses.h"
 
+#include <chrono>
 #include <cstdio>
-#include <cstring>
-#include <fstream>
-#include <sstream>
-#include <fcntl.h>
+#include <cstdlib>
 #include <unistd.h>
 
 /*---------------------------------------------------------*/
 /* ScrambleHaikuClient                                     */
 /*---------------------------------------------------------*/
 
-ScrambleHaikuClient::ScrambleHaikuClient()
-    : endpoint("https://api.anthropic.com/v1/messages"),
-      model("claude-haiku-4-5-20251001"),
-      maxTokens(200),
-      lastCallTime(0)
-{
-}
-
-ScrambleHaikuClient::~ScrambleHaikuClient()
-{
-    cancelAsync();
-}
-
-bool ScrambleHaikuClient::configure()
-{
-    const AuthConfig& auth = AuthConfig::instance();
-
-    switch (auth.mode()) {
-        case AuthMode::ClaudeCode:
-            // Claude Code auth: we'll use CLI subprocess, mark as available
-            // (apiKey stays empty — ask() checks useCliMode)
-            useCliMode = true;
-            claudeCliPath = auth.claudePath();
-            fprintf(stderr, "[scramble] Claude Code mode → CLI at %s\n", claudeCliPath.c_str());
-            return true;
-
-        case AuthMode::ApiKey:
-            apiKey = auth.apiKey();
-            useCliMode = false;
-            fprintf(stderr, "[scramble] API Key mode (len=%zu)\n", apiKey.size());
-            return true;
-
-        case AuthMode::NoAuth: {
-            useCliMode = false;
-            // Fall back to OpenRouter free tier
-            const char* orKey = std::getenv("OPENROUTER_API_KEY");
-            if (orKey && orKey[0]) {
-                openRouterMode = true;
-                openRouterKey = orKey;
-                fprintf(stderr, "[scramble] OpenRouter free mode (key len=%zu)\n", openRouterKey.size());
-                return true;
-            }
-            fprintf(stderr, "[scramble] No auth — haiku unavailable, no OPENROUTER_API_KEY. "
-                            "Run 'claude /login' or set ANTHROPIC_API_KEY or OPENROUTER_API_KEY.\n");
-            return false;
-        }
-    }
-    return false;
-}
-
-void ScrambleHaikuClient::setApiKey(const std::string& key)
-{
-    apiKey = key;
-    if (!key.empty()) {
-        openRouterMode = false;  // Anthropic key takes priority
-        useCliMode = false;
-    }
-    fprintf(stderr, "[scramble] api key set at runtime (len=%zu, prefix=%.8s...)\n",
-            key.size(), key.size() >= 8 ? key.c_str() : "short");
-}
-
-bool ScrambleHaikuClient::canCall() const
-{
-    if (!isAvailable()) return false;
-    time_t now = std::time(nullptr);
-    return (now - lastCallTime) >= kRateLimitSeconds;
-}
-
-void ScrambleHaikuClient::markCalled()
-{
-    lastCallTime = std::time(nullptr);
-}
-
-std::string ScrambleHaikuClient::buildSystemPrompt() const
+static std::string systemPrompt()
 {
     return
         "you are scramble, a cat who lives in a text-mode operating system called wibwob-dos. "
@@ -125,468 +50,114 @@ std::string ScrambleHaikuClient::buildSystemPrompt() const
         "never touch a window the person is typing in. the ACT lines are not shown; say in words what you did.";
 }
 
-std::string ScrambleHaikuClient::jsonEscape(const std::string& s)
+static std::string openRouterKey()
 {
-    std::string out;
-    out.reserve(s.size() + 16);
-    for (size_t i = 0; i < s.size(); ++i) {
-        char c = s[i];
-        switch (c) {
-            case '"':  out += "\\\""; break;
-            case '\\': out += "\\\\"; break;
-            case '\n': out += "\\n"; break;
-            case '\r': out += "\\r"; break;
-            case '\t': out += "\\t"; break;
-            default:   out += c; break;
-        }
-    }
-    return out;
+    const char* key = std::getenv("OPENROUTER_API_KEY");
+    return key ? key : "";
 }
 
-std::string ScrambleHaikuClient::askViaCli(const std::string& question) const
+ScrambleHaikuClient::Backend ScrambleHaikuClient::backend() const
 {
-    // Claude Code mode: spawn `claude -p --model haiku "prompt"`
-    std::string sysPrompt = buildSystemPrompt();
-
-    std::ostringstream cmd;
-    // Run from /tmp to avoid picking up project CLAUDE.md/AGENTS.md context
-    cmd << "cd /tmp && " << claudeCliPath << " -p --model haiku --output-format text --no-session-persistence"
-        // No tools and no MCP servers: this call only returns text. Left with the person's own settings,
-        // the model can run commands on their machine.
-        " --tools \"\" --strict-mcp-config --setting-sources \"\"";   // she acts by ACT lines (resident_hands.cpp)
-    cmd << " --system-prompt \"";   // her own prompt only: no Claude Code prompt, no user instructions
-    for (char c : sysPrompt) {
-        if (c == '"' || c == '\\' || c == '$' || c == '`') cmd << '\\';
-        cmd << c;
-    }
-    cmd << "\" \"";
-    for (char c : question) {
-        if (c == '"' || c == '\\' || c == '$' || c == '`') cmd << '\\';
-        cmd << c;
-    }
-    cmd << "\" 2>/dev/null";
-
-    fprintf(stderr, "[scramble] CLI cmd: %.120s...\n", cmd.str().c_str());
-
-    FILE* pipe = popen(cmd.str().c_str(), "r");
-    if (!pipe) {
-        fprintf(stderr, "[scramble] CLI popen failed\n");
-        return "";
-    }
-
-    std::string response;
-    char buffer[4096];
-    while (fgets(buffer, sizeof(buffer), pipe) != nullptr) {
-        response += buffer;
-    }
-    int exitCode = pclose(pipe);
-
-    if (exitCode != 0) {
-        fprintf(stderr, "[scramble] CLI exit code %d\n", exitCode);
-        return "";
-    }
-
-    // Trim trailing whitespace
-    while (!response.empty() && (response.back() == '\n' || response.back() == '\r'))
-        response.pop_back();
-
-    return response;
+    const AuthConfig& auth = AuthConfig::instance();
+    if (auth.safe()) return Backend::None;
+    if (!runtimeKey.empty() || auth.isApiKey()) return Backend::Anthropic;
+    if (auth.isClaudeCode()) return Backend::Cli;
+    return openRouterKey().empty() ? Backend::None : Backend::OpenRouter;   // the free tier, with no other auth
 }
 
-std::string ScrambleHaikuClient::askViaCurl(const std::string& question) const
+void ScrambleHaikuClient::setApiKey(const std::string& key)
 {
-    std::string sysPrompt = buildSystemPrompt();
-
-    // Build JSON request
-    std::ostringstream json;
-    json << "{\n";
-    json << "  \"model\": \"" << model << "\",\n";
-    json << "  \"max_tokens\": " << maxTokens << ",\n";
-    json << "  \"system\": \"" << jsonEscape(sysPrompt) << "\",\n";
-    json << "  \"messages\": [\n";
-    json << "    {\"role\": \"user\", \"content\": \"" << jsonEscape(question) << "\"}\n";
-    json << "  ]\n";
-    json << "}\n";
-
-    // Write to temp file
-    std::string tempFile = "/tmp/scramble_haiku.json";
-    {
-        std::ofstream out(tempFile);
-        out << json.str();
-    }
-
-    // Curl command
-    std::string cmd = "curl -sS --max-time 15 ";
-    cmd += "-H \"Content-Type: application/json\" ";
-    cmd += "-H \"x-api-key: " + apiKey + "\" ";
-    cmd += "-H \"anthropic-version: 2023-06-01\" ";
-    cmd += "-X POST \"" + endpoint + "\" ";
-    cmd += "--data @" + tempFile + " 2>/dev/null";
-
-    FILE* pipe = popen(cmd.c_str(), "r");
-    if (!pipe) return "";
-
-    std::string response;
-    char buffer[4096];
-    while (fgets(buffer, sizeof(buffer), pipe) != nullptr) {
-        response += buffer;
-    }
-    pclose(pipe);
-
-    if (response.empty()) return "";
-
-    // Parse: find "text":"..." in response
-    size_t textPos = response.find("\"text\":");
-    if (textPos == std::string::npos) return "";
-
-    size_t start = response.find("\"", textPos + 7);
-    if (start == std::string::npos) return "";
-    start++;
-
-    // Find closing quote (handle escaped quotes)
-    std::string result;
-    for (size_t i = start; i < response.size(); ++i) {
-        if (response[i] == '\\' && i + 1 < response.size()) {
-            char next = response[i + 1];
-            if (next == '"') { result += '"'; i++; }
-            else if (next == 'n') { result += '\n'; i++; }
-            else if (next == '\\') { result += '\\'; i++; }
-            else if (next == 't') { result += '\t'; i++; }
-            else { result += response[i]; }
-        } else if (response[i] == '"') {
-            break;
-        } else {
-            result += response[i];
-        }
-    }
-
-    return result;
+    runtimeKey = key;
+    fprintf(stderr, "[scramble] api key set at runtime (len=%zu)\n", key.size());
 }
 
-std::string ScrambleHaikuClient::askViaOpenRouter(const std::string& question) const
+bool ScrambleHaikuClient::canCall() const
 {
-    std::string sysPrompt = buildSystemPrompt();
-
-    // OpenRouter uses OpenAI chat completions format
-    std::ostringstream json;
-    json << "{\n";
-    json << "  \"model\": \"openrouter/free\",\n";
-    json << "  \"max_tokens\": " << maxTokens << ",\n";
-    json << "  \"messages\": [\n";
-    json << "    {\"role\": \"system\", \"content\": \"" << jsonEscape(sysPrompt) << "\"},\n";
-    json << "    {\"role\": \"user\", \"content\": \"" << jsonEscape(question) << "\"}\n";
-    json << "  ]\n";
-    json << "}\n";
-
-    std::string tempFile = "/tmp/scramble_openrouter.json";
-    {
-        std::ofstream out(tempFile);
-        out << json.str();
-    }
-
-    std::string cmd = "curl -sS --max-time 30 ";
-    cmd += "-H \"Content-Type: application/json\" ";
-    cmd += "-H \"Authorization: Bearer " + openRouterKey + "\" ";
-    cmd += "-X POST \"https://openrouter.ai/api/v1/chat/completions\" ";
-    cmd += "--data @" + tempFile + " 2>/dev/null";
-
-    FILE* pipe = popen(cmd.c_str(), "r");
-    if (!pipe) return "";
-
-    std::string response;
-    char buffer[4096];
-    while (fgets(buffer, sizeof(buffer), pipe) != nullptr) {
-        response += buffer;
-    }
-    pclose(pipe);
-
-    if (response.empty()) return "";
-
-    // Parse OpenAI format: {"choices":[{"message":{"content":"..."}}]}
-    size_t contentPos = response.find("\"content\":");
-    if (contentPos == std::string::npos) {
-        fprintf(stderr, "[scramble] OpenRouter: no content in response (%.80s...)\n", response.c_str());
-        return "";
-    }
-
-    size_t start = response.find("\"", contentPos + 10);
-    if (start == std::string::npos) return "";
-    start++;
-
-    std::string result;
-    for (size_t i = start; i < response.size(); ++i) {
-        if (response[i] == '\\' && i + 1 < response.size()) {
-            char next = response[i + 1];
-            if (next == '"') { result += '"'; i++; }
-            else if (next == 'n') { result += '\n'; i++; }
-            else if (next == '\\') { result += '\\'; i++; }
-            else if (next == 't') { result += '\t'; i++; }
-            else { result += response[i]; }
-        } else if (response[i] == '"') {
-            break;
-        } else {
-            result += response[i];
-        }
-    }
-
-    return result;
-}
-
-std::string ScrambleHaikuClient::ask(const std::string& question) const
-{
-    if (!isAvailable() || AuthConfig::instance().safe()) return "";   // safe mode: no model calls
-
-    if (useCliMode) {
-        return askViaCli(question);
-    }
-    if (openRouterMode) {
-        return askViaOpenRouter(question);
-    }
-    return askViaCurl(question);
-}
-
-/*---------------------------------------------------------*/
-/* Async LLM calls (non-blocking popen + poll)             */
-/*---------------------------------------------------------*/
-
-std::string ScrambleHaikuClient::buildCliCommand(const std::string& question) const
-{
-    std::string sysPrompt = buildSystemPrompt();
-    std::ostringstream cmd;
-    // Run from /tmp to avoid picking up project CLAUDE.md/AGENTS.md context
-    cmd << "cd /tmp && " << claudeCliPath << " -p --model haiku --output-format text --no-session-persistence"
-        // No tools and no MCP servers: this call only returns text. Left with the person's own settings,
-        // the model can run commands on their machine.
-        " --tools \"\" --strict-mcp-config --setting-sources \"\"";   // she acts by ACT lines (resident_hands.cpp)
-    cmd << " --system-prompt \"";   // her own prompt only: no Claude Code prompt, no user instructions
-    for (char c : sysPrompt) {
-        if (c == '"' || c == '\\' || c == '$' || c == '`') cmd << '\\';
-        cmd << c;
-    }
-    cmd << "\" \"";
-    for (char c : question) {
-        if (c == '"' || c == '\\' || c == '$' || c == '`') cmd << '\\';
-        cmd << c;
-    }
-    cmd << "\" </dev/null 2>/dev/null";
-    return cmd.str();
-}
-
-std::string ScrambleHaikuClient::buildCurlCommand(const std::string& question) const
-{
-    std::string sysPrompt = buildSystemPrompt();
-    std::ostringstream json;
-    json << "{\n";
-    json << "  \"model\": \"" << model << "\",\n";
-    json << "  \"max_tokens\": " << maxTokens << ",\n";
-    json << "  \"system\": \"" << jsonEscape(sysPrompt) << "\",\n";
-    json << "  \"messages\": [\n";
-    json << "    {\"role\": \"user\", \"content\": \"" << jsonEscape(question) << "\"}\n";
-    json << "  ]\n";
-    json << "}\n";
-
-    std::string tempFile = "/tmp/scramble_haiku.json";
-    {
-        std::ofstream out(tempFile);
-        out << json.str();
-    }
-
-    std::string cmd = "curl -sS --max-time 15 ";
-    cmd += "-H \"Content-Type: application/json\" ";
-    cmd += "-H \"x-api-key: " + apiKey + "\" ";
-    cmd += "-H \"anthropic-version: 2023-06-01\" ";
-    cmd += "-X POST \"" + endpoint + "\" ";
-    cmd += "--data @" + tempFile + " 2>/dev/null";
-    return cmd;
-}
-
-std::string ScrambleHaikuClient::parseCurlResponse(const std::string& raw) const
-{
-    if (raw.empty()) return "";
-    size_t textPos = raw.find("\"text\":");
-    if (textPos == std::string::npos) return "";
-    size_t start = raw.find("\"", textPos + 7);
-    if (start == std::string::npos) return "";
-    start++;
-    std::string result;
-    for (size_t i = start; i < raw.size(); ++i) {
-        if (raw[i] == '\\' && i + 1 < raw.size()) {
-            char next = raw[i + 1];
-            if (next == '"') { result += '"'; i++; }
-            else if (next == 'n') { result += '\n'; i++; }
-            else if (next == '\\') { result += '\\'; i++; }
-            else if (next == 't') { result += '\t'; i++; }
-            else { result += raw[i]; }
-        } else if (raw[i] == '"') {
-            break;
-        } else {
-            result += raw[i];
-        }
-    }
-    return result;
-}
-
-std::string ScrambleHaikuClient::buildOpenRouterCommand(const std::string& question) const
-{
-    std::string sysPrompt = buildSystemPrompt();
-    std::ostringstream json;
-    json << "{\n";
-    json << "  \"model\": \"openrouter/free\",\n";
-    json << "  \"max_tokens\": " << maxTokens << ",\n";
-    json << "  \"messages\": [\n";
-    json << "    {\"role\": \"system\", \"content\": \"" << jsonEscape(sysPrompt) << "\"},\n";
-    json << "    {\"role\": \"user\", \"content\": \"" << jsonEscape(question) << "\"}\n";
-    json << "  ]\n";
-    json << "}\n";
-
-    std::string tempFile = "/tmp/scramble_openrouter.json";
-    {
-        std::ofstream out(tempFile);
-        out << json.str();
-    }
-
-    std::string cmd = "curl -sS --max-time 30 ";
-    cmd += "-H \"Content-Type: application/json\" ";
-    cmd += "-H \"Authorization: Bearer " + openRouterKey + "\" ";
-    cmd += "-X POST \"https://openrouter.ai/api/v1/chat/completions\" ";
-    cmd += "--data @" + tempFile + " 2>/dev/null";
-    return cmd;
-}
-
-std::string ScrambleHaikuClient::parseOpenRouterResponse(const std::string& raw) const
-{
-    if (raw.empty()) return "";
-    // OpenAI format: {"choices":[{"message":{"content":"..."}}]}
-    // Find the content field inside message (skip any top-level content)
-    size_t msgPos = raw.find("\"message\"");
-    if (msgPos == std::string::npos) {
-        fprintf(stderr, "[scramble] OpenRouter: no message in response (%.80s...)\n", raw.c_str());
-        return "";
-    }
-    size_t contentPos = raw.find("\"content\"", msgPos);
-    if (contentPos == std::string::npos) return "";
-
-    size_t start = raw.find("\"", contentPos + 9);
-    if (start == std::string::npos) return "";
-    start++;
-
-    std::string result;
-    for (size_t i = start; i < raw.size(); ++i) {
-        if (raw[i] == '\\' && i + 1 < raw.size()) {
-            char next = raw[i + 1];
-            if (next == '"') { result += '"'; i++; }
-            else if (next == 'n') { result += '\n'; i++; }
-            else if (next == '\\') { result += '\\'; i++; }
-            else if (next == 't') { result += '\t'; i++; }
-            else { result += raw[i]; }
-        } else if (raw[i] == '"') {
-            break;
-        } else {
-            result += raw[i];
-        }
-    }
-    return result;
+    return isAvailable() && std::time(nullptr) - lastCallTime >= 1;
 }
 
 bool ScrambleHaikuClient::startAsync(const std::string& question, ResponseCallback callback)
 {
-    if (activePipe) return false;  // Already busy
-    if (!isAvailable()) return false;
-
-    std::string cmd;
-    if (useCliMode) {
-        cmd = buildCliCommand(question);
-        asyncIsCliMode = true;
-        asyncIsOpenRouter = false;
-    } else if (openRouterMode) {
-        cmd = buildOpenRouterCommand(question);
-        asyncIsCliMode = false;
-        asyncIsOpenRouter = true;
-    } else {
-        cmd = buildCurlCommand(question);
-        asyncIsCliMode = false;
-        asyncIsOpenRouter = false;
+    if (isBusy()) return false;
+    asked = backend();
+    const std::string userTurn = "{\"role\":\"user\",\"content\":\"" + json_escape(question) + "\"}]}";
+    bool started = false;
+    switch (asked) {
+        case Backend::None:
+            return false;
+        case Backend::Cli:
+            // From /tmp, so no project CLAUDE.md or AGENTS.md is read. No tools, no MCP servers and none of the
+            // person's settings: with them the model could run commands on their machine. She acts by ACT lines
+            // (resident_hands.cpp), and has her own prompt only.
+            started = pipe.start("cd /tmp && " + shell_quote(AuthConfig::instance().claudePath()) +
+                                 " -p --model haiku --output-format text --no-session-persistence"
+                                 " --tools \"\" --strict-mcp-config --setting-sources \"\" --system-prompt " +
+                                 shell_quote(systemPrompt()) + " " + shell_quote(question) + " </dev/null 2>/dev/null");
+            break;
+        case Backend::OpenRouter:
+            started = pipe.startPost("https://openrouter.ai/api/v1/chat/completions",
+                                     {"Authorization: Bearer " + openRouterKey()},
+                                     "{\"model\":\"openrouter/free\",\"max_tokens\":200,\"messages\":["
+                                     "{\"role\":\"system\",\"content\":\"" + json_escape(systemPrompt()) + "\"}," + userTurn,
+                                     30, true);
+            break;
+        case Backend::Anthropic:
+            started = pipe.startPost("https://api.anthropic.com/v1/messages",
+                                     {"x-api-key: " + (runtimeKey.empty() ? AuthConfig::instance().apiKey() : runtimeKey),
+                                      "anthropic-version: 2023-06-01"},
+                                     "{\"model\":\"claude-haiku-4-5-20251001\",\"max_tokens\":200,\"system\":\"" +
+                                     json_escape(systemPrompt()) + "\",\"messages\":[" + userTurn, 15, true);
+            break;
     }
-
-    fprintf(stderr, "[scramble] async start: %.80s...\n", cmd.c_str());
-
-    activePipe = popen(cmd.c_str(), "r");
-    if (!activePipe) {
-        fprintf(stderr, "[scramble] async popen failed\n");
-        return false;
-    }
-
-    // Set non-blocking
-    int fd = fileno(activePipe);
-    int flags = fcntl(fd, F_GETFL, 0);
-    fcntl(fd, F_SETFL, flags | O_NONBLOCK);
-
-    outputBuffer.clear();
-    pendingCallback = callback;
-    return true;
+    if (started) pendingCallback = callback;
+    else fprintf(stderr, "[scramble] the model call could not start\n");
+    return started;
 }
 
 void ScrambleHaikuClient::poll()
 {
-    if (!activePipe) return;
+    if (!pipe.finished()) return;
 
-    char buffer[4096];
-    clearerr(activePipe);
-    size_t bytesRead = fread(buffer, 1, sizeof(buffer) - 1, activePipe);
-    if (bytesRead > 0) {
-        buffer[bytesRead] = '\0';
-        outputBuffer += buffer;
-    }
-
-    if (feof(activePipe)) {
-        int exitCode = pclose(activePipe);
-        activePipe = nullptr;
-
-        std::string result;
-        if (exitCode == 0 && !outputBuffer.empty()) {
-            if (asyncIsCliMode) {
-                // CLI output is plain text
-                result = outputBuffer;
-                while (!result.empty() && (result.back() == '\n' || result.back() == '\r'))
-                    result.pop_back();
-            } else if (asyncIsOpenRouter) {
-                result = parseOpenRouterResponse(outputBuffer);
-            } else {
-                // Curl output is JSON (Anthropic)
-                result = parseCurlResponse(outputBuffer);
-            }
+    std::string reply;
+    if (pipe.status == 0) {
+        if (asked == Backend::Cli) {
+            reply = pipe.output;   // plain text
+            while (!reply.empty() && (reply.back() == '\n' || reply.back() == '\r')) reply.pop_back();
+        } else if (asked == Backend::OpenRouter) {
+            // {"choices":[{"message":{"content":"..."}}]}
+            const size_t message = json_find_value(pipe.output, "message");
+            if (message != std::string::npos) reply = json_string_field(pipe.output, "content", message);
+        } else {
+            reply = json_string_field(pipe.output, "text");   // {"content":[{"type":"text","text":"..."}]}
         }
-
-        fprintf(stderr, "[scramble] async done: exit=%d result_len=%zu\n",
-                exitCode, result.size());
-        if (exitCode != 0)
-            resident::addAct(resident::Who{"app", resident::Source::App},
-                             "scramble's model process ended with status " + std::to_string(exitCode), "", "child process died");
-
-        outputBuffer.clear();
-        ResponseCallback cb = pendingCallback;
-        pendingCallback = nullptr;
-        if (cb) cb(result);
     }
+    fprintf(stderr, "[scramble] async done: exit=%d result_len=%zu\n", pipe.status, reply.size());
+    if (pipe.status != 0)
+        resident::addAct(resident::Who{"app", resident::Source::App},
+                         "scramble's model process ended with status " + std::to_string(pipe.status), "", "child process died");
+
+    ResponseCallback cb = std::move(pendingCallback);
+    pendingCallback = nullptr;
+    if (cb) cb(reply);
 }
 
 void ScrambleHaikuClient::cancelAsync()
 {
-    if (activePipe) {
-        pclose(activePipe);
-        activePipe = nullptr;
-    }
-    outputBuffer.clear();
+    pipe.stop();
     pendingCallback = nullptr;
+}
+
+std::string ScrambleHaikuClient::ask(const std::string& question)
+{
+    std::string reply;
+    startAsync(question, [&reply](const std::string& r) { reply = r; });
+    for (; isBusy(); poll()) usleep(20000);
+    return reply;
 }
 
 /*---------------------------------------------------------*/
 /* ScrambleEngine                                          */
 /*---------------------------------------------------------*/
-
-ScrambleEngine::ScrambleEngine()
-{
-}
 
 void ScrambleEngine::init(const std::string& /*projectRoot*/)
 {
@@ -601,9 +172,6 @@ void ScrambleEngine::init(const std::string& /*projectRoot*/)
     }
     list += ". (=^..^=)";
     commandsList = list;
-
-    // Configure Haiku client (no-op if key missing).
-    haikuClient.configure();
 }
 
 void ScrambleEngine::loadIdleQuips()
@@ -655,38 +223,10 @@ std::string ScrambleEngine::handleSlashCommand(const std::string& input) const
 
 std::string ScrambleEngine::ask(const std::string& input)
 {
-    if (input.empty()) return "";
-
-    // Slash commands are instant — no LLM needed.
-    if (input[0] == '/') {
-        fprintf(stderr, "[scramble] slash command: %s\n", input.c_str());
-        return handleSlashCommand(input);
-    }
-
-    fprintf(stderr, "[scramble] ask: haiku_available=%d can_call=%d input=%.40s\n",
-            haikuClient.isAvailable() ? 1 : 0,
-            haikuClient.canCall() ? 1 : 0,
-            input.c_str());
-
-    // Free text → Haiku, with who is speaking in front of it.
-    const std::string stamped = resident::stampInstruction(input, "scramble");
-    if (haikuClient.isAvailable() && haikuClient.canCall()) {
-        fprintf(stderr, "[scramble] calling haiku...\n");
-        std::string result = haikuClient.ask(stamped);
-        haikuClient.markCalled();
-        fprintf(stderr, "[scramble] haiku response len=%zu\n", result.size());
-        if (!result.empty()) {
-            return voiceFilter(result);
-        }
-        fprintf(stderr, "[scramble] haiku returned empty\n");
-    }
-
-    // No LLM available.
-    if (!haikuClient.isAvailable()) {
-        return "(no LLM configured — set API key via Help menu)";
-    }
-
-    return "(busy — try again in a moment)";
+    std::string reply;
+    askAsync(input, reply, [&reply](const std::string& r) { reply = r; });
+    for (; isBusy(); poll()) usleep(20000);
+    return reply;
 }
 
 bool ScrambleEngine::askAsync(const std::string& input, std::string& syncResult,
@@ -704,7 +244,7 @@ bool ScrambleEngine::askAsync(const std::string& input, std::string& syncResult,
     }
 
     // No LLM available (or the operator's safe mode) — synchronous fallback.
-    if (!haikuClient.isAvailable() || AuthConfig::instance().safe()) {
+    if (!haikuClient.isAvailable()) {
         syncResult = "(no LLM configured — set API key via Help menu)";
         return false;
     }

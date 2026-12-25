@@ -30,15 +30,12 @@ set(TV_COMMON_SOURCES
     ega_theme.cpp
     wibwob_view.cpp
     wibwob_engine.cpp
+    chat_speech.cpp
     room_chat_view.cpp
     llm/base/auth_config.cpp
     llm/base/llm_config.cpp
-    llm/base/llm_provider_factory.cpp
-    llm/base/tool_executor.cpp
     llm/providers/claude_code_sdk_provider.cpp
     llm/providers/anthropic_api_provider.cpp
-    llm/tools/time_tools.cpp
-    llm/tools/tui_tools.cpp
 )
 
 # wwdos app (primary playground)

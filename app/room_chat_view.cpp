@@ -5,24 +5,12 @@
 /*---------------------------------------------------------*/
 
 #include "room_chat_view.h"
+#include "text_wrap.h"
 
-#define Uses_TKeys
-#define Uses_TDrawBuffer
-#define Uses_TColorAttr
-#define Uses_TWindow
-#define Uses_TFrame
-#define Uses_TScrollBar
-#define Uses_TScroller
-#define Uses_TProgram
-#define Uses_TDeskTop
-#define Uses_TGroup
-#include <tvision/tv.h>
-
-#include <ctime>
-#include <sstream>
-#include <iomanip>
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
+#include <ctime>
 
 // ── Global window tracker ──────────────────────────────────────────────────
 static TRoomChatWindow* g_roomChatWindow = nullptr;
@@ -39,22 +27,13 @@ static const TColorRGB kBgColor(20, 20, 30);
 static const std::string kMeSuffix(" (me)");
 
 static TColorAttr senderColor(const std::string& sender) {
-    // Self: "me" label in chat, or strip entry tagged with " (me)"
-    if (sender == "me") return TColorAttr(kSelfColor, kBgColor);
-    if (sender.size() >= kMeSuffix.size() &&
-        sender.compare(sender.size() - kMeSuffix.size(),
-                       kMeSuffix.size(), kMeSuffix) == 0)
+    // Self: "me" in the chat, or a strip entry tagged with " (me)".
+    if (sender == "me" || (sender.size() >= kMeSuffix.size() &&
+                           sender.compare(sender.size() - kMeSuffix.size(), kMeSuffix.size(), kMeSuffix) == 0))
         return TColorAttr(kSelfColor, kBgColor);
 
-    // Others: strip " (me)" if present, then hash the base name
-    std::string key = sender;
-    if (key.size() >= kMeSuffix.size() &&
-        key.compare(key.size() - kMeSuffix.size(),
-                    kMeSuffix.size(), kMeSuffix) == 0)
-        key.erase(key.size() - kMeSuffix.size());
-
     int h = 7;
-    for (unsigned char c : key) h = h * 31 + c;
+    for (unsigned char c : sender) h = h * 31 + c;
     static const TColorRGB palette[5] = {
         TColorRGB(100, 180, 255),  // soft blue
         TColorRGB(255, 180,  80),  // amber
@@ -66,24 +45,21 @@ static TColorAttr senderColor(const std::string& sender) {
 }
 
 static TColorAttr textColor() {
-    return TColorAttr(TColorRGB(200, 200, 210), TColorRGB(20, 20, 30));
+    return TColorAttr(TColorRGB(200, 200, 210), kBgColor);
 }
 
 static TColorAttr dimColor() {
-    return TColorAttr(TColorRGB(100, 100, 120), TColorRGB(20, 20, 30));
+    return TColorAttr(TColorRGB(100, 100, 120), kBgColor);
 }
 
 static TColorAttr inputBgColor() {
     return TColorAttr(TColorRGB(220, 220, 230), TColorRGB(30, 30, 45));
 }
 
-static std::string nowHHMM() {
-    std::time_t t = std::time(nullptr);
-    std::tm* tm = std::localtime(&t);
-    std::ostringstream o;
-    o << std::setw(2) << std::setfill('0') << tm->tm_hour
-      << ":" << std::setw(2) << std::setfill('0') << tm->tm_min;
-    return o.str();
+static std::string hhmm(std::time_t t) {
+    char buf[6] = "";
+    if (std::tm* tm = std::localtime(&t)) std::strftime(buf, sizeof buf, "%H:%M", tm);
+    return buf;
 }
 
 std::string normaliseMsgTs(const std::string& ts) {
@@ -100,13 +76,8 @@ std::string normaliseMsgTs(const std::string& ts) {
 
     if (raw > 1000000000000ULL) raw /= 1000ULL;
 
-    std::time_t t = static_cast<std::time_t>(raw);
-    std::tm* tm = std::localtime(&t);
-    if (!tm) return ts;
-
-    char buf[6] = {0};
-    if (std::strftime(buf, sizeof(buf), "%H:%M", tm) == 0) return ts;
-    return std::string(buf);
+    const std::string clock = hhmm(static_cast<std::time_t>(raw));
+    return clock.empty() ? ts : clock;
 }
 
 // ── TRoomParticipantStrip ──────────────────────────────────────────────────
@@ -124,42 +95,20 @@ void TRoomParticipantStrip::setParticipants(const std::vector<RoomParticipant>& 
 }
 
 void TRoomParticipantStrip::draw() {
-    TDrawBuffer b;
-    TColorAttr bg    = textColor();
-    TColorAttr faint = dimColor();
-
-    for (int row = 0; row < size.y; row++) {
-        b.moveChar(0, ' ', bg, size.x);
-
-        if (row < (int)participants_.size()) {
-            const auto& p = participants_[row];
-            std::string line = "\x07 " + p.name; // bullet char
-            if ((int)line.size() > size.x) line = line.substr(0, size.x);
-            b.moveStr(0, line.c_str(), senderColor(p.id));
-        } else if (row == size.y - 1) {
-            // Bottom row: count
-            int n = (int)participants_.size();
-            std::string cnt = std::to_string(n) + (n == 1 ? " in room" : " in room");
-            if ((int)cnt.size() > size.x) cnt = cnt.substr(0, size.x);
-            b.moveStr(0, cnt.c_str(), faint);
-        }
-
-        writeLine(0, row, size.x, 1, b);
-    }
+    const int people = (int) participants_.size();
+    ww::paintRows(*this, 0, size.y, textColor(), [&](int row, TDrawBuffer& b) {
+        if (row < people)
+            b.moveStr(0, "\x07 " + participants_[row].name, senderColor(participants_[row].id));   // a bullet
+        else if (row == size.y - 1)
+            b.moveStr(0, std::to_string(people) + " in room", dimColor());
+    });
 }
 
 // ── TRoomMessageView ───────────────────────────────────────────────────────
 
 TRoomMessageView::TRoomMessageView(const TRect& bounds, TScrollBar* vScroll)
-    : TScroller(bounds, nullptr, vScroll)
+    : LinePane(bounds, nullptr, vScroll)
 {
-    growMode = gfGrowHiX | gfGrowHiY;
-    options  |= ofSelectable;
-}
-
-void TRoomMessageView::changeBounds(const TRect& bounds) {
-    TScroller::changeBounds(bounds);
-    rebuild();
 }
 
 void TRoomMessageView::addMessage(const RoomChatMessage& msg) {
@@ -169,157 +118,64 @@ void TRoomMessageView::addMessage(const RoomChatMessage& msg) {
     drawView();
 }
 
-void TRoomMessageView::scrollToBottom() {
-    int maxY = std::max(0, limit.y - size.y);
-    scrollTo(0, maxY);
-}
-
+// Each message: "[HH:MM] sender", then its text two columns in.
 void TRoomMessageView::rebuild() {
     lines_.clear();
-    int w = std::max(1, size.x);
-
     for (const auto& msg : messages_) {
-        // Header line: "[HH:MM] sender"
-        std::string header = "[" + msg.ts + "] " + msg.sender;
-        WrappedRoomLine hl;
-        hl.text        = header;
-        hl.isSenderLine = true;
-        hl.sender       = msg.sender;
-        lines_.push_back(hl);
-
-        // Body — word-wrap text into w columns with 2-space indent
-        std::string indent = "  ";
-        std::string remaining = msg.text;
-        while (!remaining.empty()) {
-            int available = w - (int)indent.size();
-            if (available <= 0) available = 1;
-            std::string chunk;
-            if ((int)remaining.size() <= available) {
-                chunk = remaining;
-                remaining.clear();
-            } else {
-                // Break at last space within available
-                int cut = available;
-                size_t sp = remaining.rfind(' ', available - 1);
-                if (sp != std::string::npos) cut = (int)sp + 1;
-                chunk = remaining.substr(0, cut);
-                remaining = remaining.substr(cut);
-                // Trim leading spaces on continuation
-                while (!remaining.empty() && remaining[0] == ' ') remaining = remaining.substr(1);
-            }
-            WrappedRoomLine bl;
-            bl.text        = indent + chunk;
-            bl.isSenderLine = false;
-            bl.sender       = msg.sender;
-            lines_.push_back(bl);
-        }
+        lines_.push_back({"[" + msg.ts + "] " + msg.sender, true, msg.sender});
+        if (msg.text.empty()) continue;
+        for (const auto& line : wrapText(msg.text, std::max(1, size.x - 2))) lines_.push_back({"  " + line, false, ""});
     }
-
-    setLimit(w, (int)lines_.size());
+    setLineCount(lines_.size());
 }
 
 void TRoomMessageView::draw() {
-    TDrawBuffer b;
-    int total = (int)lines_.size();
-
-    for (int row = 0; row < size.y; row++) {
-        b.moveChar(0, ' ', textColor(), size.x);
-
-        int idx = delta.y + row;
-        if (idx >= 0 && idx < total) {
-            const auto& line = lines_[idx];
-            TColorAttr attr = line.isSenderLine
-                ? senderColor(line.sender)
-                : textColor();
-            std::string display = line.text;
-            if ((int)display.size() > size.x) display = display.substr(0, size.x);
-            b.moveStr(0, display.c_str(), attr);
-        }
-
-        writeLine(0, row, size.x, 1, b);
-    }
+    ww::paintRows(*this, delta.y, (int) lines_.size(), textColor(), [&](int i, TDrawBuffer& b) {
+        const Line& line = lines_[i];
+        b.moveStr(0, line.text, line.header ? senderColor(line.sender) : textColor());
+    });
 }
 
 // ── TRoomInputView — inline input line ────────────────────────────────────
-// Simple TView that draws "> buf_" and routes keypresses back to the window.
+// Draws "> text" and hands a finished line to the window as a cmRoomChatSend.
 
 class TRoomInputView : public TView {
 public:
-    std::string buf;
-
     explicit TRoomInputView(const TRect& bounds) : TView(bounds) {
         growMode = gfGrowLoY | gfGrowHiX | gfGrowHiY;
         options  |= ofSelectable | ofFirstClick;
         eventMask |= evKeyboard | evBroadcast;
-        blinkTimer = setTimer(500, 500);
+        cursor.start();
     }
 
-    virtual void draw() override {
-        TDrawBuffer b;
-        TColorAttr attr = inputBgColor();
-        TColorAttr cursorAttr = TColorAttr(TColorRGB(25, 25, 35), TColorRGB(220, 220, 230));
-        b.moveChar(0, ' ', attr, size.x);
-        std::string prompt = "> " + buf;
-        if ((int)prompt.size() > size.x - 1) prompt = prompt.substr(0, size.x - 1);
-        b.moveStr(0, prompt.c_str(), attr);
-        // Blinking block cursor
-        if (cursorVisible && (state & sfFocused)) {
-            int cx = (int)prompt.size();
-            if (cx < size.x)
-                b.moveStr(cx, " ", cursorAttr);
-        }
-        writeLine(0, 0, size.x, 1, b);
+    void draw() override {
+        ww::paintRows(*this, 0, 1, inputBgColor(), [this](int, TDrawBuffer& b) {
+            const std::string shown = ("> " + input.text).substr(0, std::max(0, size.x - 1));
+            b.moveStr(0, shown, inputBgColor());
+            if (cursor.on && (state & sfFocused))
+                b.moveStr((ushort) shown.size(), " ", TColorAttr(TColorRGB(25, 25, 35), TColorRGB(220, 220, 230)));
+        });
     }
 
-    virtual ~TRoomInputView() {
-        if (blinkTimer) {
-            killTimer(blinkTimer);
-            blinkTimer = nullptr;
+    void handleEvent(TEvent& event) override {
+        const auto used = input.key(event);
+        if (used == ww::LineEdit::Submit && !input.text.empty()) {
+            TEvent send;
+            send.what            = evCommand;
+            send.message.command = cmRoomChatSend;
+            send.message.infoPtr = new std::string(input.take());   // the window deletes it
+            putEvent(send);
         }
+        if (used != ww::LineEdit::NotMine) clearEvent(event);
+        TView::handleEvent(event);
+        const bool blinked = cursor.tick(event);
+        if (blinked) clearEvent(event);
+        if (blinked || used != ww::LineEdit::NotMine) drawView();
     }
 
 private:
-    bool cursorVisible = true;
-    void* blinkTimer = nullptr;
-
-    virtual void handleEvent(TEvent& event) override {
-        if (event.what == evKeyboard) {
-            ushort key = event.keyDown.keyCode;
-            char ch    = event.keyDown.charScan.charCode;
-
-            if (key == kbEnter) {
-                if (!buf.empty()) {
-                    // Pass the text up to the window via a command event
-                    TEvent send;
-                    send.what            = evCommand;
-                    send.message.command = cmRoomChatSend;
-                    // Heap-allocate so the window can take ownership
-                    send.message.infoPtr = new std::string(buf);
-                    buf.clear();
-                    drawView();
-                    putEvent(send);
-                }
-                clearEvent(event);
-            } else if (key == kbBack) {
-                if (!buf.empty()) buf.pop_back();
-                drawView();
-                clearEvent(event);
-            } else if (ch >= 32 && ch < 127) {
-                buf += ch;
-                drawView();
-                clearEvent(event);
-            }
-        }
-        TView::handleEvent(event);
-
-        if (event.what == evBroadcast && event.message.command == cmTimerExpired) {
-            if (blinkTimer && event.message.infoPtr == blinkTimer) {
-                cursorVisible = !cursorVisible;
-                drawView();
-                clearEvent(event);
-            }
-        }
-    }
+    ww::LineEdit input;
+    ww::Blink cursor{*this};
 };
 
 // ── TRoomChatWindow ────────────────────────────────────────────────────────
@@ -355,7 +211,6 @@ TRoomChatWindow::TRoomChatWindow(const TRect& bounds, const char* title, int num
     strip_   = new TRoomParticipantStrip(stripBounds);
     msgView_ = new TRoomMessageView(msgBounds, vScroll);
     auto* input = new TRoomInputView(inputBounds);
-    inputView_ = input;
 
     insert(vScroll);
     insert(strip_);
@@ -365,12 +220,7 @@ TRoomChatWindow::TRoomChatWindow(const TRect& bounds, const char* title, int num
     // Give focus to the input so keypresses reach it immediately
     input->select();
 
-    // Seed with a system welcome line
-    RoomChatMessage welcome;
-    welcome.sender = "system";
-    welcome.text   = "Room chat connected. Type /help for commands, /rename <name> to set your name.";
-    welcome.ts     = nowHHMM();
-    msgView_->addMessage(welcome);
+    say("system", "Room chat connected. Type /help for commands, /rename <name> to set your name.");
 }
 
 std::vector<std::string> TRoomChatWindow::drainPending() {
@@ -379,55 +229,30 @@ std::vector<std::string> TRoomChatWindow::drainPending() {
     return out;
 }
 
+void TRoomChatWindow::say(const std::string& sender, const std::string& text) {
+    msgView_->addMessage({sender, text, hhmm(std::time(nullptr))});
+}
+
 bool TRoomChatWindow::handleSlashCommand(const std::string& text) {
     if (text.empty() || text[0] != '/') return false;
 
-    RoomChatMessage sys;
-    sys.sender = "system";
-    sys.ts     = nowHHMM();
-
     if (text == "/help") {
-        sys.text = "Commands: /help  /rename <name>  /name";
-        if (msgView_) msgView_->addMessage(sys);
-        sys.text = "/rename <name> — set display name (a-z, 0-9, hyphens)";
-        if (msgView_) msgView_->addMessage(sys);
-        sys.text = "/name — show your current name";
-        if (msgView_) msgView_->addMessage(sys);
-        return true;
-    }
-
-    if (text == "/name") {
-        sys.text = displayName_.empty()
-            ? "Using default name (assigned by room)"
-            : "Display name: " + displayName_;
-        if (msgView_) msgView_->addMessage(sys);
-        return true;
-    }
-
-    if (text.substr(0, 8) == "/rename ") {
+        say("system", "Commands: /help  /rename <name>  /name");
+        say("system", "/rename <name> — set display name (a-z, 0-9, hyphens)");
+        say("system", "/name — show your current name");
+    } else if (text == "/name") {
+        say("system", displayName_.empty() ? "Using default name (assigned by room)" : "Display name: " + displayName_);
+    } else if (text.compare(0, 8, "/rename ") == 0) {
         std::string name = text.substr(8);
-        // Trim
         while (!name.empty() && name.front() == ' ') name.erase(name.begin());
         while (!name.empty() && name.back() == ' ')  name.pop_back();
-        // Validate: alphanumeric + hyphens, 1-20 chars
-        bool valid = !name.empty() && name.size() <= 20;
-        for (char c : name) {
-            if (!std::isalnum(static_cast<unsigned char>(c)) && c != '-') { valid = false; break; }
-        }
-        if (valid) {
-            displayName_ = name;
-            sys.text = "Display name set to: " + name;
-            if (msgView_) msgView_->addMessage(sys);
-        } else {
-            sys.text = "Invalid name. Use 1-20 chars: a-z, 0-9, hyphens.";
-            if (msgView_) msgView_->addMessage(sys);
-        }
-        return true;
+        const bool valid = !name.empty() && name.size() <= 20 &&
+            std::all_of(name.begin(), name.end(), [](unsigned char c) { return std::isalnum(c) || c == '-'; });
+        if (valid) displayName_ = name;
+        say("system", valid ? "Display name set to: " + name : "Invalid name. Use 1-20 chars: a-z, 0-9, hyphens.");
+    } else {
+        say("system", "Unknown command. Type /help for commands.");
     }
-
-    // All paths above returned — if we get here, it's an unrecognised /command
-    sys.text = "Unknown command. Type /help for commands.";
-    if (msgView_) msgView_->addMessage(sys);
     return true;
 }
 
@@ -464,14 +289,8 @@ void TRoomChatWindow::handleEvent(TEvent& event) {
                 auto* text = static_cast<std::string*>(event.message.infoPtr);
                 if (text && !text->empty()) {
                     if (!handleSlashCommand(*text)) {
-                        // Show locally as "me" immediately
-                        RoomChatMessage msg;
-                        msg.sender = "me";
-                        msg.text   = *text;
-                        msg.ts     = nowHHMM();
-                        if (msgView_) msgView_->addMessage(msg);
-                        // Queue for bridge to pick up
-                        pendingOutbound.push_back(*text);
+                        say("me", *text);
+                        pendingOutbound.push_back(*text);   // the bridge takes it from here
                     }
                     delete text;
                 }
@@ -510,7 +329,6 @@ std::string TRoomChatWindow::describeState() const {
     size_t p = strip_ ? strip_->participants().size() : 0;
     std::string s = "room chat with " + std::to_string(n) + " messages and " + std::to_string(p) + " people present";
     if (n) s += "; the last from " + msgView_->messages().back().sender;
-    if (!inputBuf_.empty()) s += "; typing \"" + ww::clipText(inputBuf_, 30) + "\"";
     return s;
 }
 bool TRoomChatWindow::describeText(std::vector<std::string>& out) const {

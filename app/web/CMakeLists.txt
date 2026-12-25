@@ -10,9 +10,8 @@ set(WWDOS_WEB_SOURCES
     test_pattern.cpp gradient.cpp screen_text.cpp api_ipc.cpp
     command_registry.cpp desk_feature.cpp resident_input.cpp wibwob_background.cpp window_type_registry.cpp theme_manager.cpp
     ega_theme.cpp wibwob_view.cpp wibwob_engine.cpp room_chat_view.cpp
-    llm/base/auth_config.cpp llm/base/llm_config.cpp llm/base/llm_provider_factory.cpp
-    llm/base/tool_executor.cpp llm/providers/claude_code_sdk_provider.cpp
-    llm/providers/anthropic_api_provider.cpp llm/tools/time_tools.cpp llm/tools/tui_tools.cpp
+    llm/base/auth_config.cpp llm/base/llm_config.cpp chat_speech.cpp
+    llm/providers/claude_code_sdk_provider.cpp llm/providers/anthropic_api_provider.cpp
     ascii_grid_view.cpp ascii_image_view.cpp frame_file_player_view.cpp art_view.cpp hill_view.cpp animated_blocks_view.cpp
     animated_gradient_view.cpp animated_score_view.cpp animated_ascii_view.cpp game_of_life_view.cpp
     quadra_view.cpp snake_view.cpp tr808_engine.cpp tr808_audio.cpp tr808_view.cpp

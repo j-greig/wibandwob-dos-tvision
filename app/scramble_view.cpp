@@ -6,7 +6,6 @@
 /*                                                         */
 /*---------------------------------------------------------*/
 
-#include "paste_keys.h"
 #include "scramble_view.h"
 #include "scramble_engine.h"
 #include "text_wrap.h"
@@ -218,10 +217,11 @@ void TScrambleView::toggleVisible()
 }
 
 /*---------------------------------------------------------*/
-/* Word wrap (shared helper)                               */
+/* Word wrap for the bubble: runs of spaces close up and a  */
+/* long word makes the bubble wider, unlike wrapText        */
 /*---------------------------------------------------------*/
 
-std::vector<std::string> TScrambleView::wordWrap(const std::string& text, int width) const
+static std::vector<std::string> wordWrap(const std::string& text, int width)
 {
     std::vector<std::string> lines;
     if (text.empty() || width <= 0) return lines;
@@ -427,133 +427,53 @@ TScrambleMessageView::TScrambleMessageView(const TRect& bounds)
 
 void TScrambleMessageView::addMessage(const std::string& sender, const std::string& text)
 {
-    ScrambleMessage msg;
-    msg.sender = sender;
-    msg.text = sanitizeScrambleDisplayText(text);
-    messages.push_back(msg);
-    rebuildWrappedLines();
+    messages.push_back({sender, sanitizeScrambleDisplayText(text)});
+    rebuild();
     drawView();
 }
 
-void TScrambleMessageView::clear()
+void TScrambleMessageView::rebuild()
 {
-    messages.clear();
-    wrappedLines.clear();
-    drawView();
-}
-
-void TScrambleMessageView::rebuildWrappedLines()
-{
-    wrappedLines.clear();
-    int textWidth = size.x - 2; // 1 char padding each side
-    if (textWidth < 4) textWidth = 4;
-
-    for (size_t i = 0; i < messages.size(); ++i) {
-        const auto& msg = messages[i];
-        // Sender line
-        WrappedLine senderLine;
-        senderLine.text = msg.sender + ":";
-        senderLine.isSenderLine = true;
-        wrappedLines.push_back(senderLine);
-
-        // Wrapped content lines
-        std::vector<std::string> lines = wrapText(msg.text, textWidth - 1);
-        for (size_t j = 0; j < lines.size(); ++j) {
-            WrappedLine wl;
-            wl.text = " " + lines[j];
-            wl.isSenderLine = false;
-            wrappedLines.push_back(wl);
-        }
+    lines.clear();
+    const int textWidth = std::max(4, size.x - 2) - 1;   // one column free each side, and the text one in
+    for (const auto& msg : messages) {
+        lines.push_back({" " + msg.sender + ":", true});
+        for (const auto& line : wrapText(msg.text, textWidth)) lines.push_back({"  " + line, false});
     }
 }
 
 void TScrambleMessageView::draw()
 {
-    TDrawBuffer b;
-
-    // Colours
-    TColorAttr bgAttr = TColorAttr(TColorRGB(160, 160, 170), TColorRGB(0, 0, 0));
-    TColorAttr senderAttr = TColorAttr(TColorRGB(200, 180, 120), TColorRGB(0, 0, 0));
-    TColorAttr textAttr = TColorAttr(TColorRGB(190, 190, 200), TColorRGB(0, 0, 0));
-
-    // Show last N lines that fit in the view
-    int totalLines = static_cast<int>(wrappedLines.size());
-    int startLine = totalLines - size.y;
-    if (startLine < 0) startLine = 0;
-
-    for (int row = 0; row < size.y; ++row) {
-        b.moveChar(0, ' ', bgAttr, size.x);
-
-        int lineIdx = startLine + row;
-        if (lineIdx < totalLines) {
-            const auto& wl = wrappedLines[lineIdx];
-            TColorAttr attr = wl.isSenderLine ? senderAttr : textAttr;
-            // Pad/truncate to fit
-            std::string display = " " + wl.text;
-            if (static_cast<int>(display.size()) > size.x)
-                display = display.substr(0, size.x);
-            b.moveStr(0, display.c_str(), attr);
-        }
-
-        writeLine(0, row, size.x, 1, b);
-    }
+    const TColorRGB black(0, 0, 0);
+    const TColorAttr senderAttr(TColorRGB(200, 180, 120), black), textAttr(TColorRGB(190, 190, 200), black);
+    // The last lines that fit.
+    ww::paintRows(*this, std::max(0, (int) lines.size() - size.y), (int) lines.size(),
+                  TColorAttr(TColorRGB(160, 160, 170), black), [&](int i, TDrawBuffer& b) {
+        b.moveStr(0, lines[i].text, lines[i].isSender ? senderAttr : textAttr);
+    });
 }
-
 
 /*=========================================================*/
 /*  TScrambleInputView - minimal single-line input         */
 /*=========================================================*/
 
 TScrambleInputView::TScrambleInputView(const TRect& bounds)
-    : TView(bounds),
-      cursorPos(0),
-      cursorVisible(true),
-      cursorTimerId(0)
+    : TView(bounds)
 {
     growMode = gfGrowHiX | gfGrowLoY | gfGrowHiY;
     eventMask |= evKeyDown | evBroadcast;
     options |= ofSelectable | ofFirstClick;
 }
 
-TScrambleInputView::~TScrambleInputView()
-{
-    stopCursorBlink();
-}
-
-void TScrambleInputView::startCursorBlink()
-{
-    if (cursorTimerId == 0)
-        cursorTimerId = setTimer(500, 500); // 500ms blink
-}
-
-void TScrambleInputView::stopCursorBlink()
-{
-    if (cursorTimerId != 0) {
-        killTimer(cursorTimerId);
-        cursorTimerId = 0;
-    }
-}
-
 void TScrambleInputView::setState(ushort aState, Boolean enable)
 {
     TView::setState(aState, enable);
     if ((aState & sfFocused) != 0) {
-        if (enable) {
-            startCursorBlink();
-            cursorVisible = true;
-        } else {
-            stopCursorBlink();
-            cursorVisible = false;
-        }
+        cursor.on = enable;
+        if (enable) cursor.start();
+        else cursor.stop();
         drawView();
     }
-}
-
-void TScrambleInputView::clearInput()
-{
-    currentInput.clear();
-    cursorPos = 0;
-    drawView();
 }
 
 void TScrambleInputView::draw()
@@ -583,24 +503,15 @@ void TScrambleInputView::draw()
     }
     b.moveStr(0, "> ", promptAttr);
 
-    // Render input text
-    int maxTextWidth = size.x - 3; // "> " prefix + 1 for cursor
-    int displayStart = 0;
-    if (cursorPos > maxTextWidth)
-        displayStart = cursorPos - maxTextWidth;
-    std::string visible = currentInput.substr(displayStart,
-                                              maxTextWidth);
-    b.moveStr(2, visible.c_str(), inputAttr);
+    // The typed text, scrolled left when the cursor would leave the row.
+    const int room = std::max(0, size.x - 3); // "> " prefix + 1 for cursor
+    const int from = std::max(0, input.cursor - room);
+    b.moveStr(2, input.text.substr(from, room), inputAttr);
 
-    // Draw cursor
-    if (cursorVisible && (state & sfFocused)) {
-        int cursorX = 2 + (cursorPos - displayStart);
-        if (cursorX < size.x) {
-            char cursorChar = (cursorPos < static_cast<int>(currentInput.size()))
-                ? currentInput[cursorPos] : ' ';
-            char buf[2] = { cursorChar, 0 };
-            b.moveStr(cursorX, buf, cursorAttr);
-        }
+    if (cursor.on && (state & sfFocused)) {
+        const int x = 2 + input.cursor - from;
+        const bool atEnd = input.cursor >= static_cast<int>(input.text.size());
+        if (x < size.x) b.moveStr(x, atEnd ? " " : input.text.substr(input.cursor, 1), cursorAttr);
     }
 
     writeLine(0, 1, size.x, 1, b);
@@ -610,76 +521,24 @@ void TScrambleInputView::handleEvent(TEvent& event)
 {
     // Handle keyboard events directly — don't pass to TView first
     // (avoids TV's focus-gating on keyboard dispatch)
-    ww::normalisePaste(event);
     if (event.what == evKeyDown) {
-        // Block all input while thinking — prevents overloading the API
-        if (thinking) {
-            clearEvent(event);
-            return;
-        }
-        ushort keyCode = event.keyDown.keyCode;
-        char ch = event.keyDown.charScan.charCode;
-
-        if (keyCode == kbEnter) {
-            if (!currentInput.empty() && onSubmit) {
-                std::string input = currentInput;
-                clearInput();
-                onSubmit(input);
-            }
-            clearEvent(event);
-        } else if (keyCode == kbBack) {
-            if (cursorPos > 0) {
-                currentInput.erase(cursorPos - 1, 1);
-                cursorPos--;
-                drawView();
-            }
-            clearEvent(event);
-        } else if (keyCode == kbDel) {
-            if (cursorPos < static_cast<int>(currentInput.size())) {
-                currentInput.erase(cursorPos, 1);
-                drawView();
-            }
-            clearEvent(event);
-        } else if (keyCode == kbLeft) {
-            if (cursorPos > 0) {
-                cursorPos--;
-                drawView();
-            }
-            clearEvent(event);
-        } else if (keyCode == kbRight) {
-            if (cursorPos < static_cast<int>(currentInput.size())) {
-                cursorPos++;
-                drawView();
-            }
-            clearEvent(event);
-        } else if (keyCode == kbHome) {
-            cursorPos = 0;
-            drawView();
-            clearEvent(event);
-        } else if (keyCode == kbEnd) {
-            cursorPos = static_cast<int>(currentInput.size());
-            drawView();
-            clearEvent(event);
-        } else if (ch >= 32 && ch < 127) {
-            // Printable character
-            currentInput.insert(currentInput.begin() + cursorPos, ch);
-            cursorPos++;
-            drawView();
-            clearEvent(event);
-        }
+        // No typing while she thinks: one question at a time.
+        const auto used = thinking ? ww::LineEdit::Used : input.key(event, true);
+        if (used == ww::LineEdit::NotMine) return;
+        const std::string line = used == ww::LineEdit::Submit && onSubmit ? input.take() : "";
+        clearEvent(event);
+        drawView();
+        if (!line.empty()) onSubmit(line);   // last: a command typed here may close this window
         return;
     }
 
     // Let base class handle non-keyboard events (broadcasts, etc.)
     TView::handleEvent(event);
 
-    if (event.what == evBroadcast && event.message.command == cmTimerExpired) {
-        if (cursorTimerId != 0 && event.message.infoPtr == cursorTimerId) {
-            cursorVisible = !cursorVisible;
-            if (thinking) spinnerFrame++;
-            drawView();
-            clearEvent(event);
-        }
+    if (cursor.tick(event)) {
+        if (thinking) spinnerFrame++;
+        drawView();
+        clearEvent(event);
     }
 }
 

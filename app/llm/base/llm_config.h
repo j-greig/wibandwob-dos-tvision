@@ -1,72 +1,36 @@
 /*---------------------------------------------------------*/
 /*                                                         */
-/*   llm_config.h - LLM Configuration Management          */
+/*   llm_config.h - LLM Configuration                      */
 /*                                                         */
 /*---------------------------------------------------------*/
 
 #ifndef LLM_CONFIG_H
 #define LLM_CONFIG_H
 
-#include <string>
 #include <map>
-#include <vector>
+#include <string>
 
+// One provider's section of llm_config.json. An empty or zero field leaves the provider's own default.
 struct ProviderConfig {
     bool enabled = true;
     std::string model;
     std::string endpoint;
     std::string apiKeyEnv;
-    std::string command;
-    std::vector<std::string> args;
-    std::vector<std::string> allowedTools;
-    
-    // Generic key-value parameters
-    std::map<std::string, std::string> parameters;
-    
-    // Helper methods
-    std::string getParameter(const std::string& key, const std::string& defaultValue = "") const;
-    int getParameterInt(const std::string& key, int defaultValue = 0) const;
-    double getParameterDouble(const std::string& key, double defaultValue = 0.0) const;
-    bool getParameterBool(const std::string& key, bool defaultValue = false) const;
+    std::string nodeScriptPath;
+    int maxTurns = 0;
 };
 
 class LLMConfig {
 public:
-    LLMConfig();
-    
-    // Configuration loading
-    bool loadFromFile(const std::string& configPath);
-    bool loadFromString(const std::string& jsonConfig);
-    bool saveToFile(const std::string& configPath) const;
-    
-    // Provider management
-    std::string getActiveProvider() const { return activeProvider; }
-    void setActiveProvider(const std::string& provider) { activeProvider = provider; }
-    
-    ProviderConfig getProviderConfig(const std::string& provider) const;
-    void setProviderConfig(const std::string& provider, const ProviderConfig& config);
-    
-    std::vector<std::string> getAvailableProviders() const;
-    bool hasProvider(const std::string& provider) const;
-    
-    // Environment variable resolution
-    std::string resolveApiKey(const std::string& envVar) const;
-    
-    // Validation
-    bool isValid() const;
-    std::vector<std::string> getValidationErrors() const;
-    
-    // Default configuration
-    static std::string getDefaultConfigJson();
+    // Reads the file at path; the built-in defaults when it is missing or not usable.
+    // Returns where the settings came from, for the log.
+    std::string load(const std::string& path);
+
+    ProviderConfig provider(const std::string& name) const;
 
 private:
-    std::string activeProvider = "claude_code_sdk";
     std::map<std::string, ProviderConfig> providers;
-    mutable std::vector<std::string> validationErrors;
-    
-    bool parseJson(const std::string& json);
-    std::string generateJson() const;
-    void validateConfiguration();
+    bool parse(const std::string& json);
 };
 
 #endif // LLM_CONFIG_H

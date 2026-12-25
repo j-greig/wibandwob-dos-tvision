@@ -1,7 +1,8 @@
 /*---------------------------------------------------------*/
 /*                                                         */
-/*   claude_code_sdk_provider.h - Claude Code SDK Provider*/
-/*   Streaming mode with customSystemPrompt support       */
+/*   claude_code_sdk_provider.h - Claude Code SDK Provider */
+/*   The Agent SDK, in a Node process (sdk_bridge/) that   */
+/*   speaks one JSON object per line on its pipes          */
 /*                                                         */
 /*---------------------------------------------------------*/
 
@@ -9,139 +10,67 @@
 #define CLAUDE_CODE_SDK_PROVIDER_H
 
 #include "../base/illm_provider.h"
-#include "../base/llm_config.h"
+
 #include <string>
-#include <memory>
-#include <functional>
-#include <thread>
-#include <atomic>
-#include <queue>
-#include <mutex>
-#include <condition_variable>
+#include <sys/types.h>
 
-// Forward declarations for Node.js bridge
-struct uv_loop_s;
-struct uv_async_s;
+// The Node process: lines in, lines out. A line of any length is read whole, over as many reads as it takes.
+class BridgeProcess {
+public:
+    BridgeProcess() = default;
+    ~BridgeProcess() { stop(); }
+    BridgeProcess(const BridgeProcess&) = delete;
+    BridgeProcess& operator=(const BridgeProcess&) = delete;
 
-// StreamChunk and StreamingCallback now in illm_provider.h
+    bool start(const std::string& script);
+    void stop();
+    bool running() const { return pid > 0; }
+    void sendLine(std::string line);
+    // Takes the next whole line; false when none has arrived.
+    bool readLine(std::string& line);
+    // True when the process has ended on its own; status is its wait status.
+    bool ended(int& status);
 
-// Why the chat's Node bridge cannot run ("" when it can or has not been checked).
-const std::string& claudeBridgeProblem();
+private:
+    pid_t pid = -1;
+    int in = -1, out = -1;
+    std::string unread;
+};
 
 class ClaudeCodeSDKProvider : public ILLMProvider {
 public:
-    ClaudeCodeSDKProvider();
-    virtual ~ClaudeCodeSDKProvider();
-    
-    // ILLMProvider implementation
+    ~ClaudeCodeSDKProvider() override { cancel(); }
+
     bool sendQuery(const LLMRequest& request, ResponseCallback callback) override;
-    bool isAvailable() const override;
-    bool isBusy() const override;
+    // Starts the bridge and its session when there is none; the question then waits for the session.
+    bool sendStreamingQuery(const std::string& query, StreamingCallback callback,
+                            const std::string& systemPrompt) override;
+    std::string problem() const override;
+    bool isBusy() const override { return static_cast<bool>(activeCallback); }
     void cancel() override;
     void poll() override;
-    
-    // Provider info
-    std::string getProviderName() const override { return "claude_code_sdk"; }
-    std::string getVersion() const override;
-    std::vector<std::string> getSupportedModels() const override;
-    
-    // Configuration
-    bool configure(const std::string& config) override;
-    bool configure(const ProviderConfig& config);
-    std::string getLastError() const override { return lastError; }
-    
-    // Session management
-    void resetSession() override;
-    
-    // Tool support
-    bool supportsTools() const override { return true; }
-    void registerTool(const Tool& tool) override;
-    void clearTools() override;
 
-    // SDK-specific features
-    bool startStreamingSession(const std::string& customSystemPrompt = "");
-    bool sendStreamingQuery(const std::string& query, StreamingCallback streamCallback,
-                            const std::string& systemPrompt = "");
-    void endStreamingSession();
-    bool hasActiveSession() const;
-    
-    // Real-time prompt modification
-    bool updateSystemPrompt(const std::string& customSystemPrompt);
-    std::string getCurrentSystemPrompt() const;
-    
-    // Session state
-    std::string getSessionId() const override { return currentSessionId; }
-    bool isStreamingActive() const { return streamingActive; }
+    std::string getProviderName() const override { return "claude_code_sdk"; }
+    void configure(const ProviderConfig& config) override;
 
 private:
-    // Session state
-    bool streamingActive = false;
-    bool sessionStarted = false;
-    bool sessionStarting = false;  // Async startup in progress
-    std::string currentSessionId;
-    std::string currentSystemPrompt;
-    std::string configuredModel = "claude-sonnet-4-6";  // Default to haiku
-    std::string lastError;
-    
-    // Pending query (queued during async session startup)
-    std::string pendingQuery;
-    StreamingCallback pendingStreamCallback;
-    
-    // Tool support
-    std::vector<Tool> registeredTools;
-    
-    // Streaming state
-    std::atomic<bool> busy{false};
-    std::atomic<bool> shouldCancel{false};
-    
-    // Node.js bridge for SDK integration
-    struct NodeBridge;
-    std::unique_ptr<NodeBridge> nodeBridge;
-    
-    // Message queue for streaming
-    std::queue<StreamChunk> streamQueue;
-    std::mutex queueMutex;
-    std::condition_variable queueCondition;
-    
-    // Background processing
-    std::unique_ptr<std::thread> processingThread;
-    std::atomic<bool> processingActive{false};
-    
-    // Callbacks
-    StreamingCallback activeStreamCallback;
-    ResponseCallback activeFallbackCallback;
-    
-    // SDK Integration
-    bool initializeSDK();
-    void shutdownSDK();
-    bool createStreamingSession(const std::string& customSystemPrompt);
-    bool sendToStreamingSession(const std::string& query);
-    
-    // Node.js bridge methods
-    bool startNodeBridge();
-    void stopNodeBridge();
-    bool sendToNode(const std::string& command, const std::string& data);
-    
-    // Message processing
-    void processStreamingThread();
-    void handleStreamChunk(const StreamChunk& chunk);
-    void processQueuedMessages();
-    
-    // Configuration
-    std::string nodeScriptPath;
-    std::vector<std::string> allowedTools;
+    enum class Session { None, Starting, Active };
+
+    BridgeProcess bridge;
+    Session session = Session::None;
+    StreamingCallback activeCallback;   // set from the question until its reply has ended
+    std::string pendingQuery;           // the question that waits for the session
+
+    std::string model = "claude-sonnet-4-6";
+    std::string scriptPath = "app/llm/sdk_bridge/claude_sdk_bridge.js";
     int maxTurns = 50;
-    int sessionTimeout = 3600; // 1 hour
-    
-    // Error handling
-    void setError(const std::string& error);
-    void clearError();
-    
-    // Fallback to legacy provider
-    std::unique_ptr<ILLMProvider> fallbackProvider;
-    bool useFallback = false;
-    bool initializeFallback();
-    bool tryFallback(const LLMRequest& request, ResponseCallback callback);
+
+    void readLines();
+    void handleLine(const std::string& line);
+    void sendToBridge(const std::string& query);
+    void bridgeEnded(int status);
+    // The last chunk of a reply: the provider is free again before the callback runs.
+    void finish(StreamChunk::Type type, const std::string& text);
 };
 
 #endif // CLAUDE_CODE_SDK_PROVIDER_H
