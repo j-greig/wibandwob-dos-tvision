@@ -291,6 +291,40 @@ def snake(d):
     R.check("playing" in said, f"nobody steers and the snake goes on for a second ({said[:200]})")
 
 
+def paint(d):
+    wid = opened(d, "paint", w=90, h=30)
+    d.ipc("paint_text", id=wid, x=3, y=2, text="kept", fg=14)
+    first = painted(d, wid)
+    d.ipc("move_window", id=wid, x=8, y=4)
+    R.check(painted(d, wid) == first and "   kept" in first, "a painting is there after the window moved")
+    d.ipc("resize_window", id=wid, width=100, height=34)
+    R.check("   kept" in painted(d, wid), "and after it grew")
+    d.ipc("paint_text", id=wid, x=40, y=20, text="edge", fg=14)
+    d.ipc("resize_window", id=wid, width=70, height=16)
+    now = painted(d, wid)
+    R.check("   kept" in now and not any("edge" in row for row in now), f"and after it shrank ({now})")
+    d.ipc("resize_window", id=wid, width=100, height=34)
+    R.check(any("edge" in row for row in painted(d, wid)), "what the small window hid is there when it grows again")
+    R.check(where(d, "Palette") is not None, "the palette is drawn")
+    x, y = where(d, "Palette")
+    rows = d.screen_with_colours().split("\n")
+    R.check(rows[y + 14] == rows[y + 16], "its row under the colours is drawn like the blank row below the hint")
+
+    # A block before a letter: the block has no letter of its own.
+    mixed = write("mixed.wwp", '{ "version": 1, "cols": 40, "rows": 10, "cells": [\n'
+                  ' { "x": 1, "y": 1, "uOn": true, "uFg": 4 },\n'
+                  ' { "x": 3, "y": 1, "textChar": 81, "textFg": 7, "textBg": 0 },\n'
+                  ' { "y": 2, "uOn": true },\n { "x": 5, "y": 3, "textChar": 90 } ] }\n')
+    d.ipc("paint_load", id=wid, path=mixed)
+    rows = painted(d, wid)
+    R.check(rows[1] == " \u2580 Q", f"a loaded block does not take the next cell's letter ({rows[1]!r})")
+    R.check(rows[2] == "", "a cell without its place is skipped")
+    saved = f"{DIR}/back.wwp"
+    d.ipc("paint_save", id=wid, path=saved)
+    cells = json.loads(read(saved))["cells"]
+    R.check([c for c in cells if c["x"] == 1] == [{"x": 1, "y": 1, "uOn": True, "uFg": 4}], f"and saves as it was ({cells})")
+
+
 def menu(d):
     d.person_keys("M-v")
     time.sleep(0.3)
@@ -307,7 +341,7 @@ def menu(d):
     R.check("snake" in [w["type"] for w in d.j("look_glance")["windows"]], "View, Games, S is Snake")
 
 
-ONE_WINDOW = {f.__name__: f for f in (hill, snake)}
+ONE_WINDOW = {f.__name__: f for f in (hill, snake, paint)}
 
 if __name__ == "__main__":
     named = {"shell": group_shell, "workspace": group_workspace, "signal": group_signal,
