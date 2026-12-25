@@ -103,7 +103,6 @@ add_executable(wwdos
     windows/frame_animation_window.cpp
     paint/figlet_stamp_dialog.cpp
     micropolis_ascii_view.cpp
-    micropolis_tool_palette.cpp
     tvterm_view.cpp
     terminal_transport.cpp
     cast_record.cpp

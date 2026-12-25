@@ -1,376 +1,197 @@
+#define Uses_TKeys
 #include "micropolis_ascii_view.h"
-#include "micropolis_tool_palette.h"
 
-#define Uses_TWindow
-#define Uses_TEvent
-#include <tvision/tv.h>
-
-#include <algorithm>
-#include <cstdlib>
-#include <sstream>
+#include <cstring>
+#include <sys/stat.h>
 
 namespace {
-constexpr int kWorldW = 120;
-constexpr int kWorldH = 100;
 
-// Tool IDs matching EditingTool enum in vendor/MicropolisCore/MicropolisEngine/src/tool.h
-// Kept here to avoid pulling engine headers into the view
-constexpr int kToolRes      = 0;  // TOOL_RESIDENTIAL
-constexpr int kToolCom      = 1;  // TOOL_COMMERCIAL
-constexpr int kToolInd      = 2;  // TOOL_INDUSTRIAL
-constexpr int kToolQuery    = 5;  // TOOL_QUERY
-constexpr int kToolWire     = 6;  // TOOL_WIRE
-constexpr int kToolBulldoze = 7;  // TOOL_BULLDOZER
-constexpr int kToolRoad      = 9;  // TOOL_ROAD
-constexpr int kToolCoalPower = 13; // TOOL_COALPOWER   (4×4 footprint)
-constexpr int kToolNucPower  = 14; // TOOL_NUCLEARPOWER (4×4 footprint)
+const int kWorldW = 120, kWorldH = 100, kSeed = 1337;
+const int kQuery = 5;
 
-const char* tool_name(int tool_id) {
-    switch (tool_id) {
-        case kToolQuery:    return "Query";
-        case kToolBulldoze: return "Bulldoze";
-        case kToolRoad:      return "Road";
-        case kToolWire:     return "Wire";
-        case kToolRes:      return "Res";
-        case kToolCom:      return "Com";
-        case kToolInd:      return "Ind";
-        case kToolCoalPower: return "CoalPwr";
-        case kToolNucPower:  return "NucPwr";
-        default:            return "?";
-    }
+// The tools on the keys 1 to 9, by their numbers in vendor/MicropolisCore/MicropolisEngine/src/tool.h.
+const struct { int id; const char *name, *cost; } kTools[] = {
+    {kQuery, "Query", "$0"}, {7, "Bulldoze", "$1"}, {9, "Road", "$10"}, {6, "Wire", "$5"}, {0, "Res", "$100"},
+    {1, "Com", "$100"}, {2, "Ind", "$100"}, {13, "CoalPwr", "$3k"}, {14, "NucPwr", "$5k"}};
+
+const struct { int ticks; const char *label, *word; } kSpeeds[] = {     // ticks of the city for one of the timer
+    {0, "||PAUSE", "paused"}, {1, "1-SLOW", "slow"}, {4, "2-MED", "medium"}, {16, "3-FAST", "fast"}, {64, "4-ULTRA", "ultra"}};
+
+std::string funds(const MicropolisSnapshot& s, const char* gap) {
+    const int month = std::max(0, std::min(11, (int)(s.city_time % 48 / 4)));
+    return "$" + std::to_string(s.total_funds) + gap + std::string("JanFebMarAprMayJunJulAugSepOctNovDec").substr(month * 3, 3) + " " +
+           std::to_string(s.city_time / 48 + 1900);
 }
 
-static const char* kMonthNames[] = {
-    "Jan","Feb","Mar","Apr","May","Jun",
-    "Jul","Aug","Sep","Oct","Nov","Dec"
-};
+std::string signedText(int v) { return (v >= 0 ? "+" : "") + std::to_string(v); }
 
-// Speed levels: index = simSpeed_ value (0-4)
-// Ticks fired per 120ms timer pulse
-static const int kTicksPerFire[] = { 0, 1, 4, 16, 64 };
-static const char* kSpeedNames[]  = { "||PAUSE", "1-SLOW", "2-MED", "3-FAST", "4-ULTRA" };
+std::string slotPath(int slot) { return "saves/slot" + std::to_string(slot) + ".city"; }
 
-std::string save_slot_path(int slot) {
-    if (slot < 1) slot = 1;
-    if (slot > 3) slot = 3;
-    return "saves/slot" + std::to_string(slot) + ".city";
-}
-
-TColorAttr color_for_glyph(char ch, char zone_prefix = '\0') {
-    if ((ch == '1' || ch == '2' || ch == '3') &&
-        (zone_prefix == 'r' || zone_prefix == 'c' || zone_prefix == 'i')) {
-        if (zone_prefix == 'r') {
-            if (ch == '1') return TColorAttr(0x02);
-            if (ch == '2') return TColorAttr(0x0A);
-            return TColorAttr(0x0F);
-        }
-        if (zone_prefix == 'c') {
-            if (ch == '1') return TColorAttr(0x01);
-            if (ch == '2') return TColorAttr(0x09);
-            return TColorAttr(0x0B);
-        }
-        if (ch == '1') return TColorAttr(0x06);
-        if (ch == '2') return TColorAttr(0x0E);
-        return TColorAttr(0x0C);
+// The colour of a map letter. The second letter of a zone, a level or a dot, goes by the first.
+uchar colourOf(char c, char zone = 0) {
+    if (zone == 'r' || zone == 'c' || zone == 'i') {
+        const char* levels = zone == 'r' ? "\x02\x0A\x0F" : zone == 'c' ? "\x01\x09\x0B" : "\x06\x0E\x0C";
+        if (c >= '1' && c <= '3') return levels[c - '1'];
+        if (c == '.') c = zone;
     }
-
-    if (ch == '.' && (zone_prefix == 'r' || zone_prefix == 'c' || zone_prefix == 'i')) {
-        return color_for_glyph(zone_prefix);
-    }
-
-    switch (ch) {
-        case '~': return TColorAttr(0x1F); // water
-        case '"': return TColorAttr(0x2F); // woods
-        case '-': return TColorAttr(0x08); // road horizontal
-        case '|': return TColorAttr(0x08); // road vertical
-        case '+': return TColorAttr(0x08); // road intersections
-        case '#': return TColorAttr(0x08); // rail
-        case 'w': return TColorAttr(0x0B); // wire
-        case 'r': return TColorAttr(0x02); // residential
-        case 'c': return TColorAttr(0x01); // commercial
-        case 'i': return TColorAttr(0x06); // industrial
-        case 'H': return TColorAttr(0x0D); // hospital
-        case 'P': return TColorAttr(0x1E); // police
-        case 'F': return TColorAttr(0x4F); // fire station
-        case '*': return TColorAttr(0x4E); // fire / power plant
-        case ':': return TColorAttr(0x08); // rubble
-        default:  return TColorAttr(0x07);
+    switch (c) {
+        case '~': return 0x1F;                                          // water
+        case '"': return 0x2F;                                          // woods
+        case '-': case '|': case '+': case '#': case ':': return 0x08;  // roads, rail, rubble
+        case 'w': return 0x0B;                                          // wire
+        case 'r': return 0x02;
+        case 'c': return 0x01;
+        case 'i': return 0x06;
+        case 'H': return 0x0D;                                          // hospital
+        case 'P': return 0x1E;                                          // police
+        case 'F': return 0x4F;                                          // fire station
+        case '*': return 0x4E;                                          // fire, power plant
+        default:  return 0x07;
     }
 }
 
 } // namespace
 
-TMicropolisAsciiView::TMicropolisAsciiView(const TRect &bounds) : TView(bounds) {
-    growMode = gfGrowHiX | gfGrowHiY;
-    options |= ofSelectable;
-    eventMask |= evBroadcast;
-    bridge_.initialize_new_city(seed_, 2);
-    std::system("mkdir -p saves");
+TMicropolisAsciiView::TMicropolisAsciiView(const TRect& bounds) : TArtView(bounds, "micropolis_ascii", 120) {
+    city.initialize_new_city(kSeed, 2);
+    mkdir("saves", 0777);
 }
 
-TMicropolisAsciiView::~TMicropolisAsciiView() {
-    stopTimer();
-}
-
-void TMicropolisAsciiView::startTimer() {
-    if (timerId_ == 0) {
-        timerId_ = setTimer(120, 120);
+void TMicropolisAsciiView::follow(int margin) {
+    const int w = std::max(1, size.x / 2), h = std::max(1, size.y - 2);     // two columns a tile, a bar above and below
+    if (margin) {
+        if (curX < camX + margin) camX = curX - margin;
+        if (curX >= camX + w - margin) camX = curX - w + margin + 1;
+        if (curY < camY + margin) camY = curY - margin;
+        if (curY >= camY + h - margin) camY = curY - h + margin + 1;
     }
+    camX = std::max(0, std::min(camX, kWorldW - w));
+    camY = std::max(0, std::min(camY, kWorldH - h));
 }
 
-void TMicropolisAsciiView::stopTimer() {
-    if (timerId_ != 0) {
-        killTimer(timerId_);
-        timerId_ = 0;
-    }
-}
-
-void TMicropolisAsciiView::clampCamera() {
-    const bool useWideTiles = size.x >= 2;
-    const int viewW = std::max(1, useWideTiles ? size.x / 2 : size.x);
-    const int viewH = std::max(1, size.y - 2); // top bar + bottom bar
-    const int maxX = std::max(0, kWorldW - viewW);
-    const int maxY = std::max(0, kWorldH - viewH);
-    camX_ = std::max(0, std::min(camX_, maxX));
-    camY_ = std::max(0, std::min(camY_, maxY));
-}
-
-void TMicropolisAsciiView::clampCursor() {
-    curX_ = std::max(0, std::min(curX_, kWorldW - 1));
-    curY_ = std::max(0, std::min(curY_, kWorldH - 1));
-}
-
-void TMicropolisAsciiView::autopanTowardCursor() {
-    const bool useWideTiles = size.x >= 2;
-    const int viewW = std::max(1, useWideTiles ? size.x / 2 : size.x);
-    const int viewH = std::max(1, size.y - 2);
-    const int margin = 2;
-    if (curX_ < camX_ + margin)          camX_ = curX_ - margin;
-    if (curX_ >= camX_ + viewW - margin) camX_ = curX_ - viewW + margin + 1;
-    if (curY_ < camY_ + margin)          camY_ = curY_ - margin;
-    if (curY_ >= camY_ + viewH - margin) camY_ = curY_ - viewH + margin + 1;
-}
-
-void TMicropolisAsciiView::applyActiveTool() {
-    if (activeTool_ == kToolQuery) return;
-    const auto result = bridge_.apply_tool(activeTool_, curX_, curY_);
-    lastResult_ = result.message;
-    lastResultTick_ = 25;
-}
-
-void TMicropolisAsciiView::advanceSim() {
-    const int ticks = kTicksPerFire[simSpeed_];
-    if (ticks > 0) bridge_.tick(ticks);
-    if (lastResultTick_ > 0) --lastResultTick_;
+void TMicropolisAsciiView::step() {
+    if (kSpeeds[speed].ticks) city.tick(kSpeeds[speed].ticks);
+    if (resultTicks > 0) --resultTicks;
 }
 
 void TMicropolisAsciiView::draw() {
-    TDrawBuffer b;
-    const bool useWideTiles = size.x >= 2;
-    const int visibleTiles = std::max(1, useWideTiles ? size.x / 2 : size.x);
-
-    // --- Top strip (row 0) ---
-    const auto s = bridge_.snapshot();
-    const int month = static_cast<int>((s.city_time % 48) / 4);
-    const int year  = static_cast<int>(s.city_time / 48 + 1900);
-    std::ostringstream top;
-    top << "$" << s.total_funds
-        << "  " << kMonthNames[std::max(0, std::min(month, 11))] << " " << year
-        << "  Pop:" << s.total_pop
-        << "  Score:" << s.city_score
-        << "  R:" << (s.res_valve >= 0 ? "+" : "") << s.res_valve
-        << " C:" << (s.com_valve >= 0 ? "+" : "") << s.com_valve
-        << " I:" << (s.ind_valve >= 0 ? "+" : "") << s.ind_valve
-        << "  [" << kSpeedNames[simSpeed_] << "] -/+"
-        << "  Slot:" << saveSlot_ << "  F2:save F3:load";
-    std::string topLine = top.str();
-    if ((int)topLine.size() > size.x) topLine.resize(size.x);
-    b.moveChar(0, ' ', TColorAttr(0x70), size.x);
-    b.moveStr(0, topLine.c_str(), TColorAttr(0x70));
-    writeLine(0, 0, size.x, 1, b);
-
-    // --- Map rows (1 to size.y-2) ---
-    for (int y = 1; y < size.y - 1; ++y) {
-        b.moveChar(0, ' ', TColorAttr(0x07), size.x);
-        const int wy = camY_ + (y - 1);
-        if (useWideTiles) {
-            for (int tx = 0; tx < visibleTiles; ++tx) {
-                const int wx = camX_ + tx;
-                const int x  = tx * 2;
-                if (wx < kWorldW && wy < kWorldH) {
-                    const std::string pair = bridge_.glyph_pair_for_tile(bridge_.tile_at(wx, wy));
-                    const char g0 = pair.empty() ? '?' : pair[0];
-                    const char g1 = pair.size() > 1 ? pair[1] : ' ';
-                    const bool isCursor = (wx == curX_ && wy == curY_);
-                    const TColorAttr attr0 = isCursor ? TColorAttr(0x70) : color_for_glyph(g0);
-                    const TColorAttr attr1 = isCursor ? TColorAttr(0x70) : color_for_glyph(g1, g0);
-                    b.putChar(x, g0);
-                    b.putAttribute(x, attr0);
-                    if (x + 1 < size.x) {
-                        b.putChar(x + 1, g1);
-                        b.putAttribute(x + 1, attr1);
-                    }
-                }
-            }
-        } else {
-            for (int x = 0; x < size.x; ++x) {
-                const int wx = camX_ + x;
-                if (wx < kWorldW && wy < kWorldH) {
-                    const char g = bridge_.glyph_for_tile(bridge_.tile_at(wx, wy));
-                    const bool isCursor = (wx == curX_ && wy == curY_);
-                    b.putChar(x, g);
-                    b.putAttribute(x, isCursor ? TColorAttr(0x70) : color_for_glyph(g));
-                }
-            }
+    art::Canvas c(*this, TColorAttr(0x07));
+    for (int y = 1; y < c.h - 1; ++y)
+        for (int tile = 0; tile < c.w / 2; ++tile) {
+            const int wx = camX + tile, wy = camY + y - 1;
+            if (wx >= kWorldW || wy >= kWorldH) continue;
+            const std::string pair = city.glyph_pair_for_tile(city.tile_at(wx, wy)) + "  ";
+            const bool cursor = wx == curX && wy == curY;
+            c.put(tile * 2, y, pair[0], TColorAttr(cursor ? 0x70 : colourOf(pair[0])));
+            c.put(tile * 2 + 1, y, pair[1], TColorAttr(cursor ? 0x70 : colourOf(pair[1], pair[0])));
         }
-        writeLine(0, y, size.x, 1, b);
-    }
 
-    // --- Bottom hint row (last row) ---
-    if (size.y >= 2) {
-        std::ostringstream hint;
-        hint << "[" << tool_name(activeTool_) << "]"
-             << " 1:Qry 2:Blz 3:Rd 4:Wr 5:R 6:C 7:I 8:Coal 9:Nuc"
-             << "  Ent:place Esc:cancel";
-        if (lastResultTick_ > 0 && !lastResult_.empty()) {
-            hint << "  >> " << lastResult_;
-        }
-        std::string hintLine = hint.str();
-        if ((int)hintLine.size() > size.x) hintLine.resize(size.x);
-        b.moveChar(0, ' ', TColorAttr(0x30), size.x);
-        b.moveStr(0, hintLine.c_str(), TColorAttr(0x30));
-        writeLine(0, size.y - 1, size.x, 1, b);
+    if (c.h >= 2) {
+        std::string hint = "[";
+        for (const auto& t : kTools) if (t.id == tool) hint += t.name;
+        hint += "] 1:Qry 2:Blz 3:Rd 4:Wr 5:R 6:C 7:I 8:Coal 9:Nuc  Ent:place Esc:cancel";
+        if (resultTicks > 0 && !result.empty()) hint += "  >> " + result;
+        c.row(0, c.h - 1, c.w, ' ', TColorAttr(0x30));
+        c.text(0, c.h - 1, hint, TColorAttr(0x30));
     }
+    const MicropolisSnapshot s = city.snapshot();
+    c.row(0, 0, c.w, ' ', TColorAttr(0x70));
+    c.text(0, 0, funds(s, "  ") + "  Pop:" + std::to_string(s.total_pop) + "  Score:" + std::to_string(s.city_score) +
+        "  R:" + signedText(s.res_valve) + " C:" + signedText(s.com_valve) + " I:" + signedText(s.ind_valve) +
+        "  [" + kSpeeds[speed].label + "] -/+  Slot:" + std::to_string(slot) + "  F2:save F3:load", TColorAttr(0x70));
+    c.show();
 }
 
-void TMicropolisAsciiView::handleEvent(TEvent &ev) {
-    TView::handleEvent(ev);
-
-    if (ev.what == evBroadcast && ev.message.command == cmTimerExpired) {
-        if (timerId_ != 0 && ev.message.infoPtr == timerId_) {
-            advanceSim();
-            drawView();
-            clearEvent(ev);
-            return;
-        }
+void TMicropolisAsciiView::drawTools(TView& panel) const {
+    art::Canvas c(panel, TColorAttr(0x07));
+    int y = 0;
+    auto line = [&](const std::string& text, uchar colour) {
+        c.row(0, y, c.w, ' ', TColorAttr(colour));
+        c.text(0, y++, text, TColorAttr(colour));
+    };
+    const MicropolisSnapshot s = city.snapshot();
+    line(funds(s, " "), 0x70);
+    line("Pop: " + std::to_string(s.total_pop), 0x70);
+    line(std::string(c.w, '-'), 0x07);
+    for (const auto& t : kTools) {
+        const uchar colour = t.id == tool ? 0x1F : 0x03;
+        line((t.id == tool ? ">" : " ") + std::to_string(y - 2) + " " + t.name, colour);
+        c.text(std::max(0, c.w - (int)std::strlen(t.cost)), y - 1, t.cost, TColorAttr(colour));
     }
-
-    if (ev.what == evKeyDown) {
-        const ushort key = ev.keyDown.keyCode;
-        const uchar  ch  = ev.keyDown.charScan.charCode;
-        bool handled = true;
-
-        // Cursor movement — camera auto-pans at edge
-        if      (key == kbLeft)  { curX_--; }
-        else if (key == kbRight) { curX_++; }
-        else if (key == kbUp)    { curY_--; }
-        else if (key == kbDown)  { curY_++; }
-        else if (key == kbPgUp)  { curY_ -= 8; }
-        else if (key == kbPgDn)  { curY_ += 8; }
-        else if (key == kbHome)  { curX_ = 60; curY_ = 50; } // recenter
-
-        // Tool select  (1=Query 2=Bulldoze 3=Road 4=Wire 5=Res 6=Com 7=Ind)
-        else if (ch == '1') { activeTool_ = kToolQuery; }
-        else if (ch == '2') { activeTool_ = kToolBulldoze; }
-        else if (ch == '3') { activeTool_ = kToolRoad; }
-        else if (ch == '4') { activeTool_ = kToolWire; }
-        else if (ch == '5') { activeTool_ = kToolRes; }
-        else if (ch == '6') { activeTool_ = kToolCom; }
-        else if (ch == '7') { activeTool_ = kToolInd; }
-        else if (ch == '8') { activeTool_ = kToolCoalPower; }
-        else if (ch == '9') { activeTool_ = kToolNucPower; }
-
-        // Speed controls
-        else if (ch == 'p' || ch == 'P') { simSpeed_ = (simSpeed_ == 0) ? 1 : 0; }
-        else if (ch == '-' || ch == '_') { if (simSpeed_ > 0) --simSpeed_; }
-        else if (ch == '+' || ch == '=') { if (simSpeed_ < 4) ++simSpeed_; }
-
-        // Apply tool
-        else if (key == kbEnter || ch == ' ') { applyActiveTool(); }
-
-        // Save/load slots
-        else if (key == kbF2) {
-            const auto result = bridge_.save_city(save_slot_path(saveSlot_));
-            lastResult_ = result.message;
-            lastResultTick_ = 25;
-        }
-        else if (key == kbF3) {
-            const auto result = bridge_.load_city(save_slot_path(saveSlot_));
-            lastResult_ = result.message;
-            lastResultTick_ = 25;
-            if (result.ok) {
-                camX_ = 0;
-                camY_ = 0;
-            }
-        }
-        else if (key == kbTab) {
-            saveSlot_ = (saveSlot_ % 3) + 1;
-            lastResult_ = "Slot " + std::to_string(saveSlot_);
-            lastResultTick_ = 25;
-        }
-
-        // Cancel / query mode
-        else if (key == kbEsc || ch == 'q') { activeTool_ = kToolQuery; lastResult_.clear(); lastResultTick_ = 0; }
-
-        else { handled = false; }
-
-        if (handled) {
-            clampCursor();
-            autopanTowardCursor();
-            clampCamera();
-            drawView();
-            clearEvent(ev);
-        }
-    }
+    line(std::string(c.w, '-'), 0x07);
+    line(resultTicks > 0 && !result.empty() ? ">> " + result : "", 0x70);
+    for (const std::string& text : {"Slot: " + std::to_string(slot), std::string("F2 save"), std::string("F3 load"), std::string("Tab: slot")})
+        line(text, 0x08);
+    c.show();
 }
 
-void TMicropolisAsciiView::setState(ushort aState, Boolean enable) {
-    TView::setState(aState, enable);
-    if ((aState & sfExposed) != 0) {
-        if (enable) {
-            clampCamera();
-            startTimer();
-            drawView();
-        } else {
-            stopTimer();
+bool TMicropolisAsciiView::press(const KeyDownEvent& k) {
+    const char ch = k.charScan.charCode;
+    switch (k.keyCode) {
+        case kbLeft: --curX; break;
+        case kbRight: ++curX; break;
+        case kbUp: --curY; break;
+        case kbDown: ++curY; break;
+        case kbPgUp: curY -= 8; break;
+        case kbPgDn: curY += 8; break;
+        case kbHome: curX = 60; curY = 50; break;
+        case kbF2: say(city.save_city(slotPath(slot)).message); break;
+        case kbF3: {
+            const CityIOResult loaded = city.load_city(slotPath(slot));
+            say(loaded.message);
+            if (loaded.ok) camX = camY = 0;
+            break;
         }
+        case kbTab: slot = slot % 3 + 1; say("Slot " + std::to_string(slot)); break;
+        default:
+            if (ch >= '1' && ch <= '9') tool = kTools[ch - '1'].id;
+            else if (ch == 'p' || ch == 'P') speed = speed == 0;
+            else if (ch == '-' || ch == '_') speed = std::max(0, speed - 1);
+            else if (ch == '+' || ch == '=') speed = std::min(4, speed + 1);
+            else if (ch == ' ' || k.keyCode == kbEnter) { if (tool != kQuery) say(city.apply_tool(tool, curX, curY).message); }
+            else if (ch == 'q' || k.keyCode == kbEsc) { tool = kQuery; result.clear(); resultTicks = 0; }
+            else return false;
     }
-}
-
-class TMicropolisAsciiWindow : public TWindow {
-public:
-    explicit TMicropolisAsciiWindow(const TRect &bounds)
-        : TWindow(bounds, "WibWobCity", wnNoNumber)
-        , TWindowInit(&TMicropolisAsciiWindow::initFrame) {}
-
-    void setup() {
-        options |= ofTileable;
-        TRect interior = getExtent();
-        interior.grow(-1, -1);
-        constexpr int kPaletteW = 16;
-        TRect mapRect = interior;
-        mapRect.b.x -= kPaletteW;
-        TRect palRect = interior;
-        palRect.a.x = interior.b.x - kPaletteW;
-
-        auto *mapView = new TMicropolisAsciiView(mapRect);
-        auto *palette = new TMicropolisToolPalette(palRect, mapView);
-        insert(mapView);
-        insert(palette);
-    }
-};
-
-TWindow* createMicropolisAsciiWindow(const TRect &bounds) {
-    auto *w = new TMicropolisAsciiWindow(bounds);
-    w->setup();
-    return w;
+    curX = std::max(0, std::min(curX, kWorldW - 1));
+    curY = std::max(0, std::min(curY, kWorldH - 1));
+    follow(2);
+    return true;
 }
 
 std::string TMicropolisAsciiView::describeState() const {
-    static const char* speeds[] = {"paused", "slow", "medium", "fast", "ultra"};
-    std::string s = std::string("city simulation (seed ") + std::to_string(seed_) + ") at speed " +
-                    speeds[(simSpeed_ >= 0 && simSpeed_ < 5) ? simSpeed_ : 0] + ", cursor at " + std::to_string(curX_) + "," +
-                    std::to_string(curY_) + ", tool " + std::to_string(activeTool_) + ", save slot " + std::to_string(saveSlot_);
-    if (!lastResult_.empty()) s += "; last: " + ww::clipText(lastResult_, 50);
-    return s;
+    return "city simulation (seed " + std::to_string(kSeed) + ") at speed " + kSpeeds[speed].word + ", cursor at " + std::to_string(curX) + "," +
+           std::to_string(curY) + ", tool " + std::to_string(tool) + ", save slot " + std::to_string(slot) +
+           (result.empty() ? "" : "; last: " + ww::clipText(result, 50));
 }
+
+namespace {
+
+class TCityTools : public TView {
+public:
+    TCityTools(const TRect& r, const TMicropolisAsciiView& map) : TView(r), map(map) {
+        growMode = gfGrowHiX | gfGrowHiY;
+        eventMask |= evBroadcast;
+    }
+    void draw() override { map.drawTools(*this); }
+    void handleEvent(TEvent& ev) override {
+        TView::handleEvent(ev);
+        if (ev.what == evBroadcast && ev.message.command == cmTimerExpired) drawView();
+    }
+private:
+    const TMicropolisAsciiView& map;
+};
+
+class TCityWindow : public TTileWindow {
+public:
+    TCityWindow(const TRect& bounds) : TWindowInit(&TWindow::initFrame), TTileWindow(bounds, "WibWobCity") {
+        TRect map = inside(), tools = map;
+        map.b.x = tools.a.x = map.b.x - 16;
+        auto* view = new TMicropolisAsciiView(map);
+        insert(view);
+        insert(new TCityTools(tools, *view));
+    }
+};
+
+} // namespace
+
+TWindow* createMicropolisAsciiWindow(const TRect& bounds) { return new TCityWindow(bounds); }

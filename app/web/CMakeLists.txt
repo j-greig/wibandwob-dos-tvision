@@ -26,7 +26,7 @@ set(WWDOS_WEB_SOURCES
     paint/paint_canvas.cpp paint/paint_panels.cpp
     paint/paint_wwp_codec.cpp paint/paint_window.cpp windows/frame_animation_window.cpp
     paint/figlet_stamp_dialog.cpp
-    micropolis_ascii_view.cpp micropolis_tool_palette.cpp
+    micropolis_ascii_view.cpp
     tvterm_view.cpp figlet_utils.cpp figlet_text_view.cpp backrooms_tv_view.cpp
     # the residents, the describe contract, the feed, desk mosh and terminal casts (as in app/CMakeLists.txt)
     resident_senses.cpp resident_acts.cpp resident_hands.cpp resident_life.cpp resident_tool.cpp

@@ -42,7 +42,7 @@ record() {   # build directory, name
   tmux -L "$n" kill-server 2>/dev/null || true
   [ "$(cat "$dir/$2.done")" = 0 ] || { echo "view_frames failed for $2"; exit 2; }
   python3 tests/desk_record.py "$1/app/wwdos" "$dir/$2.desk" "$n"
-  python3 tests/desk_screens.py "$1/app/wwdos" "$dir/$2.screens" "$n"
+  python3 tests/desk_screens.py "$1/app/wwdos" "$dir/$2.screens" "${n}s"     # a new name: the last desk may still be removing its socket
 }
 record "$dir/build-$ref" before & p=$!
 record "$dir/build-now" after
