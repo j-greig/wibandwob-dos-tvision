@@ -338,6 +338,12 @@ def launcher(d):
     R.check("in games" in said, f"a click on a tab picks that tab ({said[:200]})")
 
 
+def tilde(d):
+    wid = d.editor(4, 3, 60, 10)
+    d.ipc("send_text", id=wid, content="cd ~/desk ~tilde~ end", mode="replace")
+    R.check(on_screen(d, "cd ~/desk ~tilde~ end"), "the editor draws every ~")
+
+
 def menu(d):
     d.person_keys("M-v")
     time.sleep(0.3)
@@ -354,7 +360,7 @@ def menu(d):
     R.check("snake" in [w["type"] for w in d.j("look_glance")["windows"]], "View, Games, S is Snake")
 
 
-ONE_WINDOW = {f.__name__: f for f in (hill, snake, paint, launcher)}
+ONE_WINDOW = {f.__name__: f for f in (hill, snake, paint, launcher, tilde)}
 
 if __name__ == "__main__":
     named = {"shell": group_shell, "workspace": group_workspace, "signal": group_signal,
