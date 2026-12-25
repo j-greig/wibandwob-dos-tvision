@@ -1,0 +1,195 @@
+<!-- Moving house, as a page (docs/carry.md): kernel/tools/make_page.py carry puts this in front of the built desktop. -->
+<title>Have you got your end</title>
+<meta name="claude:search" content="A small text-mode desktop that is moving house. Wib and Wob carry every window on a plank between them and can't see each other for the pile. Hold a button to lift one end and keep it level up stairs and over hills, alone or with a friend on the other button. Whatever falls off stays behind. A gentle balancing game in ASCII.">
+<style>
+  :root { color-scheme: dark; }
+  body { background: #000 !important; }
+  #term { image-rendering: auto !important; }
+  #boot { display: none; }
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; height: 112px; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 72px 39px; gap: 1px; background: #000; z-index: 3; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #bar button { min-width: 0; border: 0; background: #aaa; color: #000; font: 16px/1.1 ui-monospace, Menlo, Consolas, monospace; padding: 0 4px; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
+  #bar .lift { font-size: 20px; background: #000; border: 2px solid; }
+  #bar #wib { color: #ff55ff; } #bar #wob { color: #ffff55; }
+  #bar #wib.held { background: #ff55ff; color: #000; } #bar #wob.held { background: #ffff55; color: #000; }
+  #small { grid-column: 1 / 3; display: flex; gap: 1px; }
+  #small button { flex: 1 1 0; }
+  #small button[aria-pressed=true] { background: #ffff55; }
+  #bar button:focus-visible { outline: 3px solid #55ffff; outline-offset: -5px; }
+</style>
+<div id="bar">
+  <button id="wib" class="lift" type="button">hold to lift</button>
+  <button id="wob" class="lift" type="button">hold to lift</button>
+  <div id="small">
+    <button id="again" type="button">start again</button>
+    <button id="window" type="button">one more thing</button>
+    <button id="sound" type="button" aria-pressed="false">sound</button>
+  </div>
+</div>
+<script>
+(function () {
+  var BAR = 112, $ = function (id) { return document.getElementById(id); };
+  var w = Math.max(320, innerWidth), h = Math.max(400, innerHeight - BAR);
+  var across = Math.max(64, Math.ceil(w * 75 / h)), down = Math.floor(h / (w / across * 2));
+  var LOW = 1, HIGH = 13, PACE = 6;
+  // name: text, width, height, colour
+  var THINGS = {
+    'the stairs': ['\n             ____\n         ____|\n     ____|\n ____|\n', 24, 8, 'magenta'],
+    'the bed': ['\n |\\\n | \\____________\n |__|__________|\n', 21, 7, 'red'],
+    letter: [' dear both,\n still you?\n', 17, 5, 'cyan'],
+    lamp: ['\n    __\n   /  \\\n  /____\\\n    |\n   _|_\n', 14, 8, 'green'],
+    kettle: ['\n   __o_\n  /    \\_/\n (      )\n  \\____/\n', 15, 8, 'red'],
+    door: ['\n  .-----.\n  |     |\n  |    o|\n  |     |\n  |_____|\n', 14, 9, 'green'],
+    noise: ['\n ))) ))) )))\n', 17, 5, 'magenta'],
+    'box of boxes': ['\n boxes\n', 17, 5, 'cyan'],
+    'the other bed': ['\n |\\\n | \\____________\n', 21, 6, 'magenta'],
+    soup: ['\n (~~~~~)\n  \\___/\n', 13, 6, 'red'],
+    'a wall': ['\n _|__|__|_\n |__|__|__\n', 15, 6, 'green']
+  };
+  var START = ['the stairs', 'the bed', 'letter', 'lamp', 'kettle', 'door'], MORE = ['noise', 'box of boxes', 'the other bed', 'soup', 'a wall'];
+  if (across > 100) START = START.concat(MORE.slice(0, 3));       // a wide plank wants more on it
+  var files = {}, names = {}, dressed = {}, more = across > 100 ? 3 : 0, state = null, busy = false, moved = false, total = START.length, begun = false;
+  Object.keys(THINGS).forEach(function (k) { files['/' + k + '.txt'] = THINGS[k][0]; });
+  function open(name, x, y) { var t = THINGS[name]; return ['open_text', { path: '/' + name + '.txt', x: Math.round(x), y: Math.round(y), w: t[1], h: t[2] }]; }
+  var queue = [['set_theme_variant', { variant: 'ega' }]].concat(START.map(function (n, i) { return open(n, 2 + i * 5, 2 + i * 2); }), [['get_state']]);
+
+  function send(name, args) { var m = window.wwdosModule; if (m) { m.wwdosCommands.push([name, args || {}]); if (m.wwdosWake) m.wwdosWake(); } }
+  function says(who, what) { send('carry_say', { who: who, says: what }); }
+  function answer(name, text) {
+    if (name === 'carry_state' && text[0] === '{') try { state = JSON.parse(text); watch(); } catch (e) {}
+    if (name === 'get_state') try { dress(JSON.parse(text).windows); } catch (e) {}
+    if (window.carryAnswers) window.carryAnswers.push([name, text]);
+  }
+  function dress(list) {
+    list.forEach(function (o) {
+      var name = o.title.replace(/\.txt$/, '');
+      if (dressed[o.id] || !THINGS[name]) return;
+      dressed[o.id] = 1; names[o.id] = name;
+      send('window_colour', { id: o.id, colour: THINGS[name][3], ink: 15 });
+      send('window_title', { id: o.id, title: name });
+    });
+    if (!begun) { begun = true; start(); }
+  }
+
+  // ---- what they say ----
+  var said = {}, hush = 0;
+  function quiet() { says('wib', ''); says('wob', ''); says('cat', ''); }
+  function line(who, what, ticks) { if (busy) return; quiet(); says(who, what); hush = ticks || 6; }
+  function once(key, who, what) { if (said[key] || busy || hush > 0) return; said[key] = 1; line(who, what); }
+  var AT = [['have you got your end?', 'think so.'], ['what can you see?', 'the back of a box.'], ['is this up?', 'only at this end.'], ['are we level?', 'one of us is.'], ['is that water?', 'under us, yes.'], ['do you still look the same?', 'we were hoping you knew.'], ['is it raining at your end?', 'it is all one rain.'], ["it's getting lighter.", 'what is?']];
+  function watch() {
+    if (hush > 0 && --hush === 0 && !busy) {
+      quiet();
+      if (said.ask !== undefined && AT[said.ask]) { var a = AT[said.ask][1]; delete said.ask; line('wob', a); }
+      return;
+    }
+    if (begun && !busy && !said.hello && state.on && !state.there && state.at > 5 && load() === 0) { heard('empty'); return; }
+    if (busy || hush > 0 || !state.on || load() === 0) return;
+    if (!moved && state.at > 14) { moved = true; line('cat', 'they want lifting. hold a button.', 9); return; }
+    var p = Math.max(0, state.place);
+    if (!said['p' + p]) { said['p' + p] = 1; said.ask = p; line('wib', AT[p] ? AT[p][0] : ''); }
+  }
+  setInterval(function () { if (begun) send('carry_state'); }, 400);
+  function script(lines, then) {
+    busy = true; var t = 200;
+    lines.forEach(function (l) { setTimeout(function () { quiet(); says(l[0], l[1]); }, t); t += 2400; });
+    setTimeout(function () { quiet(); busy = false; if (then) then(); }, t);
+  }
+
+  // ---- the two ends ----
+  var held = { wib: false, wob: false };
+  function lift(who, on) {
+    if (held[who] === on) return;
+    held[who] = on; moved = moved || on;
+    $(who).className = 'lift' + (on ? ' held' : '');
+    var o = {}; o[who] = on ? HIGH : LOW; send('carry', o);
+    if (on) tone(who === 'wib' ? 293.66 : 220, .5, .06, 'triangle');
+  }
+  ['wib', 'wob'].forEach(function (who) {
+    var b = $(who);
+    b.addEventListener('pointerdown', function (e) { try { b.setPointerCapture(e.pointerId); } catch (x) {} lift(who, true); e.preventDefault(); });
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (k) { b.addEventListener(k, function () { lift(who, false); }); });
+    b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    b.addEventListener('keydown', function (e) { if (e.key === ' ' || e.key === 'Enter') { lift(who, true); e.preventDefault(); } });
+    b.addEventListener('keyup', function () { lift(who, false); });
+    b.addEventListener('blur', function () { lift(who, false); });
+  });
+  addEventListener('blur', function () { lift('wib', false); lift('wob', false); });
+
+  function done() { var a = document.activeElement; if (a && a.blur) a.blur(); }
+  function start() {
+    said = {}; hush = 0; busy = false; total = Object.keys(names).length;
+    send('carry', { on: 0 });
+    send('carry', { on: 1, at: 0, pace: PACE, auto: 1, wib: LOW, wob: LOW, down: 0, asleep: 1 });
+    quiet();
+  }
+  $('again').onclick = function () { start(); done(); };
+  $('window').onclick = function () {
+    var o = open(MORE[more++ % MORE.length], across * (.25 + Math.random() * .3), 1);
+    total++; send(o[0], o[1]); send('get_state'); done();
+  };
+
+  // ---- the sound: they share one tune, a note each. The pile keeps it dull and out of step ----
+  var ac = null, out = null, dull = null, TUNE = [0, 2, 4, 7, 4, 9, 7, 4, 2, 4, 7, 11, 9, 7, 4, 2], beat = 0;
+  $('sound').onclick = function () {
+    if (!ac) {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      var comp = ac.createDynamicsCompressor();
+      out = ac.createGain(); out.gain.value = 0; dull = ac.createBiquadFilter(); dull.type = 'lowpass'; dull.frequency.value = 700;
+      out.connect(comp); comp.connect(ac.destination); dull.connect(out);
+      setInterval(tick, 230);
+    }
+    ac.resume();
+    var on = this.getAttribute('aria-pressed') !== 'true';
+    this.setAttribute('aria-pressed', on);
+    out.gain.setTargetAtTime(on ? .7 : 0, ac.currentTime, .1);
+    done();
+  };
+  function tone(f, len, vol, type, wait, pan, to) {
+    if (!ac) return;
+    var o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + (wait || 0), p = ac.createStereoPanner ? ac.createStereoPanner() : null;
+    o.type = type || 'triangle'; o.frequency.setValueAtTime(f, t);
+    if (to) o.frequency.exponentialRampToValueAtTime(to, t + len * .6);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .008); g.gain.exponentialRampToValueAtTime(.0001, t + len);
+    o.connect(g); if (p) { p.pan.value = pan || 0; g.connect(p); p.connect(pan ? dull : out); } else g.connect(out);
+    o.start(t); o.stop(t + len + .05);
+  }
+  function load() { return state ? state.windows.filter(function (b) { return b.is === 'carried'; }).length / Math.max(1, total) : 1; }
+  function tick() {
+    if (!state || !state.on || state.there || document.hidden) return;
+    var f = load(), side = beat % 2 ? .8 : -.8;
+    dull.frequency.setTargetAtTime(500 + 5000 * Math.pow(1 - f, 1.5), ac.currentTime, .2);
+    tone(196 * Math.pow(2, TUNE[beat % 16] / 12), .7, .09, 'triangle', beat % 2 ? f * .09 : 0, side);
+    if (beat % 4 === 0) tone(70, .12, .12 + .15 * f, 'sine', 0, 0, 40);
+    beat++;
+  }
+  function fall(name) { var m = THINGS[name] ? THINGS[name][1] : 14; tone(1800 / m, .5, .1, 'sine', 0, 0, 900 / m); tone(1400 / m, .8, .25, 'triangle', .5); tone(60, .3, .4, 'sine', .5, 0, 30); }
+
+  var LOST = { 'the stairs': ['those were the stairs.', 'we can go flat.'], 'the bed': ['was that the bed?', "we'll lie on the floor. it's lower."], letter: ['that was for us.', 'it still is.'], lamp: ["we've dropped the lamp.", 'it was off.'],
+    kettle: ['that was the kettle.', 'was it on?'], door: ['that was the door.', 'did we shut it?'], noise: ['what was that?', 'only the noise.'], 'box of boxes': ['the boxes.', 'what was in them?'], 'the other bed': ['that was the other bed.', 'the other one?'], soup: ['soup.', 'mind the soup.'], 'a wall': ['we dropped a wall.', 'which room?'] };
+  function heard(what) {
+    var a = what.split(' ');
+    if (window.carryHeard) window.carryHeard.push(what);
+    if (a[0] === 'off') {
+      var n = names[a[2]] || a.slice(2).join(' ').replace(/\.txt$/, ''), l = LOST[n]; fall(n);
+      if (l && !busy && state && !state.there) { hush = 0; delete said.ask; if (a[1] === 'ahead') line('wob', (n.indexOf('the ') === 0 || n.indexOf('a ') === 0 ? n : 'the ' + n) + ' has gone on ahead.'); else { script([['wib', l[0]], ['wob', l[1]]]); } }
+    } else if (a[0] === 'land') tone(1500 / +a[2], .25, .18, 'triangle');
+    else if (a[0] === 'bump') { tone(150, .1, .2, 'square'); if (!hush) line(a[1], ['ow.', 'that was our nose.', 'mind.'][Math.floor(Math.random() * 3)], 4); }
+    else if (a[0] === 'see' && a[1] === '1' && state && state.at > 20 && !state.there && !busy && load() > 0) {
+      if (!said.eye) { said.eye = 1; delete said.ask; script([['wib', 'is that your eye?'], ['wob', 'which one?']]); }
+    }
+    else if (a[0] === 'empty') {
+      said.hello = 1; busy = true;
+      setTimeout(function () { [392, 493.88, 587.33].forEach(function (f, i) { tone(f, 2, .1, 'triangle', i * .16); }); script([['wib', 'oh.'], ['wob', 'hello.'], ['wib', 'we thought you were further.']]); }, 900);
+    } else if (a[0] === 'there') {
+      var kept = Math.round(load() * total), ahead = state ? state.windows.filter(function (b) { return b.is === 'ahead'; }).length : 0;
+      [196, 246.94, 293.66, 392, 493.88].forEach(function (f, i) { tone(f, 3, .1, 'triangle', i * .14); });
+      lift('wib', false); lift('wob', false); send('carry', { down: 1 });
+      script([['wob', kept + ahead === 0 ? 'we have brought nothing.' : kept + ahead === total ? 'we have brought everything.' : 'we have brought ' + (kept + ahead) + ' of ' + total + ' things.'],
+        ['wib', kept === 0 ? 'where do we sit?' : 'will it go in?'], ['wob', kept === 0 ? 'here.' : 'no.'], ['wib', kept === 0 ? 'have you got your end?' : 'hello? are you there?'], ['wob', 'yes.'],
+        ['cat', kept === total ? 'wrong house.' : 'you left ' + (total - kept - ahead > 0 ? 'the good one.' : 'the light on.')]], start);
+    }
+  }
+
+  window.wwdosOpts = { scale: 2, below: BAR, fit: { cols: across }, empty: true, files: files, commands: queue, answer: answer, heard: heard };
+})();
+</script>

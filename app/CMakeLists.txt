@@ -17,6 +17,8 @@ set(TV_COMMON_SOURCES
     desk_sprites.cpp
     wild.cpp
     sun.cpp
+    carry.cpp
+    carry_country.cpp
     when_place.cpp
     when_window.cpp
     desk_mosh.cpp
