@@ -16,6 +16,7 @@
 /*---------------------------------------------------------*/
 
 #include "ansi_view.h"
+#include "core/file_text.h"
 
 #include <fstream>
 
@@ -55,11 +56,8 @@ void TAnsiMiniView::setLimitsFromDoc()
 
 bool TAnsiMiniView::loadFile(const std::string &path)
 {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) return false;
-    std::string data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    in.close();
-
+    std::string data;
+    if (!readFileText(path, data)) return false;
 
     // If the file contains C-style escapes (e.g., "\x1b", "\n"), unescape to real bytes.
     auto isHex = [](char c){ return (c>='0'&&c<='9')||(c>='a'&&c<='f')||(c>='A'&&c<='F'); };

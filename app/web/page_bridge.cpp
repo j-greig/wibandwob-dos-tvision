@@ -1,6 +1,8 @@
 // The page around the browser desktop (page_bridge.h).
 #include "page_bridge.h"
 
+#include "../core/base64_util.h"
+
 #include <emscripten.h>
 #include <sys/stat.h>
 
@@ -49,9 +51,10 @@ std::vector<std::string> fields(char* p) {
 
 bool startsEmpty() { return ww_page_empty() != 0; }
 
-static void write(const std::string& path, const std::string& text) {
+static void write(const std::string& path, std::string text) {
+    if (text.rfind("base64:", 0) == 0) text = ww::base64Decode(text.substr(7));   // bytes, such as a picture
     for (size_t s = path.find('/', 1); s != std::string::npos; s = path.find('/', s + 1)) ::mkdir(path.substr(0, s).c_str(), 0755);
-    std::ofstream(path) << text;
+    std::ofstream(path, std::ios::binary) << text;
 }
 
 void takeFiles() {

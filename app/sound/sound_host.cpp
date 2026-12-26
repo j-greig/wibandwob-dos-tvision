@@ -381,6 +381,11 @@ static bool readTrack(const std::string& name, std::string& text, std::string& o
     return false;
 }
 
+bool trackText(const std::string& name, std::string& text) {
+    std::string origin;
+    return validName(name) && readTrack(name, text, origin);
+}
+
 static bool writeTrack(const std::string& name, const std::string& text, std::string& where) {
     std::string dir;
     struct stat st;
@@ -482,7 +487,7 @@ std::string command(const std::string& name, const KV& kv) {
             return o.str();
         }
         if (action != "state") return "err action is state|render";
-        o << "{\"ok\":true,\"say\":\"" << jsonEscape(voice::sayPath()) << "\",\"renders\":" << voice::renders() << ",\"singers\":[";
+        o << "{\"ok\":true,\"engine\":\"" << voice::engine() << "\",\"say\":\"" << jsonEscape(voice::sayPath()) << "\",\"renders\":" << voice::renders() << ",\"singers\":[";
         const char* who[2] = {"wib", "wob"};
         for (int i = 0; i < 2; ++i) {
             const voice::Singer sg = voice::singer(who[i]);

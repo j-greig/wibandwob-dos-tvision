@@ -21,7 +21,9 @@ Places are windows opened when the session first touches them, named from the pa
 the thinking store, memory, skills, scratch, the web). Only file names and the first word of commands are
 shown, never command output or message text beyond three words. Standard library only. No sound.
 """
-import argparse, glob, json, os, queue, re, shlex, socket, tempfile, threading, time, urllib.parse
+import argparse, glob, json, os, queue, re, shlex, tempfile, threading, time, urllib.parse
+
+import deskipc
 
 HOME = os.path.expanduser("~")
 VIEW_W, VIEW_H = 160, 48
@@ -41,22 +43,7 @@ class Desk:
         self.sock, self.lock = sock, threading.Lock()
 
     def ipc(self, cmd, **kv):
-        parts = ["cmd:" + cmd] + [f"{k}={urllib.parse.quote(str(v), safe='')}" for k, v in kv.items()]
-        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        s.settimeout(5)
-        s.connect(self.sock)
-        s.sendall((" ".join(parts) + "\n").encode())
-        out = b""
-        try:
-            while True:
-                b = s.recv(65536)
-                if not b:
-                    break
-                out += b
-        except socket.timeout:
-            pass
-        s.close()
-        return out.decode("utf-8", "replace").strip()
+        return deskipc.call(self.sock, cmd, partial=True, **kv)
 
     def sprite(self, name, **kv):
         return self.ipc("sprite", name=name, **kv)

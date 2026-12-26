@@ -1,174 +1,80 @@
-/*---------------------------------------------------------*/
-/*                                                         */
-/*   rogue_view.h - WibWob Rogue dungeon crawler           */
-/*                                                         */
-/*---------------------------------------------------------*/
-
+// WibWob Rogue: five floors of rooms, creatures, and terminals that open a real terminal window.
 #ifndef ROGUE_VIEW_H
 #define ROGUE_VIEW_H
 
-#define Uses_TView
-#define Uses_TDrawBuffer
-#define Uses_TRect
-#include "describe.h"
-#include <tvision/tv.h>
-#include <vector>
-#include <string>
+#include "art_view.h"
+
 #include <deque>
-#include <cstdint>
 #include <random>
 
-// ── Map tiles ─────────────────────────────────────────────
-enum class Tile : uint8_t {
-    Wall = 0,
-    Floor,
-    Door,
-    StairsDown,
-    StairsUp,
-    Water,
-    Terminal,  // hackable terminal — opens tvterm window
-};
-
-// ── Items ─────────────────────────────────────────────────
-enum class ItemKind : uint8_t {
-    Potion = 0,
-    Scroll,
-    Key,
-    Gold,
-    Weapon,
-    Armor,
-    DataChip,  // used at terminals
-};
-
-struct Item {
-    ItemKind kind;
-    int x, y;
-    std::string name;
-    int value;  // healing amount, gold amount, damage bonus, etc.
-};
-
-// ── Creatures ─────────────────────────────────────────────
-enum class CreatureKind : uint8_t {
-    Rat = 0,
-    Bat,
-    Skeleton,
-    Goblin,
-    Glitch,   // digital creature near terminals
-    Boss,
-};
-
-struct Creature {
-    CreatureKind kind;
-    int x, y;
-    int hp, maxHp;
-    int damage;
-    bool alive;
-    char glyph() const;
-    const char* name() const;
-};
-
-// ── Player ────────────────────────────────────────────────
-struct Player {
-    int x {0}, y {0};
-    int hp {20}, maxHp {20};
-    int attack {3};
-    int defense {1};
-    int gold {0};
-    int level {1};
-    int xp {0};
-    int xpNext {10};
-    int floor {1};
-    bool hasKey {false};
-    int dataChips {0};
-};
-
-// ── Room structure for BSP generation ─────────────────────
-struct Room {
-    int x, y, w, h;
-    int centerX() const { return x + w / 2; }
-    int centerY() const { return y + h / 2; }
-};
-
-// ── Message log ───────────────────────────────────────────
-struct LogMessage {
-    std::string text;
-    uint8_t color;  // 0=normal, 1=good, 2=bad, 3=info, 4=terminal
-};
-
-// Command broadcast: roguelike wants to spawn a hacking terminal
+// Asks the app to open a terminal window: infoInt 1 with a data chip, 0 without.
 extern const ushort cmRogueHackTerminal;
 
-// ── Main view ─────────────────────────────────────────────
-class TRogueView : public TView, public ww::Describable {
+class TRogueView : public TArtView {
 public:
+    explicit TRogueView(const TRect& bounds);
+    void draw() override;
+    void changeBounds(const TRect& bounds) override;
     std::string describeState() const override;
     bool describeText(std::vector<std::string>& out) const override;
-    static constexpr int MAP_W = 60;
-    static constexpr int MAP_H = 30;
-    static constexpr int LOG_LINES = 5;
-
-    explicit TRogueView(const TRect &bounds);
-    virtual ~TRogueView();
-
-    virtual void draw() override;
-    virtual void handleEvent(TEvent &ev) override;
-    virtual void setState(ushort aState, Boolean enable) override;
-    virtual void changeBounds(const TRect& bounds) override;
 
 private:
+    static constexpr int MAP_W = 60, MAP_H = 30, LOG_LINES = 5;
+    enum Tile : uchar { Wall, Floor, Door, Stairs, Water, Terminal };
+    enum ItemKind { Potion, Scroll, Gold, DataChip };
+    enum Tone { Plain, Good, Bad, Info, Machine };
+    struct Item { ItemKind kind; int x, y, value; };
+    struct Creature { int kind, x, y, hp, maxHp, damage; };      // kind: a row of kCreatures
+    struct Room {
+        int x, y, w, h;
+        int midX() const { return x + w / 2; }
+        int midY() const { return y + h / 2; }
+    };
+    struct Player {
+        int x {0}, y {0}, hp {20}, maxHp {20}, attack {3}, defense {1}, gold {0};
+        int level {1}, xp {0}, xpNext {10}, floor {1}, chips {0};
+    };
+    struct Message { std::string text; Tone tone; };
+
+    bool press(const KeyDownEvent& key) override;
+    void newGame();
+    // The floor
     void generateLevel();
-    void placePlayer();
+    void split(int x, int y, int w, int h, int depth);
+    void corridor(int x, int y, int toX, int toY);
+    void placeTile(int x, int y, Tile t);
+    void placeTerminal(const Room& r) { placeTile(std::min(r.midX() + 1, MAP_W - 1), r.midY(), Terminal); }
     void spawnCreatures();
     void spawnItems();
-    void placeTile(int x, int y, Tile t);
-    Tile tileAt(int x, int y) const;
-    bool isPassable(int x, int y) const;
-    bool tryMove(int dx, int dy);
-    void attackCreature(Creature& c);
+    Tile tileAt(int x, int y) const { return x < 0 || x >= MAP_W || y < 0 || y >= MAP_H ? Wall : map[y * MAP_W + x]; }
+    bool isVisible(int x, int y) const;
+    int pick(int low, int high) { return std::uniform_int_distribution<int>(low, high)(rng); }
+    int inside(int from, int length) { return from + 1 + (int)(rng() % std::max(1, length - 2)); }
+    // A turn
+    Creature* creatureAt(int x, int y);
+    void tryMove(int dx, int dy);
+    void attack(Creature& c);
+    void chase(Creature& c);
     void pickupItems();
     void useStairs();
-    void interactTerminal();
-    void drinkPotion(const Item& it);
-    void readScroll(const Item& it);
+    void useTerminal();
     void gainXp(int amount);
-    void checkLevelUp();
-    void addLog(const std::string& msg, uint8_t color = 0);
-    void drawMap(int screenY, int mapY);
-    void drawHUD(int screenY);
-    void drawLog(int screenY, int logIdx);
-
-    // BSP dungeon generation
-    void generateBSP(int x, int y, int w, int h, int depth);
-    void carveRoom(const Room& r);
-    void carveCorridor(int x1, int y1, int x2, int y2);
-
-    // State
-    std::vector<Tile> map;  // MAP_W * MAP_H
-    Player player;
-    std::vector<Creature> creatures;
-    std::vector<Item> items;
-    std::vector<Room> rooms;
-    std::deque<LogMessage> log;
-    bool gameOver {false};
-    bool victory {false};
-
-    // Camera
-    int camX {0}, camY {0};
+    void heal(int amount) { player.hp = std::min(player.maxHp, player.hp + amount); }
+    void say(const std::string& text, Tone tone = Plain);
     void updateCamera();
 
-    // Random
-    std::mt19937 rng;
-
-    // Rendering
-    std::vector<TScreenCell> lineBuf;
-
-    // FOV — simple radius-based
-    bool isVisible(int tx, int ty) const;
-    std::vector<bool> seen;  // permanently revealed tiles
+    std::vector<Tile> map = std::vector<Tile>(MAP_W * MAP_H, Wall);
+    std::vector<bool> seen = std::vector<bool>(MAP_W * MAP_H, false);
+    std::vector<Room> rooms;
+    std::vector<Creature> creatures;             // the living
+    std::vector<Item> items;
+    std::deque<Message> log;                     // the newest first
+    Player player;
+    bool gameOver {false}, victory {false};
+    int camX {0}, camY {0};
+    std::mt19937 rng {std::random_device{}()};
 };
 
-// Factory
-class TWindow;
-TWindow* createRogueWindow(const TRect &bounds);
+TWindow* createRogueWindow(const TRect& bounds);
 
 #endif // ROGUE_VIEW_H

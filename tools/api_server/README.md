@@ -12,6 +12,7 @@ Structure
 - `tools/api_server/models.py`: Domain entities (Window, Rect, AppState, WindowType).
 - `tools/api_server/schemas.py`: Pydantic request/response models (create, move, props, state, etc.).
 - `tools/api_server/events.py`: Broadcast hub for `/ws` clients; in-process listeners (the show bus).
+- `tools/deskipc.py`: the one client for the app's socket (line, send, call, find), shared with the door, rooms, Rex tools and tests.
 - `tools/api_server/show.py`: show endpoints, `/events` SSE, capture timeline (see Show endpoints).
 - `tools/api_server/requirements.txt`: Python dependencies.
 - `tools/api_server/README.md`: This guide.

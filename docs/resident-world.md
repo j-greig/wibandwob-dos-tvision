@@ -52,10 +52,10 @@ residents window before the keys land, and every act appears in the Feed. Your f
 from `ww::Describable` and implements `describeState()` and, when it holds text, `describeText()`. Window
 classes whose sources the film engine compiles byte for byte (`windows/frame_animation_window`,
 `frame_file_player_view`, `gradient`) are described from outside: `ww::addExternalDescriber` in
-`wwdos_app.cpp`. Dialogs are described by kind (`ww::dialogState`).
+`app_residents.cpp`. Dialogs are described by kind (`ww::dialogState`).
 
 **The audit**: `python3 tools/describe_audit.py` lists every `TWindow`/`TDialog` class compiled into
-`wwdos` (from `app/CMakeLists.txt`) with how it is described (`self`, `view`, `external`, `dialog`) and exits
+`wwdos` (from `app/sources.cmake`) with how it is described (`self`, `view`, `external`, `dialog`) and exits
 1 when one is `MISSING` or when a class a window-type matcher names is not covered. A new window class
 fails it until it has a describer.
 
@@ -217,7 +217,7 @@ with canned text and records its arguments.
 - **The stage language** keeps its own table (`app/stage/commands.def`) and the desktop app cannot play a stage.
   Folding it in means linking the stage driver into `wwdos` and generating its dispatch and the registry
   entries from one definition.
-- **The menu bar** is built by hand in `wwdos_app.cpp`; residents reach its items by name (`resident_menu`),
+- **The menu bar** is built by hand in `app_menus.cpp`; residents reach its items by name (`resident_menu`),
   but menu items and registry commands are separate lists.
 
 ## What is weak

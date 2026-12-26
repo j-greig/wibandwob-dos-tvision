@@ -1,93 +1,47 @@
-/*---------------------------------------------------------*/
-/*                                                         */
-/*   quadra_view.h - Quadra falling blocks game            */
-/*                                                         */
-/*---------------------------------------------------------*/
-
+// Quadra: falling blocks. After a line clears every cell above falls on its own, and may clear more.
 #ifndef QUADRA_VIEW_H
 #define QUADRA_VIEW_H
 
-#define Uses_TView
-#define Uses_TDrawBuffer
-#define Uses_TRect
-#include "describe.h"
-#include <tvision/tv.h>
-#include <vector>
+#include "art_view.h"
+
 #include <array>
-#include <cstdint>
+#include <random>
 
-// Tetromino piece types
-enum class PieceType : uint8_t {
-    I = 0, O, T, S, Z, J, L,
-    COUNT
-};
-
-// A piece: type + rotation + position
-struct Piece {
-    PieceType type;
-    int rotation;  // 0-3
-    int x, y;      // board coords (top-left of 4x4 bounding box)
-};
-
-// Board cell: 0 = empty, 1-7 = piece color
-using Cell = uint8_t;
-
-class TQuadraView : public TView, public ww::Describable {
+class TQuadraView : public TArtView {
 public:
+    explicit TQuadraView(const TRect& bounds);
+    void draw() override;
     std::string describeState() const override;
-    static constexpr int BOARD_W = 10;
-    static constexpr int BOARD_H = 20;
-    static constexpr int CELL_W  = 2;  // each cell is 2 chars wide for square look
-
-    explicit TQuadraView(const TRect &bounds, unsigned periodMs = 500);
-    virtual ~TQuadraView();
-
-    virtual void draw() override;
-    virtual void handleEvent(TEvent &ev) override;
-    virtual void setState(ushort aState, Boolean enable) override;
-    virtual void changeBounds(const TRect& bounds) override;
 
 private:
-    void startTimer();
-    void stopTimer();
-    void tick();
+    static constexpr int BOARD_W = 10, BOARD_H = 20;
+    struct Cell { int x, y; };
+    struct Piece {
+        int type, rotation, x, y;                // x, y: the top left of its 4x4 box
+        std::array<Cell, 4> cells() const;
+    };
+
+    void step() override;
+    void restart() override {}                   // coming back into view does not end the game
+    bool press(const KeyDownEvent& key) override;
+    unsigned period() const override { return (unsigned)std::max(50, (int)periodMs - (level - 1) * 40); }
+    void newGame();
+    int nextFromBag();
     void spawnPiece();
-    bool tryMove(int dx, int dy);
-    bool tryRotate(int dir);
+    bool tryMove(int dx, int dy, int turn = 0);
     void lockPiece();
     int clearLines();
-    void applyGravity();
+    void settle();
     bool collides(const Piece& p) const;
-    void getCells(const Piece& p, int out[4][2]) const;
-    void newGame();
 
-    // Board state
-    std::array<std::array<Cell, BOARD_W>, BOARD_H> board {};
-    Piece current {};
-    Piece next {};
-    bool gameOver {false};
-    bool paused {false};
-
-    // Scoring
-    int score {0};
-    int lines {0};
-    int level {1};
-    int chainCount {0};
-
-    // Timer
-    unsigned periodMs;
-    TTimerId timerId {0};
-
-    // Piece bag for fair randomness
-    std::vector<PieceType> bag;
-    PieceType nextFromBag();
-
-    // Rendering
-    std::vector<TScreenCell> lineBuf;
+    std::array<std::array<uchar, BOARD_W>, BOARD_H> board {};   // 0 is empty, else the piece's type + 1
+    Piece current {}, next {};
+    bool gameOver {false}, paused {false};
+    int score {0}, lines {0}, level {1}, chain {0};
+    std::vector<int> bag;                        // the seven pieces, shuffled, dealt from the back
+    std::mt19937 rng {std::random_device{}()};
 };
 
-// Factory
-class TWindow;
-TWindow* createQuadraWindow(const TRect &bounds);
+TWindow* createQuadraWindow(const TRect& bounds);
 
 #endif // QUADRA_VIEW_H

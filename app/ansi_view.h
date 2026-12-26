@@ -9,7 +9,7 @@
 /*   - Where: Standalone module + microapp (ansi_viewer).   */
 /*   - How to (re)integrate:                               */
 /*       1) Add menu item to open an ANSI file:             */
-/*            TFileDialog dlg("test-tui/ansi/*.ans", ...);  */
+/*            TFileDialog dlg("*.ans", ...);                */
 /*            // get selected path into `fileName`          */
 /*            TAnsiMiniWindow *w = new TAnsiMiniWindow(     */
 /*                bounds, "ANSI Art", fileName);            */

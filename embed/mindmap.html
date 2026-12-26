@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thirty desks on a map</title>
+<!-- The example of embed/mindmap.md. Drag to pan, wheel to zoom, click a node to play it, Esc to leave it. -->
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #aaa; font: 13px/16px Menlo, Consolas, monospace; }
+  #map { position: absolute; inset: 0 0 24px; overflow: hidden; cursor: grab; touch-action: none; }
+  #world { position: absolute; transform-origin: 0 0; }
+  #world svg { position: absolute; overflow: visible; }
+  #world wibwob-desk { position: absolute; outline: 1px solid #555; }
+  #bar { position: absolute; left: 0; right: 0; bottom: 0; height: 24px; line-height: 24px; padding: 0 8px; background: #aaa; color: #000; }
+</style>
+<script src="wibwob-embed.js" data-engine="../tfilm/base/film.html" data-max-live="4"></script>
+<div id="map"><div id="world"><svg stroke="#555"></svg></div></div>
+<div id="bar"></div>
+<script type="module">
+  // A node is a place, a label and a stage; its size is 80 x 32 cells of 8 x 16 at zoom 1.
+  const W = 640, H = 512, GAP = 160, world = document.getElementById('world'), map = document.getElementById('map');
+  const at = i => [(i % 6) * (W + GAP), Math.floor(i / 6) * (H + GAP)];
+  const poster = await (await fetch('hello.poster.txt')).text();   // the film's screen as text, saved once
+  for (let i = 0; i < 30; i++) {
+    const [x, y] = at(i), [px, py] = at(i % 6 ? i - 1 : i - 6);
+    if (i) world.firstChild.insertAdjacentHTML('beforeend', `<line x1="${px + W / 2}" y1="${py + H / 2}" x2="${x + W / 2}" y2="${y + H / 2}" stroke-width="4"/>`);
+    const node = WibwobEmbed.create({ id: 'node' + i, stage: 'hello.stage.txt', label: 'Node ' + i, cols: 80, rows: 32, cell: 8,
+      'min-cell': 3, autoplay: true, loop: true, muted: true, poster });
+    node.style.left = x + 'px'; node.style.top = y + 'px';
+    world.append(node);
+  }
+
+  // The camera: a CSS transform on the world. The embed script measures the size on the glass by itself.
+  let k = 0.2, tx = 20, ty = 20, from = null, moved = false;
+  const draw = () => { world.style.transform = `translate(${Math.round(tx)}px, ${Math.round(ty)}px) scale(${k})`; };
+  map.addEventListener('wheel', e => {
+    e.preventDefault();
+    const z = Math.min(2, Math.max(0.1, k * Math.exp(-e.deltaY / 400)));
+    tx = e.clientX - (e.clientX - tx) * z / k; ty = e.clientY - (e.clientY - ty) * z / k; k = z; draw();
+  }, { passive: false });
+  map.addEventListener('pointerdown', e => { from = [e.clientX - tx, e.clientY - ty, e.clientX, e.clientY]; moved = false; });
+  addEventListener('pointermove', e => {
+    if (!from) return;
+    moved = moved || Math.hypot(e.clientX - from[2], e.clientY - from[3]) > 4;
+    if (moved) { tx = e.clientX - from[0]; ty = e.clientY - from[1]; draw(); }
+  });
+  addEventListener('pointerup', () => { from = null; });
+  map.addEventListener('click', e => { if (moved) { e.stopPropagation(); e.preventDefault(); } }, true);   // a drag is not a click on a node
+  draw();
+
+  // The map as text, for an agent or a search: each node's label, state and present screen.
+  window.mapText = async () => (await Promise.all(WibwobEmbed.all().map(async d => `## ${d.label} (${d.state})\n${await d.text()}`))).join('\n\n');
+  setInterval(() => { document.getElementById('bar').textContent = `${WibwobEmbed.all().length} desks, ${WibwobEmbed.live().length} live of ${WibwobEmbed.maxLive}, zoom ${k.toFixed(2)}`; }, 250);
+</script>
+</html>

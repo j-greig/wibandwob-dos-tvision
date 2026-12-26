@@ -8,6 +8,7 @@
 #include "resident_senses.h"
 #include "resident_hands.h"
 #include "room_chat_view.h"
+#include "core/json_utils.h"
 
 #include <ctime>
 #include <deque>
@@ -26,15 +27,6 @@ uint64_t g_msgN = 1;
 uint64_t g_answeredUpTo = 0;
 const size_t kMax = 1000;
 
-std::string q(const std::string& s) {
-    std::string o = "\"";
-    for (char c : s) {
-        if (c == '"' || c == '\\') o += '\\';
-        if (c == '\n') { o += "\\n"; continue; }
-        o += c;
-    }
-    return o + "\"";
-}
 std::string str(const KV& kv, const char* k) { auto it = kv.find(k); return it == kv.end() ? "" : it->second; }
 bool isResident(const std::string& a) { return a == "wib" || a == "wob" || a == "scramble"; }
 
@@ -63,8 +55,8 @@ void post(const Who& w, const std::string& to, const std::string& text) {
 }
 
 std::string msgJson(const Msg& m) {
-    return "{\"n\":" + std::to_string(m.n) + ",\"from\":" + q(m.from) + ",\"source\":" + q(m.source) + ",\"name\":" +
-           q(label(m.from, m.source)) + ",\"to\":" + q(m.to) + ",\"text\":" + q(m.text) + ",\"ts\":" + q(m.ts) + "}";
+    return "{\"n\":" + std::to_string(m.n) + ",\"from\":" + json_quote(m.from) + ",\"source\":" + json_quote(m.source) + ",\"name\":" +
+           json_quote(label(m.from, m.source)) + ",\"to\":" + json_quote(m.to) + ",\"text\":" + json_quote(m.text) + ",\"ts\":" + json_quote(m.ts) + "}";
 }
 
 std::string meOf(const Who& w) { return w.source == Source::Console ? "person" : w.actor; }
@@ -77,7 +69,7 @@ std::string cmdRoomSay(const KV& kv) {
     if (text.empty()) return "err missing text";
     if (text.size() > 500) text = text.substr(0, 500);
     post(w, str(kv, "to"), text);
-    return "{\"ok\":true,\"n\":" + std::to_string(g_msgN - 1) + ",\"as\":" + q(label(meOf(w), sourceName(w.source))) + "}";
+    return "{\"ok\":true,\"n\":" + std::to_string(g_msgN - 1) + ",\"as\":" + json_quote(label(meOf(w), sourceName(w.source))) + "}";
 }
 
 uint64_t roomLast() { return g_msgN - 1; }

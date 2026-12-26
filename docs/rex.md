@@ -14,7 +14,7 @@ against Rex 1.0.1. Program status itself is in `docs/program-status.md`.
 | A Rex block as a window | `open_rex`, `tools/rex/rex_mirror.py` | Shows a live Rex terminal inside the desk, and typing in it reaches the block. |
 | Resume | `app/desk_status.cpp` (OSC 7577) | Rex starts the desk again after a server restart. |
 | Tunnels | `tools/rex/desk_tunnel.py` | Reach a desk on another Rex server as if it ran here. |
-| Phone | `app/paste_keys.h`, touch pan in `app/wwdos_app.cpp` | Covers the compose drawer, narrow screens and finger drags. |
+| Phone | `app/paste_keys.h`, touch pan in `app/pan_mode.cpp` | Covers the compose drawer, narrow screens and finger drags. |
 | Droste | `tools/rex/rex_droste.py` | Desks in terminals in desks, with status climbing every level. |
 
 ## Install Rex in a cloud session

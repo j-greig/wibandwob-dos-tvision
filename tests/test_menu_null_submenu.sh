@@ -18,10 +18,11 @@ echo "=== Menu null-submenu regression test ==="
 
 # Pattern: new TMenuItem("...", 0, ...) where the second arg is 0
 # This matches: TMenuItem("label", 0, kbNoKey) and similar
-# Exclude comments and this test file itself
+# Exclude comments, this test file itself, and an item given its submenu on the same line (0 is right there)
 HITS=$(grep -rn 'new TMenuItem(' "$REPO_ROOT/app/" --include="*.cpp" --include="*.h" \
     | grep -v '// *test\|test_menu_null' \
-    | grep -E 'TMenuItem\([^,]+,\s*0\s*,' || true)
+    | grep -E 'TMenuItem\([^,]+,\s*0\s*,' \
+    | grep -v ', 0, new TMenu(' || true)
 
 if [ -n "$HITS" ]; then
     echo "FAIL: Found TMenuItem with command=0 (causes null submenu crash):"

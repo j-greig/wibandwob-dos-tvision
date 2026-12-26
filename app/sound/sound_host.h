@@ -62,6 +62,9 @@ bool synthAudioAvailable();
 // Returns true when sent, false when silenced or no output.
 bool sendToSpeakers(const std::vector<Note>& notes, double nowMs);
 
+// The text of tracks/<name>.trk, looked for where open_tracker looks; false when there is none.
+bool trackText(const std::string& name, std::string& text);
+
 // A tap on MIDI input, asked first for every message; true means it used the message
 // (the desk mosh plays drum notes and two controllers while it runs).
 void setMidiTap(bool (*fn)(const std::vector<uint8_t>&));

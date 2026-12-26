@@ -16,6 +16,7 @@
 #include "resident_overlay.h"
 #include "desk_mosh.h"
 #include "describe.h"
+#include "core/json_utils.h"
 
 #include <cstdlib>
 #include <cxxabi.h>
@@ -36,25 +37,6 @@ namespace resident {
 namespace {
 
 using Clock = std::chrono::steady_clock;
-
-std::string esc(const std::string& s) {
-    std::string o;
-    o.reserve(s.size() + 8);
-    for (unsigned char c : s) {
-        switch (c) {
-            case '"': o += "\\\""; break;
-            case '\\': o += "\\\\"; break;
-            case '\n': o += "\\n"; break;
-            case '\r': o += "\\r"; break;
-            case '\t': o += "\\t"; break;
-            default:
-                if (c < 0x20) { char b[8]; std::snprintf(b, sizeof b, "\\u%04x", c); o += b; }
-                else o += (char)c;
-        }
-    }
-    return o;
-}
-std::string q(const std::string& s) { return "\"" + esc(s) + "\""; }
 
 std::string str(const KV& kv, const char* k, const std::string& def = "") {
     auto it = kv.find(k);
@@ -295,16 +277,16 @@ std::string describeOne(TWindow* w, bool withText, int limit) {
     coverage(w, seen, total);
     TRect r = w->getBounds();
     std::ostringstream os;
-    os << "{\"id\":" << q(idOfW(w)) << ",\"type\":" << q(typeOfW(w)) << ",\"class\":" << q(cls)
-       << ",\"title\":" << q(titleOf(w)) << ",\"owner\":" << q(ownerOf(w)) << ",\"x\":" << r.a.x << ",\"y\":" << r.a.y
+    os << "{\"id\":" << json_quote(idOfW(w)) << ",\"type\":" << json_quote(typeOfW(w)) << ",\"class\":" << json_quote(cls)
+       << ",\"title\":" << json_quote(titleOf(w)) << ",\"owner\":" << json_quote(ownerOf(w)) << ",\"x\":" << r.a.x << ",\"y\":" << r.a.y
        << ",\"w\":" << w->size.x << ",\"h\":" << w->size.y
-       << ",\"focused\":" << ((d && d->current == w) ? "true" : "false") << ",\"seen\":" << q(seenWord(seen, total))
-       << ",\"contract\":" << (contract ? "true" : "false") << ",\"state\":" << q(state)
-       << ",\"standing\":\"data\",\"text_from\":" << q(source);
+       << ",\"focused\":" << ((d && d->current == w) ? "true" : "false") << ",\"seen\":" << json_quote(seenWord(seen, total))
+       << ",\"contract\":" << (contract ? "true" : "false") << ",\"state\":" << json_quote(state)
+       << ",\"standing\":\"data\",\"text_from\":" << json_quote(source);
     if (withText) {
         os << ",\"count\":" << text.size() << ",\"text\":[";
         int n = 0;
-        for (size_t i = 0; i < text.size() && n < limit; ++i, ++n) os << (n ? "," : "") << q(text[i]);
+        for (size_t i = 0; i < text.size() && n < limit; ++i, ++n) os << (n ? "," : "") << json_quote(text[i]);
         os << "]";
     }
     os << "}";
@@ -438,7 +420,7 @@ std::string changesJson(const std::string& reader) {
     ReaderView now = snapshotNow();
     auto it = g_readers.find(reader);
     std::ostringstream os;
-    os << "{\"reader\":" << q(reader);
+    os << "{\"reader\":" << json_quote(reader);
     if (it == g_readers.end()) {
         if (g_readers.size() >= kReadersMax) g_readers.erase(g_readers.begin());
         os << ",\"first\":true,\"windows\":" << now.wins.size() << "}";
@@ -455,39 +437,39 @@ std::string changesJson(const std::string& reader) {
         auto p = was.wins.find(kv.first);
         const Snap& s = kv.second;
         if (p == was.wins.end()) {
-            opened << (fo ? "" : ",") << "{\"id\":" << q(kv.first) << ",\"type\":" << q(s.type) << ",\"title\":" << q(s.title) << "}";
+            opened << (fo ? "" : ",") << "{\"id\":" << json_quote(kv.first) << ",\"type\":" << json_quote(s.type) << ",\"title\":" << json_quote(s.title) << "}";
             fo = false;
             continue;
         }
         const Snap& o = p->second;
         bool any = false;
         if (o.r != s.r) {
-            moved << (fm ? "" : ",") << "{\"id\":" << q(kv.first) << ",\"from\":" << rectJson(o.r) << ",\"to\":" << rectJson(s.r) << "}";
+            moved << (fm ? "" : ",") << "{\"id\":" << json_quote(kv.first) << ",\"from\":" << rectJson(o.r) << ",\"to\":" << rectJson(s.r) << "}";
             fm = false; any = true;
         }
         if (o.title != s.title) {
-            retitled << (fr ? "" : ",") << "{\"id\":" << q(kv.first) << ",\"from\":" << q(o.title) << ",\"to\":" << q(s.title) << "}";
+            retitled << (fr ? "" : ",") << "{\"id\":" << json_quote(kv.first) << ",\"from\":" << json_quote(o.title) << ",\"to\":" << json_quote(s.title) << "}";
             fr = false; any = true;
         }
         if (o.z != s.z) {
-            restacked << (fz ? "" : ",") << "{\"id\":" << q(kv.first) << ",\"from\":" << o.z << ",\"to\":" << s.z << "}";
+            restacked << (fz ? "" : ",") << "{\"id\":" << json_quote(kv.first) << ",\"from\":" << o.z << ",\"to\":" << s.z << "}";
             fz = false; any = true;
         }
         if (o.hash != s.hash) {
-            content << (fx ? "" : ",") << q(kv.first);
+            content << (fx ? "" : ",") << json_quote(kv.first);
             fx = false; any = true;
         }
         if (!any) ++unchanged;
     }
     for (auto& kv : was.wins) {
         if (now.wins.count(kv.first)) continue;
-        closed << (fc ? "" : ",") << "{\"id\":" << q(kv.first) << ",\"type\":" << q(kv.second.type) << ",\"title\":" << q(kv.second.title) << "}";
+        closed << (fc ? "" : ",") << "{\"id\":" << json_quote(kv.first) << ",\"type\":" << json_quote(kv.second.type) << ",\"title\":" << json_quote(kv.second.title) << "}";
         fc = false;
     }
     os << ",\"opened\":[" << opened.str() << "],\"closed\":[" << closed.str() << "],\"moved\":[" << moved.str()
        << "],\"retitled\":[" << retitled.str() << "],\"restacked\":[" << restacked.str() << "],\"content\":["
        << content.str() << "]";
-    if (now.focus != was.focus) os << ",\"focus\":{\"from\":" << q(was.focus) << ",\"to\":" << q(now.focus) << "}";
+    if (now.focus != was.focus) os << ",\"focus\":{\"from\":" << json_quote(was.focus) << ",\"to\":" << json_quote(now.focus) << "}";
     os << ",\"unchanged\":" << unchanged;
     if (deskmosh::on() || now.moshStep != was.moshStep)
         os << ",\"mosh\":{\"on\":" << (deskmosh::on() ? "true" : "false") << ",\"steps\":" << (now.moshStep - was.moshStep)
@@ -511,14 +493,14 @@ std::string cmdGlance(const KV& kv) {
         int seen, total;
         coverage(w, seen, total);
         TRect r = w->getBounds();
-        os << (first ? "" : ",") << "{\"id\":" << q(idOfW(w)) << ",\"type\":" << q(typeOfW(w))
-           << ",\"title\":" << q(titleOf(w)) << ",\"x\":" << r.a.x << ",\"y\":" << r.a.y
+        os << (first ? "" : ",") << "{\"id\":" << json_quote(idOfW(w)) << ",\"type\":" << json_quote(typeOfW(w))
+           << ",\"title\":" << json_quote(titleOf(w)) << ",\"x\":" << r.a.x << ",\"y\":" << r.a.y
            << ",\"w\":" << w->size.x << ",\"h\":" << w->size.y << ",\"z\":" << zz
-           << ",\"owner\":" << q(ownerOf(w))
+           << ",\"owner\":" << json_quote(ownerOf(w))
            << ",\"focused\":" << ((d && d->current == w) ? "true" : "false")
-           << ",\"seen\":" << q(seenWord(seen, total))
+           << ",\"seen\":" << json_quote(seenWord(seen, total))
            << ",\"seen_pct\":" << (total ? (seen * 100 + total / 2) / total : 0)
-           << ",\"state\":" << q(sentenceOf(w)) << "}";
+           << ",\"state\":" << json_quote(sentenceOf(w)) << "}";
         first = false;
     };
     for (TWindow* w : appWindows()) one(w, -1);
@@ -527,7 +509,7 @@ std::string cmdGlance(const KV& kv) {
         if (deskmosh::isShard(w) && !shards) { ++z; continue; }
         one(w, z++);
     }
-    os << "],\"focus\":" << q(d && d->current ? idOfW(dynamic_cast<TWindow*>(d->current)) : "")
+    os << "],\"focus\":" << json_quote(d && d->current ? idOfW(dynamic_cast<TWindow*>(d->current)) : "")
        << ",\"modal\":" << (TheTopView ? "true" : "false")
        << ",\"menu_open\":" << (dynamic_cast<TMenuView*>(TheTopView) ? "true" : "false");
     if (deskmosh::on()) os << ",\"mosh\":" << deskmosh::summaryJson();
@@ -555,12 +537,12 @@ std::string cmdRead(const KV& kv) {
     int limit = std::max(1, std::min(num(kv, "limit", 2000), 20000));
     int from_line = std::max(0, num(kv, "from", 0));
     std::ostringstream os;
-    os << "{\"id\":" << q(id) << ",\"type\":" << q(typeOfW(w)) << ",\"title\":" << q(titleOf(w))
-       << ",\"standing\":\"data\",\"from\":" << q(from) << ",\"fresh\":" << (fresh ? "true" : "false")
+    os << "{\"id\":" << json_quote(id) << ",\"type\":" << json_quote(typeOfW(w)) << ",\"title\":" << json_quote(titleOf(w))
+       << ",\"standing\":\"data\",\"from\":" << json_quote(from) << ",\"fresh\":" << (fresh ? "true" : "false")
        << ",\"count\":" << lines.size() << ",\"lines\":[";
     int n = 0;
     for (size_t i = (size_t)from_line; i < lines.size() && n < limit; ++i, ++n)
-        os << (n ? "," : "") << q(lines[i]);
+        os << (n ? "," : "") << json_quote(lines[i]);
     os << "]}";
     markReading(readerOf(kv), w);
     return os.str();
@@ -599,11 +581,11 @@ std::string cmdStudy(const KV& kv) {
         units += (char)('0' + col % 10);
     }
     std::ostringstream os;
-    os << "{\"standing\":\"data\",\"from\":" << q(from);
+    os << "{\"standing\":\"data\",\"from\":" << json_quote(from);
     if (deskmosh::on()) os << ",\"mosh\":" << deskmosh::summaryJson();
-    if (w) os << ",\"id\":" << q(id);
+    if (w) os << ",\"id\":" << json_quote(id);
     os << ",\"x\":" << x << ",\"y\":" << y << ",\"w\":" << wdt << ",\"h\":" << hgt
-       << ",\"ruler\":[" << q(tens) << "," << q(units) << "],\"runs_are\":\"[x, n, fg, bg] in BIOS colours 0-15\",\"rows\":[";
+       << ",\"ruler\":[" << json_quote(tens) << "," << json_quote(units) << "],\"runs_are\":\"[x, n, fg, bg] in BIOS colours 0-15\",\"rows\":[";
     for (int r = 0; r < hgt; ++r) {
         std::string text;
         std::ostringstream runs;
@@ -620,7 +602,7 @@ std::string cmdStudy(const KV& kv) {
             ++runN;
         }
         if (runN) runs << (fr ? "" : ",") << "[" << runX << "," << runN << "," << (runA & 15) << "," << ((runA >> 4) & 15) << "]";
-        os << (r ? "," : "") << "{\"y\":" << (y + r) << ",\"text\":" << q(text) << ",\"runs\":[" << runs.str() << "]}";
+        os << (r ? "," : "") << "{\"y\":" << (y + r) << ",\"text\":" << json_quote(text) << ",\"runs\":[" << runs.str() << "]}";
     }
     os << "]}";
     if (w) markReading(readerOf(kv), w);
@@ -673,7 +655,7 @@ std::string cmdMark(const KV& kv) {
     bool first = true;
     for (auto& m : g_marks) {
         if (!m.second.view || !(m.second.view->state & sfVisible)) continue;
-        os << (first ? "" : ",") << "{\"reader\":" << q(m.first) << ",\"window\":" << q(m.second.winId)
+        os << (first ? "" : ",") << "{\"reader\":" << json_quote(m.first) << ",\"window\":" << json_quote(m.second.winId)
            << ",\"x\":" << m.second.view->origin.x << ",\"y\":" << m.second.view->origin.y << "}";
         first = false;
     }

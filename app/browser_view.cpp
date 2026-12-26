@@ -6,43 +6,30 @@
 /*---------------------------------------------------------*/
 
 #include "browser_view.h"
-#include "text_wrap.h"
+#include "core/json_utils.h"
 
-#define Uses_TKeys
-#define Uses_TDrawBuffer
-#define Uses_TColorAttr
-#define Uses_MsgBox
-#define Uses_TWindow
-#define Uses_TFrame
 #define Uses_TInputLine
 #define Uses_TDialog
 #define Uses_TButton
 #define Uses_TLabel
-#define Uses_TStaticText
 #define Uses_THardwareInfo
 #define Uses_TProgram
 #define Uses_TDeskTop
 #define Uses_TText
 #include <tvision/tv.h>
 
-#include <cstdio>
-#include <cstring>
 #include <sstream>
 #include <algorithm>
 #include <array>
 #include <set>
-#include <fcntl.h>
-#include <unistd.h>
 
 /*---------------------------------------------------------*/
 /*  TBrowserContentView Implementation                     */
 /*---------------------------------------------------------*/
 
 TBrowserContentView::TBrowserContentView(const TRect& bounds, TScrollBar* hScroll, TScrollBar* vScroll)
-    : TScroller(bounds, hScroll, vScroll)
+    : LinePane(bounds, hScroll, vScroll)
 {
-    growMode = gfGrowHiX | gfGrowHiY;
-    options |= ofSelectable;
 }
 
 namespace {
@@ -267,74 +254,25 @@ static std::string flattenMarkdownLinks(const std::string &in) {
 } // namespace
 
 void TBrowserContentView::draw() {
-    TDrawBuffer buf;
-    TColorAttr normalColor = getColor(1);
-
-    int totalLines = static_cast<int>(styledLines.size());
-
-    for (int y = 0; y < size.y; y++) {
-        int lineIdx = delta.y + y;
+    ww::paintRows(*this, delta.y, (int) styledLines.size(), getColor(1), [this](int i, TDrawBuffer& b) {
         int x = 0;
-
-        buf.moveChar(0, ' ', normalColor, size.x);
-
-        if (lineIdx >= 0 && lineIdx < totalLines) {
-            const auto &line = styledLines[lineIdx];
-            for (const auto &seg : line.segs) {
-                if (x >= size.x) break;
-                buf.moveStr((ushort) x, TStringView(seg.text.data(), seg.text.size()), seg.attr);
-                x += (int) TText::width(TStringView(seg.text.data(), seg.text.size()));
-            }
+        for (const auto &seg : styledLines[i].segs) {
+            if (x >= size.x) break;
+            b.moveStr((ushort) x, seg.text, seg.attr);
+            x += (int) TText::width(seg.text);
         }
-
-        writeLine(0, y, size.x, 1, buf);
-    }
-}
-
-void TBrowserContentView::changeBounds(const TRect& bounds) {
-    TScroller::changeBounds(bounds);
-    rebuildWrappedLines();
+    });
 }
 
 void TBrowserContentView::setContent(const std::vector<std::string>& newLines) {
     sourceLines = newLines;
-    rebuildWrappedLines();
-    scrollTo(0, 0);
+    rebuild();
+    scrollToTop();
     drawView();
 }
 
 void TBrowserContentView::clear() {
-    sourceLines.clear();
-    styledLines.clear();
-    scrollTo(0, 0);
-    setLimit(size.x, 0);
-    drawView();
-}
-
-void TBrowserContentView::scrollToTop() {
-    scrollTo(0, 0);
-}
-
-void TBrowserContentView::scrollLineUp() {
-    int newY = std::max(0, delta.y - 1);
-    scrollTo(delta.x, newY);
-}
-
-void TBrowserContentView::scrollLineDown() {
-    int maxY = std::max(0, limit.y - size.y);
-    int newY = std::min(maxY, delta.y + 1);
-    scrollTo(delta.x, newY);
-}
-
-void TBrowserContentView::scrollPageUp() {
-    int newY = std::max(0, delta.y - size.y);
-    scrollTo(delta.x, newY);
-}
-
-void TBrowserContentView::scrollPageDown() {
-    int maxY = std::max(0, limit.y - size.y);
-    int newY = std::min(maxY, delta.y + size.y);
-    scrollTo(delta.x, newY);
+    setContent({});
 }
 
 std::string TBrowserContentView::getPlainText() const {
@@ -347,17 +285,11 @@ std::string TBrowserContentView::getPlainText() const {
     return out;
 }
 
-void TBrowserContentView::rebuildWrappedLines() {
+void TBrowserContentView::rebuild() {
     styledLines.clear();
-    for (const auto& line : sourceLines) {
-        styledLines.push_back(parseAnsiLine(line, getColor(1)));
-    }
-    setLimit(size.x, static_cast<int>(styledLines.size()));
-    if (vScrollBar)
-        vScrollBar->drawView();
+    for (const auto& line : sourceLines) styledLines.push_back(parseAnsiLine(line, getColor(1)));
+    setLineCount(styledLines.size());
 }
-
-// Word wrapping now uses shared wrapText() from text_wrap.h
 
 /*---------------------------------------------------------*/
 /*  TBrowserWindow Implementation                          */
@@ -439,28 +371,11 @@ void TBrowserWindow::handleEvent(TEvent& event) {
         }
     }
 
-    if (event.what == evKeyDown) {
+    if (event.what == evKeyDown && contentView->scrollKey(event.keyDown.keyCode)) {
+        clearEvent(event);
+        drawView();
+    } else if (event.what == evKeyDown) {
         switch (event.keyDown.keyCode) {
-            case kbUp:
-                if (contentView) contentView->scrollLineUp();
-                clearEvent(event);
-                break;
-            case kbDown:
-                if (contentView) contentView->scrollLineDown();
-                clearEvent(event);
-                break;
-            case kbPgUp:
-                if (contentView) contentView->scrollPageUp();
-                clearEvent(event);
-                break;
-            case kbPgDn:
-                if (contentView) contentView->scrollPageDown();
-                clearEvent(event);
-                break;
-            case kbHome:
-                if (contentView) contentView->scrollToTop();
-                clearEvent(event);
-                break;
             case kbCtrlIns:
                 copyPageToClipboard();
                 clearEvent(event);
@@ -475,18 +390,16 @@ void TBrowserWindow::handleEvent(TEvent& event) {
                         clearEvent(event);
                         break;
                     case 'b':
-                        navigateBack();
+                        navigate(-1);
                         clearEvent(event);
                         break;
                     case 'f':
-                        navigateForward();
+                        navigate(1);
                         clearEvent(event);
                         break;
                     case 'r':
                     case 'R':
-                        if (!currentUrl.empty()) {
-                            fetchUrl(currentUrl);
-                        }
+                        if (!currentUrl.empty()) fetchUrl(currentUrl);
                         clearEvent(event);
                         break;
                     case 'i':
@@ -653,117 +566,62 @@ void TBrowserWindow::promptForUrl() {
 }
 
 void TBrowserWindow::fetchUrl(const std::string& url) {
-    cancelFetch();
     pushHistory(url);
+    load(url);
+}
+
+// Asks the Python API server for the page; pollFetch() takes the answer.
+void TBrowserWindow::load(const std::string& url) {
+    cancelFetch();
     currentUrl = url;
     fetchState = Fetching;
     pageTitle.clear();
     errorMessage.clear();
-    if (contentView) contentView->clear();
-    startFetch(url);
+    contentView->clear();
+
+    const int width = contentView->size.x > 0 ? std::max(20, (int) contentView->size.x) : 80;
+    const std::string body = "{\"url\":\"" + json_escape(url) + "\",\"reader\":\"trafilatura\",\"format\":\"tui_bundle\","
+                             "\"images\":\"" + imageMode + "\",\"width\":" + std::to_string(width) + "}";
+    if (fetch.start("curl -s -X POST http://127.0.0.1:8089/browser/fetch_ext -H 'Content-Type: application/json' -d " +
+                    shell_quote(body) + " 2>/dev/null")) {
+        startPollTimer();
+    } else {
+        fetchState = Error;
+        errorMessage = "Failed to start fetch";
+    }
     drawView();
 }
 
-void TBrowserWindow::startFetch(const std::string& url) {
-    // Build curl command to call Python API server
-    // Escape the URL for shell safety (basic escaping of single quotes)
-    std::string escapedUrl = url;
-    std::string::size_type pos = 0;
-    while ((pos = escapedUrl.find('\'', pos)) != std::string::npos) {
-        escapedUrl.replace(pos, 1, "'\\''");
-        pos += 4;
-    }
-
-    int targetWidth = 80;
-    if (contentView && contentView->size.x > 0)
-        targetWidth = std::max(20, (int)contentView->size.x);
-
-    std::string cmd = "curl -s -X POST http://127.0.0.1:8089/browser/fetch_ext "
-                      "-H 'Content-Type: application/json' "
-                      "-d '{\"url\":\"" + escapedUrl + "\","
-                      "\"reader\":\"trafilatura\","
-                      "\"format\":\"tui_bundle\","
-                      "\"images\":\"" + imageMode + "\","
-                      "\"width\":" + std::to_string(targetWidth) + "}' 2>/dev/null";
-
-    fetchPipe = popen(cmd.c_str(), "r");
-    if (!fetchPipe) {
-        fetchState = Error;
-        errorMessage = "Failed to start fetch";
-        drawView();
-        return;
-    }
-
-    // Set non-blocking
-    int fd = fileno(fetchPipe);
-    int flags = fcntl(fd, F_GETFL, 0);
-    fcntl(fd, F_SETFL, flags | O_NONBLOCK);
-
-    fetchBuffer.clear();
-    startPollTimer();
-}
-
 void TBrowserWindow::pollFetch() {
-    if (!fetchPipe) return;
-
-    char buf[4096];
-    while (true) {
-        ssize_t n = ::read(fileno(fetchPipe), buf, sizeof(buf) - 1);
-        if (n > 0) {
-            buf[n] = '\0';
-            fetchBuffer.append(buf, n);
-        } else if (n == 0) {
-            // EOF
-            finishFetch();
-            return;
-        } else {
-            // EAGAIN or error
-            if (errno == EAGAIN || errno == EWOULDBLOCK) {
-                return;  // No data yet, try again on next timer
-            }
-            // Real error
-            finishFetch();
-            return;
-        }
-    }
+    if (fetch.finished()) finishFetch();
 }
 
 void TBrowserWindow::finishFetch() {
     stopPollTimer();
-    if (fetchPipe) {
-        int status = pclose(fetchPipe);
-        fetchPipe = nullptr;
+    const std::string& answer = fetch.output;
+    auto fail = [this](const std::string& why) {
+        fetchState = Error;
+        errorMessage = why;
+        contentView->clear();
+        drawView();
+    };
+    if (fetch.status != 0 || answer.empty()) return fail("Fetch failed (API server running?)");
 
-        if (status != 0 || fetchBuffer.empty()) {
-            fetchState = Error;
-            errorMessage = "Fetch failed (API server running?)";
-            if (contentView) contentView->clear();
-            drawView();
-            return;
-        }
+    const std::string tuiText = json_string_field(answer, "tui_text");
+    const std::string plain = json_string_field(answer, "markdown");
+    const std::string markdown = tuiText.empty() ? plain : tuiText;
+    latestMarkdown = plain.empty() ? markdown : plain;
+    latestImageUrls.clear();
+    std::set<std::string> seen;
+    for (size_t at = 0; at != std::string::npos;) {
+        const std::string image = json_string_field(answer, "source_url", at, &at);
+        if (!image.empty() && seen.insert(image).second) latestImageUrls.push_back(image);
     }
-
-    // Parse JSON response — extract markdown and title
-    std::string tuiText = extractJsonStringField(fetchBuffer, "tui_text");
-    std::string markdownField = extractJsonStringField(fetchBuffer, "markdown");
-    std::string markdown = tuiText.empty() ? markdownField : tuiText;
-    latestMarkdown = markdownField.empty() ? markdown : markdownField;
-    refreshCopyPayload(fetchBuffer);
-    pageTitle = extractJsonStringField(fetchBuffer, "title");
+    pageTitle = json_string_field(answer, "title");
 
     if (markdown.empty() && pageTitle.empty()) {
-        // Check for error in response
-        std::string detail = extractJsonStringField(fetchBuffer, "detail");
-        if (!detail.empty()) {
-            fetchState = Error;
-            errorMessage = detail;
-        } else {
-            fetchState = Error;
-            errorMessage = "Empty response from API";
-        }
-        if (contentView) contentView->clear();
-        drawView();
-        return;
+        const std::string detail = json_string_field(answer, "detail");
+        return fail(detail.empty() ? "Empty response from API" : detail);
     }
 
     // Split markdown into lines
@@ -776,10 +634,7 @@ void TBrowserWindow::finishFetch() {
         lines.push_back(line);
     }
 
-    if (contentView) {
-        contentView->setContent(lines);
-    }
-
+    contentView->setContent(lines);
     fetchState = Ready;
 
     // Update window title
@@ -796,11 +651,7 @@ void TBrowserWindow::finishFetch() {
 
 void TBrowserWindow::cancelFetch() {
     stopPollTimer();
-    if (fetchPipe) {
-        pclose(fetchPipe);
-        fetchPipe = nullptr;
-    }
-    fetchBuffer.clear();
+    fetch.stop();
 }
 
 void TBrowserWindow::startPollTimer() {
@@ -824,28 +675,11 @@ void TBrowserWindow::pushHistory(const std::string& url) {
     historyIndex = static_cast<int>(urlHistory.size()) - 1;
 }
 
-void TBrowserWindow::navigateBack() {
-    if (historyIndex <= 0) return;
-    historyIndex--;
-    currentUrl = urlHistory[historyIndex];
-    fetchState = Fetching;
-    pageTitle.clear();
-    errorMessage.clear();
-    if (contentView) contentView->clear();
-    startFetch(currentUrl);
-    drawView();
-}
-
-void TBrowserWindow::navigateForward() {
-    if (historyIndex >= static_cast<int>(urlHistory.size()) - 1) return;
-    historyIndex++;
-    currentUrl = urlHistory[historyIndex];
-    fetchState = Fetching;
-    pageTitle.clear();
-    errorMessage.clear();
-    if (contentView) contentView->clear();
-    startFetch(currentUrl);
-    drawView();
+void TBrowserWindow::navigate(int step) {
+    const int to = historyIndex + step;
+    if (to < 0 || to >= static_cast<int>(urlHistory.size())) return;
+    historyIndex = to;
+    load(urlHistory[to]);
 }
 
 void TBrowserWindow::cycleImageMode() {
@@ -858,178 +692,8 @@ void TBrowserWindow::cycleImageMode() {
     else
         imageMode = "none";
 
-    if (!currentUrl.empty()) {
-        fetchState = Fetching;
-        pageTitle.clear();
-        errorMessage.clear();
-        if (contentView) contentView->clear();
-        startFetch(currentUrl);
-    }
+    if (!currentUrl.empty()) load(currentUrl);
     drawView();
-}
-
-// Encode a Unicode codepoint as UTF-8 bytes
-static void appendUtf8(std::string& out, uint32_t cp) {
-    if (cp < 0x80) {
-        out.push_back(static_cast<char>(cp));
-    } else if (cp < 0x800) {
-        out.push_back(static_cast<char>(0xC0 | (cp >> 6)));
-        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
-    } else if (cp < 0x10000) {
-        out.push_back(static_cast<char>(0xE0 | (cp >> 12)));
-        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
-        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
-    } else if (cp < 0x110000) {
-        out.push_back(static_cast<char>(0xF0 | (cp >> 18)));
-        out.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
-        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
-        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
-    }
-}
-
-// Parse a 4-digit hex value from a string at position pos
-static uint16_t parseHex4(const std::string& s, size_t pos) {
-    uint16_t val = 0;
-    for (int j = 0; j < 4 && pos + j < s.size(); ++j) {
-        char h = s[pos + j];
-        val <<= 4;
-        if (h >= '0' && h <= '9') val |= (h - '0');
-        else if (h >= 'a' && h <= 'f') val |= (h - 'a' + 10);
-        else if (h >= 'A' && h <= 'F') val |= (h - 'A' + 10);
-    }
-    return val;
-}
-
-// Reuse the extractJsonStringField pattern from claude_code_sdk_provider.cpp
-// Extended with \uXXXX Unicode escape handling for proper UTF-8 output
-std::string TBrowserWindow::extractJsonStringField(const std::string& json, const std::string& key) {
-    const std::string pattern = "\"" + key + "\":\"";
-    size_t pos = json.find(pattern);
-    if (pos == std::string::npos)
-        return "";
-    pos += pattern.size();
-    std::string out;
-    bool escape = false;
-    for (size_t i = pos; i < json.size(); ++i) {
-        char c = json[i];
-        if (escape) {
-            switch (c) {
-                case '\\': out.push_back('\\'); break;
-                case '"':  out.push_back('"'); break;
-                case '/':  out.push_back('/'); break;
-                case 'n':  out.push_back('\n'); break;
-                case 'r':  out.push_back('\r'); break;
-                case 't':  out.push_back('\t'); break;
-                case 'u': {
-                    // \uXXXX Unicode escape
-                    if (i + 4 < json.size()) {
-                        uint16_t hi = parseHex4(json, i + 1);
-                        i += 4;
-                        // Check for surrogate pair: \uD800-\uDBFF followed by \uDC00-\uDFFF
-                        if (hi >= 0xD800 && hi <= 0xDBFF && i + 2 < json.size()
-                            && json[i + 1] == '\\' && json[i + 2] == 'u' && i + 6 < json.size()) {
-                            uint16_t lo = parseHex4(json, i + 3);
-                            if (lo >= 0xDC00 && lo <= 0xDFFF) {
-                                uint32_t cp = 0x10000 + ((uint32_t)(hi - 0xD800) << 10) + (lo - 0xDC00);
-                                appendUtf8(out, cp);
-                                i += 6;  // Skip \uXXXX of low surrogate
-                            } else {
-                                appendUtf8(out, hi);
-                            }
-                        } else {
-                            appendUtf8(out, hi);
-                        }
-                    }
-                    break;
-                }
-                default:   out.push_back(c); break;
-            }
-            escape = false;
-            continue;
-        }
-        if (c == '\\') {
-            escape = true;
-            continue;
-        }
-        if (c == '"') {
-            break;
-        }
-        out.push_back(c);
-    }
-    return out;
-}
-
-std::vector<std::string> TBrowserWindow::extractJsonStringValues(const std::string& json, const std::string& key) {
-    std::vector<std::string> out;
-    const std::string pattern = "\"" + key + "\":\"";
-    size_t pos = 0;
-    while (true) {
-        pos = json.find(pattern, pos);
-        if (pos == std::string::npos)
-            break;
-        pos += pattern.size();
-        std::string value;
-        bool escape = false;
-        size_t i = pos;
-        for (; i < json.size(); ++i) {
-            char c = json[i];
-            if (escape) {
-                switch (c) {
-                    case '\\': value.push_back('\\'); break;
-                    case '"':  value.push_back('"'); break;
-                    case '/':  value.push_back('/'); break;
-                    case 'n':  value.push_back('\n'); break;
-                    case 'r':  value.push_back('\r'); break;
-                    case 't':  value.push_back('\t'); break;
-                    case 'u': {
-                        if (i + 4 < json.size()) {
-                            uint16_t hi = parseHex4(json, i + 1);
-                            i += 4;
-                            if (hi >= 0xD800 && hi <= 0xDBFF && i + 2 < json.size()
-                                && json[i + 1] == '\\' && json[i + 2] == 'u' && i + 6 < json.size()) {
-                                uint16_t lo = parseHex4(json, i + 3);
-                                if (lo >= 0xDC00 && lo <= 0xDFFF) {
-                                    uint32_t cp = 0x10000 + ((uint32_t)(hi - 0xD800) << 10) + (lo - 0xDC00);
-                                    appendUtf8(value, cp);
-                                    i += 6;
-                                } else {
-                                    appendUtf8(value, hi);
-                                }
-                            } else {
-                                appendUtf8(value, hi);
-                            }
-                        }
-                        break;
-                    }
-                    default: value.push_back(c); break;
-                }
-                escape = false;
-                continue;
-            }
-            if (c == '\\') {
-                escape = true;
-                continue;
-            }
-            if (c == '"')
-                break;
-            value.push_back(c);
-        }
-        if (!value.empty())
-            out.push_back(value);
-        pos = i + 1;
-    }
-    return out;
-}
-
-void TBrowserWindow::refreshCopyPayload(const std::string& rawJson) {
-    latestImageUrls.clear();
-    std::set<std::string> seen;
-    for (const auto &url : extractJsonStringValues(rawJson, "source_url")) {
-        if (url.empty())
-            continue;
-        if (seen.insert(url).second)
-            latestImageUrls.push_back(url);
-    }
 }
 
 // Factory function

@@ -33,4 +33,4 @@ under 4 sentences.
 This room requires a running PartyKit server.
 Set partykit_server to your deployed PartyKit URL before use.
 For local testing: replace partykit_server with http://localhost:1999
-and run `npx partykit dev` in the partykit/ directory.
+and run `npm run dev` in the partykit/ directory.

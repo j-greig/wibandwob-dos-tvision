@@ -7,7 +7,7 @@ registration shim keeps the Python-side browser contract tests honest and
 preserves the historical import surface used by older suites.
 """
 
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict
 
 from .ipc_client import send_cmd
 

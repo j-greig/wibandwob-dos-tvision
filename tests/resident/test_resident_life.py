@@ -22,17 +22,11 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(__file__))
-from resident_lib import Desk, Results  # noqa: E402
+from resident_lib import Desk, Results, no_model_env, run_suite, wait  # noqa: E402
 
 R = Results()
 NAME = os.environ.get("LIFE_TEST_NAME", "lifetest")
 HOME = f"/tmp/wibwob_{NAME}.self"
-
-
-def no_model_env():
-    path = ":".join(p for p in os.environ.get("PATH", "").split(":")
-                    if not os.path.exists(os.path.join(p, "claude")))
-    return {"PATH": path, "ANTHROPIC_API_KEY": ""}
 
 
 def desk(name=None, **env):
@@ -60,16 +54,6 @@ def glance(d):
 
 def of_type(d, t):
     return [w for w in glance(d) if w["type"] == t]
-
-
-def wait(cond, timeout=8.0, step=0.1):
-    t0 = time.time()
-    while time.time() - t0 < timeout:
-        v = cond()
-        if v:
-            return v
-        time.sleep(step)
-    return None
 
 
 def boot_done(d):
@@ -577,14 +561,6 @@ def group_mind():
 
 # ---------------------------------------------------------------- the waking key once; LOG.TXT saves; pages at quit
 
-def console_menu(d, letter):
-    d.person_keys("M-t")
-    time.sleep(0.3)
-    d.person_keys("s")
-    time.sleep(0.3)
-    d.person_keys(letter)
-
-
 def group_fixes():
     print("fixes: the waking key is logged once; LOG.TXT edited in the editor saves back; a page open at quit is signed")
     fresh_home()
@@ -610,7 +586,7 @@ def group_fixes():
         d.person_text("z")
         wait(lambda: not of_type(d, "boot"))
 
-        console_menu(d, "o")
+        d.console_menu("o")
         ed = wait(lambda: [w for w in glance(d) if w["title"] == "LOG.TXT"])
         R.check(bool(ed) and ed[0]["focused"], "Tools > Residents > Logbook opens LOG.TXT for the person")
         d.person_type("EDITED ")
@@ -626,7 +602,7 @@ def group_fixes():
         R.check(any(a["what"].startswith("edited LOG.TXT in the editor") and a["actor"] == "person"
                     for a in d.j("acts")["acts"]), "the save is the person's act")
 
-        console_menu(d, "g")
+        d.console_menu("g")
         R.check(wait(lambda: [x for x in glance(d) if x["title"] == "SIGN THE GUESTBOOK"]), "a sign page is open")
         d.person_type("left at quit")
         time.sleep(0.3)
@@ -696,7 +672,7 @@ def group_own():
     try:
         d.j("create_window", type="text_editor", x=4, y=3, w=40, h=10, title="Alpha", **as_res("wib"))
         R.check(d.j("resident_own_time")["own"]["on"] is False, "no resident has time of its own at start")
-        console_menu(d, "t")
+        d.console_menu("t")
         own = wait(lambda: of_type(d, "own_time"))
         R.check(bool(own) and own[0]["owner"] == "wib" and own[0]["title"] == "WIB'S OWN TIME",
                 "Tools > Residents > Time of their own gives Wib a window of its own")
@@ -816,7 +792,7 @@ def group_tools():
             R.check(want in rr["error"], f"{nm}: stopped with '{want}' ({rr['error']!r})")
         R.check(not [w for w in glance(d) if w["type"] == "terminal"] and len(glance(d)) == n0 + 3 and d.alive(),
                 "no terminal opened and the desk is still running")
-        console_menu(d, "p")
+        d.console_menu("p")
         lw = wait(lambda: of_type(d, "tool_list"))
         R.check(bool(lw) and any("CLOCK.BAS" in l and "by wob" in l for l in d.j("look_read", id=lw[0]["id"])["lines"]),
                 "Tools > Residents > Their programs lists the tools with their authors")
@@ -908,7 +884,7 @@ def group_film():
         R.check(ev and all(e[1] == "o" for e in ev) and all(ev[i][0] <= ev[i + 1][0] for i in range(len(ev) - 1)),
                 f"{len(ev)} output events in time order")
         R.check(ev and "Plans" in ev[-1][2] and "hi there" in ev[-1][2], "its last frame shows the desk at the end")
-        console_menu(d, "f")
+        d.console_menu("f")
         R.check(wait(lambda: len(of_type(d, "film")) == 2), "Tools > Residents > Film of the last waking opens another")
     finally:
         d.stop()
@@ -1107,7 +1083,7 @@ def group_door():
         R.check(g["name"] == "bob" and g["lines"][0] == "thank you for the desk", "a visitor that leaves signs with its own words")
         c = d.j("door_enter", name="cid", actor="cid", source="visitor")
         R.check(d.ipc("door_show", name="cid", actor="v3", source="visitor").startswith("err refused"), "a visitor cannot show another the door")
-        console_menu(d, "i")
+        d.console_menu("i")
         dw = wait(lambda: of_type(d, "door"))
         R.check(bool(dw) and any("cid" in l for l in d.j("look_read", id=dw[0]["id"])["lines"]), "Tools > Residents > Who is in shows cid")
         d.person_text("1")
@@ -1129,7 +1105,7 @@ def group_panel():
         d.person_text("z")
         wait(lambda: not of_type(d, "boot"))
         ed = d.j("create_window", type="text_editor", x=4, y=3, w=40, h=10, title="Kept", **as_res("wib"))["id"]
-        console_menu(d, "n")
+        d.console_menu("n")
         pw = wait(lambda: of_type(d, "panel"))
         R.check(bool(pw) and pw[0]["state"] == "operator's panel: residents running, sound on, safe mode off",
                 f"Tools > Residents > Operator's panel opens it: {pw[0]['state'] if pw else None!r}")
@@ -1192,13 +1168,5 @@ def group_panel():
 GROUPS = {"panel": group_panel, "door": group_door, "tools2": group_tools2, "held": group_held, "cast": group_cast, "film": group_film, "selftest": group_selftest, "tools": group_tools, "own": group_own, "will": group_will, "fixes": group_fixes, "mind": group_mind, "acts": group_acts, "restore": group_restore, "boot": group_boot, "note": group_note, "book": group_book, "sleep": group_sleep}
 
 
-def main():
-    want = sys.argv[1:] or list(GROUPS)
-    for g in want:
-        GROUPS[g]()
-    print(f"\n{R.passed} passed, {R.failed} failed")
-    sys.exit(1 if R.failed else 0)
-
-
 if __name__ == "__main__":
-    main()
+    run_suite(R, GROUPS)

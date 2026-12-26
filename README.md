@@ -46,14 +46,14 @@ cmake --build build
 ./build/app/wwdos
 ```
 
-**Requires:** C++14, CMake 3.10+, ncursesw
+**Requires:** C++14, CMake 3.10+, ncursesw, and OpenSSL on Linux
 
 ```bash
 # macOS
 brew install cmake chafa
 
 # Linux (Debian/Ubuntu)
-sudo apt install cmake libncursesw5-dev chafa
+sudo apt install cmake libncurses-dev libssl-dev chafa
 ```
 
 ## Run in a browser tab
@@ -109,33 +109,31 @@ AI Agent ──> MCP / REST ──>  │   Turbo Vision TUI   │
 ### Repository Structure
 
 ```
-├── app/                      # C++ application (85 .cpp, 82 .h)
-│   ├── core/                 # Core framework
-│   ├── llm/                  # LLM provider integration (Claude Code SDK)
+├── app/                      # C++ application; the file list is app/sources.cmake
+│   ├── demos/                # Vintage Turbo Vision demos, built on their own
+│   ├── film/, stage/         # Terminal films: a small desktop and its stage driver
+│   ├── llm/                  # LLM providers and the Claude Agent SDK bridge
 │   ├── micropolis/           # Micropolis/SimCity engine integration
 │   ├── paint/                # Paint sub-application
-│   ├── tools/                # Built-in tools
-│   ├── ui/                   # UI widgets
-│   └── windows/              # Window types
+│   ├── sound/                # Synth, tracker, scores, MIDI, one mixer
+│   └── web/                  # The desktop as a browser target
 ├── tools/
 │   ├── api_server/           # Python FastAPI + MCP server
-│   ├── contour_stream.py     # Contour map generator
-│   ├── generative_stream.py  # Generative art streamer
-│   ├── monitor/              # Multi-instance monitor
+│   ├── door/                 # MCP door for visiting agents
+│   ├── rex/                  # The desk in Rex
 │   └── room/                 # Multiplayer room tools
-├── vendor/
-│   ├── tvision/              # Turbo Vision (submodule)
-│   ├── tvterm/               # Terminal emulator widget (submodule)
-│   └── MicropolisCore/       # Micropolis engine (submodule)
-├── modules/
-│   ├── example-primers/      # ASCII art primer files
-│   └── wibwob-figlet-fonts/  # Figlet font collection
+├── kernel/                   # Browser and PDF builds (Emscripten)
+├── unkernel/                 # The desktop on a Linux kernel in a browser tab
+├── tfilm/, pdf/              # Built film page and PDF
+├── modules/                  # Primers, figlet fonts, tapes, drum samples
 ├── partykit/                 # PartyKit multiplayer server
-├── paintings/                # Saved paint files (.wwp)
-├── exports/                  # Exported contour maps and art
-├── scripts/                  # Dev/launch scripts
-└── tests/                    # Python API contract tests
+├── paintings/, scores/, tracks/, casts/   # Things to open
+├── scripts/                  # Launchers and shows
+├── tests/                    # Suites that start their own desk, API contracts, build comparison
+└── vendor/                   # tvision, tvterm, MicropolisCore (submodules)
 ```
+
+What each part does, how to add to it and how to run the tests: [docs/architecture/MAP.md](docs/architecture/MAP.md).
 
 ## Features
 

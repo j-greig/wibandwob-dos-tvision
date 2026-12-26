@@ -21,18 +21,13 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(__file__))
-from resident_lib import Desk, Results, REPO  # noqa: E402
+from resident_lib import REPO, Desk, FakeClaude, Results, run_suite, wait  # noqa: E402
 
 R = Results()
+PRE = os.environ.get("MOSH_TEST_NAME", "mosh")   # each group starts its own desktop, named PRE + the group
 PRIMER = os.path.join(REPO, "modules", "wibwob-2026", "primers", "being-wibbler.txt")
 BEAT = ["kick,accent", "tick", "tick", "kick", "snare", "tick", "kick,rat", "tick",
         "kick", "tick", "snare,metal", "kick,rat"]
-
-
-def cap(desk):
-    r = subprocess.run(["tmux", "-L", desk.name, "capture-pane", "-p", "-N", "-e", "-t", desk.name],
-                       capture_output=True, text=True)
-    return r.stdout
 
 
 def plain(s):
@@ -76,9 +71,9 @@ def diff_cells(a, b):
 
 def group_ways():
     print("ways")
-    d, ed, pr = new_desk("moshways")
+    d, ed, pr = new_desk(PRE + "ways")
     try:
-        before = cap(d)
+        before = d.screen_with_colours()
         w0 = d.windows()[ed]["w"]
         # wrap: real windows resized to the wrong width on kicks, shard copies read at the wrong width
         m(d, "mosh_way", way="wrap"); m(d, "mosh_on")
@@ -86,7 +81,7 @@ def group_ways():
         st = m(d, "mosh_status")
         R.check(st["showing"] == "wrap" and st["shards"] > 50, f"wrap opens shard windows ({st['shards']})")
         R.check(d.windows()[ed]["w"] != w0, f"wrap resizes the real editor on a kick ({w0} -> {d.windows()[ed]['w']})")
-        R.check(diff_cells(before, cap(d)) > 500, "wrap changes the shown screen")
+        R.check(diff_cells(before, d.screen_with_colours()) > 500, "wrap changes the shown screen")
         m(d, "mosh_off"); time.sleep(0.3)
         R.check(d.windows()[ed]["w"] == w0, "wrap off gives the editor its width back")
 
@@ -105,9 +100,9 @@ def group_ways():
         # mosh: without refresh the shown screen smears further from the true one step by step
         m(d, "mosh_way", way="mosh"); m(d, "mosh_on")
         steps(d, ["kick"])
-        d1 = diff_cells(before, cap(d))
+        d1 = diff_cells(before, d.screen_with_colours())
         steps(d, ["tick"] * 8)
-        d2 = diff_cells(before, cap(d))
+        d2 = diff_cells(before, d.screen_with_colours())
         R.check(d2 > d1 and d2 > 300, f"mosh: blocks carry old cells along and drift ({d1} -> {d2} cells differ)")
         m(d, "mosh_off"); time.sleep(0.3)
 
@@ -115,7 +110,7 @@ def group_ways():
         m(d, "mosh_way", way="bleed"); m(d, "mosh_on")
         steps(d, ["snare", "snare,metal", "snare"])
         sgr0 = set(re.findall(r"\x1b\[[0-9;]*m", before))
-        on = cap(d)
+        on = d.screen_with_colours()
         sgr1 = set(re.findall(r"\x1b\[[0-9;]*m", on))
         R.check(len(sgr1 - sgr0) >= 5, f"bleed: rotated palette shows new colours ({len(sgr1 - sgr0)} new)")
         shade = sum(plain(on).count(c) for c in "░▓█") - sum(plain(before).count(c) for c in "░▓█")
@@ -128,16 +123,16 @@ def group_ways():
         titles = [w["title"] for w in d.j("look_glance", shards="1")["windows"] if w["type"] == "mosh_shard"]
         R.check("x2" in titles, "raw: a framed x2 zoomed copy of a window opens")
         steps(d, ["snare", "snare", "rat"])
-        R.check(diff_cells(before, cap(d)) > 500, "raw: scroll and a burst change the shown screen")
+        R.check(diff_cells(before, d.screen_with_colours()) > 500, "raw: scroll and a burst change the shown screen")
         m(d, "mosh_off"); time.sleep(0.3)
-        R.check(cap(d) == before, "after five ways the screen is byte-identical to before")
+        R.check(d.screen_with_colours() == before, "after five ways the screen is byte-identical to before")
     finally:
         d.stop()
 
 
 def group_input():
     print("input")
-    d, ed, pr = new_desk("moshinput")
+    d, ed, pr = new_desk(PRE + "input")
     try:
         m(d, "mosh_way", way="tear"); m(d, "mosh_on")
         steps(d, BEAT[:3])
@@ -181,31 +176,31 @@ def group_input():
 
 def group_restore():
     print("restore")
-    d, ed, pr = new_desk("moshrestore")
+    d, ed, pr = new_desk(PRE + "restore")
     try:
         d.person_type("abc")
         time.sleep(0.3)
-        before = cap(d)
+        before = d.screen_with_colours()
         state0 = [(w["id"], w["x"], w["y"], w["w"], w["h"], w["focused"]) for w in d.state()["windows"]]
         m(d, "mosh_way", way="all"); m(d, "mosh_on")
         steps(d, BEAT * 3)
-        R.check(cap(d) != before, "all ways: the screen is moshed")
+        R.check(d.screen_with_colours() != before, "all ways: the screen is moshed")
         m(d, "mosh_off"); time.sleep(0.4)
-        R.check(cap(d) == before, "mosh off: screen byte-identical with colours (tmux -e)")
+        R.check(d.screen_with_colours() == before, "mosh off: screen byte-identical with colours (tmux -e)")
         state1 = [(w["id"], w["x"], w["y"], w["w"], w["h"], w["focused"]) for w in d.state()["windows"]]
         R.check(state0 == state1, "mosh off: every real window's place, size, order and focus as before")
         m(d, "mosh_on"); steps(d, BEAT)
         m(d, "mosh_panic"); time.sleep(0.4)
-        R.check(cap(d) == before, "mosh panic: screen byte-identical")
+        R.check(d.screen_with_colours() == before, "mosh panic: screen byte-identical")
         m(d, "mosh_tempo", bpm="160"); m(d, "mosh_on"); time.sleep(1.0)
         R.check(m(d, "mosh_status")["step"] > 3, "the internal clock runs steps on its own")
         d.person_keys("Escape"); time.sleep(0.1); d.person_keys("Escape"); time.sleep(0.6)
         R.check(not m(d, "mosh_status")["on"], "Esc twice stops the mosh")
-        R.check(cap(d) == before, "Esc Esc: screen byte-identical")
+        R.check(d.screen_with_colours() == before, "Esc Esc: screen byte-identical")
         d.person_keys("M-m"); time.sleep(0.8)
         R.check(m(d, "mosh_status")["on"], "Alt-M turns it on")
         d.person_keys("M-m"); time.sleep(0.5)
-        R.check(not m(d, "mosh_status")["on"] and cap(d) == before, "Alt-M turns it off and the screen is back")
+        R.check(not m(d, "mosh_status")["on"] and d.screen_with_colours() == before, "Alt-M turns it off and the screen is back")
     finally:
         d.stop()
 
@@ -218,7 +213,7 @@ def run_seq(name, seed):
         for h in BEAT * 3:
             m(d, "mosh_step", hits=h)
             time.sleep(0.12)
-            frames.append(cap(d))
+            frames.append(d.screen_with_colours())
         return frames
     finally:
         d.stop()
@@ -226,9 +221,9 @@ def run_seq(name, seed):
 
 def group_seed():
     print("seed")
-    a = run_seq("moshseed1", 7)
-    b = run_seq("moshseed2", 7)
-    c = run_seq("moshseed3", 8)
+    a = run_seq(PRE + "seed1", 7)
+    b = run_seq(PRE + "seed2", 7)
+    c = run_seq(PRE + "seed3", 8)
     same = sum(1 for x, y in zip(a, b) if x == y)
     R.check(same == len(a), f"same seed and steps: {same}/{len(a)} frames identical")
     other = sum(1 for x, y in zip(a, c) if x == y)
@@ -237,7 +232,7 @@ def group_seed():
 
 def group_log():
     print("log")
-    d, ed, pr = new_desk("moshlog")
+    d, ed, pr = new_desk(PRE + "log")
     try:
         d.j("look_changes", reader="wib")
         n0 = len(d.j("acts", limit="500").get("acts", []))
@@ -266,13 +261,13 @@ def group_log():
 
 def group_scope():
     print("scope")
-    d, ed, pr = new_desk("moshscope")
+    d, ed, pr = new_desk(PRE + "scope")
     try:
-        before = plain(cap(d)).split("\n")
+        before = plain(d.screen_with_colours()).split("\n")
         m(d, "mosh_scope", scope="window", id=pr)
         m(d, "mosh_way", way="tear"); m(d, "mosh_on")
         steps(d, BEAT[:6])
-        after = plain(cap(d)).split("\n")
+        after = plain(d.screen_with_colours()).split("\n")
         w = d.windows()[pr]
         inside = outside = 0
         for y, (a, b) in enumerate(zip(before, after)):
@@ -293,7 +288,7 @@ def group_scope():
 
 def group_bench():
     print("bench")
-    d, ed, pr = new_desk("moshbench", tr808=True)
+    d, ed, pr = new_desk(PRE + "bench", tr808=True)
     try:
         d.ipc("tr808", action="play") if False else None
         for count in (100, 300, 1000):
@@ -312,28 +307,28 @@ def group_bench():
 
 def group_screen():
     print("screen")
-    d, ed, pr = new_desk("moshscreen")
+    d, ed, pr = new_desk(PRE + "screen")
     try:
-        before = cap(d)
+        before = d.screen_with_colours()
         study0 = [r["text"] for r in d.j("look_study", x=0, y=0, w=160, h=20)["rows"]]
         for way in ("wrap", "tear", "mosh", "bleed", "raw"):
             m(d, "mosh_way", way=way)
             m(d, "mosh_screen", value="on")
             steps(d, BEAT[:6])
-            shown = cap(d)
+            shown = d.screen_with_colours()
             R.check(diff_cells(before, shown) > 300, f"screen layer {way}: the shown screen changes ({diff_cells(before, shown)} cells)")
             st = d.j("look_study", x=0, y=0, w=160, h=20)
             R.check([r["text"] for r in st["rows"]] == study0 and st.get("mosh", {}).get("on"),
                     f"screen layer {way}: look_study reads the true frame and says a mosh is showing")
             m(d, "mosh_screen", value="off"); time.sleep(0.4)
-            R.check(cap(d) == before, f"screen layer {way} off: byte-identical")
+            R.check(d.screen_with_colours() == before, f"screen layer {way} off: byte-identical")
         m(d, "mosh_way", way="all"); m(d, "mosh_on"); m(d, "mosh_screen", value="on")
         steps(d, BEAT)
         d.person_type("xy"); time.sleep(0.3)
         R.check(d.text(ed)[0].startswith("xy"), "both layers on: typing lands in the editor")
         m(d, "mosh_panic"); time.sleep(0.4)
         R.check(not m(d, "mosh_status")["screen"], "panic stops the screen layer too")
-        after = cap(d)
+        after = d.screen_with_colours()
         R.check(diff_cells(before, after) <= 2, "both layers off: the screen is back (apart from the typed text)")
     finally:
         d.stop()
@@ -370,20 +365,20 @@ def covered(rects, x, y):
 
 def group_follow():
     print("follow")
-    d, ed, pr = new_desk("moshfollow")
+    d, ed, pr = new_desk(PRE + "follow")
     try:
         m(d, "mosh_way", way="tear"); m(d, "mosh_on")
         steps(d, ["tick"])
         old = d.windows()[pr]
         d.ipc("move_window", id=pr, x=96, y=27)
         steps(d, ["tick", "tick"])
-        rows = plain(cap(d)).split("\n")
+        rows = plain(d.screen_with_colours()).split("\n")
         at_old = any("wibbler" in rows[y + 1][max(0, old["x"] - 8):old["x"] + old["w"] + 8] for y in range(old["y"], old["y"] + 2))
         at_new = any("wibbler" in rows[y + 1][88:150] for y in range(27, 30))
         R.check(not at_old and at_new, f"a moved window's shards take the new picture (old place {at_old}, new place {at_new})")
         d.ipc("close_window", id=ed)
         steps(d, ["tick", "tick"])
-        R.check("notes" not in plain(cap(d)), "a closed window leaves nothing in the shards")
+        R.check("notes" not in plain(d.screen_with_colours()), "a closed window leaves nothing in the shards")
         m(d, "mosh_off"); time.sleep(0.3)
         e2 = d.editor(4, 30, 40, 10, title="scoped")
         m(d, "mosh_scope", scope="window", id=e2); m(d, "mosh_on")
@@ -401,13 +396,13 @@ def group_follow():
 
 def group_bleed():
     print("bleed")
-    d, ed, pr = new_desk("moshbleed", tr808=True)
+    d, ed, pr = new_desk(PRE + "bleed", tr808=True)
     try:
-        before = cap(d)
+        before = d.screen_with_colours()
         a0 = colour_atoms(before)
         m(d, "mosh_way", way="bleed"); m(d, "mosh_amount", value="85"); m(d, "mosh_on")
         steps(d, ["snare", "tick", "kick", "snare,metal", "tick", "snare"])
-        on = cap(d)
+        on = d.screen_with_colours()
         a1 = colour_atoms(on)
         R.check(a1 <= a0, f"bleed keeps to the desktop's own palette ({len(a1 - a0)} foreign colours)")
         shade = sum(plain(on).count(c) for c in "░▓█") - sum(plain(before).count(c) for c in "░▓█")
@@ -422,7 +417,7 @@ def group_bleed():
 
 def group_hold():
     print("hold")
-    d, ed, pr = new_desk("moshhold")
+    d, ed, pr = new_desk(PRE + "hold")
     try:
         d.person_type("abc")
         m(d, "mosh_way", way="tear"); m(d, "mosh_on")
@@ -460,7 +455,7 @@ def group_hold():
 
 def group_sound():
     print("sound")
-    d = Desk("moshsound", cols=160, rows=50, env={"WWDOS_SOUND_OUT": "null", "WWDOS_SYNTH_AUDIO": "0"}).start()
+    d = Desk(PRE + "sound", cols=160, rows=50, env={"WWDOS_SOUND_OUT": "null", "WWDOS_SYNTH_AUDIO": "0"}).start()
     try:
         time.sleep(0.8)
         d.editor(2, 2, 50, 14, title="notes")
@@ -501,40 +496,25 @@ def group_sound():
 
 def group_residents():
     print("residents")
-    from test_resident_world import FAKE_CLAUDE
-    fake = "/tmp/wibwob_moshres_fake"
-    os.makedirs(fake, exist_ok=True)
-    with open(f"{fake}/claude", "w") as f:
-        f.write(FAKE_CLAUDE)
-    os.chmod(f"{fake}/claude", 0o755)
-    with open(f"{fake}/reply.txt", "w") as f:
-        f.write("nothing yet\n")
-    env = {"PATH": f"{fake}:/usr/bin:/bin:/usr/sbin:/sbin", "ANTHROPIC_API_KEY": "", "FAKE_DIR": fake}
-    d = Desk("moshres", cols=160, rows=50, env=env).start()
+    fake = FakeClaude(PRE + "res")
+    d = Desk(PRE + "res", cols=160, rows=50, env=fake.env).start()
     try:
         time.sleep(1.0)
         d.editor(2, 2, 50, 14, title="notes")
         m(d, "mosh_tempo", bpm="0")
         d.ipc("open_scramble", actor="setup")
         time.sleep(0.5)
-        with open(f"{fake}/reply.txt", "w") as f:
-            f.write('there. the windows are coming apart. (=^..^=)\nACT: mosh args="way tear"\nACT: mosh args="on"\n')
+        fake.reply('there. the windows are coming apart. (=^..^=)\nACT: mosh args="way tear"\nACT: mosh args="on"\n')
         d.ipc("scramble_say", text="make the desk mosh", actor="setup")
-        t0 = time.time()
-        while time.time() - t0 < 8 and not m(d, "mosh_status")["on"]:
-            time.sleep(0.2)
+        wait(lambda: m(d, "mosh_status")["on"], step=0.2)
         st = m(d, "mosh_status")
         R.check(st["on"] and st["way"] == "tear" and st["by"] == "scramble", f"Scramble's paws start and steer the mosh ({st['by']}, {st['way']})")
-        args = open(f"{fake}/args.txt").read() if os.path.exists(f"{fake}/args.txt") else ""
-        R.check("mosh args=" in args, "her prompt names the mosh among her paws")
+        R.check("mosh args=" in fake.args(), "her prompt names the mosh among her paws")
         steps(d, ["kick", "tick"])
-        with open(f"{fake}/reply.txt", "w") as f:
-            f.write('stopped. (=^..^=)\nACT: mosh_off\n')
+        fake.reply('stopped. (=^..^=)\nACT: mosh_off\n')
         time.sleep(2.5)
         d.ipc("scramble_say", text="stop it", actor="setup")
-        t0 = time.time()
-        while time.time() - t0 < 8 and m(d, "mosh_status")["on"]:
-            time.sleep(0.2)
+        wait(lambda: not m(d, "mosh_status")["on"], step=0.2)
         R.check(not m(d, "mosh_status")["on"], "Scramble stops the mosh")
         node = subprocess.run(["node", os.path.join(REPO, "app/llm/sdk_bridge/app_socket.js"), "wob", "mosh_on", "way=mosh"],
                               capture_output=True, text=True, env={**os.environ, "WWDOS_SOCKET": d.sock})
@@ -560,7 +540,7 @@ def group_residents():
 
 def group_score():
     print("score")
-    d, ed, pr = new_desk("moshscore")
+    d, ed, pr = new_desk(PRE + "score")
     try:
         r = m(d, "mosh_score", path="scores/catmosh.mosh")
         R.check(r["score_bars"] == 40, f"the catmosh score loads: 5 parts, {r['score_bars']} bars")
@@ -581,7 +561,7 @@ def group_score():
 
 def group_timelag():
     print("timelag")
-    d, ed, pr = new_desk("moshtime")
+    d, ed, pr = new_desk(PRE + "time")
     try:
         m(d, "mosh_way", way="timelag"); m(d, "mosh_tempo", bpm="0"); m(d, "mosh_on")
         letters = "abcdefghijklmnopqrstuvwxyz0123"
@@ -591,7 +571,7 @@ def group_timelag():
             m(d, "mosh_step", hits="tick")
         time.sleep(0.3)
         now = d.text(ed)[0]
-        shown = plain(cap(d)).split("\n")[1 + 3][3:3 + 40].rstrip()   # the editor's first line on screen
+        shown = plain(d.screen_with_colours()).split("\n")[1 + 3][3:3 + 40].rstrip()   # the editor's first line on screen
         st = m(d, "mosh_status")
         R.check(now == letters and shown and shown != now and now.startswith(shown),
                 f"timelag shows the editor as it was steps ago: {shown!r} of {now!r} (map {st['lag_map']}, lag {st['lag']} s)")
@@ -617,7 +597,7 @@ def group_timelag():
 
 def group_live():
     print("live")
-    d = Desk("moshlive", cols=160, rows=50).start()
+    d = Desk(PRE + "live", cols=160, rows=50).start()
     try:
         time.sleep(0.8)
         d.ipc("exec_command", name="open_terminal", x="4", y="3", w="60", h="16", title="film",
@@ -625,9 +605,9 @@ def group_live():
         time.sleep(1.2)
         m(d, "mosh_tempo", bpm="0"); m(d, "mosh_way", way="tear"); m(d, "mosh_amount", value="20"); m(d, "mosh_on")
         steps(d, ["tick"])
-        a = re.findall(r"FRAME (\d+)", plain(cap(d)))
+        a = re.findall(r"FRAME (\d+)", plain(d.screen_with_colours()))
         time.sleep(1.2)                        # no steps: the film plays on in the shards
-        b = re.findall(r"FRAME (\d+)", plain(cap(d)))
+        b = re.findall(r"FRAME (\d+)", plain(d.screen_with_colours()))
         st = m(d, "mosh_status")
         R.check(a and b and max(map(int, b)) > max(map(int, a)) and st["step"] == 1,
                 f"a film in a terminal window moshes as a live source: frames {a[:1]} -> {b[:1]} with no new step")
@@ -637,9 +617,9 @@ def group_live():
         m(d, "mosh_on")
         steps(d, ["tick"])
         o1 = m(d, "mosh_status")["opened"]
-        f1 = plain(cap(d))
+        f1 = plain(d.screen_with_colours())
         time.sleep(1.0)
-        f2 = plain(cap(d))
+        f2 = plain(d.screen_with_colours())
         st = m(d, "mosh_status")
         R.check(st["step"] == 1 and f1 != f2, "a cast player window is a live source too: its ball moves in the shards between steps")
         m(d, "mosh_off")
@@ -649,7 +629,7 @@ def group_live():
 
 def group_keys():
     print("keys")
-    d = Desk("moshkeys", cols=160, rows=50, env={"WWDOS_MIDI": "null", "WWDOS_SOUND_OUT": "null", "WWDOS_SYNTH_AUDIO": "0"}).start()
+    d = Desk(PRE + "keys", cols=160, rows=50, env={"WWDOS_MIDI": "null", "WWDOS_SOUND_OUT": "null", "WWDOS_SYNTH_AUDIO": "0"}).start()
     try:
         time.sleep(0.8)
         ed = d.editor(2, 2, 50, 14, title="notes")
@@ -693,10 +673,10 @@ def group_keys():
 
 def group_record():
     print("record")
-    rec, cast = "/tmp/wibwob_moshrec.mosh", "/tmp/wibwob_moshrec.cast"
-    d, ed, pr = new_desk("moshrec")
+    rec, cast = f"/tmp/wibwob_{PRE}rec.mosh", f"/tmp/wibwob_{PRE}rec.cast"
+    d, ed, pr = new_desk(PRE + "rec")
     try:
-        before = cap(d)
+        before = d.screen_with_colours()
         m(d, "mosh_seed", n="5"); m(d, "mosh_way", way="all")
         r = m(d, "mosh_record", value="on", path=rec, cast=cast)
         R.check(r["recording"] and r["on"], "recording starts a fresh mosh")
@@ -708,7 +688,7 @@ def group_record():
         for h in BEAT:
             m(d, "mosh_step", hits=h)
         time.sleep(0.3)
-        a = cap(d)
+        a = d.screen_with_colours()
         m(d, "mosh_record", value="off")
         m(d, "mosh_off"); time.sleep(0.3)
         lines = open(rec).read().splitlines()
@@ -717,7 +697,7 @@ def group_record():
         m(d, "mosh_seed", n="99"); m(d, "mosh_way", way="tear")
         p = m(d, "mosh_play", path=rec, fast="1")
         time.sleep(0.5)
-        b = cap(d)
+        b = d.screen_with_colours()
         R.check(a == b, "playing it back gives the same frame, byte for byte")
         st = m(d, "mosh_status")
         R.check(st["seed"] == 5 and not st["playing"], "playback takes the recording's seed and ends")
@@ -735,7 +715,7 @@ def group_record():
         d.ipc("close_window", id=cp["id"])
         time.sleep(0.3)
         m(d, "mosh_off"); time.sleep(0.3)
-        R.check(cap(d) == before, "the desktop comes back after playback")
+        R.check(d.screen_with_colours() == before, "the desktop comes back after playback")
     finally:
         d.stop()
 
@@ -746,11 +726,4 @@ GROUPS = {"timelag": group_timelag, "live": group_live, "keys": group_keys, "rec
           "log": group_log, "scope": group_scope, "bench": group_bench}
 
 if __name__ == "__main__":
-    chosen = sys.argv[1:] or list(GROUPS)
-    for g in chosen:
-        try:
-            GROUPS[g]()
-        except AssertionError as e:
-            R.check(False, f"{g}: {e}")
-    print(f"\n{R.passed} passed, {R.failed} failed")
-    sys.exit(1 if R.failed else 0)
+    run_suite(R, GROUPS)

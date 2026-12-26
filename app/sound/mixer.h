@@ -33,6 +33,8 @@ public:
     void release(uint64_t id, int64_t at);
     // A recorded sound (a drum hit, 22050 Hz mono) at sample `at`, scaled by gain.
     void scheduleSample(Pcm pcm, double gain, int64_t at);
+    // Takes a recorded sound out, waiting or sounding.
+    void dropSample(const Pcm& pcm);
     // Renders the next n samples and advances the clock by n.
     void render(int16_t* out, size_t n);
     int64_t clock() const { return clock_.load(); }

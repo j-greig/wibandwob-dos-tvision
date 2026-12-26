@@ -10,6 +10,7 @@
 
 class TWindow;
 struct TScreenCell;
+class TColorRGB;
 
 namespace sprites {
 
@@ -19,11 +20,18 @@ extern std::function<TWindow*(const std::string&)> findWindow;
 // IPC commands sprite, sprite_clear, sprite_state. Returns JSON or "err ...".
 std::string command(const std::string& name, const std::map<std::string, std::string>& kv);
 
+// The sprite Scramble is while she walks the desk (warm_spot.cpp). She goes where she likes: nobody's layout.
+const char* const kScramble = "scramble-on-the-desk";
+
 // Call once before the screen starts: asks the terminal for its 16 colours (OSC 4) and sets WWDOS_TERM_PALETTE,
 // unless the variable is already set or there is no terminal. Waits at most 300 ms.
 void readTermPalette();
 // "terminal": the 16 colours came from the terminal or the variable. "ega": the EGA table stands in for them.
 const char* paletteSource();
+
+// What the terminal shows behind a glyph drawn in the place of cell: the cell's background, or for a shade glyph
+// (░ ▒ ▓ █) the mix of its two colours. false when the colour has no RGB value.
+bool backgroundUnder(const TScreenCell& cell, TColorRGB& out);
 
 // A layer of loose cells drawn behind the sprites, in front of every window (app/wild.cpp uses it). The provider
 // fills the cells in desk coordinates each time the desk is laid out; it decides itself what is hidden.

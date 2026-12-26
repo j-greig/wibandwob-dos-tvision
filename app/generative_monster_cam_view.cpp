@@ -36,8 +36,6 @@ private:
     bool key(char ch) override;
     bool pollSocket();
 
-    // Minimal POC: tiny face on empty background
-    bool minimalSprite {true};
     bool debugHud {true};
 
     // Latest frame buffer (luminance 0..255)
@@ -62,8 +60,6 @@ private:
 
     // Smoothed face tracking (view-space)
     float smVX {-1.f}, smVY {-1.f};
-    unsigned long lastFaceSeenMs {0};
-    int faceStickyMs {900};
     int outVX {-1};
     int outVY {-1};
 };
@@ -120,9 +116,6 @@ bool TGenerativeMonsterCamView::pollSocket(){
             findInt("\"w\"", w); findInt("\"h\"", h); findBool("\"has_face\"", hasFace); findBool("\"blink\"", blink);
             if (hasFace){
                 size_t b=header.find("\"bbox\""); if(b!=std::string::npos){ size_t lb=header.find('[',b); size_t rb=header.find(']',lb); if(lb!=std::string::npos && rb!=std::string::npos){ std::string arr=header.substr(lb+1, rb-lb-1); sscanf(arr.c_str(), "%d,%d,%d,%d", &faceX,&faceY,&faceW,&faceH); } }
-                // update last seen time for sticky tracking
-                unsigned long nowMs = clockMs();
-                lastFaceSeenMs = nowMs;
             }
             if (w>0 && h>0){
                 camW=w; camH=h; needBytes = w*h; inPayload.clear(); inPayload.reserve(needBytes);
@@ -153,135 +146,52 @@ bool TGenerativeMonsterCamView::pollSocket(){
 }
 
 void TGenerativeMonsterCamView::draw(){
-    int W=size.x,H=size.y; if (W<=0||H<=0) return;
-    // Column-accurate emitter; neutral color on pure black bg
-    TColorAttr ca(TColorRGB(210,210,210), TColorRGB(0,0,0));
-    TAttrPair ap{ca, ca};
+    const int W = size.x, H = size.y;
+    if (W <= 0 || H <= 0) return;
+    const TColorAttr grey = ink(0xD2D2D2, 0);
+    for (int y = 0; y < H; ++y) { TDrawBuffer b; b.moveChar(0, ' ', grey, W); writeLine(0, y, W, 1, b); }
+    // Text from a column to the end of the row.
+    auto put = [&](int x, int y, const char* text) {
+        TDrawBuffer b;
+        x += b.moveCStr(x, text, TAttrPair{grey, grey}, W - x);
+        if (x < W) b.moveChar(x, ' ', grey, (ushort)(W - x));
+        writeLine(0, y, W, 1, b);
+    };
 
-    // Derive sampling size
-    int srcW = camW, srcH = camH; bool haveCam = (srcW>0 && srcH>0 && (int)cam.size()==srcW*srcH);
-    if (!haveCam){ srcW = W; srcH = H; }
+    const unsigned long now = clockMs();
+    if (lastTickMs == 0) lastTickMs = now;
+    if (now - lastTickMs >= 900) { rxFps = framesSinceTick * 1000.0f / (now - lastTickMs); framesSinceTick = 0; lastTickMs = now; }
 
-    // Update FPS once per ~1s for HUD
-    auto nowMs = clockMs();
-    if (lastTickMs == 0) lastTickMs = nowMs;
-    unsigned long dt = nowMs - lastTickMs;
-    if (dt >= 900) { rxFps = dt ? (framesSinceTick * 1000.0f / (float)dt) : 0.f; framesSinceTick = 0; lastTickMs = nowMs; }
-
-    // Always draw a tiny face on empty background.
-    // Deadband variables for HUD display
-    float dbx = std::max(1.0f, 0.01f * W);   // at least 1 col, 1% of width
-    float dby = std::max(1.0f, 0.02f * H);   // at least 1 row, 2% of height
-    {
-        // Clear background
-        for (int y=0; y<H; ++y){ TDrawBuffer b; b.moveChar(0, ' ', ca, W); writeLine(0,y,W,1,b); }
-        if (minimalSprite) {
-    // Minimal 3-line face; track both X and Y
-    static const char* S0 = u8"    👁️═👁️  ";
-    static const char* S1 = u8"∿∿∿👃∿∿∿";
-    static const char* S2 = u8"    👅    ";
-    // Compose first line depending on blink; hide eyes when blink is true.
-    const char* S0_BLINK = "      ═    ";
-    const char* SPR3[3] = { blink ? S0_BLINK : S0, S1, S2 };
-            int SH = 3; int SW = 0; for (int i=0;i<SH;++i) SW = std::max(SW, strwidth(SPR3[i]));
-
-    // Compute target Vx,Vy from face center; clamp Vy so 3-line sprite fits
-    bool faceNow = haveCam && hasFace;
-    int targetVX = (outVX>=0? outVX : W/2);
-    int targetVY = (outVY>=0? outVY : std::max(0, std::min(H-3, H/2 - 1)));
-    if (faceNow) {
-        int cx = faceX + faceW/2;
-        int cy = faceY + faceH/2;
-        // Mirror X coordinate to match natural movement (move right = sprite right)
-        targetVX = std::max(0, std::min(W-1, W-1 - (int)std::round(cx * (W/(float)srcW))));
-        targetVY = std::max(0, std::min(H-3, (int)std::round(cy * (H/(float)srcH)) - 1));
-    } else {
-        // Don't freeze - let smoothing naturally settle to avoid replaying movements
-        // Just keep current smooth position as target
-        targetVX = (smVX >= 0) ? (int)std::round(smVX) : targetVX;
-        targetVY = (smVY >= 0) ? (int)std::round(smVY) : targetVY;
+    // The face goes where the camera sees one, mirrored, so that moving right moves it right.
+    const bool seen = hasFace && camW > 0 && camH > 0 && (int)cam.size() == camW * camH;
+    int toX = smVX >= 0 ? (int)std::round(smVX) : W / 2;
+    int toY = smVY >= 0 ? (int)std::round(smVY) : std::max(0, std::min(H - 3, H / 2 - 1));
+    if (seen) {
+        toX = std::max(0, std::min(W - 1, W - 1 - (int)std::round((faceX + faceW / 2) * (W / (float)camW))));
+        toY = std::max(0, std::min(H - 3, (int)std::round((faceY + faceH / 2) * (H / (float)camH)) - 1));
     }
-    // Smooth both axes
-    if (smVX < 0.f || smVY < 0.f) { smVX = (float)targetVX; smVY = (float)targetVY; }
-    else { float a=0.12f; smVX = smVX + a * (targetVX - smVX); smVY = smVY + a * (targetVY - smVY); }
-    // Deadband quantization to reduce jitter (scaled with window size, use outer scope variables)
-    int qx = (outVX<0)? (int)std::round(smVX) : outVX;
-    int qy = (outVY<0)? (int)std::round(smVY) : outVY;
-    if (std::fabs(smVX - qx) >= dbx) qx = (int)std::round(smVX);
-    if (std::fabs(smVY - qy) >= dby) qy = (int)std::round(smVY);
-    qx = std::max(0, std::min(W-1, qx));
-    qy = std::max(0, std::min(H-3, qy));
-    outVX = qx; outVY = qy;
-    int baseX = std::max(0, std::min(W - SW, qx - SW/2));
-    int baseY = qy;
-            for (int i=0;i<SH;++i){ int y = baseY + i; if (y<0||y>=H) continue; TDrawBuffer b; int col = baseX; ushort w = b.moveCStr(col, SPR3[i], ap, W - col); col += (w>0?w:0); if (col < W) b.moveChar(col, ' ', ca, (ushort)(W-col)); writeLine(0,y,W,1,b); }
-        } else {
-            // Big monster sprite (original)
-            static const char* SPR[] = {
-                u8"                     ░▓███▓░",
-                u8"                  ░▓██👁██▓░",
-                u8"                ░▓██👁███👁██▓░",
-                u8"              ░▓██👁██████👁██▓░",
-                u8"            ░▓██👁████████████👁██▓░",
-                u8"          ░▓██👁██████◊◊██████👁██▓░",
-                u8"        ░▓██👁████◊◊████◊◊████👁██▓░",
-                u8"      ░▓██👁██◊◊██████████████◊◊👁██▓░",
-                u8"    ░▓██👁██◊◊████⚡⚡⚡⚡████◊◊██👁██▓░",
-                u8"  ░▓██👁██◊◊██⚡⚡██████████⚡⚡██◊◊██👁██▓░",
-                u8"░▓██👁██◊◊██⚡⚡████🔺🔺🔺🔺████⚡⚡██◊◊██👁██▓░",
-                u8"██👁██◊◊██⚡⚡██🔺🔺██████🔺🔺██⚡⚡██◊◊██👁██",
-                u8"██👁██◊◊██⚡⚡██🔺🔺██👄👄██🔺🔺██⚡⚡██◊◊██👁██",
-                u8"██👁██◊◊██⚡⚡██🔺🔺██👄👄██🔺🔺██⚡⚡██◊◊██👁██",
-                u8"██👁██◊◊██⚡⚡██🔺🔺████████🔺🔺██⚡⚡██◊◊██👁██",
-                u8"░▓██👁██◊◊██⚡⚡████🔺🔺🔺🔺████⚡⚡██◊◊██👁██▓░",
-                u8"  ░▓██👁██◊◊██⚡⚡██████████⚡⚡██◊◊██👁██▓░",
-                u8"    ░▓██👁██◊◊████⚡⚡⚡⚡████◊◊██👁██▓░",
-                u8"      ░▓██👁██◊◊██████████████◊◊👁██▓░",
-                u8"        ░▓██👁████◊◊████◊◊████👁██▓░",
-                u8"          ░▓██👁██████◊◊██████👁██▓░",
-                u8"            ░▓██👁████████████👁██▓░",
-                u8"              ░▓██👁██████👁██▓░",
-                u8"                ░▓██👁███👁██▓░",
-                u8"                  ░▓██👁██▓░",
-            };
-            int SH = (int)(sizeof(SPR)/sizeof(SPR[0]));
-            int SW = 0; for (int i=0;i<SH;++i) SW = std::max(SW, strwidth(SPR[i]));
-            // Compute target from face detection, with sticky + smoothing
-            bool faceNow = haveCam && hasFace;
-            int targetVX = W/2, targetVY = H/2;
-            if (faceNow) {
-                int cx = faceX + faceW/2; int cy = faceY + faceH/2;
-                targetVX = std::max(0, std::min(W-1, (int)std::round(cx * (W/(float)srcW))));
-                targetVY = std::max(0, std::min(H-1, (int)std::round(cy * (H/(float)srcH))));
-            } else if (nowMs - lastFaceSeenMs < (unsigned long)faceStickyMs && smVX >= 0.f && smVY >= 0.f) {
-                targetVX = (int)std::round(smVX);
-                targetVY = (int)std::round(smVY);
-            }
-            if (smVX < 0.f || smVY < 0.f) { smVX = (float)targetVX; smVY = (float)targetVY; }
-            else { float a = 0.25f; smVX = smVX + a * (targetVX - smVX); smVY = smVY + a * (targetVY - smVY); }
-            int vx = std::max(0, std::min(W-1, (int)std::round(smVX)));
-            int vy = std::max(0, std::min(H-1, (int)std::round(smVY)));
-            int baseX = std::max(0, std::min(W - SW, vx - SW/2));
-            int baseY = std::max(0, std::min(H - SH, vy - SH/2));
-            for (int i=0;i<SH;++i){ int y = baseY + i; if (y<0||y>=H) continue; TDrawBuffer b; int col = baseX; ushort w = b.moveCStr(col, SPR[i], ap, W - col); col += (w>0?w:0); if (col < W) b.moveChar(col, ' ', ca, (ushort)(W-col)); writeLine(0,y,W,1,b); }
-        }
-        // Draw debug HUD on top if enabled continues below
-    }
+    if (smVX < 0.f || smVY < 0.f) { smVX = (float)toX; smVY = (float)toY; }
+    else { smVX += 0.12f * (toX - smVX); smVY += 0.12f * (toY - smVY); }
+    // It stays put until it has drifted a cell, or one hundredth of the width and two of the height.
+    const float dbx = std::max(1.0f, 0.01f * W), dby = std::max(1.0f, 0.02f * H);
+    if (outVX < 0 || std::fabs(smVX - outVX) >= dbx) outVX = (int)std::round(smVX);
+    if (outVY < 0 || std::fabs(smVY - outVY) >= dby) outVY = (int)std::round(smVY);
+    outVX = std::max(0, std::min(W - 1, outVX));
+    outVY = std::max(0, std::min(H - 3, outVY));
 
-    // Field pattern removed.
+    const char* const face[] = {blink ? "      ═    " : "    👁️═👁️  ", "∿∿∿👃∿∿∿", "    👅    "};
+    int width = 0;
+    for (const char* row : face) width = std::max(width, strwidth(row));
+    for (int i = 0; i < 3 && outVY + i < H; ++i) put(std::max(0, std::min(W - width, outVX - width / 2)), outVY + i, face[i]);
 
-    // Draw debug HUD overlay on top-left
-    if (debugHud){
-        char buf0[128]; char buf1[128]; char buf2[128]; char buf3[128];
-        std::snprintf(buf0, sizeof(buf0), "MonsterCam | sock:%s cam:%dx%d fps:%.1f",
-                      connectionStatus.c_str(), camW, camH, rxFps);
-        std::snprintf(buf1, sizeof(buf1), "face:%s blink:%s bbox:%d,%d %dx%d sm:(%.1f,%.1f) out:(%d,%d)",
-                      (hasFace?"yes":"no"), (blink?"yes":"no"), faceX, faceY, faceW, faceH, smVX, smVY, outVX, outVY);
-        std::snprintf(buf2, sizeof(buf2), "deadband col=%.1f row=%.1f", dbx, dby);
-        std::snprintf(buf3, sizeof(buf3), "keys: v=HUD +/- speed Space=pause r=reset");
-        const char* lines[4] = { buf0, buf1, buf2, buf3 };
-        for (int i=0;i<4 && i<H; ++i){ TDrawBuffer b; int col=0; ushort w = b.moveCStr(col, lines[i], ap, W - col); col += (w>0?w:0); if (col<W) b.moveChar(col, ' ', ca, (ushort)(W-col)); writeLine(0,i,W,1,b); }
-    }
+    if (!debugHud) return;
+    char hud[4][128];
+    std::snprintf(hud[0], sizeof hud[0], "MonsterCam | sock:%s cam:%dx%d fps:%.1f", connectionStatus.c_str(), camW, camH, rxFps);
+    std::snprintf(hud[1], sizeof hud[1], "face:%s blink:%s bbox:%d,%d %dx%d sm:(%.1f,%.1f) out:(%d,%d)",
+                  hasFace ? "yes" : "no", blink ? "yes" : "no", faceX, faceY, faceW, faceH, smVX, smVY, outVX, outVY);
+    std::snprintf(hud[2], sizeof hud[2], "deadband col=%.1f row=%.1f", dbx, dby);
+    std::snprintf(hud[3], sizeof hud[3], "keys: v=HUD +/- speed Space=pause r=reset");
+    for (int i = 0; i < 4 && i < H; ++i) put(0, i, hud[i]);
 }
 
 bool TGenerativeMonsterCamView::key(char ch) {

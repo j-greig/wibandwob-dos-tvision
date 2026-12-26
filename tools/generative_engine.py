@@ -15,12 +15,8 @@ Every run is fully reproducible from its snapshot YAML.
 
 import math
 import random
-import copy
-import json
-import yaml
-import time
-from dataclasses import dataclass, field
-from typing import List, Dict, Any, Optional, Callable, Tuple
+from dataclasses import dataclass
+from typing import List, Dict, Optional, Tuple
 
 
 # ── Cell & Grid ───────────────────────────────────────────
@@ -843,26 +839,6 @@ class Preset:
             'continuous': self.continuous,
         }
 
-    @staticmethod
-    def from_dict(d: Dict) -> 'Preset':
-        seeder_entry = d.get('seeder', {'seed_random': {'density': 0.3}})
-        seeder_name = list(seeder_entry.keys())[0]
-        seeder_params = seeder_entry[seeder_name]
-        rules = []
-        for r in d.get('rules', []):
-            rname = list(r.keys())[0]
-            rparams = r[rname]
-            rules.append((rname, rparams))
-        return Preset(
-            name=d.get('name', 'unnamed'),
-            substrate=d.get('substrate', 'binary'),
-            seeder=seeder_name,
-            seeder_params=seeder_params,
-            rules=rules,
-            tick_ms=d.get('tick_ms', 100),
-            continuous=d.get('continuous', True),
-        )
-
 
 class Engine:
     """Runs a generative system from a preset + seed. Fully reproducible."""
@@ -1033,10 +1009,6 @@ class Engine:
                 for st in self.stamps
             ]
         return snap
-
-    def snapshot_yaml(self) -> str:
-        """Snapshot as YAML string."""
-        return yaml.dump(self.snapshot(), default_flow_style=False, sort_keys=False)
 
     def status_text(self) -> str:
         state = 'DONE' if self.done else ('PAUSED' if self.paused else 'RUNNING')

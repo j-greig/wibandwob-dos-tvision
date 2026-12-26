@@ -1,0 +1,22 @@
+; A plain room: the shelf has no drawing of the grate, and none of the frogs, so they are only heard.
+; The drop falls for 1.2 s and sounds as it lands.
+name: the grate
+says: This is where the frogs croak.
+move: ' from=19,1 to=19,8 over=1200 every=6400
+sound: drip drop B-5 every=6400 first=1200 for=60 vel=30
+sound: frogs croak G-2,A-2 every=2600-9000 for=260 vel=30
+sound: frogs croak D-3 every=5000-16000 for=180 vel=24
+---
+┌───────────── the grate ──────────────┐
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│                                      │
+│           ╒╤╤╤╤╤╤╤╤╤╤╤╤╤╤╕           │
+│           ╞╪╪╪╪╪╪╪╪╪╪╪╪╪╪╡           │
+│           ╘╧╧╧╧╧╧╧╧╧╧╧╧╧╧╛           │
+└──────────────────────────────────────┘

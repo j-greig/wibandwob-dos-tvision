@@ -1,5 +1,6 @@
 // The screen as text (screen_text.h).
 #include "screen_text.h"
+#include "desk_feature.h"
 #include "core/json_utils.h"
 #include <tvision/internal/codepage.h>
 
@@ -112,8 +113,8 @@ void ScreenCast::frame(double seconds) {
     ++frames;
 }
 
-void ScreenCast::mark(double seconds, const std::string& what) {
-    if (file) std::fprintf(file, "[%.6f, \"m\", \"%s\"]\n", seconds, json_escape(what).c_str());
+void ScreenCast::note(double seconds, char kind, const std::string& what) {
+    if (file) std::fprintf(file, "[%.6f, \"%c\", \"%s\"]\n", seconds, kind, json_escape(what).c_str());
 }
 
 void ScreenCast::close() {
@@ -121,10 +122,13 @@ void ScreenCast::close() {
     file = nullptr;
 }
 
+void (*beforeDeskRecord)() = nullptr;
+
 std::string deskRecord(const std::string& action, const std::string& file, int fps) {
     if (action == "start") {
         if (file.empty()) return "err missing file";
         if (fps < 1 || fps > 30) return "err fps goes from 1 to 30";
+        if (beforeDeskRecord) beforeDeskRecord();
         std::string err = g_desk.open(file, "WibWob-DOS");
         if (!err.empty()) return err;
         g_deskStart = std::chrono::steady_clock::now();
@@ -143,10 +147,12 @@ void deskRecordTick() {
     if (!g_desk.on()) return;
     double now = deskSeconds();
     if (now < g_deskNext) return;
+    featuresScreenShow();   // a film shows the layers over the screen too (desk_feature.h)
     g_desk.frame(now);
+    featuresScreenLift();
     while (g_deskNext <= now) g_deskNext += g_deskPeriod;
 }
 
-void deskRecordMark(const std::string& what) { g_desk.mark(deskSeconds(), what); }
+void deskRecordMark(const std::string& what) { g_desk.note(deskSeconds(), 'm', what); }
 
 }  // namespace ww

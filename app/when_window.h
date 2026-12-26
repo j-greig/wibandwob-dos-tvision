@@ -15,7 +15,6 @@ extern void (*heard)(const std::string& what);      // "leave WORD AGE", "turn A
 extern const char* const kNoAge;
 bool isAge(const std::string& age);
 const char* setAge(TWindow* w, const std::string& age);     // an error or nullptr
-bool isCommand(const std::string& name);
 std::string command(const std::string& name, const std::map<std::string, std::string>& kv);
 }
 

@@ -7,27 +7,17 @@ Uses the same local IPC protocol as the REST bridge; no dependencies.
 import json
 import math
 import os
-import socket
-import subprocess
 import shutil
+import sys
 import time
 import demo_audio as audio
-from urllib.parse import quote
+
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'tools'))
+import deskipc  # noqa: E402
 
 
 def ipc(command, **args):
-    line = 'cmd:' + command + ''.join(' '+k+'='+quote(str(v), safe='') for k,v in args.items())+'\n'
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
-        sock.settimeout(3)
-        sock.connect('/tmp/wibwob_'+os.environ.get('WIBWOB_INSTANCE', '1')+'.sock')
-        sock.sendall(line.encode())
-        chunks = []
-        while True:
-            data = sock.recv(65536)
-            if not data:
-                break
-            chunks.append(data)
-    result = b''.join(chunks).decode().strip()
+    result = deskipc.call('/tmp/wibwob_'+os.environ.get('WIBWOB_INSTANCE', '1')+'.sock', command, timeout=3, **args)
     if result.startswith('err'):
         raise RuntimeError(result)
     return result

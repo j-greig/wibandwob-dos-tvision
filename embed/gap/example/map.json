@@ -1,0 +1,21 @@
+{
+  "nodes": [
+    { "name": "wib", "label": "Wib's desk", "x": 84, "y": 0, "life": "wib", "stays": true,
+      "boot": { "files": { "/desk/THINGS TO SEND.TXT": "a seed\nrain\nhalf a drawing\nmore rain\n" }, "commands": [["open_text", { "path": "/desk/THINGS TO SEND.TXT", "x": 22, "y": 8, "w": 32, "h": 8 }]] } },
+    { "name": "wob", "label": "Wob's desk", "x": 84, "y": 32, "life": "wob", "stays": true,
+      "boot": { "files": { "/desk/RECEIPTS.TXT": "one of each.\nnone lost.\nnone twice.\n" }, "commands": [["open_text", { "path": "/desk/RECEIPTS.TXT", "x": 5, "y": 9, "w": 32, "h": 7 }]] } },
+    { "name": "niff", "label": "Niff's garden", "x": 168, "y": 6, "life": "niff", "digs": true,
+      "boot": { "commands": [["open_garden", { "x": 10, "y": 4, "w": 38, "h": 13 }]] } },
+    { "name": "gary", "label": "Gary's desk", "x": 0, "y": 4,
+      "boot": { "files": { "/desk/TUESDAY.TXT": "it is coming.\n" }, "commands": [["open_text", { "path": "/desk/TUESDAY.TXT", "x": 14, "y": 8, "w": 28, "h": 6 }]] } },
+    { "name": "drum", "label": "The drum machine", "x": 168, "y": 40,
+      "boot": { "commands": [["open_tr808", { "x": 1, "y": 0 }]] } },
+    { "name": "board", "label": "The drawing board", "x": 84, "y": 64, "load": { "/desk/picture.png": "picture.png" },
+      "boot": { "commands": [["open_ascii_image", { "path": "/desk/picture.png", "title": "a picture, in cells", "x": 7, "y": 1, "w": 44, "h": 17 }]] } },
+    { "name": "film", "label": "A film", "x": -20, "y": 36, "cols": 80, "rows": 32, "stage": "../../hello.stage.txt", "poster": "../../hello.poster.txt" },
+    { "name": "note", "label": "What this is", "x": 0, "y": 76, "cols": 52, "rows": 9,
+      "text": "Six desks, a film and this note.\n\nThings go from desk to desk along the solid lines,\none cell at a time. A desk that sleeps is woken for\nwhat comes to it, and keeps what it had.\n\nThe dotted lines join, and carry nothing." }
+  ],
+  "lines": [["wib", "wob", "right"], ["wib", "gary"], ["wib", "niff"], ["wob", "drum"], ["niff", "drum", "right"], ["wob", "board", "left"], ["drum", "board"],
+    ["gary", "film", "left"], ["film", "note", "left"]]
+}

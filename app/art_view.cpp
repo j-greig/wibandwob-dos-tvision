@@ -13,16 +13,19 @@ void TArtView::handleEvent(TEvent& ev) {
     if (ev.what == evBroadcast) {
         if (ev.message.command != cmTimerExpired || !timer || ev.message.infoPtr != timer) return;
         step();
-    } else if (ev.what == evKeyDown) {
-        const char ch = ev.keyDown.charScan.charCode;
-        if (key(ch)) {}
-        else if (ch == ' ') { if (timer) stop(); else start(); }
-        else if (palettes && (ch == 'p' || ch == 'P')) paletteIndex = (paletteIndex + 1) % palettes;
-        else if (palettes && (ch == 'o' || ch == 'O')) paletteIndex = (paletteIndex + palettes - 1) % palettes;
-        else return;
-    } else return;
+    } else if (ev.what != evKeyDown || !press(ev.keyDown)) return;
     drawView();
     clearEvent(ev);
+}
+
+bool TArtView::press(const KeyDownEvent& k) {
+    const char ch = k.charScan.charCode;
+    if (key(ch)) {}
+    else if (ch == ' ') { if (timer) stop(); else start(); }
+    else if (palettes && (ch == 'p' || ch == 'P')) paletteIndex = (paletteIndex + 1) % palettes;
+    else if (palettes && (ch == 'o' || ch == 'O')) paletteIndex = (paletteIndex + palettes - 1) % palettes;
+    else return false;
+    return true;
 }
 
 void TArtView::setState(ushort state, Boolean enable) {
@@ -41,24 +44,33 @@ std::string TArtView::running() const {
     return std::string(", ") + (timer ? "running" : "stopped") + " every " + std::to_string(periodMs) + " ms";
 }
 
+void TTileWindow::changeBounds(const TRect& b) {
+    TWindow::changeBounds(b);
+    setState(sfExposed, True);
+    redraw();
+}
+
+void TTileWindow::setTitle(const std::string& text) {
+    delete[] (char*)title;
+    title = text.empty() ? nullptr : newStr(text);
+    if (frame) frame->drawView();
+}
+
+TScrollBar* TTileWindow::sideBar(TRect& rest) {
+    TRect r = rest;
+    r.a.x = --rest.b.x;
+    auto* bar = new TScrollBar(r);
+    bar->growMode = gfGrowLoX | gfGrowHiX | gfGrowHiY;
+    insert(bar);
+    return bar;
+}
+
 namespace {
-class TArtWindow : public TWindow {
+class TArtWindow : public TTileWindow {
 public:
     TArtWindow(const TRect& r, const char* title, TArtView* (*make)(const TRect&))
-        : TWindowInit(&TArtWindow::initFrame), TWindow(r, title, wnNoNumber), view(make(inside())) {
-        options |= ofTileable;
-        insert(view);
-    }
-    // The picture starts again at its new size.
-    void changeBounds(const TRect& b) override {
-        TWindow::changeBounds(b);
-        TRect r = inside();
-        view->locate(r);
-        setState(sfExposed, True);
-        redraw();
-    }
+        : TWindowInit(&TWindow::initFrame), TTileWindow(r, title), view(make(inside())) { insert(view); }
 private:
-    TRect inside() { TRect r = getExtent(); r.grow(-1, -1); return r; }
     TArtView* view;
 };
 }

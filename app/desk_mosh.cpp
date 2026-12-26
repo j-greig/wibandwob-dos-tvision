@@ -21,6 +21,7 @@
 #include "sound/ears.h"
 #include "sound/sound_host.h"
 #include "sound/stream.h"
+#include "core/json_utils.h"
 
 #include <algorithm>
 #include <chrono>
@@ -100,10 +101,6 @@ double amt() { return g_set.amount / 100.0; }
 
 // ---------------------------------------------------------------- colours
 
-int lumOf(int idx) {
-    uint32_t v = (uint32_t) ww::egaRGB(idx);
-    return (int)(((v >> 16) & 255) * 0.3 + ((v >> 8) & 255) * 0.59 + (v & 255) * 0.11);
-}
 int nearestEga(TColorRGB c) {
     static std::map<uint32_t, int> cache;   // the desktop uses a few dozen colours
     uint32_t v = (uint32_t) c;
@@ -130,8 +127,6 @@ int idxOf(TColor c, bool fg) {
     }
     return fg ? 7 : 0;
 }
-int fgIdx(const TScreenCell& c) { return idxOf(c.attribute.getForeground(), true); }
-int bgIdx(const TScreenCell& c) { return idxOf(c.attribute.getBackground(), false); }
 void setColours(TScreenCell& c, int fg, int bg) {
     c.attribute.setForeground(TColor(ww::egaRGB(imod(fg, 16))));
     c.attribute.setBackground(TColor(ww::egaRGB(imod(bg, 16))));
@@ -438,7 +433,6 @@ void TMoshShard::handleEvent(TEvent& ev) {
 
 struct RealChange {
     bool moved = false; TRect orig, set;
-    bool coloured = false; ww::WinColour origC, setC;
 };
 std::map<TWindow*, RealChange> g_real;
 
@@ -453,10 +447,6 @@ void restoreReal() {
         if (!alive(w)) continue;
         RealChange& c = kv.second;
         if (c.moved && w->getBounds() == c.set) w->locate(c.orig);
-        if (c.coloured) {
-            ww::WinColour now = ww::windowColour(w);
-            if (now.bg == c.setC.bg && now.ink == c.setC.ink) { ww::setWindowColour(w, c.origC); ww::redrawDeep(w); }
-        }
     }
     g_real.clear();
 }
@@ -466,14 +456,6 @@ void resizeReal(TWindow* w, const TRect& r) {
     if (!c.moved) { c.moved = true; c.orig = w->getBounds(); }
     w->locate((TRect&) r);
     c.set = w->getBounds();
-}
-
-void colourReal(TWindow* w, int bg) {
-    RealChange& c = g_real[w];
-    if (!c.coloured) { c.coloured = true; c.origC = ww::windowColour(w); }
-    c.setC = ww::WinColour{bg, -1};
-    ww::setWindowColour(w, c.setC);
-    ww::redrawDeep(w);
 }
 
 // ---------------------------------------------------------------- specs: what each way wants on screen this step
@@ -879,7 +861,6 @@ bool g_screenOn = false;
 int g_screenDepth = 0;
 Grid g_prevShown;          // what the filter showed at the last step
 Grid g_stepShown;          // what it shows during this step
-uint64_t g_screenStep = ~0ull;
 std::vector<std::pair<size_t, TScreenCell>> g_saved;   // index, true cell
 std::vector<TScreenCell> g_wrote;                       // the cell written there
 
@@ -1185,8 +1166,6 @@ void apply(std::vector<Spec>& specs) {
     if (g_repaintAll) { d->redraw(); g_repaintAll = false; }
 }
 
-std::string idOfWin(TWindow* w) { return resident::hooks().idOf ? resident::hooks().idOf(w) : ""; }
-
 // Thrown shards slide, bounce off the desk's edges and slow to a stop.
 void fly(double dt) {
     TDeskTop* d = TProgram::deskTop;
@@ -1268,7 +1247,7 @@ void runStep(const Hit& hitIn, bool beat = true) {
     g_region = regionRect();
     TPoint c = caretPoint();
     g_caret = c;
-    // the real windows themselves: resized to the wrong width (wrap), recoloured (bleed)
+    // the real windows themselves: resized to the wrong width (wrap)
     if (g_set.scope.empty()) {
         if (beat && w == Wrap && hit.kick && amt() > 0.2) {
             int i = 0;
@@ -1318,11 +1297,6 @@ Hit internalHit(int pos, int bar) {
 
 double stepMs() { return g_set.tempo > 0 ? 60000.0 / g_set.tempo / 4.0 : 0; }
 
-std::string q(const std::string& s) {
-    std::string o = "\"";
-    for (char c : s) { if (c == '"' || c == '\\') o += '\\'; o += c; }
-    return o + "\"";
-}
 std::string str(const KV& kv, const char* k, const std::string& d = "") {
     auto it = kv.find(k);
     return it == kv.end() ? d : it->second;
@@ -1375,19 +1349,19 @@ void turnOff(const char* how) {
 
 std::string statusJson() {
     std::ostringstream o;
-    o << "{\"on\":" << (g_on ? "true" : "false") << ",\"way\":" << q(kWayNames[g_set.way])
-      << ",\"showing\":" << q(g_on ? kWayNames[B.active] : "") << ",\"amount\":" << g_set.amount
+    o << "{\"on\":" << (g_on ? "true" : "false") << ",\"way\":" << json_quote(kWayNames[g_set.way])
+      << ",\"showing\":" << json_quote(g_on ? kWayNames[B.active] : "") << ",\"amount\":" << g_set.amount
       << ",\"tempo\":" << g_set.tempo << ",\"seed\":" << g_set.seed << ",\"count\":" << g_set.count
-      << ",\"scope\":" << q(g_set.scope.empty() ? "desktop" : g_set.scope) << ",\"shards\":" << g_pool.size()
+      << ",\"scope\":" << json_quote(g_set.scope.empty() ? "desktop" : g_set.scope) << ",\"shards\":" << g_pool.size()
       << ",\"held\":" << g_held.size() << ",\"screen\":" << (g_screenOn ? "true" : "false")
-      << ",\"score\":" << q(g_scoreOn ? g_score.name : "") << ",\"score_part\":" << (g_scoreOn ? g_scorePart : -1)
+      << ",\"score\":" << json_quote(g_scoreOn ? g_score.name : "") << ",\"score_part\":" << (g_scoreOn ? g_scorePart : -1)
       << ",\"score_bars\":" << (g_scoreOn ? g_score.total : 0) << ",\"flying\":" << g_flights.size() << ",\"frozen\":" << (g_frozen ? "true" : "false")
       << ",\"recording\":" << (g_recording ? "true" : "false") << ",\"playing\":" << (g_playing ? "true" : "false")
-      << ",\"lag\":" << (int)(g_lag * 100) / 100.0 << ",\"lag_map\":" << q(kLagModes[g_lagMode])
+      << ",\"lag\":" << (int)(g_lag * 100) / 100.0 << ",\"lag_map\":" << json_quote(kLagModes[g_lagMode])
       << ",\"ring_frames\":" << g_ring.size() << ",\"ring_bytes\":" << ringBytes()
       << ",\"cast_frames\":" << g_cast.frames << ",\"caret\":[" << g_caret.x << "," << g_caret.y << "]" << ",\"step\":" << g_step << ",\"bar\":" << B.bar
-      << ",\"clock\":" << q(Clock::now() - g_last808 < std::chrono::seconds(1) ? "tr808" : g_set.tempo > 0 ? "internal" : "manual")
-      << ",\"opened\":" << g_opened << ",\"closed\":" << g_closed << ",\"by\":" << q(g_by)
+      << ",\"clock\":" << json_quote(Clock::now() - g_last808 < std::chrono::seconds(1) ? "tr808" : g_set.tempo > 0 ? "internal" : "manual")
+      << ",\"opened\":" << g_opened << ",\"closed\":" << g_closed << ",\"by\":" << json_quote(g_by)
       << ",\"step_ms\":" << (int)(g_stepMs * 10) / 10.0 << ",\"step_ms_avg\":" << (int)(g_stepMsAvg * 10) / 10.0
       << ",\"loop_ms_avg\":" << (int)(g_loopMsAvg * 10) / 10.0 << "}";
     return o.str();
@@ -1615,7 +1589,7 @@ uint64_t closedTotal() { return g_closed; }
 
 std::string summaryJson() {
     std::ostringstream o;
-    o << "{\"on\":" << (g_on || g_screenOn ? "true" : "false") << ",\"way\":" << q(g_on || g_screenOn ? kWayNames[B.active] : "")
+    o << "{\"on\":" << (g_on || g_screenOn ? "true" : "false") << ",\"way\":" << json_quote(g_on || g_screenOn ? kWayNames[B.active] : "")
       << ",\"screen\":" << (g_screenOn ? "true" : "false") << ",\"shards\":" << (g_pool.size() + g_held.size()) << ",\"step\":" << g_step << ",\"opened\":" << g_opened
       << ",\"closed\":" << g_closed << "}";
     return o.str();

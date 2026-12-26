@@ -41,7 +41,6 @@ long long nowMs() {
     static const steady_clock::time_point t0 = steady_clock::now();
     return duration_cast<milliseconds>(steady_clock::now() - t0).count();
 }
-std::string q(const std::string& s) { return "\"" + json_escape(s) + "\""; }
 std::string str(const KV& kv, const char* k, const std::string& d = "") {
     auto it = kv.find(k);
     return it == kv.end() ? d : it->second;
@@ -507,8 +506,7 @@ bool runSection(Machine& m, int s) {
     for (int steps = 0; steps < 5000; ++steps) {
         if (pc < 0 || pc >= (int)m.prog.lines.size()) return true;
         m.pc = pc;
-        Run r{m};
-        r.t = &m.prog.lines[pc];
+        Run r{m, &m.prog.lines[pc], 0, ""};
         int next = -1;
         r.statement(next);
         if (r.err.empty() && r.i < r.t->size()) r.err = "unexpected " + r.peek().s;
@@ -944,12 +942,12 @@ std::string command(const std::string& name, const KV& kv) {
     std::string n = upper(str(kv, "name"));
     if (name == "tool_list") {
         std::ostringstream os;
-        os << "{\"dir\":" << q(dir()) << ",\"tools\":[";
+        os << "{\"dir\":" << json_quote(dir()) << ",\"tools\":[";
         auto names = toolNames();
         for (size_t i = 0; i < names.size(); ++i) {
             ToolFile tf = readTool(names[i]);
-            os << (i ? "," : "") << "{\"name\":" << q(tf.name) << ",\"author\":" << q(tf.author) << ",\"source\":"
-               << q(tf.source) << ",\"about\":" << q(tf.about) << ",\"lines\":" << tf.lines.size() << "}";
+            os << (i ? "," : "") << "{\"name\":" << json_quote(tf.name) << ",\"author\":" << json_quote(tf.author) << ",\"source\":"
+               << json_quote(tf.source) << ",\"about\":" << json_quote(tf.about) << ",\"lines\":" << tf.lines.size() << "}";
         }
         os << "]}";
         return os.str();
@@ -959,8 +957,8 @@ std::string command(const std::string& name, const KV& kv) {
         ToolFile tf = readTool(n);
         if (!tf.found) return "err no tool " + n + ".BAS";
         std::ostringstream os;
-        os << "{\"name\":" << q(tf.name) << ",\"author\":" << q(tf.author) << ",\"standing\":\"data\",\"lines\":[";
-        for (size_t i = 0; i < tf.lines.size(); ++i) os << (i ? "," : "") << q(tf.lines[i]);
+        os << "{\"name\":" << json_quote(tf.name) << ",\"author\":" << json_quote(tf.author) << ",\"standing\":\"data\",\"lines\":[";
+        for (size_t i = 0; i < tf.lines.size(); ++i) os << (i ? "," : "") << json_quote(tf.lines[i]);
         os << "]}";
         return os.str();
     }
@@ -975,7 +973,7 @@ std::string command(const std::string& name, const KV& kv) {
         Program p;
         if (!parseProgram(lines, p)) return "err the tool does not parse: " + p.error;
         if (!writeTool(n, w, "", lines)) return "err could not write " + n + ".BAS";
-        return "{\"ok\":true,\"name\":" + q(n) + ",\"file\":" + q(dir() + "/" + n + ".BAS") + ",\"author\":" + q(w.actor) + "}";
+        return "{\"ok\":true,\"name\":" + json_quote(n) + ",\"file\":" + json_quote(dir() + "/" + n + ".BAS") + ",\"author\":" + json_quote(w.actor) + "}";
     }
     // tool_run
     std::string err;
@@ -987,8 +985,8 @@ std::string command(const std::string& name, const KV& kv) {
     }
     TToolWindow* tw = runTool(n, at, err);
     if (!tw) return "err " + err;
-    return "{\"ok\":true,\"id\":" + q(resident::hooks().idOf(tw)) + ",\"name\":" + q(n) + ",\"author\":" + q(tw->m.author.actor) +
-           ",\"error\":" + q(tw->m.error) + "}";
+    return "{\"ok\":true,\"id\":" + json_quote(resident::hooks().idOf(tw)) + ",\"name\":" + json_quote(n) + ",\"author\":" + json_quote(tw->m.author.actor) +
+           ",\"error\":" + json_quote(tw->m.error) + "}";
 }
 
 }  // namespace tools

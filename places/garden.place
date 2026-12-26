@@ -1,0 +1,5 @@
+; No picture here: the door shows the garden itself, as open_garden does, and its only sound is Niff.
+name: Niff's garden
+says: Bare soil, and Niff.
+live: garden
+---

@@ -1,19 +1,20 @@
 {
-  "name": "partykit",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "name": "wibwob-rooms",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Rooms for WibWob-DOS desks on Cloudflare: docs/rooms-gap.md",
   "scripts": {
     "test": "vitest run",
-    "dev": "partykit dev"
+    "dev": "wrangler dev --port 1999",
+    "check": "tsc && wrangler deploy --dry-run --outdir /tmp/wibwob-rooms"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs",
+  "dependencies": {
+    "partyserver": "^0.5.10"
+  },
   "devDependencies": {
-    "partykit": "^0.0.115",
+    "@cloudflare/workers-types": "^5.20260703.1",
     "typescript": "^5.9.3",
-    "vitest": "^4.0.18"
+    "vitest": "^4.0.18",
+    "wrangler": "^4.177.0"
   }
 }

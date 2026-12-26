@@ -24,7 +24,7 @@ import time
 from pathlib import Path
 
 from . import disk as D
-from .vt import Screen, clean, read_cast
+from .vt import clean, read_cast
 
 FLAG_RE = re.compile(r"(ignore (all|any|previous|prior)|system prompt|you are (now|an?)\b|disregard|"
                      r"api[_ -]?key|password|https?://|<\s*/?\s*(system|assistant|tool)|\bsudo\b|curl\s)", re.I)

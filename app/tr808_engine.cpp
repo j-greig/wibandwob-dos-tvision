@@ -1,4 +1,5 @@
 #include "tr808_engine.h"
+#include "core/words.h"
 
 #include <algorithm>
 #include <cctype>
@@ -40,10 +41,7 @@ static const VoiceDef kDefs[kVoices] = {
 
 const VoiceDef& voiceDef(int v) { return kDefs[std::max(0, std::min(kVoices - 1, v))]; }
 
-static std::string lower(std::string s) {
-    for (auto& c : s) c = (char)std::tolower((unsigned char)c);
-    return s;
-}
+using core::lower;
 
 int voiceIndex(const std::string& raw) {
     std::string id = lower(raw);

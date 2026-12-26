@@ -8,39 +8,20 @@ Usage:
     python3 tools/monitor/instance_monitor.py [poll_interval_seconds]
 """
 
-import glob
 import json
 import os
 import socket
 import sys
 import time
 
-
-def discover_sockets():
-    """Find all active WibWob IPC sockets."""
-    socks = []
-    if os.path.exists("/tmp/wwdos.sock"):
-        socks.append("/tmp/wwdos.sock")
-    socks += sorted(glob.glob("/tmp/wibwob_*.sock"))
-    return socks
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import deskipc  # noqa: E402
 
 
 def probe_instance(sock_path, timeout=2.0):
     """Send get_state to one socket, return parsed dict or error string."""
     try:
-        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        s.settimeout(timeout)
-        s.connect(sock_path)
-        s.sendall(b"cmd:get_state\n")
-        chunks = []
-        while True:
-            chunk = s.recv(8192)
-            if not chunk:
-                break
-            chunks.append(chunk)
-        s.close()
-        raw = b"".join(chunks).decode("utf-8", errors="ignore").strip()
-        return json.loads(raw)
+        return json.loads(deskipc.send(sock_path, "cmd:get_state", timeout=timeout))
     except (ConnectionRefusedError, FileNotFoundError):
         return "DEAD"
     except socket.timeout:
@@ -91,7 +72,7 @@ def main():
     interval = float(sys.argv[1]) if len(sys.argv) > 1 else 2.0
     try:
         while True:
-            socks = discover_sockets()
+            socks = deskipc.sockets()
             states = {sp: probe_instance(sp) for sp in socks}
             render_dashboard(states)
             time.sleep(interval)

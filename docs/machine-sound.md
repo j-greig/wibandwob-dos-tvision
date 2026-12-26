@@ -103,8 +103,8 @@ not touched). The page installs its audio when the desktop starts, but browsers 
 audio context (22050 Hz) starts on the first key or click, and blocks rendered before that are dropped. The main loop
 (the app's idle, through `sound::poll`) renders 512-sample blocks to stay 2048 samples (93 ms) ahead of steady time
 and hands each to WebAudio, which plays it at its place on the context's clock; a new sound goes 3072 samples (139 ms)
-ahead of the clock, past what is already queued. The TR-808's recordings are embedded in the page. MIDI (`null`),
-voices (no `say`), the model calls and the jam's model have no route in the browser; the synth, the TR-808, the
+ahead of the clock, past what is already queued. The TR-808's recordings are embedded in the page. The residents'
+voices are the small voice there (`docs/voices.md`). MIDI (`null`), the model calls and the jam's model have no route in the browser; the synth, the TR-808, the
 tracker, scores and the ears work. `sound action=state` reports `out: "webaudio"` and `browser_audio` (the context
 running).
 
@@ -274,6 +274,8 @@ real voices: Sandy's "hello" on A-3 comes out at 215 Hz (220 wanted), Grandpa's 
     exec_command name=synth action=sing words="ma ri a" notes="C-4 E-4 G-4" step=300 [dur=] who=wib|wob
     exec_command name=voice action=state      # who sings as which voice, fallback, the say program, renders
     exec_command name=voice action=render who=wob word=hello note=A-2 [dur=]   # renders, plays nothing: samples, Hz
+
+Plain speech from any window is `say`, and what speaks where there is no macOS `say` is in `docs/voices.md`.
 
 A tracker channel `voice:wib` or `voice:wob` takes a word in place of the instrument: `C-4 hel    ...` (the word
 padded to six). In the window, letters typed in that field build the word. Every sung word is rendered before the

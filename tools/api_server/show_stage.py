@@ -18,21 +18,20 @@ Events go through the show bus (GET /events), same envelope as every other show 
 from __future__ import annotations
 
 import asyncio
-import base64
 import contextlib
 import json
 import os
 import shlex
 import signal
-import socket
 import subprocess
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
+from .. import deskipc
 from . import show as show_mod
 
 ROOT = Path(os.environ.get("WIBWOB_REPO_ROOT", Path(__file__).resolve().parents[2]))
@@ -60,27 +59,7 @@ def sock_path(instance: str) -> str:
 
 def ipc_at(sock: str, cmd: str, kv: Optional[Dict[str, Any]] = None, timeout: float = 5.0) -> str:
     """One IPC call to a specific instance's socket (same wire format as ipc_client.send_cmd)."""
-    parts = [f"cmd:{cmd}"]
-    for k, v in (kv or {}).items():
-        v = str(v)
-        if k == "content" and ("\n" in v or "\r" in v or " " in v):
-            parts.append(f"{k}=base64:" + base64.b64encode(v.encode("utf-8")).decode("ascii"))
-        else:
-            parts.append(f"{k}=" + v.replace(" ", "%20").replace("\n", "%0A").replace("\r", "%0D"))
-    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    s.settimeout(timeout)
-    try:
-        s.connect(sock)
-        s.sendall((" ".join(parts) + "\n").encode("utf-8"))
-        chunks = []
-        while True:
-            c = s.recv(65536)
-            if not c:
-                break
-            chunks.append(c)
-        return b"".join(chunks).decode("utf-8", errors="ignore").strip()
-    finally:
-        s.close()
+    return deskipc.send(sock, deskipc.api_line(cmd, kv), timeout=timeout, errors="ignore")
 
 
 def exec_at(sock: str, name: str, **args: Any) -> str:
@@ -90,15 +69,7 @@ def exec_at(sock: str, name: str, **args: Any) -> str:
 
 
 def sock_alive(sock: str) -> bool:
-    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    s.settimeout(0.3)
-    try:
-        s.connect(sock)
-        return True
-    except OSError:
-        return False
-    finally:
-        s.close()
+    return deskipc.alive(sock, 0.3)
 
 
 def state_at(sock: str) -> Dict[str, Any]:
@@ -116,10 +87,15 @@ def desk_at(sock: str) -> tuple:
         return 80, 23
 
 
+def given(req: BaseModel, *keys: str) -> Dict[str, Any]:
+    """The fields of a request that were filled in."""
+    return {k: getattr(req, k) for k in keys if getattr(req, k) not in (None, "")}
+
+
 def parse_id(resp: str) -> Optional[str]:
     try:
         return json.loads(resp).get("id")
-    except (json.JSONDecodeError, AttributeError):
+    except (json.JSONDecodeError, AttributeError, TypeError):
         return None
 
 
@@ -328,13 +304,20 @@ class Stage:
             await asyncio.sleep(0.15)
         return False
 
-    async def nest(self, req: NestReq) -> Dict[str, Any]:
-        """Open a terminal window on the main desktop and boot WIBWOB-DOS inside it."""
-        if not Path(nest_binary()).exists():
-            raise HTTPException(503, f"no WIBWOB-DOS binary at {nest_binary()} (set WWDOS_NEST_BIN)")
-        dcols, drows = show_mod.desk()
-        w = req.w or max(40, int(dcols * 0.62))
-        h = req.h or max(14, int(drows * 0.78))
+    async def nest(self, req, parent: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """Open a terminal window and boot WIBWOB-DOS inside it: on the main desktop, or in the nest `parent`."""
+        if parent:
+            depth, up = parent["depth"] + 1, parent["instance"]
+            if depth > NEST_MAX_DEPTH:
+                raise HTTPException(400, f"deeper than {NEST_MAX_DEPTH} levels")
+            dcols, drows = desk_at(parent["sock"])
+            w, h = req.w or max(24, int(dcols * 0.66)), req.h or max(9, int(drows * 0.74))
+        else:
+            depth, up = 1, None
+            if not Path(nest_binary()).exists():
+                raise HTTPException(503, f"no WIBWOB-DOS binary at {nest_binary()} (set WWDOS_NEST_BIN)")
+            dcols, drows = show_mod.desk()
+            w, h = req.w or max(40, int(dcols * 0.62)), req.h or max(14, int(drows * 0.78))
         w, h = min(w, dcols), min(h, drows)
         x = req.x if req.x is not None else (dcols - w) // 2
         y = req.y if req.y is not None else (drows - h) // 2
@@ -343,24 +326,25 @@ class Stage:
         with contextlib.suppress(OSError):
             os.unlink(sock)
         title = req.title if req.title is not None else f"WIBWOB-DOS ({instance})"
-        await self.show.hand(req.actor, x + w // 2, y)
-        resp = show_mod.exec_cmd("open_terminal", exec=self.nest_command(instance, req.theme),
-                                 title=title, x=x, y=y, w=w, h=h, hold=0)
-        if resp.lower().startswith("err"):
-            raise HTTPException(502, resp)
-        wid = parse_id(resp)
-        rec = {"instance": instance, "depth": 1, "parent": None, "window_id": wid, "sock": sock,
-               "rect": {"x": x, "y": y, "w": w, "h": h}, "title": title}
-        self.nests[instance] = rec
-        ok = await self._wait_sock(sock, req.boot_s)
-        if not ok:
+        args = dict(exec=self.nest_command(instance, req.theme), title=title, x=x, y=y, w=w, h=h, hold=0)
+        if parent:
+            r = exec_at(parent["sock"], "open_terminal", **args)
+        else:
+            await self.show.hand(req.actor, x + w // 2, y)
+            r = show_mod.exec_cmd("open_terminal", **args)
+        if r.lower().startswith("err"):
+            raise HTTPException(502, r)
+        wid = parse_id(r)
+        rect = {"x": x, "y": y, "w": w, "h": h}
+        self.nests[instance] = {"instance": instance, "depth": depth, "parent": up, "window_id": wid, "sock": sock,
+                                "rect": rect, "title": title}
+        if not await self._wait_sock(sock, req.boot_s):
             await self._close_one(instance)
-            raise HTTPException(504, f"{instance} did not open {sock} within {req.boot_s}s "
-                                     f"(see /tmp/wwdos-{instance}.log)")
-        win = {"id": wid, "title": title, "x": x, "y": y, "w": w, "h": h}
-        await self.bus.emit("nest", actor=req.actor, window=win, phase="open", instance=instance,
-                            depth=1, parent=None)
-        return {"window_id": wid, "instance": instance, "depth": 1, "x": x, "y": y, "w": w, "h": h,
+            raise HTTPException(504, f"{instance} did not open {sock} within {req.boot_s}s"
+                                     + ("" if parent else f" (see /tmp/wwdos-{instance}.log)"))
+        await self.bus.emit("nest", actor=req.actor, window={"id": wid, "title": title, **rect}, phase="open",
+                            instance=instance, depth=depth, parent=up)
+        return {"window_id": wid, "instance": instance, "depth": depth, **({"parent": up} if parent else {}), **rect,
                 "inner": {"cols": w - 2, "rows": h - 2}}
 
     def _nest_rec(self, instance: str) -> Dict[str, Any]:
@@ -383,38 +367,22 @@ class Stage:
             if "/" not in path:
                 path = str(ROOT / "modules" / "wibwob-2026" / "primers" / path)
             args = dict(path=path, title=req.title or "", colour=req.colour,
-                        ink=req.ink if req.ink is not None else None)
+                        ink=req.ink)
             if None not in (req.x, req.y, req.w, req.h):
                 args.update(x=req.x, y=req.y, w=req.w, h=req.h)
             if req.frameless:
                 args["frameless"] = 1
-            before = set(w["id"] for w in state_at(sock).get("windows", []))
-            r = exec_at(sock, "open_primer", **args)
+            r, wid = self._open_inside(sock, lambda: exec_at(sock, "open_primer", **args))
             if r.lower().startswith("err"):
                 raise HTTPException(502, r)
-            new = [w for w in state_at(sock).get("windows", []) if w["id"] not in before]
-            wid = new[-1]["id"] if new else None
             await self._inner_event(req, rec, "primer", wid, name=Path(path).stem)
             return {"ok": True, "instance": instance, "window_id": wid}
         if verb == "figlet":
-            kv = {"type": "figlet_text", "text": req.text or "WIBWOB", "font": req.font or "standard"}
-            for k in ("x", "y", "w", "h"):
-                if getattr(req, k) is not None:
-                    kv[k] = getattr(req, k)
-            if req.colour:
-                kv["colour"] = req.colour
-            if req.ink is not None:
-                kv["ink"] = req.ink
-            if req.title:
-                kv["title"] = req.title
-            before = set(w["id"] for w in state_at(sock).get("windows", []))
-            r = ipc_at(sock, "create_window", kv)
+            kv = {"type": "figlet_text", "text": req.text or "WIBWOB", "font": req.font or "standard",
+                  **given(req, "x", "y", "w", "h", "colour", "ink", "title")}
+            r, wid = self._open_inside(sock, lambda: ipc_at(sock, "create_window", kv))
             if r.lower().startswith("err"):
                 raise HTTPException(502, r)
-            wid = parse_id(r)
-            if not wid:
-                new = [w for w in state_at(sock).get("windows", []) if w["id"] not in before]
-                wid = new[-1]["id"] if new else None
             await self._inner_event(req, rec, "figlet", wid, text=kv["text"], font=kv["font"])
             return {"ok": True, "instance": instance, "window_id": wid}
         if verb == "type":
@@ -434,7 +402,7 @@ class Stage:
             await self._inner_event(req, rec, "chrome", None, part=part, text=(req.text or "")[:80])
             return {"ok": True, "instance": instance, "part": part}
         if verb == "nest":
-            return await self._inner_nest(rec, req)
+            return await self.nest(req, parent=rec)
         if verb == "close_all":
             for child in [i for i, r in self.nests.items() if r["parent"] == instance]:
                 await self._close_tree(child)
@@ -444,6 +412,17 @@ class Stage:
             return {"instance": instance, "state": state_at(sock), "desk": desk_at(sock)}
         raise HTTPException(400, f"unknown verb {verb!r} (primer, figlet, type, move, glide, chrome, "
                                  f"nest, close_all, state)")
+
+    @staticmethod
+    def _open_inside(sock: str, spawn) -> Tuple[str, Optional[str]]:
+        """Open a window in a nested desktop; some spawns do not report the id, so look for the new window."""
+        before = {w["id"] for w in state_at(sock).get("windows", [])}
+        r = spawn()
+        wid = parse_id(r)
+        if not wid and not r.lower().startswith("err"):
+            new = [w["id"] for w in state_at(sock).get("windows", []) if w["id"] not in before]
+            wid = new[-1] if new else None
+        return r, wid
 
     async def _inner_event(self, req: InnerReq, rec: Dict[str, Any], verb: str, wid: Optional[str], **data: Any) -> None:
         """One event per change made inside a nested desktop, so a client's log can show what a dive or an inner call
@@ -456,21 +435,8 @@ class Stage:
         content = req.content if req.content is not None else (req.text or "")
         wid = req.id
         if not wid:
-            kv = {"type": "text_editor"}
-            for k in ("x", "y", "w", "h"):
-                if getattr(req, k) is not None:
-                    kv[k] = getattr(req, k)
-            if req.title:
-                kv["title"] = req.title
-            if req.colour:
-                kv["colour"] = req.colour
-            if req.ink is not None:
-                kv["ink"] = req.ink
-            before = set(w["id"] for w in state_at(sock).get("windows", []))
-            wid = parse_id(ipc_at(sock, "create_window", kv))
-            if not wid:   # some spawns do not report the id: find the new window
-                new = [w for w in state_at(sock).get("windows", []) if w["id"] not in before]
-                wid = new[-1]["id"] if new else None
+            kv = {"type": "text_editor", **given(req, "x", "y", "w", "h", "title", "colour", "ink")}
+            _, wid = self._open_inside(sock, lambda: ipc_at(sock, "create_window", kv))
             if not wid:
                 raise HTTPException(502, "could not open an editor inside " + instance)
         gap = 1.0 / max(0.5, req.cps)
@@ -517,39 +483,6 @@ class Stage:
                 if delay > 0:
                     await asyncio.sleep(delay)
         return {"ok": True, "instance": instance, "window_id": req.id, "x": req.x, "y": req.y}
-
-    async def _inner_nest(self, parent: Dict[str, Any], req: InnerReq) -> Dict[str, Any]:
-        depth = parent["depth"] + 1
-        if depth > NEST_MAX_DEPTH:
-            raise HTTPException(400, f"deeper than {NEST_MAX_DEPTH} levels")
-        psock = parent["sock"]
-        dcols, drows = desk_at(psock)
-        w = req.w or max(24, int(dcols * 0.66))
-        h = req.h or max(9, int(drows * 0.74))
-        w, h = min(w, dcols), min(h, drows)
-        x = req.x if req.x is not None else (dcols - w) // 2
-        y = req.y if req.y is not None else (drows - h) // 2
-        instance = self.next_instance()
-        sock = sock_path(instance)
-        with contextlib.suppress(OSError):
-            os.unlink(sock)
-        title = req.title if req.title is not None else f"WIBWOB-DOS ({instance})"
-        r = exec_at(psock, "open_terminal", exec=self.nest_command(instance, req.theme), title=title,
-                    x=x, y=y, w=w, h=h, hold=0)
-        if r.lower().startswith("err"):
-            raise HTTPException(502, r)
-        wid = parse_id(r)
-        self.nests[instance] = {"instance": instance, "depth": depth, "parent": parent["instance"],
-                                "window_id": wid, "sock": sock, "rect": {"x": x, "y": y, "w": w, "h": h},
-                                "title": title}
-        if not await self._wait_sock(sock, req.boot_s):
-            await self._close_one(instance)
-            raise HTTPException(504, f"{instance} did not open {sock} within {req.boot_s}s")
-        await self.bus.emit("nest", actor=req.actor, window={"id": wid, "title": title, "x": x, "y": y,
-                            "w": w, "h": h}, phase="open", instance=instance, depth=depth,
-                            parent=parent["instance"])
-        return {"window_id": wid, "instance": instance, "depth": depth, "parent": parent["instance"],
-                "x": x, "y": y, "w": w, "h": h, "inner": {"cols": w - 2, "rows": h - 2}}
 
     # closing -----------------------------------------------------------------
     async def _close_one(self, instance: str) -> None:

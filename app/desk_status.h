@@ -25,6 +25,9 @@ struct Live {
     std::vector<pstatus::Record> jobs;    // children the app sees this tick (ids as above)
 };
 
+// Bytes for the terminal itself, past Turbo Vision (an escape sequence); nothing in a browser.
+void emit(const std::string& bytes);
+
 // Called on every tick to read the app's live state.
 void setProbe(std::function<void(Live&)> probe);
 // Publishes an event to /events subscribers (the IPC server's publish_event).
@@ -43,9 +46,6 @@ void shutdown(const std::string& how);
 
 // desk_status: no args reads the records; state= (with id=, kind=, msg=, title=, progress=) reports.
 std::string command(const std::map<std::string, std::string>& kv);
-
-// What was written last (for tests and describe): id -> record.
-const std::map<std::string, pstatus::Record>& written();
 
 }  // namespace deskstatus
 

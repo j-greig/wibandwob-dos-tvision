@@ -9,6 +9,7 @@
 #include "resident_hands.h"
 #include "command_registry.h"
 #include "window_type_registry.h"
+#include "core/json_utils.h"
 
 #include <algorithm>
 #include <chrono>
@@ -19,15 +20,6 @@ namespace resident {
 
 namespace {
 
-std::string q(const std::string& s) {
-    std::string o = "\"";
-    for (char c : s) {
-        if (c == '"' || c == '\\') o += '\\';
-        if (c == '\n') { o += "\\n"; continue; }
-        o += c;
-    }
-    return o + "\"";
-}
 
 std::string str(const KV& kv, const char* k) {
     auto it = kv.find(k);
@@ -146,15 +138,15 @@ std::string cmdHelp(const KV& kv) {
     std::ostringstream os;
     Who w = currentWho();
     if (name.empty()) {
-        os << "{\"you\":{\"actor\":" << q(w.actor) << ",\"standing\":" << q(standingOf(w)) << "},\"registry\":[";
+        os << "{\"you\":{\"actor\":" << json_quote(w.actor) << ",\"standing\":" << json_quote(standingOf(w)) << "},\"registry\":[";
         bool first = true;
-        for (const auto& c : get_command_capabilities()) { os << (first ? "" : ",") << q(c.name); first = false; }
+        for (const auto& c : get_command_capabilities()) { os << (first ? "" : ",") << json_quote(c.name); first = false; }
         os << "],\"socket\":[";
         first = true;
-        for (const auto& c : socketCommands()) { os << (first ? "" : ",") << q(c.name); first = false; }
+        for (const auto& c : socketCommands()) { os << (first ? "" : ",") << json_quote(c.name); first = false; }
         os << "],\"rules\":[";
         first = true;
-        for (const auto& r : kRules) { os << (first ? "" : ",") << q(std::string(r.name) + " (" + r.args + ")"); first = false; }
+        for (const auto& r : kRules) { os << (first ? "" : ",") << json_quote(std::string(r.name) + " (" + r.args + ")"); first = false; }
         os << "]}";
         return os.str();
     }
@@ -166,11 +158,11 @@ std::string cmdHelp(const KV& kv) {
     KV probe;
     if (r) { std::string a = r->args; probe[a.substr(0, a.find(','))] = "1"; }
     std::string why = r ? whyNot(name, probe) : "";
-    os << "{\"name\":" << q(name) << ",\"kind\":" << q(kind) << ",\"description\":" << q(desc)
-       << ",\"rule\":" << (r ? q(std::string("changing ") + r->args + " is a rule") : std::string("false"))
-       << ",\"you\":{\"actor\":" << q(w.actor) << ",\"source\":" << q(sourceName(w.source))
-       << ",\"standing\":" << q(standingOf(w)) << "},\"you_may\":" << (why.empty() ? "true" : "false");
-    if (!why.empty()) os << ",\"why_not\":" << q(why);
+    os << "{\"name\":" << json_quote(name) << ",\"kind\":" << json_quote(kind) << ",\"description\":" << json_quote(desc)
+       << ",\"rule\":" << (r ? json_quote(std::string("changing ") + r->args + " is a rule") : std::string("false"))
+       << ",\"you\":{\"actor\":" << json_quote(w.actor) << ",\"source\":" << json_quote(sourceName(w.source))
+       << ",\"standing\":" << json_quote(standingOf(w)) << "},\"you_may\":" << (why.empty() ? "true" : "false");
+    if (!why.empty()) os << ",\"why_not\":" << json_quote(why);
     os << "}";
     return os.str();
 }
@@ -320,11 +312,11 @@ std::string cmdSelftest(const KV& kv) {
     int pass = 0;
     for (auto& c : g_st.checks) pass += c.ok;
     std::ostringstream os;
-    os << "{\"actor\":" << q(g_st.actor) << ",\"running\":" << (g_st.running ? "true" : "false")
+    os << "{\"actor\":" << json_quote(g_st.actor) << ",\"running\":" << (g_st.running ? "true" : "false")
        << ",\"passed\":" << pass << ",\"failed\":" << (int)g_st.checks.size() - pass << ",\"checks\":[";
     for (size_t i = 0; i < g_st.checks.size(); ++i)
-        os << (i ? "," : "") << "{\"check\":" << q(g_st.checks[i].name) << ",\"ok\":" << (g_st.checks[i].ok ? "true" : "false")
-           << ",\"detail\":" << q(g_st.checks[i].detail) << "}";
+        os << (i ? "," : "") << "{\"check\":" << json_quote(g_st.checks[i].name) << ",\"ok\":" << (g_st.checks[i].ok ? "true" : "false")
+           << ",\"detail\":" << json_quote(g_st.checks[i].detail) << "}";
     os << "]}";
     return os.str();
 }

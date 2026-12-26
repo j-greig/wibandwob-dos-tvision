@@ -1,501 +1,279 @@
-/*---------------------------------------------------------*/
-/*                                                         */
-/*   paint_canvas.cpp - Simple paint canvas view (MVP)     */
-/*                                                         */
-/*---------------------------------------------------------*/
-
 #include "paint_canvas.h"
-#include <algorithm>
-#include <sstream>
 
-TPaintCanvasView::TPaintCanvasView(const TRect &bounds, int cols, int rows, PaintContext *ctx)
-    : TView(bounds), cols(cols), rows(rows), ctx(ctx), buffer(cols * rows)
-{
+#include <algorithm>
+#include <cstdlib>
+
+namespace {
+
+int clamp(int v, int count) { return std::max(0, std::min(count - 1, v)); }
+
+// The glyph for each mask of quarters.
+const char* const kQuarters[16] = {" ", "▘", "▝", "▀", "▖", "▞", "▚", "▛", "▗", "▞", "▚", "▜", "▄", "▙", "▟", "█"};
+// The nearest whole or half block, for the exports.
+const char* const kNearText[16] = {" ", "▌", "▐", "▀", "▌", "▌", "▌", "▌", "▐", "▌", "▐", "▌", "▄", "▌", "▌", "█"};
+const char* const kNearAnsi[16] = {" ", "▀", "▀", "▀", "▄", "▌", "▀", "▀", "▄", "▀", "▐", "▀", "▄", "▀", "▀", "█"};
+
+struct Shown { TStringView glyph; uint8_t fg, bg; };
+
+// A cell's text is over its halves, which are over its quarters, except that the quarter modes show quarters
+// first and the text mode shows only text.
+Shown shown(const PaintCell& c, PixelMode mode, uint8_t bg) {
+    if (c.textChar) return {TStringView(&c.textChar, 1), c.textFg, c.textBg};
+    const bool quarterMode = mode == PixelMode::Quarter || mode == PixelMode::HalfX;
+    if (mode != PixelMode::Text) {
+        if ((c.uOn || c.lOn) && !(c.qMask && quarterMode)) {
+            if (!c.lOn) return {"\xDF", c.uFg, bg};
+            if (!c.uOn) return {"\xDC", c.lFg, bg};
+            if (c.uFg == c.lFg) return {"\xDB", c.uFg, bg};
+            return {"\xDF", c.uFg, c.lFg};
+        }
+        if (mode == PixelMode::HalfX && c.qMask == 0x5) return {"▌", c.qFg, bg};
+        if (mode == PixelMode::HalfX && c.qMask == 0xA) return {"▐", c.qFg, bg};
+        if (c.qMask) return {kQuarters[c.qMask & 0x0F], c.qFg, bg};
+    }
+    return {" ", 7, bg};
+}
+
+// A cell in an export, and its ink.
+struct Plain { std::string glyph; int fg; };
+Plain plain(const PaintCell& c, const char* const (&quarters)[16]) {
+    if (c.textChar) return {std::string(1, c.textChar), c.textFg};
+    if (c.uOn) return {c.lOn ? "█" : "▀", c.uFg};
+    if (c.lOn) return {"▄", c.lFg};
+    if (c.qMask) return {quarters[c.qMask & 0x0F], c.qFg};
+    return {" ", -1};
+}
+
+} // namespace
+
+TPaintCanvasView::TPaintCanvasView(const TRect& bounds)
+    : TView(bounds), cols(std::max(1, size.x)), rows(std::max(1, size.y)), stride(cols), cells(cols * rows) {
     options |= ofFramed | ofSelectable;
     growMode = gfGrowHiX | gfGrowHiY;
     eventMask |= evKeyboard | evMouseDown | evMouseUp | evMouseAuto | evMouseMove;
-    clear();
 }
 
-void TPaintCanvasView::clear()
-{
-    for (auto &c : buffer) { c.uOn = false; c.lOn = false; c.uFg = fg; c.lFg = fg; c.qMask = 0; c.qFg = fg; c.textChar = 0; c.textFg = 7; c.textBg = 0; }
+void TPaintCanvasView::clear() {
+    cells.assign(cells.size(), PaintCell());
     drawView();
 }
 
-PaintCell &TPaintCanvasView::cell(int x, int y)
-{
-    if (x < 0) x = 0; if (x >= cols) x = cols - 1;
-    if (y < 0) y = 0; if (y >= rows) y = rows - 1;
-    return buffer[y * cols + x];
+uint8_t TPaintCanvasView::quarters() const {
+    if (mode == PixelMode::HalfX) return xSub ? 0x2 | 0x8 : 0x1 | 0x4;
+    return (ySub ? 0x4 : 0x1) << xSub;
 }
 
-void TPaintCanvasView::put(int x, int y, bool on)
-{
-    if (x < 0 || x >= cols || y < 0 || y >= rows) return;
-    auto &c = buffer[y * cols + x];
-    switch (pixelMode) {
-        case PixelMode::Full:
-            c.uOn = on; c.lOn = on; c.uFg = fg; c.lFg = fg; break;
-        case PixelMode::HalfY:
-            if (ySub == 0) { c.uOn = on; c.uFg = fg; }
-            else           { c.lOn = on; c.lFg = fg; }
-            break;
-        case PixelMode::HalfX: {
-            uint8_t bitL = 0x1 | 0x4; // TL|BL
-            uint8_t bitR = 0x2 | 0x8; // TR|BR
-            if (on) c.qFg = fg;
-            if (xSub == 0) { if (on) c.qMask |= bitL; else c.qMask &= ~bitL; }
-            else           { if (on) c.qMask |= bitR; else c.qMask &= ~bitR; }
-            break;
-        }
-        case PixelMode::Quarter: {
-            uint8_t bit = (ySub ? 0x4 : 0x1) << xSub; // TL(1),TR(2),BL(4),BR(8)
-            if (on) { c.qMask |= bit; c.qFg = fg; }
-            else    { c.qMask &= ~bit; }
-            break;
-        }
-        case PixelMode::Text:
-            // In text mode, put() operates as full-block toggle
-            c.uOn = on; c.lOn = on; c.uFg = fg; c.lFg = fg;
-            break;
-    }
-}
-
-static inline void mapHalfCell(const PaintCell &c, bool useHalf, uint8_t bg,
-                               const char* &glyph, uint8_t &outFg, uint8_t &outBg)
-{
-    if (!useHalf) {
-        if (c.uOn) { glyph = "\xDB"; outFg = c.uFg; outBg = bg; }
-        else       { glyph = " ";    outFg = 7;     outBg = bg; }
+void TPaintCanvasView::put(int x, int y, bool on) {
+    if (!onCanvas(x, y)) return;
+    PaintCell& c = cellAt(x, y);
+    if (mode == PixelMode::HalfX || mode == PixelMode::Quarter) {
+        if (on) { c.qMask |= quarters(); c.qFg = fg; }
+        else c.qMask &= ~quarters();
         return;
     }
-    bool u = c.uOn, l = c.lOn;
-    if (!u && !l) { glyph = " "; outFg = 7; outBg = bg; return; }
-    if (u && !l)  { glyph = "\xDF"; outFg = c.uFg; outBg = bg; return; } // upper half
-    if (!u && l)  { glyph = "\xDC"; outFg = c.lFg; outBg = bg; return; } // lower half
-    if (c.uFg == c.lFg) { glyph = "\xDB"; outFg = c.uFg; outBg = bg; return; }
-    glyph = "\xDF"; outFg = c.uFg; outBg = c.lFg; // upper fg, lower bg
+    const bool half = mode == PixelMode::HalfY;
+    if (!half || !ySub) { c.uOn = on; c.uFg = fg; }
+    if (!half || ySub) { c.lOn = on; c.lFg = fg; }
 }
 
-static inline const char* mapQuarterGlyph(uint8_t mask)
-{
-    // mask bits: 1=TL,2=TR,4=BL,8=BR
-    switch (mask & 0x0F) {
-        case 0x0: return " ";
-        case 0x1: return "\xE2\x96\x98"; // ▘ UL
-        case 0x2: return "\xE2\x96\x9D"; // ▝ UR
-        case 0x4: return "\xE2\x96\x96"; // ▖ BL
-        case 0x8: return "\xE2\x96\x97"; // ▗ BR
-        case 0x3: return "\xE2\x96\x80"; // ▀ upper half (UL|UR)
-        case 0xC: return "\xE2\x96\x84"; // ▄ lower half (BL|BR)
-        case 0x5: return "\xE2\x96\x9E"; // ▞ UL|BL (left diag)? fallback to quarter combos
-        case 0xA: return "\xE2\x96\x9A"; // ▚ UR|BR (right diag)
-        case 0x6: return "\xE2\x96\x9A"; // ▚ UR|BL (diag)
-        case 0x9: return "\xE2\x96\x9E"; // ▞ UL|BR (diag)
-        case 0x7: return "\xE2\x96\x9B"; // ▛ UL|UR|BL
-        case 0xB: return "\xE2\x96\x9C"; // ▜ UL|UR|BR
-        case 0xD: return "\xE2\x96\x99"; // ▙ UL|BL|BR
-        case 0xE: return "\xE2\x96\x9F"; // ▟ UR|BL|BR
-        case 0xF: return "\xE2\x96\x88"; // █ full block
+void TPaintCanvasView::toggle() {
+    PaintCell& c = cellAt(curX, curY);
+    switch (mode) {
+        case PixelMode::Text:
+            if (c.textChar) c.textChar = 0;
+            else { c.textChar = '#'; c.textFg = fg; c.textBg = bg; }
+            break;
+        case PixelMode::Full:  put(curX, curY, !(c.uOn && c.lOn)); break;
+        case PixelMode::HalfY: put(curX, curY, !(ySub ? c.lOn : c.uOn)); break;
+        default:               put(curX, curY, !(c.qMask & quarters()));
     }
-    return " ";
+    drawView();
 }
 
-static inline const char* mapHalfXGlyph(uint8_t mask)
-{
-    // left pair: 0x5 (TL|BL), right pair: 0xA (TR|BR)
-    mask &= 0x0F;
-    if (mask == 0x0) return " ";
-    if (mask == 0x5) return "\xE2\x96\x8C"; // ▌ left half block
-    if (mask == 0xA) return "\xE2\x96\x90"; // ▐ right half block
-    if (mask == 0xF) return "\xE2\x96\x88"; // █ full
-    // single quarters or mixed: delegate to quarter mapping
-    return mapQuarterGlyph(mask);
-}
-
-void TPaintCanvasView::draw()
-{
-    TDrawBuffer b;
-    const int W = size.x;
-    const int H = size.y;
-
-    for (int y = 0; y < H; ++y) {
-        int by = y;
-        if (by >= rows) {
-            b.moveChar(0, ' ', TColorAttr{(uint8_t)((bg << 4) | 0x07)}, W);
-            writeLine(0, y, W, 1, b);
-            continue;
+void TPaintCanvasView::draw() {
+    const TColorAttr blank((uint8_t)(bg << 4 | 0x07));
+    for (int y = 0; y < size.y; ++y) {
+        TDrawBuffer b;
+        b.moveChar(0, ' ', blank, size.x);
+        for (int x = 0; y < rows && x < std::min(size.x, cols); ++x) {
+            const Shown s = shown(cellAt(x, y), mode, bg);
+            TColorAttr colour((uint8_t)(s.bg << 4 | (s.fg & 0x0F)));
+            if ((state & sfFocused) && x == curX && y == curY) colour = colour.reversed();
+            b.moveStr(x, s.glyph, colour);
         }
-        int filled = 0;
-        while (filled < W) {
-            int x = filled;
-            if (x >= cols) {
-                b.moveChar(filled, ' ', TColorAttr{(uint8_t)((bg << 4) | 0x07)}, W - filled);
-                break;
-            }
-            const auto &c = cell(x, by);
-            const char* glyph; uint8_t fgc, bgc;
-            // Composite all layers: text wins, then pixel data
-            if (c.textChar != 0) {
-                // Text layer always visible when present
-                static char txtBuf[2];
-                txtBuf[0] = c.textChar; txtBuf[1] = '\0';
-                glyph = txtBuf; fgc = c.textFg; bgc = c.textBg;
-            } else if (pixelMode == PixelMode::Text) {
-                // In text mode with no text char, show empty
-                glyph = " "; fgc = 7; bgc = bg;
-            } else if (c.qMask != 0 && (pixelMode == PixelMode::Quarter || pixelMode == PixelMode::HalfX)) {
-                // Quarter/HalfX data — use appropriate glyph mapper
-                if (pixelMode == PixelMode::Quarter)
-                    glyph = mapQuarterGlyph(c.qMask);
-                else
-                    glyph = mapHalfXGlyph(c.qMask);
-                fgc = c.qFg; bgc = bg;
-            } else if (c.uOn || c.lOn) {
-                // Half/Full block data — always show regardless of current mode
-                mapHalfCell(c, true, bg, glyph, fgc, bgc);
-            } else if (c.qMask != 0) {
-                // Quarter data visible even in Full/HalfY modes (fallback)
-                glyph = mapQuarterGlyph(c.qMask);
-                fgc = c.qFg; bgc = bg;
-            } else {
-                glyph = " "; fgc = 7; bgc = bg;
-            }
-            uint8_t attr = (bgc << 4) | (fgc & 0x0F);
-            TColorAttr a{attr};
-            if ((state & sfFocused) && x == curX && by == curY)
-                a = a.reversed();
-            // Write glyph (may be multibyte UTF-8, width 1)
-            b.moveStr(filled, TStringView(glyph), a);
-            ++filled;
-        }
-        writeLine(0, y, W, 1, b);
+        writeLine(0, y, size.x, 1, b);
     }
     if (statusView) statusView->drawView();
 }
 
-void TPaintCanvasView::moveCursor(int dx, int dy, bool drawWhileMoving)
-{
-    int nx = curX + dx;
-    int ny = curY + dy;
-    if (nx < 0) nx = 0; if (nx >= cols) nx = cols - 1;
-    if (ny < 0) ny = 0; if (ny >= rows) ny = rows - 1;
-    if (drawWhileMoving && (!ctx || ctx->tool == PaintContext::Pencil))
-        put(nx, ny, true);
-    curX = nx; curY = ny;
-    drawView();
+void TPaintCanvasView::moveCursor(int x, int y) {
+    curX = clamp(x, cols);
+    curY = clamp(y, rows);
 }
 
-void TPaintCanvasView::toggleDraw()
-{
-    auto &c = cell(curX, curY);
-    switch (pixelMode) {
-        case PixelMode::Full: {
-            bool now = !(c.uOn && c.lOn);
-            c.uOn = now; c.lOn = now; c.uFg = fg; c.lFg = fg;
-            break;
-        }
-        case PixelMode::HalfY: {
-            if (ySub == 0) { c.uOn = !c.uOn; c.uFg = fg; }
-            else           { c.lOn = !c.lOn; c.lFg = fg; }
-            break;
-        }
-        case PixelMode::HalfX: {
-            uint8_t bit = (xSub==0) ? (0x1|0x4) : (0x2|0x8);
-            if (c.qMask & bit) c.qMask &= ~bit; else { c.qMask |= bit; c.qFg = fg; }
-            break;
-        }
-        case PixelMode::Quarter: {
-            uint8_t bit = (ySub ? 0x4 : 0x1) << xSub;
-            if (c.qMask & bit) c.qMask &= ~bit; else { c.qMask |= bit; c.qFg = fg; }
-            break;
-        }
-        case PixelMode::Text: {
-            // Toggle text char on/off
-            if (c.textChar != 0) { c.textChar = 0; }
-            else { c.textChar = '#'; c.textFg = fg; c.textBg = bg; }
-            break;
-        }
-    }
+// A key for the text tool, which writes at the cursor.
+bool TPaintCanvasView::typed(const KeyDownEvent& key) {
+    const char ch = key.charScan.charCode;
+    if (ch == '\b' || key.keyCode == kbBack) {
+        moveCursor(curX - 1, curY);
+        PaintCell& c = cellAt(curX, curY);
+        c.textChar = 0; c.textFg = 7; c.textBg = 0;
+    } else if (ch == '\r' || ch == '\n') {
+        moveCursor(0, curY + 1);
+    } else if (ch >= 32 && ch < 127) {
+        PaintCell& c = cellAt(curX, curY);
+        c.textChar = ch; c.textFg = fg; c.textBg = bg;
+        moveCursor(curX + 1, curY);
+    } else return false;
     drawView();
+    return true;
 }
 
-void TPaintCanvasView::setPixelMode(PixelMode m)
-{
-    pixelMode = m;
-    drawView();
-}
-
-void TPaintCanvasView::toggleSubpixelY() { ySub = 1 - ySub; drawView(); }
-void TPaintCanvasView::toggleSubpixelX() { xSub = 1 - xSub; drawView(); }
-
-void TPaintCanvasView::handleEvent(TEvent &ev)
-{
+void TPaintCanvasView::handleEvent(TEvent& ev) {
     TView::handleEvent(ev);
     if (ev.what == evKeyDown) {
-        bool shift = (ev.keyDown.controlKeyState & 0x03) != 0; // kbShift
+        int dx = 0, dy = 0;
         switch (ev.keyDown.keyCode) {
-            case kbLeft:  moveCursor(-1, 0, shift); clearEvent(ev); break;
-            case kbRight: moveCursor( 1, 0, shift); clearEvent(ev); break;
-            case kbUp:    moveCursor( 0,-1, shift); clearEvent(ev); break;
-            case kbDown:  moveCursor( 0, 1, shift); clearEvent(ev); break;
-            default:
-                if (ctx && ctx->tool == PaintContext::Text) {
-                    char ch = ev.keyDown.charScan.charCode;
-                    if (ch == '\b' || ev.keyDown.keyCode == kbBack) {
-                        // Backspace: move left, erase
-                        if (curX > 0) curX--;
-                        auto &c = cell(curX, curY);
-                        c.textChar = 0; c.textFg = 7; c.textBg = 0;
-                        drawView(); clearEvent(ev);
-                    } else if (ch == '\r' || ch == '\n') {
-                        // Enter: move to start of next line
-                        curX = 0;
-                        if (curY < rows - 1) curY++;
-                        drawView(); clearEvent(ev);
-                    } else if (ch >= 32 && ch < 127) {
-                        // Printable ASCII: place char at cursor, advance right
-                        auto &c = cell(curX, curY);
-                        c.textChar = ch; c.textFg = fg; c.textBg = bg;
-                        if (curX < cols - 1) curX++;
-                        drawView(); clearEvent(ev);
-                    } else {
-                        if (ev.keyDown.charScan.charCode == ' ') { toggleDraw(); clearEvent(ev); }
-                        else if (ev.keyDown.keyCode == kbTab) { toggleSubpixelY(); clearEvent(ev); }
-                        else if (ev.keyDown.charScan.charCode == ',') { toggleSubpixelX(); clearEvent(ev); }
-                    }
-                } else {
-                    if (ev.keyDown.charScan.charCode == ' ') { toggleDraw(); clearEvent(ev); }
-                    else if (ev.keyDown.keyCode == kbTab) { toggleSubpixelY(); clearEvent(ev); }
-                    else if (ev.keyDown.charScan.charCode == ',') { toggleSubpixelX(); clearEvent(ev); }
-                }
-                break;
+            case kbLeft:  dx = -1; break;
+            case kbRight: dx = 1; break;
+            case kbUp:    dy = -1; break;
+            case kbDown:  dy = 1; break;
         }
-    }
-    else if (ev.what == evMouseDown) {
-        select(); // Grab keyboard focus so text tool input goes here, not the tool panel.
-        TPoint m = makeLocal(ev.mouse.where);
-        bool shift = (ev.mouse.eventFlags & (kbShift)) != 0;
-        curX = std::max(0, std::min(cols - 1, m.x));
-        curY = std::max(0, std::min(rows - 1, m.y));
-        if (!ctx) {
-            if (shift || (ev.mouse.buttons & mbLeftButton))
-                put(curX, curY, true);
-            else if (ev.mouse.buttons & mbRightButton)
-                put(curX, curY, false);
-        } else {
-            auto tool = ctx->tool;
-            if (tool == PaintContext::Pencil || tool == PaintContext::Eraser) {
-                bool on = (tool == PaintContext::Pencil);
-                if (ev.mouse.buttons & mbRightButton) on = false;
-                if (shift || (ev.mouse.buttons & (mbLeftButton|mbRightButton)))
-                    put(curX, curY, on);
-            } else if (tool == PaintContext::Line || tool == PaintContext::Rect) {
-                dragging = true; ax = curX; ay = curY; eraseDrag = (ev.mouse.buttons & mbRightButton);
-            }
+        if (dx || dy) {
+            moveCursor(curX + dx, curY + dy);
+            if ((ev.keyDown.controlKeyState & kbAltShift) && tool == PaintTool::Pencil) put(curX, curY, true);
+            drawView();
+        }
+        else if (tool == PaintTool::Text && typed(ev.keyDown)) {}
+        else if (ev.keyDown.charScan.charCode == ' ') toggle();
+        else if (ev.keyDown.keyCode == kbTab) { ySub ^= 1; drawView(); }
+        else if (ev.keyDown.charScan.charCode == ',') { xSub ^= 1; drawView(); }
+        else return;
+        clearEvent(ev);
+    } else if (ev.what == evMouseDown || ev.what == evMouseMove) {
+        if (ev.what == evMouseDown) select();       // or the tool panel would keep the keys
+        const TPoint at = makeLocal(ev.mouse.where);
+        moveCursor(at.x, at.y);
+        const bool right = ev.mouse.buttons & mbRightButton;
+        if (tool == PaintTool::Pencil || tool == PaintTool::Eraser) {
+            if (right || (ev.mouse.buttons & mbLeftButton))
+                put(curX, curY, tool == PaintTool::Pencil && !right);
+        } else if (ev.what == evMouseDown && tool != PaintTool::Text) {
+            dragging = true;
+            fromX = curX; fromY = curY; eraseDrag = right;
         }
         drawView();
         clearEvent(ev);
-    }
-    else if (ev.what == evMouseUp) {
-        if (ctx && dragging) {
-            bool on = !eraseDrag;
-            if (ctx->tool == PaintContext::Line)
-                commitLine(ax, ay, curX, curY, on);
-            else if (ctx->tool == PaintContext::Rect)
-                commitRect(ax, ay, curX, curY, on);
-            dragging = false; drawView();
-        }
-        clearEvent(ev);
-    }
-    else if (ev.what == evMouseMove) {
-        TPoint m = makeLocal(ev.mouse.where);
-        bool shift = (ev.mouse.eventFlags & (kbShift)) != 0;
-        curX = std::max(0, std::min(cols - 1, m.x));
-        curY = std::max(0, std::min(rows - 1, m.y));
-
-        if (!ctx) {
-            if (shift || (ev.mouse.buttons & mbLeftButton))
-                put(curX, curY, true);
-            else if (ev.mouse.buttons & mbRightButton)
-                put(curX, curY, false);
-        } else {
-            auto tool = ctx->tool;
-            if (tool == PaintContext::Pencil || tool == PaintContext::Eraser) {
-                bool on = (tool == PaintContext::Pencil);
-                if (ev.mouse.buttons & mbRightButton) on = false;
-                if (shift || (ev.mouse.buttons & (mbLeftButton | mbRightButton)))
-                    put(curX, curY, on);
-            } else if ((tool == PaintContext::Line || tool == PaintContext::Rect) &&
-                       dragging && (ev.mouse.buttons & mbLeftButton)) {
-                // Track drag endpoint for live preview.
-                curX = std::max(0, std::min(cols - 1, m.x));
-                curY = std::max(0, std::min(rows - 1, m.y));
-            }
-        }
-
-        drawView();
+    } else if (ev.what == evMouseUp) {
+        if (dragging && tool == PaintTool::Line) putLine(fromX, fromY, curX, curY, eraseDrag);
+        if (dragging && tool == PaintTool::Rect) putRect(fromX, fromY, curX, curY, eraseDrag);
+        dragging = false;
         clearEvent(ev);
     }
 }
 
-void TPaintCanvasView::changeBounds(const TRect &bounds)
-{
+// What a smaller size hides is kept, and there again when the canvas grows.
+void TPaintCanvasView::changeBounds(const TRect& bounds) {
     TView::changeBounds(bounds);
-    int newCols = size.x;
-    int newRows = size.y;
-    if (newCols == cols && newRows == rows) return;
-
-    std::vector<PaintCell> newBuf(newCols * newRows);
-    for (auto &c : newBuf) {
-        c.uOn = false; c.lOn = false; c.uFg = fg; c.lFg = fg;
-        c.qMask = 0; c.qFg = fg; c.textChar = 0; c.textFg = 7; c.textBg = 0;
+    const int kept = (int)cells.size() / stride, wide = std::max(stride, size.x), high = std::max(kept, size.y);
+    if (wide != stride || high != kept) {
+        std::vector<PaintCell> larger(wide * high);
+        for (int y = 0; y < kept; ++y) std::copy_n(cells.begin() + y * stride, stride, larger.begin() + y * wide);
+        cells = std::move(larger);
+        stride = wide;
     }
-    int copyW = std::min(cols, newCols);
-    int copyH = std::min(rows, newRows);
-    for (int y = 0; y < copyH; ++y)
-        for (int x = 0; x < copyW; ++x)
-            newBuf[y * newCols + x] = buffer[y * cols + x];
-
-    buffer = std::move(newBuf);
-    cols = newCols;
-    rows = newRows;
+    cols = std::max(1, size.x);
+    rows = std::max(1, size.y);
+    moveCursor(curX, curY);
 }
 
-void TPaintCanvasView::sizeLimits(TPoint &min, TPoint &max)
-{
+void TPaintCanvasView::sizeLimits(TPoint& min, TPoint& max) {
     TView::sizeLimits(min, max);
     min.x = 16; min.y = 6;
 }
 
-void TPaintCanvasView::setState(ushort aState, Boolean enable)
-{
+void TPaintCanvasView::setState(ushort aState, Boolean enable) {
     TView::setState(aState, enable);
-    if (aState & (sfFocused | sfActive))
-        drawView();
+    if (aState & (sfFocused | sfActive)) drawView();
 }
 
-void TPaintCanvasView::commitLine(int x0, int y0, int x1, int y1, bool on)
-{
-    int dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
-    int dy = -abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
+void TPaintCanvasView::putLine(int x0, int y0, int x1, int y1, bool erase) {
+    const int dx = std::abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
+    const int dy = -std::abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
     int err = dx + dy;
-    while (true) {
-        put(x0, y0, on);
+    for (;;) {
+        put(x0, y0, !erase);
         if (x0 == x1 && y0 == y1) break;
-        int e2 = 2 * err;
+        const int e2 = 2 * err;
         if (e2 >= dy) { err += dy; x0 += sx; }
         if (e2 <= dx) { err += dx; y0 += sy; }
     }
+    drawView();
 }
 
-void TPaintCanvasView::commitRect(int x0, int y0, int x1, int y1, bool on)
-{
+void TPaintCanvasView::putRect(int x0, int y0, int x1, int y1, bool erase) {
     if (x0 > x1) std::swap(x0, x1);
     if (y0 > y1) std::swap(y0, y1);
-    for (int x = x0; x <= x1; ++x) { put(x, y0, on); put(x, y1, on); }
-    for (int y = y0; y <= y1; ++y) { put(x0, y, on); put(x1, y, on); }
+    for (int x = x0; x <= x1; ++x) { put(x, y0, !erase); put(x, y1, !erase); }
+    for (int y = y0; y <= y1; ++y) { put(x0, y, !erase); put(x1, y, !erase); }
+    drawView();
 }
 
-// ---- Public API for IPC control ----
-
-void TPaintCanvasView::putCell(int x, int y, uint8_t fgColor, uint8_t bgColor)
-{
-    if (x < 0 || x >= cols || y < 0 || y >= rows) return;
-    auto &c = buffer[y * cols + x];
-    c.uOn = true; c.lOn = true;
-    c.uFg = fgColor; c.lFg = fgColor;
-    c.qMask = 0x0F; c.qFg = fgColor;
+void TPaintCanvasView::putCell(int x, int y, uint8_t fgColor, uint8_t) {
+    if (!onCanvas(x, y)) return;
+    PaintCell& c = cellAt(x, y);
+    c.uOn = c.lOn = true;
+    c.qMask = 0x0F;
+    c.uFg = c.lFg = c.qFg = fgColor;
     c.textChar = 0;
     drawView();
 }
 
-void TPaintCanvasView::putText(int x, int y, const std::string& text, uint8_t fgColor, uint8_t bgColor)
-{
+void TPaintCanvasView::putText(int x, int y, const std::string& text, uint8_t fgColor, uint8_t bgColor) {
     for (size_t i = 0; i < text.size(); ++i) {
-        int px = x + static_cast<int>(i);
-        if (px < 0 || px >= cols || y < 0 || y >= rows) continue;
-        auto &c = buffer[y * cols + px];
-        c.textChar = text[i];
-        c.textFg = fgColor;
-        c.textBg = bgColor;
-        // Clear pixel data so text renders cleanly
-        c.uOn = false; c.lOn = false;
+        if (!onCanvas(x + (int)i, y)) continue;
+        PaintCell& c = cellAt(x + (int)i, y);
+        c.textChar = text[i]; c.textFg = fgColor; c.textBg = bgColor;
+        c.uOn = c.lOn = false;
         c.qMask = 0;
     }
     drawView();
 }
 
-int TPaintCanvasView::putGrid(int x, int y, int w, int h, const std::string& chars, const std::string& attrs)
-{
-    int n = 0;
-    const size_t total = std::min(chars.size(), attrs.size());
-    for (int dy = 0; dy < h; ++dy) {
-        int py = y + dy;
-        if (py < 0 || py >= rows) continue;
-        for (int dx = 0; dx < w; ++dx) {
-            size_t i = static_cast<size_t>(dy) * w + dx;
-            if (i >= total) break;
-            int px = x + dx;
-            if (px < 0 || px >= cols) continue;
-            auto &c = buffer[py * cols + px];
-            char ch = chars[i];
-            c.textChar = (ch == 0) ? ' ' : ch;
-            c.textFg = static_cast<uint8_t>(attrs[i]) & 0x0F;
-            c.textBg = (static_cast<uint8_t>(attrs[i]) >> 4) & 0x0F;
-            c.uOn = false; c.lOn = false;
-            c.qMask = 0;
-            ++n;
-        }
+int TPaintCanvasView::putGrid(int x, int y, int w, int h, const std::string& chars, const std::string& attrs) {
+    int written = 0;
+    const size_t total = std::min({chars.size(), attrs.size(), (size_t)std::max(0, w) * std::max(0, h)});
+    for (size_t i = 0; i < total; ++i) {
+        const int px = x + (int)(i % w), py = y + (int)(i / w);
+        if (!onCanvas(px, py)) continue;
+        PaintCell& c = cellAt(px, py);
+        c.textChar = chars[i] ? chars[i] : ' ';
+        c.textFg = attrs[i] & 0x0F;
+        c.textBg = (uint8_t)attrs[i] >> 4;
+        c.uOn = c.lOn = false;
+        c.qMask = 0;
+        ++written;
     }
     drawView();
-    return n;
+    return written;
 }
 
-void TPaintCanvasView::putLine(int x0, int y0, int x1, int y1, bool erase)
-{
-    commitLine(x0, y0, x1, y1, !erase);
-    drawView();
+std::string TPaintCanvasView::exportText() const {
+    std::string out;
+    for (int y = 0; y < rows; ++y, out += '\n')
+        for (int x = 0; x < cols; ++x) out += plain(cellAt(x, y), kNearText).glyph;
+    return out;
 }
 
-void TPaintCanvasView::putRect(int x0, int y0, int x1, int y1, bool erase)
-{
-    commitRect(x0, y0, x1, y1, !erase);
-    drawView();
-}
-
-std::string TPaintCanvasView::exportText() const
-{
-    std::ostringstream os;
-    for (int y = 0; y < rows; ++y) {
+std::string TPaintCanvasView::exportAnsi() const {
+    std::string out;
+    for (int y = 0; y < rows; ++y, out += "\x1b[0m\n")
         for (int x = 0; x < cols; ++x) {
-            const auto &c = buffer[y * cols + x];
-            if (c.textChar != 0) {
-                os << c.textChar;
-            } else if (c.uOn && c.lOn) {
-                os << "\xe2\x96\x88"; // █ FULL BLOCK U+2588
-            } else if (c.uOn) {
-                os << "\xe2\x96\x80"; // ▀ UPPER HALF BLOCK U+2580
-            } else if (c.lOn) {
-                os << "\xe2\x96\x84"; // ▄ LOWER HALF BLOCK U+2584
-            } else if (c.qMask != 0) {
-                // Map qMask to best Unicode block approximation
-                uint8_t m = c.qMask & 0x0F;
-                if (m == 0x0F)                     os << "\xe2\x96\x88"; // █ full
-                else if (m == 0x05)                os << "\xe2\x96\x8c"; // ▌ left half
-                else if (m == 0x0A)                os << "\xe2\x96\x90"; // ▐ right half
-                else if (m == 0x03)                os << "\xe2\x96\x80"; // ▀ upper half
-                else if (m == 0x0C)                os << "\xe2\x96\x84"; // ▄ lower half
-                else if (m & 0x05)                 os << "\xe2\x96\x8c"; // ▌ left-ish
-                else if (m & 0x0A)                 os << "\xe2\x96\x90"; // ▐ right-ish
-                else if (m & 0x03)                 os << "\xe2\x96\x80"; // ▀ upper-ish
-                else                               os << "\xe2\x96\x84"; // ▄ lower-ish
-            } else {
-                os << ' ';
-            }
+            const PaintCell& c = cellAt(x, y);
+            const Plain p = plain(c, kNearAnsi);
+            if (p.fg >= 0) out += "\x1b[38;5;" + std::to_string(p.fg) + "m";
+            if (c.textChar) out += "\x1b[48;5;" + std::to_string(c.textBg) + "m";
+            out += p.glyph;
         }
-        os << '\n';
-    }
-    return os.str();
+    return out;
 }

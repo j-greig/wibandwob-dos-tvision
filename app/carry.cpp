@@ -441,7 +441,6 @@ bool paint(int y, TScreenCell* row, int width) {
     return true;
 }
 
-bool isCommand(const std::string& n) { return n == "carry" || n == "carry_state" || n == "carry_step" || n == "carry_push" || n == "carry_say"; }
 
 std::string command(const std::string& name, const std::map<std::string, std::string>& kv) {
     auto has = [&](const char* k) { auto i = kv.find(k); return i != kv.end() && !i->second.empty(); };

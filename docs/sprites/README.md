@@ -27,7 +27,7 @@ the live count. ~35 MB RAM per user.
 
 - `sprite` CLI installed and authed (`sprite org auth`)
 - Repo cloned locally (for running setup scripts)
-- PartyKit server deployed (`wibwob-rooms.j-greig.partykit.dev`)
+- the rooms worker deployed (`partykit/`; PartyKit hosting ended on 23 October 2026)
 
 ---
 
@@ -68,7 +68,8 @@ Default arrangement:
 To customise: edit `config/sprites/default-layout.json` and restart the service.
 No rebuild needed — the JSON is read at runtime.
 
-See [`config/sprites/README.md`](../../config/sprites/README.md) for layout format docs.
+`config/sprites/` is not in this repository: write the layout yourself (the format is a workspace saved from the
+desktop) or point `WIBWOB_LAYOUT_PATH` at one.
 
 ---
 
@@ -154,7 +155,7 @@ sprite exec -- sprite-env services start tui-host
 
 If you change `partykit/src/server.ts` (e.g. adding new message types):
 ```bash
-cd partykit && npx partykit deploy
+cd partykit && npx wrangler deploy
 ```
 
 ### modules-private (primer art files)
@@ -213,15 +214,10 @@ sprite exec -- ps aux | grep partykit_bridge
 | `tools/room/partykit_bridge.py` | Bridge — chat relay, presence, rename broadcast |
 | `partykit/src/server.ts` | PartyKit server — relays chat, presence, rename |
 | `CMakePresets.json` | dev / sprites / release build presets |
-| `.planning/epics/e015-sprites-hosting/` | Epic brief + architecture debate |
-| `.planning/epics/e016-shared-experience/` | Multi-user experience epic (F01–F03) |
 
 ---
 
 ## Architecture decisions
-
-See the full debate record:
-[`.planning/epics/e015-sprites-hosting/debate/`](../../.planning/epics/e015-sprites-hosting/debate/)
 
 | Decision | Choice | Why |
 |----------|--------|-----|

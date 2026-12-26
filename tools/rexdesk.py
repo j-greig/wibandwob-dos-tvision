@@ -36,12 +36,12 @@ import os
 import re
 import shlex
 import shutil
-import socket
 import subprocess
 import sys
 import threading
 import time
-import urllib.parse
+
+import deskipc
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_BIN = next((p for p in (os.environ.get("WWDOS_BIN"),
@@ -241,18 +241,7 @@ class Desk:
 
     # ---- the socket
     def ipc(self, cmd: str, timeout: float = 5.0, **kv) -> str:
-        parts = [f"cmd:{cmd}"] + [f"{k}={urllib.parse.quote(str(v), safe='')}" for k, v in kv.items()]
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-            s.settimeout(timeout)
-            s.connect(self.sock)
-            s.sendall((" ".join(parts) + "\n").encode())
-            out = b""
-            while True:
-                b = s.recv(65536)
-                if not b:
-                    break
-                out += b
-        return out.decode().strip()
+        return deskipc.call(self.sock, cmd, timeout=timeout, **kv)
 
     def ipc_json(self, cmd: str, **kv):
         return json.loads(self.ipc(cmd, **kv))

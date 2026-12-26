@@ -64,14 +64,6 @@ def windows(api):
     return {w["id"]: w for w in api.get("/state")[1]["windows"]}
 
 
-def open_primer(api, x=4, y=4, w=30, h=12, title="bench"):
-    before = set(windows(api))
-    api.post("/menu/command", {"command": "open_primer",
-                               "args": {"path": str(PRIMER), "x": x, "y": y, "w": w, "h": h, "title": title}})
-    new = [i for i in windows(api) if i not in before]
-    return new[-1] if new else None
-
-
 def stats(xs):
     xs = sorted(xs)
     if not xs:

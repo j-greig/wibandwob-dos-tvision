@@ -32,7 +32,7 @@ aarch64-linux-gnu-strip "$root/init"
 aarch64-linux-gnu-strip -o "$root/wwdos/wwdos" "$out/cmake/app/wwdos"
 
 # What the desktop reads from its working directory.
-for d in modules scores tracks casts paintings residents rooms workspaces; do
+for d in modules scores tracks places casts paintings residents rooms workspaces; do
     [ -d "$repo/$d" ] && cp -a "$repo/$d" "$root/wwdos/$d"
 done
 cp "$repo/tools/term_exec.sh" "$root/wwdos/tools/"

@@ -1,0 +1,5 @@
+[
+  { "name": "wib", "label": "Wib's desk", "boot": { "commands": [["board_post", { "by": "wib", "topic": "weather", "text": "i am sending rain. it has a corner missing." }], ["open_board", { "x": 2, "y": 2, "w": 66, "h": 20 }]] } },
+  { "name": "wob", "label": "Wob's desk", "boot": { "commands": [["board_post", { "by": "wob", "topic": "weather", "text": "Received. One of each. The corner is finished." }], ["open_board", { "x": 2, "y": 2, "w": 66, "h": 20 }]] } },
+  { "name": "you", "label": "Your desk (arrived late)", "boot": { "commands": [["open_board", { "x": 2, "y": 2, "w": 66, "h": 20 }]] } }
+]

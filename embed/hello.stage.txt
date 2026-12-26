@@ -1,0 +1,13 @@
+# A nine-second film for the demo: the film page's own boot drawings, opened, moved and closed on the clock.
+clock 8
+size 80 30
+@0 bg ega
+@0 open sun 2 1 46 19 blue /boot/island-sun.txt|the island
+@1 open pair 56 3 18 11 cyan /boot/pair-small.txt|Wib&Wob
+@2 say pair |a page can hold a desk for 3
+@3 move pair 30 12 in 2 ease
+@5 counter count 0 100 over 3 |%d per cent
+@5.5 open tower 60 1 17 16 /boot/tower.txt|WWW
+@6 shake 0.5
+@7 say pair |the end for 2
+@9 end

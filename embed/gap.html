@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Gap</title>
+<!-- Several WibWob-DOS desks on one page, and the things that cross between them. docs/crossings.md.
+     The desktop is embed/desk/wwdos-webgl.html, a copy of what kernel/build-web.sh makes; ?page=ADDRESS uses another.
+     ?desks=2..4 or ?desks=FILE.json   ?lives=0 nobody but you   ?live=N desks running at once   ?fresh   ?room=wss://... -->
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #000; color: #aaa; font: 13px/16px Menlo, Consolas, "DejaVu Sans Mono", monospace; }
+  /* The dark is under the desks: what goes further than the desk next door passes behind the ones between. */
+  #gap { position: relative; min-height: 100vh; padding: 32px 0 160px; overflow: hidden; }
+  #desks { position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 48px 112px; }
+  .desk { position: relative; z-index: 1; min-width: 200px; max-width: 100%; }
+  .desk wibwob-desk { max-width: 100%; }
+  .desk h2 { margin: 0 0 8px; font: inherit; color: #fff; }
+  .desk .state { margin: 8px 0 0; min-height: 16px; }
+  .plain { display: block; width: 576px; max-width: 100%; }
+  .bar { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+  button, select { min-height: 32px; padding: 0 10px; border: 0; border-radius: 0; background: #aaa; color: #000; font: inherit; cursor: pointer; }
+  button:disabled { color: #555; background: #222; cursor: default; }
+  button:not(:disabled):hover { background: #fff; }
+  button:focus-visible, select:focus-visible { outline: 2px solid #5ff; outline-offset: 2px; }
+  pre { margin: 0; font: inherit; }
+  .thing, .cursor { position: absolute; left: 0; top: 0; color: #fff; white-space: pre; pointer-events: none; }
+  .cursor { z-index: 2; color: #5ff; }
+  #foot { position: absolute; left: 0; right: 0; bottom: 0; height: 128px; padding: 0 32px; display: flex; gap: 48px; align-items: flex-end; }
+  #bench { position: relative; min-width: 240px; min-height: 48px; padding: 0 16px 16px; display: flex; gap: 24px; align-items: flex-end; border-bottom: 1px solid #aaa; }
+  #bench .thing { position: static; }
+  #bench::after, #shelf::after { position: absolute; left: 0; bottom: -20px; color: #777; content: 'the bench'; }
+  #shelf { position: relative; min-width: 160px; min-height: 48px; padding: 0 8px 8px; display: flex; gap: 8px; align-items: flex-end; border-bottom: 1px solid #aaa; }
+  #shelf::after { content: 'lost property'; }
+  #log { margin: 0 0 0 auto; padding: 0; list-style: none; height: 96px; width: 46ch; max-width: 40vw; overflow: hidden; }
+  #log li:first-child { color: #fff; }
+  #foot > * { margin-bottom: 28px; }
+  @media (max-width: 700px) { #desks { gap: 80px 0; } #gap { padding-bottom: 260px; } #foot { height: 232px; flex-wrap: wrap; gap: 24px; padding: 0 16px; } #log { margin-left: 0; max-width: 100%; width: 100%; } }
+</style>
+<script src="wibwob-embed.js"></script>
+<body data-desktop="desk/wwdos-webgl.html">
+<main id="gap">
+  <div id="desks"></div>
+  <div id="foot"><div id="bench" class="empty"></div><div id="shelf" class="empty"></div><ol id="log" aria-live="polite" aria-label="what crossed"></ol></div>
+</main>
+<script type="module" src="gap/page.js"></script>
+</body>
+</html>

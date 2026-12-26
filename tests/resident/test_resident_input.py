@@ -19,20 +19,9 @@ import threading
 import time
 
 sys.path.insert(0, os.path.dirname(__file__))
-from resident_lib import Desk, Results  # noqa: E402
+from resident_lib import Desk, Results, run_suite  # noqa: E402
 
 R = Results()
-
-
-def q(desk, cmd, **kv):
-    """Queue a resident command and wait for every item it queued; return (reply, log entries)."""
-    r = desk.ipc(cmd, **kv)
-    if not r.startswith("{"):
-        return r, {}
-    j = json.loads(r)
-    if not j.get("ok"):
-        return r, {}
-    return j, desk.wait_seqs(j["first"], j["last"])
 
 
 def fresh(desk):
@@ -53,7 +42,7 @@ def test_s1(desk):
     # 200 keys in one call, unaddressed: they go where the person's keys go (B, focused).
     rnd = random.Random(7)
     burst = "".join(rnd.choice(string.ascii_letters + string.digits + "-_.,;!?") for _ in range(200))
-    j, log = q(desk, "resident_key", text=burst)
+    j, log = desk.queue("resident_key", text=burst)
     R.check(isinstance(j, dict) and j["count"] == 200, "200 keys queued in one call")
     order = [log[s]["what"][4:] for s in range(j["first"], j["last"] + 1)]
     R.check("".join(order) == burst, "the delivery log lists the 200 keys in order")
@@ -76,15 +65,15 @@ def test_s1(desk):
     fresh(desk)
     a = desk.editor(2, 1, 70, 14, "A")
     b = desk.editor(80, 1, 70, 14, "B")
-    q(desk, "resident_key", id=a, text="hello")
-    q(desk, "resident_key", id=a, keys="Home")
-    q(desk, "resident_key", id=a, text="X")
-    q(desk, "resident_key", id=a, keys="End BS BS Enter")
-    q(desk, "resident_key", id=a, text="two")
-    q(desk, "resident_key", id=a, keys="Up Right Del")
+    desk.queue("resident_key", id=a, text="hello")
+    desk.queue("resident_key", id=a, keys="Home")
+    desk.queue("resident_key", id=a, text="X")
+    desk.queue("resident_key", id=a, keys="End BS BS Enter")
+    desk.queue("resident_key", id=a, text="two")
+    desk.queue("resident_key", id=a, keys="Up Right Del")
     # "hello" Home "X" End BS BS Enter "two" -> ["Xhel", "two"]; Up Right Del joins the lines at the end of line 0.
     R.check(desk.text(a) == ["Xheltwo"], f"Home, End, Backspace, Enter, Up, Right, Del act in A: {desk.text(a)}")
-    q(desk, "resident_key", id=a, keys="Enter")
+    desk.queue("resident_key", id=a, keys="Enter")
     R.check(desk.text(a) == ["Xhel", "two"], f"Enter splits the line again at the cursor: {desk.text(a)}")
     bad = desk.ipc("resident_key", id=a, keys="Hyper+Q")
     R.check(bad.startswith("err unknown key"), f"an unknown key is refused: {bad}")
@@ -99,7 +88,7 @@ def test_s1(desk):
     b = desk.editor(30, 6, 50, 12, "B")   # B overlaps A and is focused
     w = desk.windows()
     ax, ay = w[a]["x"], w[a]["y"]
-    j, log = q(desk, "resident_mouse", id=a, action="drag", x=ax + 10, y=ay, x2=ax + 30, y2=ay + 20)
+    j, log = desk.queue("resident_mouse", id=a, action="drag", x=ax + 10, y=ay, x2=ax + 30, y2=ay + 20)
     w = desk.windows()
     R.check((w[a]["x"], w[a]["y"]) == (ax + 20, ay + 20), f"addressed drag moved A by (20,20): {w[a]['x']},{w[a]['y']}")
     R.check(desk.focused() == b, "B kept the focus during the resident's drag")
@@ -109,7 +98,7 @@ def test_s1(desk):
     fresh(desk)
     a = desk.editor(2, 1, 40, 12, "A")
     b = desk.editor(60, 1, 40, 12, "B")
-    q(desk, "resident_key", id=a, text="\n".join(f"line {i}" for i in range(60)))
+    desk.queue("resident_key", id=a, text="\n".join(f"line {i}" for i in range(60)))
     w = desk.windows()
     col = w[a]["x"] + w[a]["w"] - 2   # the scroll bar sits inside the right frame edge
     top = w[a]["y"] + 1
@@ -121,14 +110,14 @@ def test_s1(desk):
                 return r
         return None
     t_before = thumb()
-    j, log = q(desk, "resident_mouse", id=a, action="scroll", dir="up", count=40, x=col, y=w[a]["y"] + 5)
+    j, log = desk.queue("resident_mouse", id=a, action="scroll", dir="up", count=40, x=col, y=w[a]["y"] + 5)
     time.sleep(0.2)
     t_after = thumb()
     R.check(t_before is not None and t_after is not None and t_after < t_before,
             f"40 wheel steps up moved A's scroll thumb up (row {t_before} -> {t_after})")
     # Horizontal wheel: delivered, and the vertical scroll bar ignores it (Turbo Vision reports mwLeft/mwRight).
-    j, log = q(desk, "resident_mouse", id=a, action="scroll", dir="left", count=10, x=col, y=w[a]["y"] + 5)
-    j2, log2 = q(desk, "resident_mouse", id=a, action="scroll", dir="right", count=10, x=col, y=w[a]["y"] + 5)
+    j, log = desk.queue("resident_mouse", id=a, action="scroll", dir="left", count=10, x=col, y=w[a]["y"] + 5)
+    j2, log2 = desk.queue("resident_mouse", id=a, action="scroll", dir="right", count=10, x=col, y=w[a]["y"] + 5)
     time.sleep(0.2)
     results = {e["result"] for e in list(log.values()) + list(log2.values())}
     R.check(results == {"delivered"}, f"20 horizontal wheel steps were delivered ({results})")
@@ -271,7 +260,7 @@ def test_s3(desk):
     R.check(names[:6] == ["File", "Edit", "View", "Window", "Tools", "Help"], f"menu bar listed by name: {names}")
 
     # The resident opens a dialog: it is the resident's, and the person keeps typing.
-    j, _ = q(desk, "resident_menu", choose="Help>About WibWob-DOS")
+    j, _ = desk.queue("resident_menu", choose="Help>About WibWob-DOS")
     time.sleep(0.3)
     f = desk.j("resident_front")
     R.check(f["modal"] and f["front"]["kind"] == "dialog", "resident_front reports a modal dialog")
@@ -292,7 +281,7 @@ def test_s3(desk):
     time.sleep(0.4)
     R.check(desk.text(b) == ["clicked"], f"after the person clicks B, their keys go to B while the dialog stays open: {desk.text(b)}")
     R.check(desk.j("resident_front")["modal"], "the resident's dialog is still open")
-    j, log = q(desk, "resident_press", label="OK")
+    j, log = desk.queue("resident_press", label="OK")
     time.sleep(0.3)
     f = desk.j("resident_front")
     R.check(not f["modal"], "pressing OK by label closed the resident's dialog")
@@ -311,48 +300,34 @@ def test_s3(desk):
     time.sleep(0.4)
     f = desk.j("resident_front")
     R.check(f["modal"] and f["front"]["owner"] == "person", "the person's About dialog is in front, owned by the person")
-    j, log = q(desk, "resident_key", id=b, text="behind the dialog")
+    j, log = desk.queue("resident_key", id=b, text="behind the dialog")
     R.check("".join(desk.text(b)).endswith("behind the dialog"), f"resident keys reach B while the person's dialog is modal: {desk.text(b)}")
     r = desk.ipc("resident_press", label="OK")
     R.check(r.startswith("err Sharing violation"), f"pressing the person's dialog while they act in it is refused: {r[:60]}")
     time.sleep(1.7)
-    j, log = q(desk, "resident_press", label="OK")
+    j, log = desk.queue("resident_press", label="OK")
     time.sleep(0.3)
     R.check(not desk.j("resident_front")["modal"], "after share_ms the resident can answer the person's dialog")
 
     # An input dialog: set the field by its label, read it back, cancel.
     time.sleep(0.2)
-    q(desk, "resident_menu", choose="File>Save Workspace As")
+    desk.queue("resident_menu", choose="File>Save Workspace As")
     time.sleep(0.3)
     f = desk.j("resident_front")
     inputs = [c for c in f["front"].get("controls", []) if c["kind"] == "input"]
     R.check(inputs and inputs[0]["label"] == "Name:", f"the input is reported with its label: {inputs[:1]}")
-    q(desk, "resident_press", label="Name", value="resident-test")
+    desk.queue("resident_press", label="Name", value="resident-test")
     f = desk.j("resident_front")
     inputs = [c for c in f["front"].get("controls", []) if c["kind"] == "input"]
     R.check(inputs and inputs[0]["value"] == "resident-test", "the field was set by its label")
     R.check(f["front"].get("cancel", {}).get("press") == "Cancel", "cancel is named: press Cancel")
-    q(desk, "resident_press", label="Cancel")
+    desk.queue("resident_press", label="Cancel")
     time.sleep(0.3)
     R.check(not desk.j("resident_front")["modal"], "Cancel by label closed it")
     r = desk.ipc("resident_menu", choose="File>No Such Thing")
     R.check(r.startswith("err no menu item"), "an unknown menu item is refused by name")
 
 
-def main():
-    groups = [g.lower() for g in sys.argv[1:]] or ["s1", "s2", "duet", "s3"]
-    desk = Desk(os.environ.get("RESIDENT_TEST_NAME", "residenttest")).start()
-    try:
-        for g in groups:
-            {"s1": test_s1, "s2": test_s2, "duet": test_duet, "s3": test_s3}[g](desk)
-    except Exception as e:  # noqa: BLE001
-        R.check(False, f"exception: {e!r}")
-    finally:
-        R.check(desk.alive(), "the desktop is still running")
-        desk.stop()
-    print(f"\n{R.passed} passed, {R.failed} failed")
-    sys.exit(1 if R.failed else 0)
-
-
 if __name__ == "__main__":
-    main()
+    run_suite(R, {"s1": test_s1, "s2": test_s2, "duet": test_duet, "s3": test_s3},
+              Desk(os.environ.get("RESIDENT_TEST_NAME", "residenttest")))
