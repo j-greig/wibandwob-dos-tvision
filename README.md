@@ -56,6 +56,30 @@ brew install cmake chafa
 sudo apt install cmake libncurses-dev libssl-dev chafa
 ```
 
+### Without compiling (64-bit Ubuntu or Debian)
+
+```bash
+git clone --depth 1 https://github.com/j-greig/wibandwob-dos-tvision.git
+cd wibandwob-dos-tvision
+tools/cloud_setup.sh
+./build/app/wwdos
+```
+
+- `tools/cloud_setup.sh` installs the packages it needs, then downloads a ready-made build that matches your copy of the source.
+- With no match, or after you change `app/`, it compiles instead (about 90 seconds on 4 cores).
+- The builds are made by GitHub from `main`, on Ubuntu 24.04: [ready-builds](https://github.com/j-greig/wibandwob-dos-tvision/releases/tag/ready-builds).
+- On a Mac, compile as above.
+
+## Try many ideas at once
+
+```bash
+python3 tools/tries.py run ideas.py --each 12
+```
+
+- Runs many versions of an idea, each on a real desktop of its own, and lays them out as sheets of stills and one video.
+- 48 tries of five seconds take about 10 seconds on 4 cores.
+- How to write an ideas file, and breed the ones you like: [docs/tries.md](docs/tries.md).
+
 ## Run in a browser tab
 
 **Live demo: [wwdos.vercel.app](https://wwdos.vercel.app)** (Chrome, sound on).
