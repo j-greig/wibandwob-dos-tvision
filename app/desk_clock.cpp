@@ -3,6 +3,7 @@
 #define Uses_TTimerQueue
 #include "desk_clock.h"
 
+#include "command_params.h"
 
 #include <algorithm>
 #include <cmath>
