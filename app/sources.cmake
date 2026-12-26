@@ -148,6 +148,7 @@ set(WWDOS_SOURCES
     house.cpp
     house_life.cpp
     colour_film.cpp
+    cells_window.cpp
     board.cpp
     command_scope.cpp
     shelf.cpp
