@@ -4,6 +4,10 @@
 
 **A symbient operating system where AI and human share equal control.**
 
+[![Budge up, the WibWob-DOS film: the title spelled in seven tall coloured windows on a crowded text desktop, with Wib, Wob, robots, a castle and a cat between them](screenshots/budge-up-film.png)](https://www.youtube.com/watch?v=y81dcn1lJEY)
+
+**▶ [Watch the film: Budge up](https://www.youtube.com/watch?v=y81dcn1lJEY)** (2 min 12 s, 4K, sound on). What WibWob-DOS is, what it does and what it runs on.
+
 WibWob-DOS is a text-native dual operating system built on [Turbo Vision](https://github.com/magiblot/tvision). Two intelligences — one human, one synthetic — coinhabit the same interface with identical capabilities. The AI doesn't assist. It *operates*. The app is C++14 on Turbo Vision, a Python FastAPI server with MCP tools drives it over a Unix socket, and the same static arm64 Linux build runs in a browser tab on a Linux kernel compiled to WebAssembly ([unkernel](https://github.com/pithings/unkernel)).
 
 ```
@@ -17,7 +21,7 @@ WibWob-DOS is a text-native dual operating system built on [Turbo Vision](https:
 
 **Try it now: [wwdos.vercel.app](https://wwdos.vercel.app)** (Chrome, sound on)
 
-On this page: [watch the movie ↓](#demo-movie) · [how it runs in a browser tab ↓](#run-in-a-browser-tab)
+On this page: [fifty seconds from power-on ↓](#demo-movie) · [how it runs in a browser tab ↓](#run-in-a-browser-tab)
 
 <!-- Earlier screenshots, hidden:
 <table><tr>
