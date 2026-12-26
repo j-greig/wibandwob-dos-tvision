@@ -1,0 +1,103 @@
+<!-- There's a downstairs, as a page (docs/downstairs.md): kernel/tools/make_page.py downstairs puts this in front of the built desktop. -->
+<title>There's a downstairs</title>
+<meta name="claude:search" content="A small text-mode desktop where every window is the roof of a building and the gaps between them are streets. Wib and Wob walk about down there, and one window shows what Wib sees. Drag the windows to move the buildings, walk between them, open new ones on top of people. A 3D ASCII desktop to play with.">
+<style>
+  :root { color-scheme: dark; }
+  body { background: #000 !important; }
+  #term { image-rendering: auto !important; }
+  #boot { display: none; }
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; height: 64px; display: flex; gap: 1px; background: #000; z-index: 3; user-select: none; -webkit-user-select: none; }
+  #bar button { flex: 1 1 0; min-width: 0; border: 0; border-radius: 0; margin: 0; background: #aaa; color: #000; font: 14px/1.1 ui-monospace, Menlo, Consolas, monospace; padding: 0 3px; cursor: pointer; touch-action: manipulation; }
+  #bar .walk { background: #0000aa; color: #fff; font-size: 20px; }
+  #bar button:active { background: #ffff55; color: #000; }
+  #bar button[aria-pressed=true] { background: #ffff55; color: #000; }
+  #bar button:focus-visible { outline: 3px solid #ff55ff; outline-offset: -5px; }
+</style>
+<div id="bar">
+  <button class="walk" id="left" type="button" aria-label="turn left">◄</button>
+  <button class="walk" id="go" type="button" aria-label="walk forward">▲</button>
+  <button class="walk" id="right" type="button" aria-label="turn right">►</button>
+  <button id="up" type="button">look<br>up</button>
+  <button id="drop" type="button">new<br>window</button>
+  <button id="hour" type="button">night</button>
+  <button id="sound" type="button" aria-pressed="false">sound</button>
+</div>
+<script>
+(function () {
+  var BAR = 64, $ = function (id) { return document.getElementById(id); };
+  var w = Math.max(320, innerWidth), h = Math.max(400, innerHeight - BAR), tall = h > w;
+  var across = tall ? 84 : Math.min(190, Math.max(120, Math.round(w / 9))), down = Math.floor(h / (w / across * 2)) - 2;
+  var state = null, night = false, opened = 0;
+
+  function send(name, args) { var m = window.wwdosModule; if (m) { m.wwdosCommands.push([name, args || {}]); if (m.wwdosWake) m.wwdosWake(); } }
+  function answer(name, text) {
+    if (name === 'downstairs_state' && text[0] === '{') try { var was = state; state = JSON.parse(text); listen(was); } catch (e) {}
+    if (window.downstairsAnswers) window.downstairsAnswers.push([name, text]);
+  }
+  setInterval(function () { send('downstairs_state'); }, 250);
+
+  // Held down, a walking button goes on.
+  function held(id, args) {
+    var timer = 0, stop = function () { clearInterval(timer); timer = 0; };
+    $(id).onpointerdown = function (e) { e.preventDefault(); stop(); send('downstairs_walk', args); timer = setInterval(function () { send('downstairs_walk', args); }, 110); };
+    $(id).onpointerup = $(id).onpointerleave = $(id).onpointercancel = stop;
+    $(id).onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); send('downstairs_walk', args); } };
+  }
+  held('go', { go: 1.6 }); held('left', { turn: -12 }); held('right', { turn: 12 });
+  $('up').onclick = function () { var up = this.getAttribute('aria-pressed') !== 'true'; this.setAttribute('aria-pressed', up); this.innerHTML = up ? 'look<br>down' : 'look<br>up'; send('downstairs_walk', { look: up ? 80 : -160 }); this.blur(); };
+  $('hour').onclick = function () { night = !night; this.textContent = night ? 'day' : 'night'; send('downstairs', { on: 1, hour: night ? 22 : 15 }); this.blur(); };
+  $('drop').onclick = function () {                           // it lands beside them
+    var at = state && state.wib || [across / 2, down / 2], ww = 18 + opened * 7 % 12, hh = 7 + opened * 5 % 5, side = opened++ % 4;
+    var x = at[0] + [5, -ww - 5, -ww / 2, -ww / 2][side], y = at[1] + [-hh / 2, -hh / 2, 3, -hh - 3][side];
+    send('open_text', { path: '/untitled.txt', x: Math.round(Math.max(0, Math.min(across - ww, x))), y: Math.round(Math.max(0, Math.min(down - hh, y))), w: ww, h: hh });
+    this.blur();
+  };
+
+  // ---- the sound: their feet, a note for each building in sight, and echoes when they are shut in ----
+  var ac = null, out = null, echo = null;
+  $('sound').onclick = function () {
+    if (!ac) {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      var comp = ac.createDynamicsCompressor(), back = ac.createGain();
+      out = ac.createGain(); out.gain.value = 0; out.connect(comp); comp.connect(ac.destination);
+      echo = ac.createGain(); echo.gain.value = 0;
+      var late = ac.createDelay(1); late.delayTime.value = .17; back.gain.value = .55;
+      echo.connect(late); late.connect(back); back.connect(late); late.connect(out);
+    }
+    ac.resume();
+    var on = this.getAttribute('aria-pressed') !== 'true';
+    this.setAttribute('aria-pressed', on); out.gain.setTargetAtTime(on ? .8 : 0, ac.currentTime, .1); this.blur();
+  };
+  function tone(f, len, vol, type, wait) {
+    var o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + (wait || 0);
+    o.type = type; o.frequency.setValueAtTime(f, t);
+    if (type === 'sine') o.frequency.exponentialRampToValueAtTime(f * .6, t + len);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .008); g.gain.exponentialRampToValueAtTime(.0001, t + len);
+    o.connect(g); g.connect(out); g.connect(echo); o.start(t); o.stop(t + len + .05);
+  }
+  function listen(was) {
+    if (!ac || !was || !state.wib || !was.wib || document.hidden) return;
+    echo.gain.setTargetAtTime(state.boxed ? .7 : .08, ac.currentTime, .2);
+    if (state.wib[0] !== was.wib[0] || state.wib[1] !== was.wib[1]) { tone(150, .07, .3, 'sine'); tone(120, .07, .22, 'sine', .12); }
+    state.sees.forEach(function (name, i) {
+      if (was.sees.indexOf(name) >= 0) return;
+      for (var n = 0, k = 0; k < name.length; ++k) n += name.charCodeAt(k);
+      tone(220 * Math.pow(2, [0, 3, 5, 7, 10, 12, 15][n % 7] / 12), 1.4, .16, 'triangle', i * .08);
+    });
+    if (state.boxed && !was.boxed) tone(70, .8, .8, 'sine');
+  }
+
+  var C = [['set_theme_variant', { variant: 'ega' }]];
+  function put(type, x, y, ww, hh) { C.push(['create_window', { type: type, x: Math.round(x), y: Math.round(y), w: Math.round(ww), h: Math.round(hh) }]); }
+  if (tall) {
+    var e = Math.round(down * .3);
+    put('life', 3, e + 4, 30, down * .22); put('orbit', 46, e + 6, 32, down * .24); put('mycelium', 6, e + down * .22 + 11, 28, down * .22); put('torus', 44, e + down * .24 + 14, 30, down * .2);
+    put('eyes', 2, 1, across - 4, e);
+  } else {
+    put('life', 3, 2, across * .2, down * .36); put('mycelium', 4, down * .54, across * .22, down * .4); put('orbit', across * .33, down * .56, across * .22, down * .38); put('torus', across * .66, down * .62, across * .2, down * .32);
+    put('eyes', across * .46, 1, across * .5, down * .46);
+  }
+  C.push(['downstairs', { on: 1 }]);
+  window.wwdosOpts = { scale: 2, below: BAR, fit: { cols: across }, empty: true, files: { '/untitled.txt': '\n' }, commands: C, answer: answer };
+})();
+</script>

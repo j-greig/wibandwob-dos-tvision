@@ -127,6 +127,7 @@ set(WWDOS_SOURCES
     carry_country.cpp
     dive.cpp
     still.cpp
+    downstairs.cpp
     when_place.cpp
     when_window.cpp
     warm_spot.cpp
