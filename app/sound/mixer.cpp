@@ -55,6 +55,12 @@ void Mixer::scheduleSample(Pcm pcm, double gain, int64_t at) {
     insert(std::move(p));
 }
 
+void Mixer::dropSample(const Pcm& pcm) {
+    std::lock_guard<std::mutex> lk(mu_);
+    pending_.erase(std::remove_if(pending_.begin(), pending_.end(), [&](const Pending& p) { return p.pcm && p.pcm == pcm; }), pending_.end());
+    smp_.erase(std::remove_if(smp_.begin(), smp_.end(), [&](const Playing& p) { return p.pcm == pcm; }), smp_.end());
+}
+
 void Mixer::activate(const Pending& p, int64_t s) {
     if (!p.isNote) {
         ++hits_;

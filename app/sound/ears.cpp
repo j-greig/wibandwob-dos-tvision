@@ -152,15 +152,20 @@ std::string Ears::summary(double now, double ms, const std::string& source) cons
     std::map<std::string, int> whoSynth, drumCount;
     std::string drumWho;
     int tempo = 0, hits = 0;
-    std::map<std::string, std::string> sungBy;   // who -> the words they sang
+    std::map<std::string, std::string> sungBy, saidBy;   // who -> the words they sang
     for (const auto& h : hs) {
         if (h.source == "synth") { notes.push_back(h.midi); whoSynth[h.who]++; }
+        else if (h.source == "voice" && h.midi < 0) saidBy[h.who] += (saidBy[h.who].empty() ? "" : " ") + h.word;
         else if (h.source == "voice") sungBy[h.who] += (sungBy[h.who].empty() ? "" : " ") + h.word;
         else { drumCount[h.voice]++; ++hits; tempo = h.tempo; drumWho = h.who; }
     }
     bool any = false;
     for (const auto& s : sungBy) {
         o << (any ? "; " : "") << s.first << " sang \"" << s.second << "\"";
+        any = true;
+    }
+    for (const auto& s : saidBy) {
+        o << (any ? "; " : "") << s.first << " said \"" << s.second << "\"";
         any = true;
     }
     if (!notes.empty()) {
@@ -224,7 +229,9 @@ std::string Ears::report(double now, double seconds, const std::string& source, 
         o << (i > skip ? "," : "") << "{\"ago_ms\":" << (long)(now - h.startMs) << ",\"at_ms\":" << num(h.startMs, 3)
           << ",\"source\":\"" << h.source
           << "\",\"window\":\"" << esc(h.window) << "\",\"voice\":\"" << esc(h.voice) << "\"";
-        if (h.source == "voice")
+        if (h.source == "voice" && h.midi < 0)   // said, not sung
+            o << ",\"word\":\"" << esc(h.word) << "\",\"dur_ms\":" << (long)h.durMs;
+        else if (h.source == "voice")
             o << ",\"word\":\"" << esc(h.word) << "\",\"note\":\"" << noteName(h.midi) << "\",\"midi\":" << h.midi
               << ",\"dur_ms\":" << (long)h.durMs;
         else if (h.source == "synth")

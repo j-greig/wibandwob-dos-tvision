@@ -1,4 +1,5 @@
 #include "chat_speech.h"
+#include "speak.h"
 #include "llm/base/command_pipe.h"
 #include "llm/base/path_search.h"
 
@@ -83,7 +84,7 @@ const std::pair<std::string, std::string>& voices() {   // Wib's, Wob's
 }
 
 // One after another in the background, so Wib and Wob never talk over each other.
-void speak(std::vector<Spoken> lines) {
+void runSay(std::vector<Spoken> lines) {
     std::thread([lines]() {
         for (const auto& l : lines) {
             const std::string cmd = "say -v " + shell_quote(l.voice) + " -r " + std::to_string(l.rate) + " -- " +
@@ -101,13 +102,10 @@ namespace speech {
 void sayAsPerson(const std::string& text) {
     std::string words;
     for (const auto& line : speakable(text)) words += line + "\n";
-    if (!words.empty() && canSpeak()) speak({{"Daniel", 190, words}});
+    if (!words.empty() && canSpeak()) runSay({{"Daniel", 190, words}});
 }
 
-void sayReply(const std::string& text) {
-    const std::vector<std::string> heard = speakable(text);
-    if (heard.empty() || !repliesOn() || !canSpeak()) return;
-
+bool takeSpeaker(std::string& words, std::string& who) {
     const std::string wibTag = "つ◕‿◕‿⚆༽つ";
     const std::string wobTag = "つ⚆‿◕‿◕༽つ";
 
@@ -115,27 +113,34 @@ void sayReply(const std::string& text) {
     const std::pair<const char*, bool> marks[] = {   // the mark, whether it is Wib's
         {"**Wib**", true}, {"**Wob**", false}, {"*Wib*", true}, {"*Wob*", false},
         {"Wib:", true},    {"Wob:", false},    {"[Wib]", true}, {"[Wob]", false}};
-    const std::string& wib = voices().first;
-    const std::string& wob = voices().second;
+    const std::string line = words;
+    who.clear();
+    if (cut(words, wibTag)) who = "wib";
+    else if (cut(words, wobTag)) who = "wob";
+    else
+        for (const auto& m : marks)
+            if (line.find(m.first) != std::string::npos && who != "wib") who = m.second ? "wib" : "wob";
+    for (const auto& m : marks) cut(words, m.first);
+    return !who.empty();
+}
 
-    std::vector<Spoken> lines;
-    std::string voice = wob;   // stays with whoever spoke last, so a paragraph keeps its voice
+void sayReply(const std::string& text) {
+    const std::vector<std::string> heard = speakable(text);
+    if (heard.empty() || !repliesOn()) return;
+
+    std::vector<speak::Line> lines;
+    std::string voice = "wob";   // stays with whoever spoke last, so a paragraph keeps its voice
     for (const auto& line : heard) {
-        std::string words = line;
-        if (cut(words, wibTag)) voice = wib;
-        else if (cut(words, wobTag)) voice = wob;
-        else {
-            bool isWib = false, isWob = false;
-            for (const auto& m : marks)
-                if (line.find(m.first) != std::string::npos) (m.second ? isWib : isWob) = true;
-            if (isWib) voice = wib;
-            else if (isWob) voice = wob;
-        }
-        for (const auto& m : marks) cut(words, m.first);
+        std::string words = line, who;
+        if (takeSpeaker(words, who)) voice = who;
         words = trimmed(words);
-        if (!words.empty()) lines.push_back({voice, 205, words});
+        if (!words.empty()) lines.push_back({voice, words, ""});
     }
-    if (!lines.empty()) speak(lines);
+    if (lines.empty()) return;
+    if (!canSpeak()) { speak::say(lines); return; }   // no say here: the small voice, when there is one
+    std::vector<Spoken> aloud;
+    for (const auto& l : lines) aloud.push_back({l.who == "wib" ? voices().first : voices().second, 205, l.words});
+    runSay(aloud);
 }
 
 }  // namespace speech
