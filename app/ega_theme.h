@@ -71,6 +71,9 @@ void freeBuffersDeep(TView* v);
 void setRepaintHook(void (*hook)(TView*));
 void runRepaintHook(TView* v);
 
+// A window that takes every window_colour, frame and all. Derive from it beside TWindow, with the override below.
+struct AnyColour { virtual ~AnyColour() = default; };
+
 } // namespace ww
 
 // Drop into a TWindow subclass so an explicit window colour recolours its frame.

@@ -41,6 +41,7 @@ The window never exceeds the desktop area and uses sensible minimum dimensions.
 - `open_cast` plays the same file in a window.
 - `tools/deskfilm.py` films a picture you write as one function of time, with real windows moved by command: `play()` films it,
   `preview()` shows single frames without a desk. `python3 tools/deskfilm.py /tmp/a.cast` films a short example.
+- A desk of any size filmed frame by frame, 4K included: `tools/widefilm.py` and `tools/cells_paint.py`, `docs/wide-desk.md`.
 - `scroll_window id=ID to=LINE` (or `by=LINES`) scrolls a window that has a vertical scroll bar; with neither it only reports `line` and `last`.
 
 ## The Hill

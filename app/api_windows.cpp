@@ -304,7 +304,8 @@ std::string api_window_colour(TWwdosApp& app, const std::string& id,
         c.ink = (int)v;
     }
     bool rich = dynamic_cast<TFrameAnimationWindow*>(w) || dynamic_cast<TFigletTextWindow*>(w)
-             || dynamic_cast<TTransparentTextWindow*>(w) || dynamic_cast<TTextEditorWindow*>(w);
+             || dynamic_cast<TTransparentTextWindow*>(w) || dynamic_cast<TTextEditorWindow*>(w)
+             || dynamic_cast<ww::AnyColour*>(w);
     ww::setWindowColour(w, c);
     if (!rich) {
         if (c.bg == 1 || c.bg < 0) w->palette = wpBlueWindow;
