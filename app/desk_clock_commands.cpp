@@ -2,6 +2,7 @@
 //
 //   desk_clock [rate= wall= seed= catch= over= hands=]   what time the desk has, and at what pace; rate=0 stops it
 //   desk_step ms= [hands=1 file=]                        moves a desk on by ms, whatever its pace, and optionally writes what it shows
+#include "art_view.h"
 #include "command_params.h"
 #include "desk_clock.h"
 #include "desk_feature.h"
@@ -31,6 +32,7 @@ std::string step(TWwdosApp& app, const KV& kv) {
         app.idle();
     }
     clockStepping(false);
+    TArtView::drawLate();
     const std::string file = p.str("file");
     if (!file.empty()) return deskRun(app, "desk_frame", {{"file", file}});
     return "ok";
