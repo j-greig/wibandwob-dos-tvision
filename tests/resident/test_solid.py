@@ -115,9 +115,11 @@ def main():
         step(200)
         assert at(a)[:2] == (2, 5) and at(b)[:2] == (10, 8)
         ok("cascade")
-        was = [at(i) for i in (a, b, c)]
         step(400)
-        assert [at(i) for i in (a, b, c)] == was
+        was = [at(i) for i in (a, b, c)]
+        ok("solid", on=0)
+        ok("cascade")
+        assert [at(i) for i in (a, b, c)] == was, (was, [at(i) for i in (a, b, c)])
 
         # by hand: the pointer drags a by its title, a real drag on the desk
         fresh_row()

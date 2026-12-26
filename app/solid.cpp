@@ -327,7 +327,7 @@ void settle(bool byHand) {
         }
     }
     // Everybody at once is a tile, a cascade, an undo or a pan: an arrangement, and it is kept.
-    if (c.n() < 3 || (int)movers.size() < c.n() || fresh) {
+    if (arrange::windows().size() < 3 || (int)movers.size() < c.n() || fresh) {
         for (int m : movers) c.makeRoom(m);
         for (int m = 0; m < c.n(); ++m)
             if (!fresh && c.clashes(m)) { c.at = c.was; std::fill(c.pushed.begin(), c.pushed.end(), false); break; }
