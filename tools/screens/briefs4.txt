@@ -1,0 +1,113 @@
+# Practice briefs that ask for more than one idea at once; the checks are explained in briefs.txt.
+
+== tape-op | old DOS program
+A tape backup program that is tired. Red and brown. Two large reels drawn in letters turn while it runs, in at least three positions. A table File, Size, Mood with five files; the one being copied is marked and moves down. Start runs it, Stop stops it. When all five are done the line at the bottom reads "All safe. Do not ask where."
+--
+see "Mood"
+press "Start"
+soon 20 "All safe. Do not ask where."
+paper red+brown 40
+
+== paint-swatch | old DOS program
+A colour chooser: all sixteen colours as sixteen squares in a four by four block, each at least 8 wide and 2 tall, all of them different grounds. The arrow keys move a marker among them, and a bar as wide as the window under them takes the colour of the chosen one and names it. It starts at black.
+--
+papers 14
+see "black"
+key right
+see "blue"
+key down
+see "magenta"
+
+== tax-of-the-sea | old DOS program
+A form of the Sea Tax Office, cyan and white on blue, that adds up as it is typed in. Fields labelled Boats, Fish and Regrets. Below: "Due" is 12 for a boat, 0.50 for a fish and nothing for regrets, shown in large figures. A button Submit answers "Paid. The sea thanks you." when something is due and "You owe the sea nothing. Yet." when nothing is.
+--
+press "Submit"
+see "You owe the sea nothing. Yet."
+key esc
+fill "Boats" "2"
+fill "Fish" "3"
+see "25.50"
+press "Submit"
+see "Paid. The sea thanks you."
+
+== mail-from-tomorrow | modern terminal app
+A mail program with three panes: folders Inbox, Sent and Never at the far left, letters in the middle and the open letter at the right. Choosing a folder changes the letters; moving in the letters changes the letter that is shown. Inbox has at least three, all from tomorrow. d moves the letter to Never.
+--
+beside "Inbox" "Tomorrow"
+press "Never"
+see "Inbox"
+press "Inbox"
+see "omorrow"
+
+== pomodoro-for-ghosts | modern terminal app
+A timer that counts down from 25:00 in large figures in the middle, with Haunt and Rest as two modes in different colours for the whole window: Haunt is red, Rest is cyan. Space starts and stops it. m changes the mode; Rest starts at 05:00. A row at the bottom has a mark for each haunt that was finished.
+--
+see "25:00"
+paper red 40
+key m
+see "05:00"
+paper cyan 40
+key space
+wait 2.3
+not "05:00"
+
+== log-of-the-stairs | modern terminal app
+A log that scrolls by itself: every half second a new line with a time, a level INFO, WARN or OOPS in its own colour, and what a staircase has noticed. Tabs All, WARN and OOPS show only those. A count of each level at the top. p pauses it.
+--
+wait 3
+see "INFO"
+press "WARN"
+wait 2
+key p
+
+== two-floors | ZZT-like game
+A house with an upstairs and a downstairs on two maps. A stair in each takes the player to the other. A lamp upstairs has to be carried down to a dark cellar door which opens for whoever has the lamp. The stair up is the first thing to the right of the start. The top line names the floor: DOWNSTAIRS or UPSTAIRS.
+--
+see "DOWNSTAIRS"
+walk right
+see "UPSTAIRS"
+
+== herd-of-tables | ZZT-like game
+Six tables with legs wander about a field. The player scares them: they flee. A pen at one side has an opening; a table inside the pen stays there and turns another colour. The top line counts "Penned 0 of 6".
+--
+see "Penned 0 of 6"
+wait 1
+walk right 4
+
+== rain-on-the-roof | ZZT-like game
+Rain falls all the time over a street with three roofs. The player walks along the bottom with a bucket, left and right only, and each drop caught counts. At 10 the bucket is full and it says "It was only water". The score is in the top line as "Drops 0".
+--
+see "Drops"
+wait 4
+see "Drops"
+
+== clock-of-moods | strange interface
+A clock that has no numbers. It is a drawing at least 50 wide of a face, made of letters, whose mouth, eyes and colour go with the hour; and a slider: the arrows left and right move the hour so that all of the day can be seen, with the hour written small in words at the bottom, such as "six in the evening". There are at least six different faces.
+--
+key right 3
+see " in the "
+
+== window-that-is-a-wound | strange interface
+A dialog box that will not close. Bright red on black, with a Close button. Each time it is pressed the box is somewhere else and smaller and the words are more polite, five times; after the fifth there is only one full stop left in the middle of an otherwise empty window.
+--
+see "Close"
+press "Close"
+press "Close"
+see "Close"
+press "Close"
+press "Close"
+press "Close"
+not "Close"
+see "."
+
+== instrument-of-doors | strange interface
+A row of eight doors drawn in letters, each its own colour, that open and close when the keys 1 to 8 are pressed: an open one shows what is behind it. Two keys, r and p, record what was pressed and play it back at the speed it was played. The bottom line says how many steps are in the memory.
+--
+key 1
+key r
+key 3
+key 5
+key r
+key p
+wait 1
+see "2"

@@ -3,6 +3,7 @@
 #   see "WORDS"          not "WORDS"         the window shows them, or does not
 #   press "LABEL"        fill "LABEL" "TEXT" a button, tab, menu item or choice; the field with that label
 #   key right 3          type "TEXT"         keys of the person at the desk: a letter, enter tab esc space up down left right f1 to f10
+#   walk right 3                             the player of the map takes steps
 #   wait 2               soon 9 "WORDS"      seconds; shows it within so many seconds
 #   paper green 20       ink red 1           at least that share of the window, in per cent, has that ground or letter colour
 #   beside "A" "B"       above "A" "B"       A is left of B on one row; A is on a higher row than B

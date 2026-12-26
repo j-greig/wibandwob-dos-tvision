@@ -162,6 +162,8 @@ set(WWDOS_SOURCES
     desk_app_map.cpp
     desk_app_make.cpp
     desk_app_window.cpp
+    screens/screens.cpp
+    tui_window.cpp
     finder.cpp
     finder_window.cpp
     night_shift.cpp

@@ -29,9 +29,10 @@ int colour(const std::vector<std::string>& w, size_t& i) {    // one colour, one
     for (const char* p : {"bright", "light"}) if (!add && a.size() > 6 && a.rfind(p, 0) == 0) { a = a.substr(std::string(p).size()); add = 8; if (a == "grey" || a == "gray") { ++i; return 7; } }
     if (a == "gray") a = "grey";
     if (a == "darkgray") a = "darkgrey";
+    if (a == "phosphor") a = "green";
     if (a == "pink") { a = "magenta"; add = 8; }
     if (a == "purple") a = "magenta";
-    if (a == "orange") a = "brown";
+    if (a == "orange" || a == "amber") a = "brown";
     for (int c = 0; c < 16; ++c) if (a == kNames[c]) { ++i; return c < 7 ? c + add : c; }
     return -1;
 }
@@ -114,6 +115,7 @@ bool schemeOf(const std::string& text, Scheme& s) {
     };
     const auto w = words(core::lower(text));
     if (w.size() == 1) { const auto n = named.find(w[0] == "gray" ? "grey" : w[0]); if (n != named.end()) { s = n->second; return true; } }
+    if (w.size() > 1 && named.count(w[0]) && named.count(w[1])) { s = named.at(w[0]); return true; }      // two of them: the first
     Ink p;
     if (!inkOf(text, p) || p.ink < 0 || p.paper < 0) return false;
     const bool d = dark(p.paper);

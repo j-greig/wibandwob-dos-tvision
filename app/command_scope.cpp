@@ -22,7 +22,7 @@ const Row kRows[] = {
                  "get_chat_history person_events get_note open_notebook open_find open_text_view open_frame_player open_ascii_image open_colour_film open_apps open_midi"},
     {Scope::Look, "get_* look_* list_* *_state describe help acts acts_history standing residents_about window_text window_types preview_figlet "
                   "gallery_list figlet_list_fonts desktop_get board_read things warm_spot hear sound voice layout_check came_back person_events "
-                  "door_list terminal_status mosh_status ask_plan desk_ahead"},
+                  "door_list screen_list terminal_status mosh_status ask_plan desk_ahead"},
     {Scope::Note, "board_post guestbook_sign leave"},
     {Scope::Sound, "say tr808 synth tracker event_score open_event_score"},
     {Scope::Desk, "open_* cascade tile close_window move_window resize_window move_many focus_window raise_window lower_window scroll_window "

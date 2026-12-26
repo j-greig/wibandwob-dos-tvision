@@ -12,18 +12,15 @@ import json
 import os
 import re
 import shlex
-import struct
 import sys
-import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "..", "..", "tests", "resident"))
+sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "tests", "resident")]
 from resident_lib import NO_LLM, Desk  # noqa: E402
 
-COLOURS = "black blue green cyan red magenta brown grey darkgrey brightblue brightgreen brightcyan brightred brightmagenta yellow white".split()
-FAMILY = {"green": (2, 10), "blue": (1, 9), "cyan": (3, 11), "red": (4, 12), "magenta": (5, 13), "yellow": (14,), "brown": (6,),
-          "black": (0,), "grey": (7, 8), "white": (15,)}
+from screen import FAMILY, Screen  # noqa: E402
+
 KEYS = {"enter": "Enter", "tab": "Tab", "esc": "Escape", "space": "Space", "up": "Up", "down": "Down", "left": "Left", "right": "Right", **{f"f{n}": f"F{n}" for n in range(1, 11)}}
 
 
@@ -43,38 +40,6 @@ def read(path):
         elif name and line.strip():
             out[name][2].append(line.strip())
     return {k: tuple(v) for k, v in out.items()}
-
-
-class Screen:
-    """One window as cells: rows of (letter, ink, paper)."""
-    def __init__(self, desk, wid):
-        path = tempfile.mktemp(suffix=".cells")
-        desk.ipc("desk_frame", file=path)
-        data = open(path, "rb").read()
-        os.unlink(path)
-        w, h = struct.unpack("<II", data[:8])
-        # get_state counts desktop rows; the frame holds the menu bar too.
-        box = desk.windows()[wid]
-        x, y = box["x"], box["y"] + 1
-        self.rows = []
-        for r in range(max(0, y), min(h, y + box["h"])):
-            row = []
-            for c in range(max(0, x), min(w, x + box["w"])):
-                ch, ink, paper = struct.unpack_from("<IBB", data, 8 + 8 * (r * w + c))
-                row.append((chr(ch) if ch else "", ink, paper))
-            self.rows.append(row)
-        self.lines = ["".join(c or " " for c, _, _ in row) for row in self.rows]
-        self.text = "\n".join(self.lines)
-
-    def share(self, which, colours):
-        inner = [cell for row in self.rows[1:-1] for cell in row[1:-1]]
-        if which == 1:
-            return 100 * sum(1 for ch, ink, _ in inner if ink in colours and ch.strip()) / max(1, len(inner))
-        solid = sum(1 for ch, ink, paper in inner if (ink if ch == "█" else paper) in colours)
-        return 100 * solid / max(1, len(inner))
-
-    def papers(self):
-        return sum(1 for c in range(16) if self.share(2, (c,)) >= 1)
 
 
 def places(s, words):
@@ -128,8 +93,12 @@ def one(desk, wid, text, check):
         time.sleep(float(a[0]))
         return ""
     if what in ("paper", "ink"):
-        n, need = Screen(desk, wid).share(2 if what == "paper" else 1, FAMILY[a[0]]), float(a[1])
+        n, need = Screen(desk, wid).share(2 if what == "paper" else 1, sum((tuple(FAMILY[c]) for c in a[0].split("+")), ())), float(a[1])
         return "" if n >= need else f"{a[0]} {what} is {n:.0f}%, not {a[1]}%"
+    if what == "walk":
+        r = desk.ipc("app_walk", id=wid, way=a[0], steps=a[1] if len(a) > 1 else 1)
+        time.sleep(0.12)
+        return "" if r.startswith("{") else r
     if what == "colour":
         s = Screen(desk, wid)
         n = max(s.share(1, FAMILY[a[0]]), s.share(2, FAMILY[a[0]]))

@@ -1,0 +1,120 @@
+# Practice briefs for makers who have the tools (kit.py) and may look and mend; the checks are explained in briefs.txt.
+
+== till | old DOS program
+A shop till for a shop that sells only weather. Grey and black with a large display of the total in big figures, starting at 0.00. Buttons Drizzle 1.50, Fog 2.25 and Thunder 9.00 each add to the total and put a line on the receipt at the right. Void takes the last line off and its price too. Pay empties everything and says "Mind how you go".
+--
+see "Receipt"
+press "Drizzle"
+press "Thunder"
+see "10.50"
+press "Void"
+see "1.50"
+not "10.50"
+press "Pay"
+see "Mind how you go"
+
+== works-letter | old DOS program
+A word processor teaching you to write a complaint, blue page with white letters and a cyan menu bar with File, Edit and Help. The page holds the letter "Dear Sea,". A numbered lesson panel at the bottom says "Step 1 of 4"; Next and Back move through the four steps, each with its own advice, never below 1 or above 4. Step 4 says "Post it in the sea".
+--
+see "Dear Sea,"
+see "File"
+see "Step 1 of 4"
+press "Back"
+see "Step 1 of 4"
+press "Next"
+press "Next"
+press "Next"
+press "Next"
+see "Step 4 of 4"
+see "Post it in the sea"
+paper blue 40
+
+== lawn-green | old DOS program
+A setup screen in the loudest greens and cyans that the sixteen colours have, almost no black, for installing a lawn. A progress bar that goes from 0% to 100% in about six seconds once Install is pressed, with a line that names what is being unpacked and changes at least three times. At the end "Lawn installed. Keep off."
+--
+paper green+cyan 60
+press "Install"
+soon 5 "%"
+wait 7.5
+see "Lawn installed. Keep off."
+
+== night-bus | modern terminal app
+A departure board for night buses, amber letters on black. Columns Bus, To and Due with five rows; Due counts down in minutes every two seconds, and a bus that reaches 0 shows "now" and then goes back to a new number. A clock in the top line. A slow news line slides along the bottom.
+--
+see "Due"
+see ":"
+paper black 60
+wait 2.5
+see "Bus"
+
+== git-of-grudges | modern terminal app
+A terminal app for keeping grudges under version control. At the left a list of three grudges, newest first; at the right the details of the one the cursor is on, which change as the cursor moves: who, when, and a line of what they did with minus lines in red and plus lines in green. f forgives the chosen one: it goes from the list and the bottom line counts "1 forgiven".
+--
+see "0 forgiven"
+key down
+key f
+see "1 forgiven"
+key f
+see "2 forgiven"
+colour red 0.05
+colour green 0.05
+
+== form-of-yourself | modern terminal app
+A form with four pages in tabs: Name, Shape, Fears, Sign. Name has a field labelled Name. Shape has a choice of Round, Long or Several. Fears has three boxes to tick. Sign sums up all of it in one sentence with what was given, and a button Sign it that is only there once a name has been given.
+--
+see "Shape"
+press "Sign"
+not "Sign it"
+press "Name"
+fill "Name" "Moth"
+press "Shape"
+press "Several"
+press "Sign"
+see "Moth"
+see "Several"
+see "Sign it"
+
+== lamp-in-the-sewer | ZZT-like game
+A dark sewer 40 wide in cyan and dark grey. The player pushes three crates onto three grates. The top line counts "Grates 0 of 3" and at three a gate opens in the wall and the game says so. One of the crates is right beside the player with its grate two steps further on, in line to the right.
+--
+see "Grates 0 of 3"
+walk right 3
+see "Grates 1 of 3"
+
+== snail-race | ZZT-like game
+A snail race with four snails, each its own colour, moving right by chance along its own lane of a track. A bet is made first by choosing a snail by its number 1 to 4. The first to the end stops the race, is named, and the purse of 10 goes up by 10 or down by 10. A key starts a new race; the purse stays.
+--
+see "10"
+key 2
+wait 1
+see "2"
+
+== castle-of-tuesdays | ZZT-like game
+A place to walk about: three rooms joined by doors, with a sign in each. Walking into the clerk opens a talk with two answers to choose from, and each gets a different reply. A teacup is carried once touched, and the clerk says something else to a player who has the teacup. The first step to the right of the start touches the teacup.
+--
+walk right
+see "teacup"
+
+== tuner | strange interface
+A radio that is tuned with the left and right arrows along a scale from 88 to 108, a pointer moving over a printed scale. At 93, 99 and 104 there is a voice, whose words are quite clear; at one step beside them some letters are lost; everywhere else it is all noise that changes all the time. It starts at 92.
+--
+see "92"
+key right
+see "93"
+key right 3
+see "96"
+
+== eyelids | strange interface
+A screen that is two large eyes made of letters that fill most of a window 78 by 22. They blink by themselves now and then, look left when the left arrow is pressed and right when the right one is, and if nothing is pressed for five seconds they close and the only words are "well then". Any arrow wakes them.
+--
+not "well then"
+wait 6.5
+see "well then"
+key right
+not "well then"
+
+== committee-of-one | strange interface
+A program that is six small windows that disagree. Each has its own loud colours and one button. Pressing any button changes the words in two of the others, and a line at the bottom keeps the number of people who agree, which starts at "0 of 6 agree" and can be brought to 6.
+--
+see "0 of 6 agree"
+papers 5

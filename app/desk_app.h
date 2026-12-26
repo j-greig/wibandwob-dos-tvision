@@ -49,7 +49,7 @@ struct Ink { int ink = -1, paper = -1; };                    // EGA 0-15; -1 is 
 
 struct Item {                                                 // something in the window; the ones in a block come after it
     enum Kind { Text, Big, Field, Button, Check, Meter, Show, Art, Line, Gap,
-                Row, Box, If, Head, Foot, Menu, Entry, Tabs, Choice, Table, Chart, Feed, Ticker, Place } kind;
+                Row, Box, If, Head, Foot, Menu, Entry, Tabs, Choice, Table, Chart, Feed, Ticker, Place, Page } kind;
     std::string text;                                         // its words, with {expressions} in them
     std::string name;                                         // the value, list or map it shows
     std::string a, b;                                         // a meter's expressions; a = an If's condition
@@ -58,6 +58,8 @@ struct Item {                                                 // something in th
     int line = 0;
     int up = -1;                                              // the block it is in, or -1 for the window
     bool centred = false;                                     // its words are
+    int edge = -1;                                            // the colour of a box's frame and title
+    bool snug = false;                                        // a box no taller than what is in it
     Ink colour;
     std::string colourBy;                                     // or an expression that says which
     std::map<std::string, Ink> dyes;                          // of single letters of a drawing
@@ -69,7 +71,7 @@ struct Item {                                                 // something in th
 
     bool block() const { return kind == Row || kind == Box || kind == If || kind == Menu; }
     bool holds() const {                                      // it can have the focus
-        return kind == Button || kind == Field || kind == Check || kind == Show || kind == Menu || kind == Tabs || kind == Choice || kind == Table || kind == Place;
+        return kind == Button || kind == Field || kind == Check || kind == Show || kind == Menu || kind == Tabs || kind == Choice || kind == Table || kind == Place || kind == Page;
     }
 };
 
@@ -118,6 +120,7 @@ public:
     std::string schemeBy, groundBy;                           // expressions for the colours of the window and its ground
     std::string ground;                                       // what the window is filled with, "" is nothing
     Ink groundInk;
+    bool sized = false;                                       // it says how wide it is
     bool whole = false;                                       // as wide and tall as the desk
     int width = 40, height = 0;                               // height 0: as much as it holds
     ww::Scopes can;                                           // what its label asks for
@@ -131,6 +134,7 @@ public:
     std::map<std::string, List> lists;
     std::map<std::string, Map> maps;
     std::map<std::string, Tile> tiles;
+    std::map<std::string, std::string> sums;                  // `calc NAME = EXPRESSION`: worked out each time it is read
     std::map<std::string, std::string> deeds;                 // `do NAME : ACTIONS`
     std::string wanted;                                       // what `focus NAME` asked for, until the window has done it
     std::string saying;                                       // what `say` said last, until a key
@@ -157,7 +161,7 @@ public:
     std::function<std::string(const std::string& command, const std::map<std::string, std::string>& kv)> run;
     std::function<void()> ring;
     void answered(const std::string& text);                   // the value `said`
-    bool has(const std::string& name) const { return values.count(name) || lists.count(name); }
+    bool has(const std::string& name) const { return values.count(name) || lists.count(name) || sums.count(name); }
     bool changed = false;                                     // a kept value did, since the window last looked
 
 private:
@@ -178,6 +182,7 @@ private:
     std::map<std::string, Value> firstValues;                 // for `restart`
     std::map<std::string, List> firstLists;
     int deedsDeep = 0;
+    mutable int sumsDeep = 0;
     std::string floorAt(const Map& m, int x, int y) const;
     std::map<std::string, Map> firstMaps;                     // as they were written, for `reset`
     std::map<std::string, std::string> written;               // name -> how the app sets it at first
@@ -186,6 +191,7 @@ private:
 
 // The same text with its `from` line set (or taken out when it is empty): done to an app that arrives.
 std::vector<std::string> argsOf(const std::string& s);         // "!" x(sky) y(sky) - 1  is three
+const std::vector<std::pair<const char*, const char*>>& screens();        // the ones that come with the desk (screens/): name, text
 std::string language();                                       // how an app is written, for whoever writes one
 bool takesKey(TEvent& ev);                                    // the app in front has named this F key; it is done
 std::string withFrom(const std::string& text, const std::string& from);
