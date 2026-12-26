@@ -28,7 +28,9 @@ They are **not in this repo**, which is public, and nobody has decided that they
 
     node tools/gap/one_cat.mjs PAGE.html OUT.txt
 
-so redrawn houses need no change to the desk. `app/one_cat.cpp` puts a sheet together (state, hairs, small movements, what came through the wall, what
+so redrawn houses need no change to the desk. A `row` or `.` line holds marks and inks, and may end with one more field, the papers: one of the same
+sixteen letters for each cell, black where there is no such field. A house may leave out `given`, `late` and `move`, and the first may have the plain
+states `c`, `w` and `x`. Hairs land on blank cells and on the lightest shade, and keep the paper. `app/one_cat.cpp` puts a sheet together (state, hairs, small movements, what came through the wall, what
 she put down) in the page's order. `python3 tests/gap/one_cat.py PAGE.html` compares the two cell by cell: without a gift every cell is the same; with
 one, under one cell in a thousand is not, because a gift is laid here as it falls in a house with no hairs.
 

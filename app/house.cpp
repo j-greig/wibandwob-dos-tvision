@@ -116,12 +116,13 @@ void small(Canvas& c, const TRect& r, const onecat::Set& s, const onecat::Drawn&
         for (int j = y0; j < y1; ++j) for (int i = x0; i < x1; ++i) {
             const Cell& k = from[(size_t)j * s.W + i];
             ++all;
-            if (k.ch == ' ') continue;
-            const uint32_t rgb = ww::egaRGB(ink(k.ink));
-            for (int b = 0; b < 3; ++b) sum[b] += (int)(rgb >> (16 - 8 * b) & 255);
+            // A mark on bare black counts as a full patch of ink, or thin lines would be lost; on paper, or as a shade, as much as it covers.
+            const int shade = k.ch >= 0x2591 && k.ch <= 0x2593 ? (k.ch - 0x2590) * 25 : k.ch == ' ' ? 0 : k.paper == 'k' ? 125 : k.ch == 0x2588 ? 100 : 30;
+            const uint32_t rgb = ww::egaRGB(ink(k.ink)), under = ww::egaRGB(ink(k.paper));
+            for (int b = 0; b < 3; ++b) sum[b] += ((int)(rgb >> (16 - 8 * b) & 255) * shade + (int)(under >> (16 - 8 * b) & 255) * std::max(0, 100 - shade)) / 25;
         }
         int part[3];
-        for (int b = 0; b < 3; ++b) part[b] = std::min(255, sum[b] * 5 / 4 / all);
+        for (int b = 0; b < 3; ++b) part[b] = std::min(255, sum[b] / 4 / all);
         return TColorRGB((uint8_t)part[0], (uint8_t)part[1], (uint8_t)part[2]);
     };
     for (int y = 0; y < h; y += 2) for (int x = 0; x < w; ++x) {
@@ -240,7 +241,7 @@ private:
         for (int j = 0; j < H; ++j) for (int i = 0; i < size.x; ++i) {
             if (x + i < 0 || y + j < 0 || x + i >= s.W || y + j >= s.H) continue;
             const Cell& k = from[(size_t)(y + j) * s.W + x + i];
-            if (k.ch != ' ') c.put(i, j, onecat::utf8(k.ch), ink(k.ink));
+            if (k.ch != ' ' || k.paper != 'k') c.put(i, j, onecat::utf8(k.ch), ink(k.ink), ink(k.paper));
         }
         for (int j = 0; j < foot; ++j) c.text(1, H + j, said[j], 14);
     }

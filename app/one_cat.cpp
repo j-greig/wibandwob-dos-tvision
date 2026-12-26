@@ -29,10 +29,12 @@ std::vector<unsigned short> chars(const std::string& s) {
     }
     return out;
 }
-bool cells(const std::string& text, const std::string& ink, std::vector<Cell>& out) {
-    const auto t = chars(text);
-    if (t.size() != ink.size()) return false;
-    for (size_t i = 0; i < t.size(); ++i) out.push_back({t[i], ink[i]});
+// The last fields of a line: marks, inks and, if there is one more, papers.
+bool cells(const std::vector<std::string>& v, size_t at, std::vector<Cell>& out) {
+    const auto t = chars(v[at]);
+    const std::string &ink = v[at + 1], paper = v.size() > at + 2 ? v[at + 2] : std::string(t.size(), 'k');
+    if (t.size() != ink.size() || t.size() != paper.size()) return false;
+    for (size_t i = 0; i < t.size(); ++i) out.push_back({t[i], ink[i], paper[i]});
     return true;
 }
 bool has(const std::string& s, char c) { return s.find(c) != std::string::npos; }
@@ -69,7 +71,7 @@ std::string load(const std::string& path, Set& out) {
             Thing t{v[1], {}};
             for (int row = 0; row < 3; ++row) {
                 const auto c = chars(v[3 + row]);
-                for (int x = 0; x < (int)c.size(); ++x) if (c[x] != ' ') t.rows.push_back({x, row, {{c[x], v[2].empty() ? 'w' : v[2][0]}}});
+                for (int x = 0; x < (int)c.size(); ++x) if (c[x] != ' ') t.rows.push_back({x, row, {{c[x], v[2].empty() ? 'w' : v[2][0], 'k'}}});
             }
             s.things.push_back(t);
             continue;
@@ -85,12 +87,12 @@ std::string load(const std::string& path, Set& out) {
         if (k == "at" && v.size() == 3) { d.atX = num(1); d.atY = num(2); }
         else if (k == "mind" && v.size() == 3) { d.mindX = num(1); d.mindY = num(2); }
         else if (k == "gift" && v.size() == 3) { d.gift = v[1]; d.arrived = v[2]; }
-        else if (k == "row" && v.size() == 3) { if (!cells(v[1], v[2], d.base) || d.base.size() % s.W) return wrong("a row that is not as wide as the rest"); }
+        else if (k == "row" && (v.size() == 3 || v.size() == 4)) { if (!cells(v, 1, d.base) || d.base.size() % s.W) return wrong("a row that is not as wide as the rest"); }
         else if (k == "state" && v.size() == 2) runs = &d.states[v[1]];
         else if (k == "given" && v.size() == 2) runs = &d.given[v[1]];
-        else if (k == "." && v.size() == 5 && runs) {
+        else if (k == "." && (v.size() == 5 || v.size() == 6) && runs) {
             Run r{num(1), num(2), {}};
-            if (!cells(v[3], v[4], r.cells) || r.x < 0 || r.y < 0 || r.y >= s.H || r.x + (int)r.cells.size() > s.W) return wrong("a piece that does not fit");
+            if (!cells(v, 3, r.cells) || r.x < 0 || r.y < 0 || r.y >= s.H || r.x + (int)r.cells.size() > s.W) return wrong("a piece that does not fit");
             runs->push_back(r);
         }
         else return wrong("what is this?");
@@ -110,7 +112,10 @@ std::vector<Cell> sheet(const Set& s, int n, const Look& look, int tick) {
     };
     const auto lay = [&](size_t i, const Cell& c) { o[i] = c; };
     const char mode = look.state.empty() ? 'c' : look.state[0];
-    each(d.states, look.state, lay);
+    const auto key = [&](const std::map<std::string, std::vector<Run>>& from) {       // a first house that is drawn like the rest has no numbers
+        return from.count(look.state) ? look.state : std::string(1, mode);
+    };
+    each(d.states, key(d.states), lay);
     const std::vector<Cell> bare = o;
     if (mode == 'c' && look.visits >= 700) each(d.states, "late", lay);
 
@@ -124,8 +129,8 @@ std::vector<Cell> sheet(const Set& s, int n, const Look& look, int tick) {
         const char hair = "(),'`~"[(int)(r() * 6)], ink = "WwwKwK"[(int)(r() * 6)];
         if (x < 0 || y < 0 || x >= s.W || y >= s.H) continue;
         Cell* c = &o[(size_t)y * s.W + x];
-        const bool room = c->ch == ' ' || (!n && (c->ch == '.' || c->ch == '_' || c->ch == '-'));
-        if (room && !(n && ((x && capital(c[-1])) || (x + 1 < s.W && capital(c[1]))))) *c = {(unsigned short)hair, ink};
+        const bool room = c->ch == ' ' || c->ch == 0x2591 || (!n && (c->ch == '.' || c->ch == '_' || c->ch == '-'));
+        if (room && !(n && ((x && capital(c[-1])) || (x + 1 < s.W && capital(c[1]))))) *c = {(unsigned short)hair, ink, c->paper};
     }
 
     if (tick) {
@@ -137,22 +142,24 @@ std::vector<Cell> sheet(const Set& s, int n, const Look& look, int tick) {
                 if (!in(m.from, c.ch) || !has(m.ink, c.ink) || (m.from.size() <= 9 && x && capital((&c)[-1]))) continue;
                 const uint32_t h = (uint32_t)x * 7919u ^ (uint32_t)y * 104729u;
                 const uint64_t u = ((uint64_t)tick + h % (uint32_t)m.every) / (uint32_t)m.every;
-                if ((h + u) % 3 == 0) o[(size_t)y * s.W + x] = {m.to[((h >> 4) + u) % m.to.size()], c.ink};
+                if ((h + u) % 3 == 0) o[(size_t)y * s.W + x] = {m.to[((h >> 4) + u) % m.to.size()], c.ink, c.paper};
             }
         if (mode == 'c') for (int y = 0; y < s.H; ++y) for (int x = 1; x < s.W; ++x) {      // her z
             const Cell* c = &was[(size_t)y * s.W + x];
-            if (c->ch == 'z' && c->ink == 'W' && c[-1] == Cell{' ', 'W'}) o[(size_t)y * s.W + x].ch = tick % 6 < 3 ? 'z' : 'Z';
+            if (c->ch == 'z' && c->ink == 'W' && c[-1].ch == ' ' && c[-1].ink == 'W') o[(size_t)y * s.W + x].ch = tick % 6 < 3 ? 'z' : 'Z';
         }
     }
     // What came through the wall. White is hers, and stays; where only the ink is new, what is there may be moving, and goes on.
-    if (look.given) each(d.given, look.state, [&](size_t i, const Cell& c) {
+    if (look.given) each(d.given, key(d.given), [&](size_t i, const Cell& c) {
         if (o[i].ink == 'W' && o[i].ch != ' ') return;
-        if (c.ch == bare[i].ch && c.ch != ' ' && o[i].ch != ' ') o[i].ink = c.ink; else o[i] = c;
+        if (c.ch == bare[i].ch && c.ch != ' ' && o[i].ch != ' ') { o[i].ink = c.ink; o[i].paper = c.paper; } else o[i] = c;
     });
     if (look.minding >= 0 && look.minding < (int)s.things.size())
         for (const Run& t : s.things[look.minding].rows) {
             const int x = d.mindX + t.x, y = d.mindY + t.y;
-            if (x >= 0 && y >= 0 && x < s.W && y < s.H) o[(size_t)y * s.W + x] = t.cells[0];
+            if (x < 0 || y < 0 || x >= s.W || y >= s.H) continue;
+            Cell& under = o[(size_t)y * s.W + x];                      // it is put down on what is there
+            under = {t.cells[0].ch, t.cells[0].ink, under.paper};
         }
     return o;
 }

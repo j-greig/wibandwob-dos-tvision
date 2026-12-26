@@ -12,7 +12,8 @@ namespace onecat {
 struct Cell {
     unsigned short ch;                  // a character of the first plane
     char ink;                           // k b g c r m n w K B G C R M Y W: the sixteen of EGA
-    bool operator==(const Cell& o) const { return ch == o.ch && ink == o.ink; }
+    char paper;                         // the same letters; k, black, where the file does not say
+    bool operator==(const Cell& o) const { return ch == o.ch && ink == o.ink && paper == o.paper; }
 };
 struct Run { int x, y; std::vector<Cell> cells; };
 struct Drawn {                          // one house

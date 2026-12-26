@@ -48,6 +48,9 @@ def draw(path):
     for n in range(12):
         out += [tab("house", n, f"House {n + 1}", f"thing {n + 1}"), tab("at", 30, 20), tab("mind", 40, 30), tab("gift", f"gift {n + 1}", f"Gift {n + 1} has come.")]
         out += [tab("row", (f"floor {y} of house {n + 1}" if y % 4 == 0 else "").ljust(W), "w" * W) for y in range(H)]
+        if n == 2:                                   # drawn on coloured paper, with nothing that comes through the wall
+            out += [tab("state", k) + "\n" + tab(".", 28, 20, t, "W" * len(t), "b" * len(t)) for k, t in (("c", "CAT"), ("w", "WARM"), ("x", "COLD"))]
+            continue
         for k in [*(f"c{i}" for i in range(4)), *(f"w{i}" for i in range(16)), *(f"x{i}" for i in range(3, 12))] if n == 0 else "cwx":
             text = {"c": "CAT", "w": "WARM", "x": "COLD"}[k[0]]
             out += [tab("state", k), tab(".", 28, 20, text, "W" * len(text)), tab("given", k), tab(".", 28, 22, "GIFT", "YYYY")]
@@ -115,6 +118,9 @@ def main():
             a.ipc("open_house_room", n=k, x=0, y=0, w=62, h=46)
             shown = text(a)
             check(f"{k}. House {k}" in shown and all(w in shown for w in words), f"house {k} shows {words[0]}", shown[-900:])
+        a.ipc("open_house_room", n=3, x=0, y=0, w=62, h=46)
+        check("WARM" in text(a), "a first or a later house may leave out what it has not got")
+        check(any(c in a.screen_with_colours() for c in ("48;5;19m", "48;2;0;0;170m")), "and be drawn on coloured paper")
         a.ipc("open_house_room", n=12, x=0, y=0, w=30, h=20)
         check("CAT" in text(a), "a small window looks at where she sleeps")
         for _ in range(12):
