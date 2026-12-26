@@ -11,6 +11,8 @@
 #include "wwdos_app.h"
 
 #include "ascii_gallery_view.h"
+#include "desk_feature.h"
+#include "text_editor_view.h"
 #include "core/file_text.h"
 #include "core/json_utils.h"
 #include "figlet_text_view.h"
@@ -257,6 +259,30 @@ std::string TWwdosApp::loadWorkspaceFromFile(const std::string& path)
 {
     std::string data;
     if (!readFileText(path, data)) return "Failed to open " + path;
+    const std::string why = loadWorkspaceText(data);
+    if (why.empty()) currentWorkspacePath_ = path;
+    return why;
+}
+
+// Every text and switch in a window's props, as the arguments of a command.
+static std::map<std::string, std::string> propsOf(const std::string& obj, size_t pos)
+{
+    std::map<std::string, std::string> out;
+    while (pos < obj.size() && obj[pos] != '}') {
+        std::string key, text;
+        skipWs(obj, pos);
+        if (!readValue(obj, pos, key) || !consume(obj, pos, ':')) break;
+        skipWs(obj, pos);
+        const size_t from = pos;
+        if (!readValue(obj, pos, text)) { pos = from; skipValue(obj, pos); text = obj.substr(from, pos - from); }
+        out[key] = text;
+        if (!consume(obj, pos, ',')) break;
+    }
+    return out;
+}
+
+std::string TWwdosApp::loadWorkspaceText(const std::string& data, std::map<std::string, std::string>* ids)
+{
     bool ok;
     const std::vector<std::string> objects = windowObjects(data, ok);
     if (!ok || data.find("\"version\"") == std::string::npos) return "Invalid workspace file.";
@@ -370,7 +396,9 @@ std::string TWwdosApp::loadWorkspaceFromFile(const std::string& path)
             std::map<std::string, std::string> kv{{"x", std::to_string(x)}, {"y", std::to_string(y)},
                                                   {"w", std::to_string(w)}, {"h", std::to_string(h)}};
             if (!title.empty()) kv["title"] = title;
+            for (const auto& p : propsOf(obj, props)) kv.insert(p);
             win = openByType(*this, type, kv);
+            if (auto* editor = dynamic_cast<TTextEditorWindow*>(win)) editor->getEditorView()->sendText(kv["text"], "replace");
             if (auto* shelf = dynamic_cast<TGalleryWindow*>(win)) {
                 int tab = 0;
                 std::string search;
@@ -388,7 +416,11 @@ std::string TWwdosApp::loadWorkspaceFromFile(const std::string& path)
     if (at != std::string::npos && (at = data.find(':', at)) != std::string::npos) readValue(data, ++at, focused);
     if (focused >= 0 && focused < (int) created.size() && created[focused]) created[focused]->select();
 
-    currentWorkspacePath_ = path;
+    if (ids)
+        for (size_t i = 0; i < created.size(); ++i) {
+            std::string was;
+            if (created[i] && get(objects[i], 0, "window", was)) (*ids)[was] = registerWindow(created[i], false);
+        }
     return "";
 }
 
@@ -417,6 +449,18 @@ void TWwdosApp::openWorkspace()
 // What a window's type and bounds do not say, as a JSON object.
 static std::string windowProps(TWindow* w, const std::string& type)
 {
+    std::map<std::string, std::string> kept;
+    if (auto* editor = dynamic_cast<TTextEditorWindow*>(w)) {
+        const auto& lines = editor->getEditorView()->getLines();
+        for (size_t i = 0; i < lines.size(); ++i) kept["text"] += (i ? "\n" : "") + lines[i];
+    } else {
+        kept = ww::featuresKeep(w);
+    }
+    if (!kept.empty()) {
+        std::string out;
+        for (const auto& p : kept) out += (out.empty() ? "{\"" : ", \"") + p.first + "\": \"" + json_escape(p.second) + "\"";
+        return out + "}";
+    }
     auto pathProps = [](const std::string& path) { return path.empty() ? "{}" : "{\"path\": \"" + json_escape(path) + "\"}"; };
     if (auto* grad = dynamic_cast<TGradientWindow*>(w)) return std::string("{\"gradientType\": \"") + grad->kind() + "\"}";
     if (auto* text = dynamic_cast<TTransparentTextWindow*>(w)) return pathProps(text->getFilePath());
@@ -471,7 +515,7 @@ std::string TWwdosApp::buildWorkspaceJson()
         w->sizeLimits(least, most);
         const bool zoomed = w->size == most && w->origin.x == 0 && w->origin.y == 0;
         if (w->getState(sfSelected)) focused = count;
-        os << (count++ ? ",\n" : "") << "    {\n      \"id\": \"w" << count << "\",\n      \"type\": \"" << type << "\",\n"
+        os << (count++ ? ",\n" : "") << "    {\n      \"id\": \"w" << count << "\",\n      \"window\": \"" << registerWindow(w, false) << "\",\n      \"type\": \"" << type << "\",\n"
            << "      \"title\": \"" << json_escape(savedTitle(w, type)) << "\",\n"
            << "      \"bounds\": { \"x\": " << b.a.x << ", \"y\": " << b.a.y
            << ", \"w\": " << w->size.x << ", \"h\": " << w->size.y << " },\n"

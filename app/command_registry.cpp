@@ -11,6 +11,7 @@
 #include "app_api.h"
 #include "backrooms_tv_view.h"
 #include "command_params.h"
+#include "command_scope.h"
 #include "core/base64_util.h"
 #include "core/json_utils.h"
 #include "desk_feature.h"
@@ -590,7 +591,8 @@ std::string get_command_capabilities_json() {
     const char* comma = "";
     for (const auto& cap : get_command_capabilities()) {
         json += std::string(comma) + "{\"name\":\"" + json_escape(cap.name) + "\",\"description\":\"" +
-                json_escape(cap.description) + "\",\"requires_path\":" + (cap.requires_path ? "true" : "false") + "}";
+                json_escape(cap.description) + "\",\"requires_path\":" + (cap.requires_path ? "true" : "false") +
+                ",\"scope\":\"" + ww::scopeName(ww::scopeOf(cap.name)) + "\"}";
         comma = ",";
     }
     return json + "]}";

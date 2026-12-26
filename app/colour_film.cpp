@@ -13,7 +13,7 @@
 
 #include "command_params.h"
 #include "desk_feature.h"
-#include "row_view.h"
+#include "sgr_cells.h"
 
 #include <fstream>
 #include <memory>
@@ -22,36 +22,12 @@
 namespace {
 
 using KV = std::map<std::string, std::string>;
-struct Cell { std::string glyph; TColorAttr colour; };
-using Picture = std::vector<std::vector<Cell>>;
+using Picture = std::vector<std::vector<ww::SgrCell>>;
 struct Film { std::vector<Picture> frames; int fps = 12, wide = 0; };
 
 const size_t kMostBytes = 16u << 20, kMostFrames = 4000;
-const uint32_t kInk = 0xaaaaaa, kPaper = 0x000000;
-const uint32_t kColours[16] = {0x000000, 0xaa0000, 0x00aa00, 0xaa5500, 0x0000aa, 0xaa00aa, 0x00aaaa, 0xaaaaaa,
-                               0x555555, 0xff5555, 0x55ff55, 0xffff55, 0x5555ff, 0xff55ff, 0x55ffff, 0xffffff};
-
-// The numbers of one SGR code, applied to the two colours.
-void dye(const std::string& code, uint32_t& fg, uint32_t& bg) {
-    std::vector<int> n;
-    std::istringstream in(code);
-    for (std::string part; std::getline(in, part, ';');) n.push_back(std::atoi(part.c_str()));
-    if (n.empty()) n.push_back(0);
-    for (size_t i = 0; i < n.size(); ++i) {
-        const int v = n[i];
-        if (v == 0) { fg = kInk; bg = kPaper; }
-        else if (v >= 30 && v <= 37) fg = kColours[v - 30];
-        else if (v >= 90 && v <= 97) fg = kColours[v - 90 + 8];
-        else if (v >= 40 && v <= 47) bg = kColours[v - 40];
-        else if (v >= 100 && v <= 107) bg = kColours[v - 100 + 8];
-        else if (v == 39) fg = kInk;
-        else if (v == 49) bg = kPaper;
-        else if ((v == 38 || v == 48) && i + 4 < n.size() && n[i + 1] == 2) {
-            (v == 38 ? fg : bg) = (uint32_t)(n[i + 2] & 255) << 16 | (uint32_t)(n[i + 3] & 255) << 8 | (uint32_t)(n[i + 4] & 255);
-            i += 4;
-        }
-    }
-}
+using ww::kSgrInk;
+using ww::kSgrPaper;
 
 std::shared_ptr<const Film> read(const std::string& path) {
     std::ifstream in(path, std::ios::binary);
@@ -60,32 +36,20 @@ std::shared_ptr<const Film> read(const std::string& path) {
     Picture picture;
     std::string line;
     size_t bytes = 0;
-    uint32_t fg = kInk, bg = kPaper;
+    uint32_t fg = kSgrInk, bg = kSgrPaper;
     bool first = true;
     auto cut = [&] {
         if (!picture.empty() && film->frames.size() < kMostFrames) film->frames.push_back(std::move(picture));
         picture.clear();
-        fg = kInk; bg = kPaper;
+        fg = kSgrInk; bg = kSgrPaper;
     };
     while (std::getline(in, line) && (bytes += line.size() + 1) <= kMostBytes) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         if (first && line.rfind("FPS=", 0) == 0) { film->fps = std::max(1, std::min(60, std::atoi(line.c_str() + 4))); first = false; continue; }
         first = false;
         if (line == "----") { cut(); continue; }
-        std::vector<Cell> row;
-        for (size_t p = 0; p < line.size();) {
-            const size_t esc = line.find('\x1b', p), end = esc == std::string::npos ? line.size() : esc;
-            for (auto& c : ww::cellsOf(line.substr(p, end - p)))
-                if ((unsigned char)c[0] >= 0x20) row.push_back({strwidth(c.c_str()) == 1 && c != "\xc2\xa0" ? c : " ", art::ink(fg, bg)});
-            if (esc == std::string::npos) break;
-            p = esc + 1;                                       // only colours are read; any other escape is dropped with its numbers
-            if (p < line.size() && line[p] == '[') {
-                const size_t from = ++p;
-                while (p < line.size() && !std::isalpha((unsigned char)line[p])) ++p;
-                if (p < line.size() && line[p] == 'm') dye(line.substr(from, p - from), fg, bg);
-                ++p;
-            }
-        }
+        std::vector<ww::SgrCell> row;
+        ww::sgrRead(line, 0, row, fg, bg);
         film->wide = std::max(film->wide, (int)row.size());
         picture.push_back(std::move(row));
     }
@@ -113,11 +77,11 @@ public:
         const int cut = (film->wide - size.x) / 2;             // negative: a margin
         for (int y = 0; y < size.y; ++y) {
             TDrawBuffer b;
-            b.moveChar(0, ' ', art::ink(kInk, kPaper), size.x);
+            b.moveChar(0, ' ', art::ink(kSgrInk, kSgrPaper), size.x);
             if (y < (int)p.size())
                 for (int x = 0; x < size.x; ++x) {
                     const int c = x + cut;
-                    if (c >= 0 && c < (int)p[y].size()) b.moveStr(x, p[y][c].glyph, p[y][c].colour);
+                    if (c >= 0 && c < (int)p[y].size()) b.moveStr(x, p[y][c].glyph, art::ink(p[y][c].fg, p[y][c].bg));
                 }
             writeLine(0, y, size.x, 1, b);
         }

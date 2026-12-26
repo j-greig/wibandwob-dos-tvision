@@ -73,6 +73,8 @@ std::string ownerName(TView* v);
 // IPC: every command runs as the caller it names (actor=, source=).
 void ipcBegin(const std::string& cmd, const KV& kv);
 void ipcEnd(const std::string& cmd, const KV& kv, const std::string& resp);
+// Told every command that came in by a line and changes something, with who ran it and what it answered (the tape).
+extern void (*commandRan)(const std::string& name, const KV& kv, const Who& who, const std::string& resp);
 
 // The visible hand: false while the actor's pointer is still moving to (x, y) in
 // screen cells; the act waits until it is there.

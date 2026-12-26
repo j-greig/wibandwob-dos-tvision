@@ -774,6 +774,8 @@ std::vector<IpcFrame> g_ipc;
 
 }  // namespace
 
+void (*commandRan)(const std::string&, const KV&, const Who&, const std::string&) = nullptr;
+
 void ipcBegin(const std::string& cmd, const KV& kv) {
     std::string name = cmd == "exec_command" ? str(kv, "name") : cmd;
     Who w;
@@ -808,6 +810,7 @@ void ipcEnd(const std::string& cmd, const KV& kv, const std::string& resp) {
             }
         }
         addAct(currentWho(), describeCmd(name, kv), win, resultOf(resp));
+        if (commandRan) commandRan(name, kv, currentWho(), resp);
     }
     settle();   // what the command opened, moved or closed, after the command itself
     if (!g_ipc.empty()) g_ipc.pop_back();

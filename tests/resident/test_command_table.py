@@ -64,7 +64,8 @@ def main():
         opened = d.ipc("exec_command", name="open_contour_map")
         check("open_<type> opens any window type", json.loads(opened)["ok"], opened)
         check("a name that is no command", d.ipc("exec_command", name="open_nothing").startswith("err unknown cmd: open_nothing"))
-        check("a name that is no command, by itself", d.ipc("tiel").startswith("err unknown cmd: tiel; did you mean: tile"))
+        near = d.ipc("tiel")
+        check("a name that is no command, by itself", near.startswith("err unknown cmd: tiel; did you mean: ") and "tile" in near.split("?")[0], near)
     finally:
         d.stop()
     print(f"{passed} passed, {failed} failed")

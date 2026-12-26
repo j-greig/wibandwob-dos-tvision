@@ -28,9 +28,11 @@ public:
     ~ScreenCast() { close(); }
     std::string open(const std::string& path, const std::string& title);   // "" or an error
     void frame(double seconds);
-    void mark(double seconds, const std::string& what);   // a named moment, not shown on playback
+    void note(double seconds, char kind, const std::string& what);   // a line that playback passes over; 'm' names a moment
+    bool sameSize() const { return TScreen::screenWidth == width && TScreen::screenHeight == height; }
     void close();
     bool on() const { return file != nullptr; }
+    long long bytes() const { return file ? (long long)std::ftell(file) : 0; }
     long frames {0};
     std::string path;
 

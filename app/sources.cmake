@@ -143,6 +143,10 @@ set(WWDOS_SOURCES
     crossing.cpp
     colour_film.cpp
     board.cpp
+    command_scope.cpp
+    shelf.cpp
+    tape.cpp
+    tape_window.cpp
 )
 
 # Left out of the browser build.

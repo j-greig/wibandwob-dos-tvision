@@ -51,7 +51,11 @@ What each kind of person would ask, and the answer the build must have:
 | 5 | Overnight jobs | `night`, a changelog window at the next start | `app/night_shift.cpp` | a job due while the desk runs, or while it was off |
 | 6 | Search-first storage | `find`, one box; `tidy` | `app/finder*.cpp` | plain-language questions with known answers |
 | 7 | Public agent API | tokens, scopes, limits, a log | `tools/api_server/visitors.py`, `docs/agent-api.md` | each scope tried against each act |
-| 8 | On-chain state | a few bytes a token | `contracts/`, `embed/gap/` | a local chain; nothing deployed |
+| 8 | State from outside (James, 26 Dec: make it better for the codebase) | a desk that changes when a neighbour, a clock or a chain does | `embed/gap/wire.js` sources, `contracts/` | one adapter each for the invented chain and a real node, the same tests for both; a local chain, nothing deployed |
 
 Order: 1 starts first because training takes hours by itself; then 4, 3, 6, 2, 7, 5, 8, then 1 again.
+
+Item 8 is not a chain feature. A desk reads small events from a *source*, in the message format of item 2, and never
+learns what a blockchain is: a neighbour desk, a node, a clock and a tape are all sources. The contract holds a few
+bytes a token and says one event; what the bytes mean is one table that the contract's tests and the desk both read.
 

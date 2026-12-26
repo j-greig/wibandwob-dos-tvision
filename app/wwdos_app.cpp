@@ -264,7 +264,7 @@ void TWwdosApp::getEvent(TEvent& event)
     deskmosh::screenBefore();   // the optional screen layer shows only while the screen flushes
     ww::featuresScreenShow();    // the features' layers go over the mosh's and come off before it (desk_feature.h)
     pan::beforeEvent();
-    TApplication::getEvent(event);
+    if (fromPut || !ww::featuresGiveEvent(event)) TApplication::getEvent(event);
     pan::afterEvent();
     ww::featuresScreenLift();
     deskmosh::screenAfter();
@@ -294,7 +294,6 @@ void TWwdosApp::idle()
     stepSweep();
 #ifdef __EMSCRIPTEN__
     page::poll([this](const std::string& name, const std::map<std::string, std::string>& kv) -> std::string {
-        if (name == "get_state") return api_get_state(*this);
         if (name == "open_text") {
             auto at = [&](const char* k) { auto it = kv.find(k); return it == kv.end() ? 0 : std::atoi(it->second.c_str()); };
             TRect r(at("x"), at("y"), at("x") + std::max(12, at("w")), at("y") + std::max(5, at("h")));
@@ -302,7 +301,7 @@ void TWwdosApp::idle()
             api_open_text_view_path(*this, path, &r);
             return api_window_title(*this, lastRegisteredWindowId_, path.substr(path.rfind('/') + 1));
         }
-        return exec_registry_command(*this, name, kv);
+        return ww::deskRun(*this, name, kv);
     });
 #endif
     still::tick();
@@ -733,5 +732,24 @@ namespace ww {
 std::string deskInsert(TWwdosApp& app, TWindow* w) { return app.openOnDesk(w); }
 TWindow* deskFind(TWwdosApp& app, const std::string& id) { return app.findWindowById(id); }
 std::string deskIdOf(TWwdosApp& app, TWindow* w) { return app.idOf(w); }
-std::string deskRun(TWwdosApp& app, const std::string& line) { return app.ipcServer ? app.ipcServer->runLine(line) : run_line_without_socket(app, line); }
+std::string deskRun(TWwdosApp& app, const std::string& line) {
+    std::string cmd, r = run_command_line(app, line, cmd);
+    while (!r.empty() && (r.back() == '\n' || r.back() == '\r')) r.pop_back();
+    return r;
+}
+// A command and its parameters as the socket writes them.
+static std::string commandLine(const std::string& name, const std::map<std::string, std::string>& kv) {
+    std::string line = "cmd:" + name;
+    for (const auto& p : kv) {
+        line += " " + p.first + "=";
+        for (unsigned char c : p.second) {
+            if (std::isalnum(c) || (c && std::strchr("-_.~", c))) { line += (char) c; continue; }
+            char hex[4];
+            std::snprintf(hex, sizeof hex, "%%%02X", c);
+            line += hex;
+        }
+    }
+    return line;
+}
+std::string deskRun(TWwdosApp& app, const std::string& name, const std::map<std::string, std::string>& kv) { return deskRun(app, commandLine(name, kv)); }
 }  // namespace ww

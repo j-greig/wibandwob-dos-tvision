@@ -43,6 +43,15 @@ void featuresAfterEvent(TWwdosApp& app, TEvent& event) {
 void featuresStop(TWwdosApp& app) {
     for (auto& f : deskFeatures()) if (f.stop) f.stop(app);
 }
+bool featuresGiveEvent(TEvent& event) {
+    for (auto& f : deskFeatures()) if (f.giveEvent && f.giveEvent(event)) return true;
+    return false;
+}
+std::map<std::string, std::string> featuresKeep(TWindow* w) {
+    for (auto& f : deskFeatures())
+        if (f.keep) { auto kept = f.keep(w); if (!kept.empty()) return kept; }
+    return {};
+}
 void featuresScreenShow() {
     for (auto& f : deskFeatures()) if (f.screenShow) f.screenShow();
 }
@@ -82,6 +91,7 @@ std::string featureRunAs(TWwdosApp& app, const std::string& line, const resident
     resident::WhoScope scope(who);
     std::string r = exec_registry_command(app, name, kv);
     resident::addAct(who, line, "", r.rfind("err", 0) == 0 ? r : "ok");
+    if (resident::commandRan) resident::commandRan(name, kv, who, r);
     resident::settle();
     if (r.rfind("err ", 0) == 0 && who.source == resident::Source::Console)
         messageBox(r.c_str() + 4, mfInformation | mfOKButton);

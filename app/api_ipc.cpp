@@ -370,7 +370,7 @@ bool ApiIpcServer::pollOne() {
     if (nl != std::string::npos) line.resize(nl);
 
     std::string cmd;
-    std::string resp = dispatch(line, cmd);
+    std::string resp = run_command_line(*app_, line, cmd);
 
     if ((cmd == "person_wait" || cmd == "room_wait") && resp.find("\"count\":0,") != std::string::npos) {
         // Nothing yet: hold the connection; poll() answers when a gesture arrives or the time is up.
@@ -618,7 +618,7 @@ std::string runVerb(TWwdosApp& app, const std::string& cmd, const KV& kv) {
 
 // Many commands in one message, run in order in this one tick:
 // lines=base64:<"cmd:a k=v\ncmd:b k=v\n...">. Returns {"results":["<resp a>","<resp b>",...]}.
-std::string ApiIpcServer::runBatch(const std::string& lines) {
+static std::string runBatch(TWwdosApp& app, const std::string& lines) {
     std::string out = "{\"results\":[";
     std::istringstream in(lines);
     std::string line, cmd;
@@ -627,29 +627,20 @@ std::string ApiIpcServer::runBatch(const std::string& lines) {
     while (std::getline(in, line)) {
         if (line.empty()) continue;
         bool allowed = line.rfind("cmd:batch", 0) != 0 && line.rfind("cmd:subscribe_events", 0) != 0 && ++count <= 200;
-        std::string r = allowed ? dispatch(line, cmd) : "err not allowed in a batch";
+        std::string r = allowed ? run_command_line(app, line, cmd) : "err not allowed in a batch";
         while (!r.empty() && (r.back() == '\n' || r.back() == '\r')) r.pop_back();
         out += std::string(comma) + "\"" + json_escape(r) + "\"";
         comma = ",";
     }
-    last_command_time_ = std::chrono::steady_clock::now();
     return out + "]}";
 }
 
-// One command line -> its response (with trailing newline). It runs as the caller it names (actor=, source=) and is
-// logged as an act.
-std::string run_line_without_socket(TWwdosApp& app, const std::string& line) {
-    std::string cmd;
-    const KV kv = parse_line(line, cmd);
-    return exec_registry_command(app, cmd, kv);
-}
-
-std::string ApiIpcServer::dispatch(const std::string& line, std::string& cmd) {
+std::string run_command_line(TWwdosApp& app, const std::string& line, std::string& cmd) {
     KV kv = parse_line(line, cmd);
     resident::ipcBegin(cmd, kv);
     std::string resp;
     if (cmd == "batch") {
-        resp = runBatch(decode_if_base64(kv["lines"]));
+        resp = runBatch(app, decode_if_base64(kv["lines"]));
     } else {
         // The Laws of Jam: a resident in WITNESS may not act; in FOLLOW it acts only after someone else.
         resp = resident::modeGate(cmd == "exec_command" ? kv["name"] : cmd, kv);
@@ -657,7 +648,7 @@ std::string ApiIpcServer::dispatch(const std::string& line, std::string& cmd) {
             // The act log shows these two as empty when they are left out.
             if (cmd == "create_window") kv["type"];
             if (cmd == "pattern_mode") kv["mode"];
-            resp = runVerb(*app_, cmd, kv);
+            resp = runVerb(app, cmd, kv);
         }
     }
     resp += "\n";
