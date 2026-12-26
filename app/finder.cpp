@@ -89,11 +89,6 @@ std::vector<std::string> filesIn(const std::string& dir, std::initializer_list<c
     std::sort(out.begin(), out.end());
     return out;
 }
-std::string encoded(const std::string& s) {
-    std::string out;
-    for (unsigned char c : s) { char b[4]; if (std::isalnum(c) || std::strchr("-_./", c)) out += (char)c; else { std::snprintf(b, sizeof b, "%%%02X", c); out += b; } }
-    return out;
-}
 
 // ---------------------------------------------------------------- everything there is
 
@@ -156,15 +151,15 @@ void gather(TWwdosApp& app) {
         }
     }
     for (const char* who : {"WIB", "WOB", "SCRAMBLE"})
-        for (const auto& n : filesIn(home + "/" + who, {".TXT"})) addFile("note", home + "/" + who + "/" + n, std::string(who) + "'s " + n, whole, "open_text_view path=" + encoded(home + "/" + who + "/" + n));
-    for (const char* n : {"GUESTS.TXT", "HOUSE.TXT", "HERBARIUM.TXT", "GARDEN.TXT", "LOG.TXT", "CHANGELOG.TXT"}) addFile("note", home + "/" + n, n, whole, "open_text_view path=" + encoded(home + "/" + n));
-    for (const auto& n : filesIn(home + "/LEFT", {".txt", ".TXT"})) addFile("left", home + "/LEFT/" + n, n, whole, "open_text_view path=" + encoded(home + "/LEFT/" + n));
-    for (const auto& n : filesIn("workspaces", {".json"})) addFile("desk", "workspaces/" + n, n.substr(0, n.size() - 5), deskWords, "open_workspace path=" + encoded("workspaces/" + n));
-    for (const auto& n : filesIn("logs", {".log"})) if (n.compare(0, 5, "chat_") == 0) addFile("chat", "logs/" + n, n.substr(0, 18), whole, "open_text_view path=" + encoded("logs/" + n));
-    for (const auto& n : filesIn("exports", {".txt", ".md"})) addFile("file", "exports/" + n, n, whole, "open_text_view path=" + encoded("exports/" + n));
+        for (const auto& n : filesIn(home + "/" + who, {".TXT"})) addFile("note", home + "/" + who + "/" + n, std::string(who) + "'s " + n, whole, ww::commandLine("open_text_view", {{"path", home + "/" + who + "/" + n}}));
+    for (const char* n : {"GUESTS.TXT", "HOUSE.TXT", "HERBARIUM.TXT", "GARDEN.TXT", "LOG.TXT", "CHANGELOG.TXT"}) addFile("note", home + "/" + n, n, whole, ww::commandLine("open_text_view", {{"path", home + "/" + n}}));
+    for (const auto& n : filesIn(home + "/LEFT", {".txt", ".TXT"})) addFile("left", home + "/LEFT/" + n, n, whole, ww::commandLine("open_text_view", {{"path", home + "/LEFT/" + n}}));
+    for (const auto& n : filesIn("workspaces", {".json"})) addFile("desk", "workspaces/" + n, n.substr(0, n.size() - 5), deskWords, ww::commandLine("open_workspace", {{"path", "workspaces/" + n}}));
+    for (const auto& n : filesIn("logs", {".log"})) if (n.compare(0, 5, "chat_") == 0) addFile("chat", "logs/" + n, n.substr(0, 18), whole, ww::commandLine("open_text_view", {{"path", "logs/" + n}}));
+    for (const auto& n : filesIn("exports", {".txt", ".md"})) addFile("file", "exports/" + n, n, whole, ww::commandLine("open_text_view", {{"path", "exports/" + n}}));
     if (const char* dirs = std::getenv("WWDOS_FIND")) {
         std::istringstream in(dirs);
-        for (std::string dir; std::getline(in, dir, ':');) if (!dir.empty()) for (const auto& n : filesIn(dir, {".txt", ".md", ".TXT"})) addFile("file", dir + "/" + n, n, whole, "open_text_view path=" + encoded(dir + "/" + n));
+        for (std::string dir; std::getline(in, dir, ':');) if (!dir.empty()) for (const auto& n : filesIn(dir, {".txt", ".md", ".TXT"})) addFile("file", dir + "/" + n, n, whole, ww::commandLine("open_text_view", {{"path", dir + "/" + n}}));
     }
     // The board, newest 200.
     const std::string posts = ww::deskRun(app, "board_read", {{"last", "200"}});
@@ -177,7 +172,7 @@ void gather(TWwdosApp& app) {
         d.text = json_string_field(one, "text");
         const size_t at = json_find_value(one, "at");
         d.when = at == std::string::npos ? 0 : std::atoll(one.c_str() + at) / 1000;
-        d.open = "open_board topic=" + encoded(json_string_field(one, "topic"));
+        d.open = ww::commandLine("open_board", {{"topic", json_string_field(one, "topic")}});
         if (!d.key.empty()) add(d);
         p = next == std::string::npos ? next : next + 2;
     }

@@ -5,6 +5,8 @@
 
 #include "desk_feature.h"
 
+#include "api_ipc.h"
+
 #include <cstdio>
 #include <cstring>
 #include <sstream>
@@ -77,15 +79,11 @@ std::string featuresExec(TWwdosApp& app, const std::string& name,
     return "";
 }
 
+std::map<std::string, std::string> commandWords(const std::string& line, std::string& name) { return parse_line("cmd:" + line, name); }
+
 std::string featureRunAs(TWwdosApp& app, const std::string& line, const resident::Who& who) {
-    std::istringstream in(line);
-    std::string name, word;
-    std::map<std::string, std::string> kv;
-    in >> name;
-    while (in >> word) {
-        size_t eq = word.find('=');
-        if (eq != std::string::npos) kv[word.substr(0, eq)] = word.substr(eq + 1);
-    }
+    std::string name;
+    const auto kv = commandWords(line, name);
     // The Laws of Jam are not asked here: they were when the resident's resident_menu came in, and that act
     // would now hold back its own item in FOLLOW.
     resident::WhoScope scope(who);

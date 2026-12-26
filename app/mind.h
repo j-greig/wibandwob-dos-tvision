@@ -16,6 +16,7 @@ void start(const std::string& cli);                 // the CLI's path, "" when t
 bool on();
 long waitMs();                                      // how long a caller waits before its rules (WWDOS_MIND_WAIT_MS)
 Asked ask(const std::string& system, const std::string& prompt, const char* model = "haiku");
+Asked run(const std::string& line);                  // any shell line, asked and looked at in the same way
 bool done(const Asked& job);                        // true for no job
 bool reply(const Asked& job, std::string& out);     // false when it is not done, failed, or said nothing
 std::string shellQuote(const std::string& s);

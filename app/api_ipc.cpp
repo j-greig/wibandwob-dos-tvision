@@ -66,7 +66,7 @@ static std::string percent_decode(const std::string& s) {
 }
 
 // "cmd:<name> key=value ..." into its name and parameters; a word that is neither is dropped.
-static KV parse_line(const std::string& line, std::string& cmd) {
+KV parse_line(const std::string& line, std::string& cmd) {
     KV kv;
     cmd.clear();
     std::istringstream words(line);

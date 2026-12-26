@@ -4,6 +4,7 @@
 //       challenge-response handshake before commands are accepted.
 #pragma once
 
+#include <map>
 #include <string>
 #include <set>
 #include <vector>
@@ -83,4 +84,5 @@ private:
 // One command line ("cmd:name k=v ...") to its answer, with the line end. It runs as the caller it names (actor=,
 // source=) and is logged as an act. The socket, a page around the browser desktop, the residents' hands, a tape and an
 // app's buttons all come through here. cmd is set to the command's name.
+std::map<std::string, std::string> parse_line(const std::string& line, std::string& cmd);   // "cmd:name key=value ...", values percent-encoded
 std::string run_command_line(TWwdosApp& app, const std::string& line, std::string& cmd);

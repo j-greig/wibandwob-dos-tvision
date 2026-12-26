@@ -97,7 +97,10 @@ std::string featuresExec(TWwdosApp& app, const std::string& name,
                          const std::map<std::string, std::string>& kv, bool* handled);
 // True when a feature writes this command's act line itself (DeskFeature::says); line receives it.
 bool featuresSay(const std::string& name, const std::map<std::string, std::string>& kv, std::string& line);
-// Runs a command line ("name key=value ...", no spaces in a value) as who, logged as their act. For keys and menus.
+// A command line, "name key=value ..." with its values percent-encoded, taken apart and put together.
+std::map<std::string, std::string> commandWords(const std::string& line, std::string& name);
+std::string commandLine(const std::string& name, const std::map<std::string, std::string>& kv);
+// Runs a command line as who, logged as their act. For keys and menus.
 std::string featureRunAs(TWwdosApp& app, const std::string& line, const resident::Who& who);
 void featuresAppendCommands(std::vector<CommandCapability>& out);
 void featuresAppendWindowTypes(std::vector<WindowTypeSpec>& out);

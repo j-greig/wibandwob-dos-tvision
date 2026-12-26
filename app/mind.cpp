@@ -43,9 +43,10 @@ std::string command(const std::string& cli, const std::string& system, const std
            " --tools \"\" --strict-mcp-config --setting-sources \"\" --system-prompt " + shellQuote(system) + " " + shellQuote(prompt) + " </dev/null 2>/dev/null";
 }
 
-Asked ask(const std::string& system, const std::string& prompt, const char* model) {
+Asked ask(const std::string& system, const std::string& prompt, const char* model) { return run(command(g_cli, system, prompt, model)); }
+
+Asked run(const std::string& line) {
     auto job = std::make_shared<Job>();
-    const std::string line = command(g_cli, system, prompt, model);
     std::thread([job, line]() {
         std::string out;
         int code = -1;

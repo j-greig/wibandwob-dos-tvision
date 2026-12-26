@@ -153,6 +153,7 @@ set(WWDOS_SOURCES
     desk_app_window.cpp
     finder.cpp
     finder_window.cpp
+    night_shift.cpp
 )
 
 # Left out of the browser build.
