@@ -52,7 +52,7 @@ def language(d):
     for body, words in (("", "nothing in the window"), ("fly me", "line 2: an app has no \"fly\""), ("text {nobody}", "nothing is called nobody"), ("text {1 +}", "missing at the end"),
                         ("text {(1}", "bracket is not closed"), ("text hi\nbutton Go : nobody = 1", "line 3: nothing is called nobody"), ("button Go", "what it does"),
                         ("let x = 1\nlet x = 2\ntext hi", "there already"), ("show nobody", "no list nobody"), ("art\n  o", "says end"), ("text {fly(1)}", "no fly()"),
-                        ("text " + "{" + "(" * 60 + "1" + ")" * 60 + "}", "too many brackets"), ("text hi\nevery 1 if nobody : ring", "line 3"), ("text x\n" * 400, "300 lines")):
+                        ("text " + "{" + "(" * 60 + "1" + ")" * 60 + "}", "too many brackets"), ("text hi\nevery 1 if nobody : ring", "line 3"), ("text x\n" * 500, "400 lines")):
         r = put(d, body, "bad")
         R.check(r.startswith("err") and words in r, f"a mistake is told: {words}" + ("" if words in r else f" / {r}"))
     # Two lines that set each other off end by themselves.

@@ -159,6 +159,7 @@ set(WWDOS_SOURCES
     tape_window.cpp
     mind.cpp
     desk_app.cpp
+    desk_app_map.cpp
     desk_app_make.cpp
     desk_app_window.cpp
     finder.cpp

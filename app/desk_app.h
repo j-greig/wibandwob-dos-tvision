@@ -11,6 +11,8 @@
 //   button + : minutes = minutes + 1
 //   every 1 if left > 0 : left = left - 1; ring if left == 0
 //
+// Blocks end with `end` and hold one another: box, row, if. A map is a place to walk about in (desk_app_map.cpp).
+//
 // This file is the language: what a file says, its values, and what happens when something in it is pressed. The window
 // is desk_app_window.cpp, and what writes an app from a sentence is desk_app_make.cpp. There is no way to loop, wait or
 // name a file in the language, so an app always ends its turn, and it reaches the desk only through `run`, which asks
@@ -41,15 +43,59 @@ struct Value {
 
 struct List { std::vector<std::string> items; std::vector<bool> ticked; int at = 0; };
 
-struct Item {                                                 // something in the window, from the top down
-    enum Kind { Text, Big, Field, Button, Check, Meter, Show, Art, Line, Gap } kind;
+struct Ink { int ink = -1, paper = -1; };                    // EGA 0-15; -1 is what is around it
+
+struct Item {                                                 // something in the window; the ones in a block come after it
+    enum Kind { Text, Big, Field, Button, Check, Meter, Show, Art, Line, Gap,
+                Row, Box, If, Head, Foot, Menu, Entry, Tabs, Choice, Table, Chart, Place } kind;
     std::string text;                                         // its words, with {expressions} in them
-    std::string name;                                         // the value or list it shows
-    std::string a, b;                                         // a meter's expressions
+    std::string name;                                         // the value, list or map it shows
+    std::string a, b;                                         // a meter's expressions; a = an If's condition
     int rows = 1;
     std::string act;                                          // what pressing it does
     int line = 0;
+    int up = -1;                                              // the block it is in, or -1 for the window
+    bool centred = false;                                     // its words are
+    Ink colour;
+    std::vector<int> widths;                                  // of what is in a Row; 0 shares what is left
+    std::vector<std::string> options;                         // of Tabs and Choice; the headings of a Table
+    bool placed = false, middle = false;                      // `at X Y`, `at centre`: over the rest, not in the flow
+    int px = 0, py = 0, pw = 0, ph = 0;
+
+    bool block() const { return kind == Row || kind == Box || kind == If || kind == Menu; }
+    bool holds() const {                                      // it can have the focus
+        return kind == Button || kind == Field || kind == Check || kind == Show || kind == Menu || kind == Tabs || kind == Choice || kind == Table || kind == Place;
+    }
 };
+
+// One letter of a map: how it looks and what it does.
+struct Tile {
+    std::string glyph;                                        // "" is the letter itself
+    Ink colour;
+    bool solid = false, take = false, push = false;
+    enum Way { Still, Wander, Chase, Flee } way = Still;
+    double seconds = 0.5;                                     // between steps
+    std::string act;
+    int line = 0;
+};
+struct Thing { std::string tile; int x = 0, y = 0; double next = 0, spoke = 0; };
+struct Map {
+    int w = 0, h = 0;
+    std::string floor = " ";
+    std::vector<std::string> base;                            // a letter for each cell, what moves taken out
+    std::vector<Thing> things;                                // what moves; the player's tile is @
+    struct Sign { int x, y; std::string words; };
+    std::vector<Sign> signs;
+    const std::string& at(int x, int y) const { return base[(size_t)y * w + x]; }
+    std::string& at(int x, int y) { return base[(size_t)y * w + x]; }
+    bool in(int x, int y) const { return x >= 0 && y >= 0 && x < w && y < h; }
+    int thing(const std::string& tile) const { for (size_t i = 0; i < things.size(); ++i) if (things[i].tile == tile) return (int)i; return -1; }
+};
+
+// The colours of a window: one of the named schemes, or worked out from two colours.
+struct Scheme { Ink page, lit, dim, bar, button, field, pick, pop; };
+bool schemeOf(const std::string& words, Scheme& out);         // "green", "yellow on brown"
+bool inkOf(const std::string& words, Ink& out);               // "bright green on black"; true when all of it was read
 struct Every { double seconds = 1; std::string when, act; double next = 0; int line = 0; };
 struct When { std::string when, act; bool was = false; int line = 0; };
 struct Key { std::string key, act; int line = 0; };
@@ -60,6 +106,10 @@ public:
     std::string parse(const std::string& text);
 
     std::string source, title, about, by, from;               // from: the desk or visitor it came from, "" for one made here
+    bool coloured = false;                                    // it has a scheme; without one it looks like the desk
+    Scheme scheme;
+    std::string ground;                                       // what the window is filled with, "" is nothing
+    Ink groundInk;
     int width = 40, height = 0;                               // height 0: as much as it holds
     ww::Scopes can;                                           // what its label asks for
     std::vector<Item> items;
@@ -70,12 +120,21 @@ public:
 
     std::map<std::string, Value> values;
     std::map<std::string, List> lists;
+    std::map<std::string, Map> maps;
+    std::map<std::string, Tile> tiles;
+    std::string saying;                                       // what `say` said last, until a key
+
+    bool shown(int item) const;                               // none of the blocks it is in is an If that is false
+    const Tile& tile(const std::string& t) const;
+    // The player of a map takes a step. False when there is no player in it.
+    bool walk(const std::string& map, int dx, int dy);
+    std::string pressed(int item, const std::string& option); // one of its options was
 
     // What the values and lists that are kept hold, as text; and back. Only names the app has are taken.
     std::string kept() const;
     void restore(const std::string& text);
 
-    bool moves() const { return !every.empty() || clock; }    // it needs a timer
+    bool moves() const { return !every.empty() || clock || !maps.empty(); }    // it needs a timer
     void begin(double now);
     bool tick(double now);                                    // true when something ran
     std::string act(const std::string& actions);              // "" or an error
@@ -95,6 +154,14 @@ private:
     std::string check();
     void set(const std::string& name, const Value& v);
     void settle();                                            // the `when` lines, until nothing new is true
+    std::string parseMap(const std::string& name, const std::vector<std::string>& rows, int line);
+    std::string mapAct(const std::string& what, const std::string& rest, bool* handled);
+    bool creep(double now);                                   // what walks by itself
+    void touch(const std::string& map, int thing);            // it met the player
+    struct Later { double at; std::string act; };
+    std::vector<Later> later;                                 // `after 2 ...`
+    double at = 0;                                            // when the last tick was
+    std::map<std::string, std::string> written;               // name -> how the app sets it at first
     friend struct Reader;
 };
 

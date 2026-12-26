@@ -1,0 +1,281 @@
+# The practice briefs (docs/screens.md). A brief is: "== name | kind", what is asked for, a line of "--", then its checks.
+# Checks, in order, each on a line:
+#   see "WORDS"          not "WORDS"         the window shows them, or does not
+#   press "LABEL"        fill "LABEL" "TEXT" a button, tab, menu item or choice; the field with that label
+#   key right 3          type "TEXT"         keys of the person at the desk: a letter, enter tab esc space up down left right f1
+#   wait 2                                   seconds
+#   paper green 20       ink red 1           at least that share of the window, in per cent, has that ground or letter colour
+#   beside "A" "B"       above "A" "B"       A is left of B on one row; A is on a higher row than B
+#   papers 4                                 at least so many different grounds, each on 1% of the window or more
+
+== boat-launcher | old DOS program
+A program launcher for a boat club in 1991. The ground is bright green. The heading says HARBOUR MENU. Down the left is a box titled Boats with four choices: Kipper, Old Susan, Two Left Oars and Dave. To its right is a box titled About that shows words about the chosen boat. Choosing Old Susan shows "leaks on Tuesdays". Choosing Dave shows "not a boat".
+--
+see "HARBOUR MENU"
+see "Two Left Oars"
+beside "Boats" "About"
+paper green 20
+press "Old Susan"
+see "leaks on Tuesdays"
+press "Dave"
+see "not a boat"
+not "leaks on Tuesdays"
+
+== sock-ledger | old DOS program
+A sock stock ledger as an old spreadsheet, light grey letters on blue, with columns named Sock, Left and Right. Rows: Stripy 3 2, Grey 1 1, Walking 0 4. Below it a line says "Odd socks: 5", worked out from the rows (the differences added up). A menu along the top has File and Sort. File has an item called Burn everything that empties the table, after which it says "Odd socks: 0".
+--
+see "Stripy"
+beside "Sock" "Left"
+beside "Left" "Right"
+see "Odd socks: 5"
+above "File" "Stripy"
+paper blue 30
+press "Burn everything"
+not "Stripy"
+see "Odd socks: 0"
+
+== disk-doctor | old DOS program
+A disk repair tool in cyan and red. It opens with a red box in the middle asking "Is the disk sad?" with buttons Yes and No. Yes starts a bar that fills in about three seconds and then says "The disk feels heard". No shows "Then why did you call?".
+--
+see "Is the disk sad?"
+beside "Yes" "No"
+paper cyan 20
+paper red 3
+press "Yes"
+wait 5
+see "The disk feels heard"
+not "Then why did you call?"
+
+== phone-book | old DOS program
+A phone book on black with yellow letters. A list of people on the left: Moth, Aunt Fern, The Bins. On the right the number of the chosen one. A field labelled Name and a button Add put a new person at the end of the list. The bottom row says "F1 Help". F1 shows "Nobody picks up".
+--
+see "Aunt Fern"
+ink yellow 1
+see "F1 Help"
+fill "Name" "Gerald"
+press "Add"
+see "Gerald"
+key f1
+see "Nobody picks up"
+
+== queue-watch | modern terminal app
+A full-width monitor of a post office queue, like a modern terminal system monitor. Three boxes side by side titled Counter 1, Counter 2 and Counter 3, each with a bar and a number of people waiting that changes every second. Below them a table titled Queue with columns Who, Holding and Waited, and at least four people in it. The bottom row lists keys: q opens a new counter. Pressing q adds a box titled Counter 4.
+--
+beside "Counter 1" "Counter 2"
+beside "Counter 2" "Counter 3"
+above "Counter 1" "Queue"
+beside "Holding" "Waited"
+not "Counter 4"
+key q
+see "Counter 4"
+
+== commit-log | modern terminal app
+A viewer for a history of small apologies, laid out like a git terminal app. Three tabs along the top: Log, Files, Sorry. Log lists "a1f sorry about the soup", "b2c sorry about the other soup" and "c3d reverted soup". Files lists soup.txt and ladle.cfg. Sorry has a field labelled Reason and a button Commit that puts the reason at the end of the Log and goes back to the Log tab.
+--
+beside "Log" "Files"
+see "sorry about the other soup"
+not "ladle.cfg"
+press "Files"
+see "ladle.cfg"
+not "reverted soup"
+press "Sorry"
+fill "Reason" "sorry about the bread"
+press "Commit"
+see "sorry about the bread"
+see "reverted soup"
+
+== radio | modern terminal app
+A terminal music player. On the left a list of stations: Fridge FM, Low Tide, Man Reading Gas Meter. On the right the station that is playing in large letters or in a box titled Playing, with a row of bars that jump about while it plays. Space stops and starts it: the word "playing" becomes "stopped". Choosing Low Tide makes it the one that plays.
+--
+beside "Fridge FM" "laying"
+see "playing"
+press "Low Tide"
+see "playing"
+key space
+see "stopped"
+not "playing"
+
+== to-do-board | modern terminal app
+A board with three columns side by side titled To do, Doing and Done. To do holds "find ladder" and "return ladder". Done holds "lose ladder". A button Move along takes the first job of To do to Doing. A line at the bottom counts what is left: "2 to do", then "1 to do".
+--
+beside "To do" "Doing"
+beside "Doing" "Done"
+see "2 to do"
+beside "find ladder" "lose ladder"
+press "Move along"
+see "1 to do"
+see "find ladder"
+
+== key-and-door | ZZT-like game
+A walk-about game seen from above, 40 wide and at least 10 tall, walls all round in a bright colour. The player starts three steps left of a key, with clear floor between. Two steps further right than the key is a door in a wall. Walking onto the key takes it and says "You have the key". With the key the door opens when walked into and says "Smells of cheese". Without it, it stays shut.
+--
+not "You have the key"
+key right 3
+see "You have the key"
+key enter
+key right 2
+see "Smells of cheese"
+
+== shy-ghosts | ZZT-like game
+A dark garden seen from above with green hedges. The player picks up five yellow crumbs by walking on them; the first crumb is one step to the right of the start and the second is one more step right. The top line counts "Crumbs 0 of 5". Two white ghosts wander about by themselves. A ghost that touches the player says "Sorry".
+--
+see "Crumbs 0 of 5"
+ink green 1
+key right
+see "Crumbs 1 of 5"
+key right
+see "Crumbs 2 of 5"
+
+== push-the-piano | ZZT-like game
+A room seen from above with a brown floor. The player pushes a piano, one letter P, to a spot marked X. The player starts at the left with the piano one step to the right, and X is three steps right of the piano, all on one row. When the piano is on the X it says "Lovely. Now play it".
+--
+paper brown 20
+not "Now play it"
+key right 3
+see "Now play it"
+
+== two-rooms | ZZT-like game
+Two rooms seen from above, a red kitchen and a blue cellar. The top line names the room: KITCHEN or CELLAR. The player starts one step left of the stairs in the kitchen. Walking on the stairs goes to the cellar, where a bat says "Mind your head" when you walk into it; the bat stands one step right of where you arrive.
+--
+see "KITCHEN"
+paper red 10
+key right
+see "CELLAR"
+paper blue 10
+not "KITCHEN"
+key right
+see "Mind your head"
+
+== bear-form | form or quiz
+An application form to be a bear, magenta ground with yellow boxes to type in. Fields labelled Name and Weight, a tick box "I like fish", and a choice of Brown, Polar or Other. Button Apply. Without a name it says "Bears have names". With one it says "Welcome, NAME" with the name typed.
+--
+paper magenta 20
+paper yellow 1
+see "I like fish"
+see "Polar"
+press "Apply"
+see "Bears have names"
+fill "Name" "Colin"
+press "Apply"
+see "Welcome, Colin"
+
+== quiz-spoons | form or quiz
+A quiz of three questions about spoons, one at a time, each with three answers to press. The top says "Question 1 of 3". The first question is "What is a spoon for?" with the answers Soup, Looking at yourself upside down, and Both; Both is right. After any answer comes the next question. At the end it says how many were right, such as "1 of 3 right", and has a button Again.
+--
+see "Question 1 of 3"
+see "Looking at yourself upside down"
+press "Both"
+see "Question 2 of 3"
+not "What is a spoon for?"
+
+== tea-order | form or quiz
+A tea order, brown ground, yellow letters. Field labelled For whom, a number of sugars with buttons + and -, starting at 1, shown as "Sugars: 1", never below 0. Button Order adds a line such as "Moth, 2 sugars" to a list titled Orders on the right.
+--
+paper brown 20
+ink yellow 1
+see "Sugars: 1"
+press "+"
+see "Sugars: 2"
+fill "For whom" "Moth"
+press "Order"
+see "Moth, 2 sugars"
+press "-"
+press "-"
+press "-"
+see "Sugars: 0"
+
+== lost-property | form or quiz
+A lost property desk in two pages. Page one asks "What did you lose?" with a field labelled Thing and a button Next. Page two says "Describe the THING" with what was typed, has a field labelled Colour and buttons Back and Finish. Finish says "We have three of those".
+--
+see "What did you lose?"
+not "Colour"
+fill "Thing" "trombone"
+press "Next"
+see "Describe the trombone"
+not "What did you lose?"
+fill "Colour" "red"
+press "Finish"
+see "We have three of those"
+
+== weather-indoors | live dashboard
+A dashboard of the weather inside a house, cyan. Four boxes in two rows of two titled Kitchen, Stairs, Bath and Bed. Each has a temperature that moves a little every second and one word such as "steamy". A line below says "Outlook: more carpet". A button Open window makes the Kitchen say "draughty".
+--
+beside "Kitchen" "Stairs"
+beside "Bath" "Bed"
+above "Kitchen" "Bath"
+paper cyan 20
+see "Outlook: more carpet"
+press "Open window"
+see "draughty"
+
+== lighthouse | live dashboard
+A lighthouse keeper's panel in blues. A drawing of a lighthouse on the left, readings on the right: Lamp on or off every second, Ships as a number, and a chart titled Tide that moves along by itself. A button Ring bell shows "3 ships looked up".
+--
+paper blue 20
+beside "Lamp" "o"
+see "Tide"
+see "Ships"
+press "Ring bell"
+see "3 ships looked up"
+
+== bread-clock | live dashboard
+A clock for bread. The time now in large letters. Below it three rows, each a name, a bar and a word: Sourdough, Rolls and A Bun. The bars fill at different speeds and when one is full its word becomes "out". A Bun takes two seconds.
+--
+see "Sourdough"
+above "Sourdough" "A Bun"
+not "out"
+wait 4
+see "out"
+
+== cat-map | live dashboard
+Where is the cat: a plan of a house from above in green, with four rooms named Kitchen, Hall, Attic and Bed. A letter C moves to another room by itself every second. A line says "The cat is in the " and the room it is in. A log at the right lists the rooms it has been in, newest first or last.
+--
+paper green 10
+see "Kitchen"
+see "Attic"
+see "The cat is in the "
+wait 2
+see "C"
+
+== department-of-doors | Wib&Wob oddity
+The Department of Doors. A wall of twelve doors, four across and three down, each numbered 1 to 12, in at least four loud colours. Pressing a door shows what is behind it. Door 7 has "a smaller department". Door 3 has "you, earlier".
+--
+papers 4
+beside "1" "4"
+see "12"
+press "7"
+see "a smaller department"
+press "3"
+see "you, earlier"
+
+== arguing-windows | Wib&Wob oddity
+Two boxes side by side titled Wib and Wob, one magenta and one cyan. They argue by themselves about whether a bench is a bridge, a line each in turn about every second, and what each has said stays in its box. A button Take the bench away makes both say "Oh."
+--
+beside "Wib" "Wob"
+paper magenta 5
+paper cyan 5
+press "Take the bench away"
+wait 1
+beside "Oh." "Oh."
+
+== apology-machine | Wib&Wob oddity
+A machine that makes apologies out of parts. Three lists side by side titled Sorry for, Because and Next time, each with at least three choices. Pressing one in each builds a sentence in a box below. A button Send it says "Accepted, barely". Red letters on yellow.
+--
+beside "Sorry for" "Because"
+beside "Because" "Next time"
+paper yellow 20
+ink red 1
+press "Send it"
+see "Accepted, barely"
+
+== form-that-forgets | Wib&Wob oddity
+A form titled The Form That Forgets. One field labelled Your name. Two seconds after a name is given with the button Tell it, the name turns into "somebody" and the form says "Have we met?". Phosphor green on black.
+--
+ink green 1
+paper black 40
+fill "Your name" "Odile"
+press "Tell it"
+see "Odile"
+wait 4
+not "Odile"
+see "Have we met?"
