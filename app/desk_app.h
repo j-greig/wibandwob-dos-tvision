@@ -101,5 +101,6 @@ private:
 // The same text with its `from` line set (or taken out when it is empty): done to an app that arrives.
 std::string language();                                       // how an app is written, for whoever writes one
 std::string withFrom(const std::string& text, const std::string& from);
+bool shelved(const std::string& name, std::string& text);      // an app of this desk's shelf, by the name it has there
 
 }  // namespace deskapp

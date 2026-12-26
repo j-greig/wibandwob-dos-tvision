@@ -1,4 +1,4 @@
-// Things that cross (docs/crossings.md): a seed, a shower, a note, a drawing or a beat goes from window to window on
+// Things that cross (docs/crossings.md): a seed, a shower, a note, a drawing, a beat or an app goes from window to window on
 // this desk, or off its edge and on to another desk.
 //
 // A thing is in exactly one place. On a desk with no neighbours that place is here. Once the desk has joined a gap
@@ -16,9 +16,11 @@
 
 #include "command_params.h"
 #include "core/json_utils.h"
+#include "desk_app.h"
 #include "desk_feature.h"
 #include "desk_mosh.h"
 #include "desk_sprites.h"
+#include "desk_status.h"
 #include "row_view.h"
 #include "sound/soft.h"
 #include "sound/sound_host.h"
@@ -40,6 +42,7 @@ using KV = std::map<std::string, std::string>;
 using Rows = std::vector<std::string>;
 
 const size_t kMostThings = 16;          // on one desk
+const size_t kMostBody = 8000;          // letters of an app that crosses
 const int kMostW = 40, kMostH = 12;     // cells of a drawing that arrives
 const double kFall = 45, kGrow = 900;   // milliseconds for a cell, a row and a stage
 
@@ -57,6 +60,7 @@ const Kind kKinds[] = {
     {"note", "", 15, "a few words"},
     {"drawing", "", 7, "a small drawing"},
     {"beat", "(d)", 13, "carries a value, a tempo of 120 unless it is told another"},
+    {"app", "[=]", 14, "an app on a disk: whoever opens it here has it (docs/desk-apps.md)"},
 };
 const Kind* kindOf(const std::string& name) {
     for (const auto& k : kKinds) if (name == k.name) return &k;
@@ -66,6 +70,7 @@ const Kind* kindOf(const std::string& name) {
 struct Thing {
     std::string id, kind, text, name, by, key, value;
     std::string ink, paper;             // colours of a drawing cell by cell, rows of hex digits (docs/desk-sprites.md)
+    std::string body;                   // an app's text
     int hop = 0, travelled = 0, fg = 7;
     Mode mode = Falling;
     std::string on;                     // the window it is bound to, "" for the bare desk
@@ -94,6 +99,9 @@ struct Gap {
     int catHop = 0, catShare = 0;
     bool catHere = false, catOut = false;
     std::string catEdge, catTo;
+    std::vector<std::string> hands;     // whose hands from elsewhere are over this desk
+    int handX = -1, handY = 0;          // where the person's own mouse was last, -1 before it moved
+    double handsAsked = 0;              // when somebody last asked for it
 } g;
 
 // The desk by that name or on that side, or nullptr; edge is the side of this desk that faces it.
@@ -424,12 +432,13 @@ std::string json(const Thing& t, bool whole) {
         ",\"by\":" + q(t.by) + ",\"mode\":" + q(t.spent ? "spent" : kModes[t.mode]) + ",\"on\":" + q(t.on) + ",\"soil\":" + q(t.soil) +
         ",\"x\":" + std::to_string(t.x) + ",\"y\":" + std::to_string(t.y) + ",\"travelled\":" + std::to_string(t.travelled) +
         ",\"says\":" + q(says(t));
-    if (whole) s += ",\"text\":" + q(t.text) + ",\"fg\":" + std::to_string(t.fg) + ",\"ink\":" + q(t.ink) + ",\"paper\":" + q(t.paper) + ",\"key\":" + q(t.key) + ",\"value\":" + q(t.value);
+    if (whole) s += ",\"text\":" + q(t.text) + ",\"fg\":" + std::to_string(t.fg) + ",\"ink\":" + q(t.ink) + ",\"paper\":" + q(t.paper) + ",\"key\":" + q(t.key) + ",\"value\":" + q(t.value) + (t.body.empty() ? "" : ",\"body\":" + q(t.body));
     return s + "}";
 }
 std::string list(bool (*keep)(const Thing&), bool whole) {
     std::string s;
-    for (const auto& t : g_things) if (keep(t)) s += (s.empty() ? "" : ",") + json(t, whole);
+    size_t bodies = 0;                  // an answer stays short enough to be one message (embed/gap/wire.js); the rest comes next time
+    for (const auto& t : g_things) if (keep(t) && (!whole || t.body.empty() || ++bodies <= 2)) s += (s.empty() ? "" : ",") + json(t, whole);
     return "[" + s + "]";
 }
 std::string sharedJson() {
@@ -470,10 +479,18 @@ int most(const Params& p, const char* k, int def, int low, int high) { return st
 std::string read(const Params& p, Thing& t) {
     t.kind = p.str("kind", "seed");
     const Kind* k = kindOf(t.kind);
-    if (!k) return "err kind is seed, rain, note, drawing or beat";
+    if (!k) return "err kind is seed, rain, note, drawing, beat or app";
+    if (t.kind == "app") {
+        t.body = p.str("body");
+        if (t.body.empty() && !deskapp::shelved(p.str("called"), t.body)) return "err called= is an app of this desk: app_list has them";
+        deskapp::App a;
+        const std::string bad = t.body.size() > kMostBody ? "it is over 8,000 letters, too much for a disk" : a.parse(t.body);
+        if (!bad.empty()) return "err " + bad;
+        if (!p.has("name")) t.name = clean(a.title, 32);
+    }
     t.text = join(rowsOf(p.has("text") && !p.str("text").empty() ? p.str("text") : std::string(k->text)));
     if (t.text.find_first_not_of(" \n") == std::string::npos) return "err a " + t.kind + " needs text";
-    t.name = clean(p.str("name", k->name), 32);
+    if (t.name.empty()) t.name = clean(p.str("name", k->name), 32);
     if (t.name.empty()) t.name = k->name;
     t.by = clean(p.str("by"), 24);
     t.fg = most(p, "fg", k->fg, 0, 15);
@@ -484,32 +501,8 @@ std::string read(const Params& p, Thing& t) {
     return "";
 }
 
-std::string make(TWwdosApp& app, const Params& p) {
-    if (g_things.size() >= kMostThings) return "err there are " + std::to_string(kMostThings) + " things here already";
-    Thing t;
-    std::string err = read(p, t);
-    if (!err.empty()) return err;
-    if (t.by.empty()) t.by = resident::currentWho().actor;
-    t.id = newId();
-    const int wide = widthOf(rowsOf(t.text));
-    const std::string win = p.str("win");
-    if (!win.empty()) {
-        TWindow* w = ww::deskFind(app, win);
-        if (!w) return "err no window " + win;
-        t.x = w->origin.x + 1 + most(p, "x", (w->size.x - 2 - wide) / 2, 0, std::max(0, w->size.x - 3));
-        t.y = w->origin.y + 1 + most(p, "y", 0, 0, std::max(0, w->size.y - 3));
-        bind(t, app, w, true);
-    } else {
-        t.x = most(p, "x", (deskW() - wide) / 2, 0, std::max(0, deskW() - 1));
-        t.y = most(p, "y", 0, 0, std::max(0, deskH() - 1));
-    }
-    g_things.push_back(t);
-    draw(g_things.back());
-    return "{\"ok\":true,\"id\":" + q(t.id) + "}";
-}
-
-std::string send(TWwdosApp& app, const Params& p) {
-    Thing* t = p.has("id") ? find(p.str("id")) : nullptr;
+std::string send(TWwdosApp& app, const Params& p, Thing* t = nullptr) {
+    if (!t && p.has("id")) t = find(p.str("id"));
     if (!t && !p.has("id")) for (auto& o : g_things) if (!o.sign && !o.spent && o.mode != Held) t = &o;   // the newest
     if (!t || t->sign || t->spent) return "err no thing " + p.str("id");
     if (t->mode == Held) return "err it has left already";
@@ -540,6 +533,87 @@ std::string send(TWwdosApp& app, const Params& p) {
     t->soil.clear();
     say(*t, "sets out for " + to);
     return "{\"ok\":true,\"id\":" + q(t->id) + ",\"to\":" + q(to) + "}";
+}
+
+std::string make(TWwdosApp& app, const Params& p) {
+    if (g_things.size() >= kMostThings) return "err there are " + std::to_string(kMostThings) + " things here already";
+    Thing t;
+    std::string err = read(p, t);
+    if (!err.empty()) return err;
+    if (t.by.empty()) t.by = resident::currentWho().actor;
+    t.id = newId();
+    const int wide = widthOf(rowsOf(t.text));
+    const std::string win = p.str("win");
+    if (!win.empty()) {
+        TWindow* w = ww::deskFind(app, win);
+        if (!w) return "err no window " + win;
+        t.x = w->origin.x + 1 + most(p, "x", (w->size.x - 2 - wide) / 2, 0, std::max(0, w->size.x - 3));
+        t.y = w->origin.y + 1 + most(p, "y", 0, 0, std::max(0, w->size.y - 3));
+        bind(t, app, w, true);
+    } else {
+        t.x = most(p, "x", (deskW() - wide) / 2, 0, std::max(0, deskW() - 1));
+        t.y = most(p, "y", 0, 0, std::max(0, deskH() - 1));
+    }
+    g_things.push_back(t);
+    draw(g_things.back());
+    if (!p.str("to").empty()) return send(app, p, &g_things.back());
+    return "{\"ok\":true,\"id\":" + q(t.id) + "}";
+}
+
+// Puts an app that crossed on this desk's shelf and opens it. It is from whoever sent it, so it asks before it is heard or
+// leaves words (docs/desk-apps.md).
+std::string openThing(TWwdosApp& app, Thing* t) {
+    if (!t || t->mode == Held) return "err no thing with that id here";
+    if (t->body.empty()) return "err there is nothing in a " + t->kind + " to open";
+    const std::string kept = ww::deskRun(app, "app_write", {{"text", t->body}, {"from", t->by.empty() ? "another desk" : t->by}});
+    if (kept.compare(0, 3, "err") == 0) return kept;
+    return ww::deskRun(app, "open_app", {{"called", json_string_field(kept, "called")}});
+}
+
+// ---------------------------------------------------------------- hands: whose mouse is where
+
+// hands=who:x:y,... shows the hands of others over this desk, 0 to 1000 across and down. The answer has this person's own; held
+// at the edge of the screen it is just inside the desk next door.
+std::string hands(const Params& p) {
+    static bool every = false;                                 // whether the terminal tells of a mouse with no button down
+    g.handsAsked = nowMs();
+    if (!every) { every = true; deskstatus::emit("\x1b[?1003h"); }
+    if (p.has("hands")) {
+        std::vector<std::string> now;
+        std::istringstream in(p.str("hands"));
+        for (std::string one; std::getline(in, one, ',') && now.size() < 60;) {
+            const size_t a = one.find(':'), b = one.find(':', a + 1);
+            if (a == std::string::npos || b == std::string::npos || !word(one.substr(0, a))) return "err hands is who:x:y, one after another";
+            const int x = std::atoi(one.c_str() + a + 1), y = std::atoi(one.c_str() + b + 1);
+            const std::string who = one.substr(0, a);
+            now.push_back(who);
+            const int wide = (int)who.size() + 2, cx = std::max(0, std::min(deskW() - 1, x * deskW() / 1000)), cy = std::max(0, std::min(deskH() - 1, y * deskH() / 1000));
+            const bool left = cx + wide > deskW();             // near the right edge the name goes before the hand
+            sprites::command("sprite", {{"name", "hand:" + who}, {"text", left ? who + " \xE2\x96\xB2" : "\xE2\x96\xB2 " + who}, {"fg", "15"}, {"bg", std::to_string(1 + mix(who) % 6)},
+                {"x", std::to_string((left ? cx - wide + 1 : cx) + api_pan_x())}, {"y", std::to_string(cy + api_pan_y())}, {"air", "2"}, {"front", "1"}, {"solid", "1"}});
+        }
+        for (const auto& who : g.hands) if (std::find(now.begin(), now.end(), who) == now.end()) sprites::command("sprite_clear", {{"name", "hand:" + who}});
+        g.hands = now;
+    }
+    if (g.handX < 0) return "{\"ok\":true}";
+    std::string on;
+    int x = g.handX * 1000 / std::max(1, deskW() - 1);
+    const int y = std::max(0, std::min(1000, g.handY * 1000 / std::max(1, deskH() - 1)));
+    if (g.joined && (g.handX == 0 || g.handX >= deskW() - 1)) {
+        const bool right = g.handX > 0;
+        const size_t next = g.here + (right ? 1 : -1);         // before the first there is a very large number
+        if (next < g.row.size() && g.row[next].open) { on = g.row[next].desk; x = right ? 0 : 1000; }
+    }
+    return "{\"ok\":true,\"hand\":{\"x\":" + std::to_string(x) + ",\"y\":" + std::to_string(y) + ",\"on\":" + q(on) + "}}";
+}
+void afterEvent(TWwdosApp& app, TEvent& e) {
+    if (!(e.what & evMouse) || !TProgram::deskTop) return;
+    const TPoint at = TProgram::deskTop->makeLocal(e.mouse.where);
+    g.handX = std::max(0, std::min(deskW() - 1, at.x));
+    g.handY = at.y;
+    if (e.what != evMouseDown || !(e.mouse.eventFlags & meDoubleClick)) return;
+    for (auto& t : g_things)
+        if (!t.body.empty() && t.mode == Lying && at.y == t.y && at.x >= t.x && at.x < t.x + widthOf(looks(t))) { openThing(app, &t); e.what = evNothing; return; }
 }
 
 std::string take(const Params& p) {
@@ -626,6 +700,7 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
     if (name == "things") return "{\"ok\":true,\"things\":" + list([](const Thing&) { return true; }, true) + ",\"shared\":" + sharedJson() + "}";
     if (name == "thing_make") return make(app, p);
     if (name == "thing_send") return send(app, p);
+    if (name == "thing_open") return openThing(app, find(p.str("id")));
     if (name == "thing_mend") {
         Thing* t = find(p.str("id"));
         if (!t || t->sign || t->spent || t->mode == Held) return "err no thing " + p.str("id") + " here";
@@ -721,6 +796,7 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
     }
     if (name == "gap_value") return setShared(app, p.str("key"), p.str("value"), clean(p.str("by"), 24), p.num("n"));
     if (name == "gap_sign") return sign(app, p);
+    if (name == "gap_hands") return hands(p);
     *handled = false;
     return "";
 }
@@ -730,8 +806,9 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
 WW_DESK_FEATURE(crossing) {
     f.commands = {
         {"things", "The things on this desk that can cross (docs/crossings.md), where each is and what it is doing, and the shared values", false},
-        {"thing_make", "Put a thing on the desk: kind=seed|rain|note|drawing|beat [text= name= fg=0..15 win= x= y= key= value=]. It falls and lands: a seed grows by what it lands on, rain rains, a beat sets a shared value", false},
+        {"thing_make", "Put a thing on the desk: kind=seed|rain|note|drawing|beat|app [text= name= fg=0..15 win= x= y= key= value=]. It falls and lands: a seed grows by what it lands on, rain rains, a beat sets a shared value, an app (called=) is a disk to open. to= sends it on at once", false},
         {"thing_send", "Send a thing: to=<window> jumps into it, to=left|right or to=<desk> rolls off the edge to another desk [id=, else the newest]", false},
+        {"thing_open", "Take the app that came on a disk: id=. It goes on this desk's shelf and opens; it asks before it is heard or leaves words", false},
         {"thing_mend", "Change what a thing here looks like or is called: id= [text=] [name=]", false},
         {"thing_drop", "Put a thing away for good: id=", false},
         {"share", "Set a value that windows and neighbouring desks can follow: key=tempo value=128. With no key: every shared value", false},
@@ -746,6 +823,7 @@ WW_DESK_FEATURE(crossing) {
         {"gap_gone", "A thing was signed for elsewhere or is used up: id= hop=. back=1 gives it back to this desk instead", false},
         {"gap_value", "A shared value from another desk: key= value= by= n=", false},
         {"gap_sign", "Something happened to a neighbour: kind=light|hum|cup about= [ms= side=]", false},
+        {"gap_hands", "The hands of others over this desk: hands=who:x:y,... in thousandths of it. Answers with where this person's own is", false},
     };
     f.exec = exec;
     f.says = [](const std::string& name, const KV&) {
@@ -755,4 +833,6 @@ WW_DESK_FEATURE(crossing) {
               {"Send it le~f~t", "thing_send to=left"}, {"Door to other des~k~s", "gap_door toggle=1"}};
     f.start = [](TWwdosApp&) { if (const char* d = std::getenv("WWDOS_GAP_DOOR")) g.door = std::string(d) != "shut"; };
     f.tick = tick;
+    f.afterEvent = afterEvent;
+    f.stop = [](TWwdosApp&) { if (g.handsAsked) deskstatus::emit("\x1b[?1003l"); };
 }

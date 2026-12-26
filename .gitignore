@@ -66,3 +66,4 @@ partykit/.partykit/
 
 # the small voice (docs/voices.md): fetched, never committed
 /voice/
+.wrangler/

@@ -210,8 +210,8 @@ class Desk:
         subprocess.run(["tmux", "-L", self.name, "send-keys", "-t", self.name, *keys], check=True)
 
     def person_mouse(self, kind, x, y, button=0):
-        """kind: down | up | drag. x, y are screen cells (0-based); sent as xterm SGR (1006)."""
-        code = {"down": button, "up": button, "drag": 32 + button}[kind]
+        """kind: down | up | drag | move. x, y are screen cells (0-based); sent as xterm SGR (1006)."""
+        code = {"down": button, "up": button, "drag": 32 + button, "move": 35}[kind]
         end = "m" if kind == "up" else "M"
         self.person_text(f"\x1b[<{code};{x + 1};{y + 1}{end}")
 

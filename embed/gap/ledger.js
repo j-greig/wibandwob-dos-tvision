@@ -14,7 +14,8 @@ export const TIMES = {
   away: 20000,       // how long a desk may be gone before Scramble gets up from it
   lost: 600000       // and before the things on it go to the shelf
 };
-const KINDS = ['seed', 'rain', 'note', 'drawing', 'beat'];
+const KINDS = ['seed', 'rain', 'note', 'drawing', 'beat', 'app'];
+const BODY = 8000, BODIES = 12;                       // an app's text, and how many the ledger carries at a time
 const GUEST_KINDS = ['seed', 'rain', 'beat'];        // a stranger's desk sends no words and no drawings of its own
 const MOST = 200, LOG = 12, RECEIPTS = 60;
 const GUEST_THINGS = 12, GUEST_VALUES = 8, GUEST_LEAP = 100;   // one stranger cannot fill the ledger, or count so high that nobody can answer
@@ -72,8 +73,10 @@ export class Ledger {
     if (old && (old.where !== desk || old.hop !== +t.hop)) return 'it is somewhere else';
     if (!(d.guest ? GUEST_KINDS : KINDS).includes(t.kind)) return d.guest ? 'a guest sends seeds, rain and beats' : 'no such kind';
     if (!old && Object.keys(s.things).length >= MOST) return 'the ledger is full';
+    if (!old && t.kind === 'app' && Object.values(s.things).filter(o => o.body).length >= BODIES) return 'there are apps enough on their way';
     if (!old && d.guest && Object.values(s.things).filter(o => o.home === desk).length >= GUEST_THINGS) return 'a guest has enough out already';
     const now_ = { kind: t.kind, text: d.guest ? '' : rows(t.text), name: d.guest ? t.kind : line(t.name, 32) || t.kind, by: d.guest ? desk : line(t.by, 24),
+      ...(t.kind === 'app' ? { body: String(t.body || '').replace(/[^\n -\uffff]/g, '').slice(0, BODY) } : {}),
       fg: whole(t.fg, 0, 15, 7), ink: d.guest ? '' : colours(t.ink), paper: d.guest ? '' : colours(t.paper), key: WORD.test(t.key) && WORD.test(t.value) ? t.key : '', value: WORD.test(t.key) && WORD.test(t.value) ? t.value : '' };
     if (old) Object.assign(old, now_);
     else s.things[t.id] = { id: t.id, hop: whole(t.hop, 0, 1e5, 0), ...now_, home: desk, where: desk, since: now, travelled: 0, log: [] };

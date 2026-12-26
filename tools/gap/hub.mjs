@@ -7,12 +7,13 @@
  * stopped and started in any order and there is still one of everything. Prints a line for each crossing. Ctrl+C stops it;
  * what is between two desks then waits in the ledger. --board 1 joins the desks' message boards as well (docs/board.md).
  */
-import { connect } from 'node:net';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Gap, says } from '../../embed/gap/gap.js';
 import { Board } from '../../embed/gap/board.js';
+import { Hands } from '../../embed/gap/hands.js';
+import { port as run } from './desk_port.mjs';
 
 const args = process.argv.slice(2), desks = [], opts = { ledger: join(process.env.WWDOS_HOME || join(homedir(), '.wwdos'), 'GAP.JSON'), every: 200 };
 for (let i = 0; i < args.length; i++) {
@@ -22,12 +23,6 @@ for (let i = 0; i < args.length; i++) {
 }
 if (desks.length < 2) { console.error('usage: node tools/gap/hub.mjs name=/path/to/socket name=/path/to/socket ... [--ledger FILE]'); process.exit(2); }
 
-const run = path => (name, kv) => new Promise((done, fail) => {
-  const s = connect(path), got = [];
-  s.setTimeout(3000, () => s.destroy(new Error('no answer')));
-  s.on('connect', () => s.write([`cmd:${name}`, ...Object.entries(kv).map(([k, v]) => `${k}=${encodeURIComponent(v)}`)].join(' ') + '\n'));
-  s.on('data', d => got.push(d)).on('end', () => done(Buffer.concat(got).toString().trim())).on('error', fail);
-});
 const save = state => { mkdirSync(dirname(opts.ledger), { recursive: true }); writeFileSync(opts.ledger + '.tmp', JSON.stringify(state)); renameSync(opts.ledger + '.tmp', opts.ledger); };
 
 const times = {};
@@ -39,6 +34,9 @@ for (const [name, path] of desks) gap.add(name, run(path));
 console.log(`the gap is open between ${desks.map(d => d[0]).join(', ')}`);
 
 const beat = setInterval(() => gap.step(), +opts.every);
+const hands = new Hands();                                      // the mouse at the edge of one screen shows on the next
+for (const [name, path] of desks) hands.add(name, run(path));
+setInterval(() => hands.step(), 100);
 if (+opts.board) {
   const board = new Board();
   for (const [name, path] of desks) board.add(name, run(path));

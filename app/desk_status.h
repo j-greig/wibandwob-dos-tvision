@@ -25,6 +25,9 @@ struct Live {
     std::vector<pstatus::Record> jobs;    // children the app sees this tick (ids as above)
 };
 
+// Bytes for the terminal itself, past Turbo Vision (an escape sequence); nothing in a browser.
+void emit(const std::string& bytes);
+
 // Called on every tick to read the app's live state.
 void setProbe(std::function<void(Live&)> probe);
 // Publishes an event to /events subscribers (the IPC server's publish_event).

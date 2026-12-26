@@ -42,6 +42,7 @@ bool enabled() {
 #endif
 }
 
+}  // namespace
 void emit(const std::string& bytes) {
 #ifndef __EMSCRIPTEN__
     size_t off = 0;
@@ -54,6 +55,7 @@ void emit(const std::string& bytes) {
     (void) bytes;
 #endif
 }
+namespace {
 
 #ifndef __EMSCRIPTEN__
 // ---- SHA-256 for the OSC 7577 mac (a plain hash of body ":" token, as the spec asks).

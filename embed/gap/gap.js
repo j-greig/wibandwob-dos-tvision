@@ -136,5 +136,5 @@ export class Gap {
 }
 
 // What a desk is given of a thing: the place it goes to is the other side of the edge it left by.
-const parcel = t => ({ id: t.id, hop: t.hop, kind: t.kind, text: t.text, name: t.name, by: t.by, fg: t.fg, ink: t.ink || '', paper: t.paper || '', key: t.key, value: t.value,
+const parcel = t => ({ id: t.id, hop: t.hop, kind: t.kind, text: t.text, name: t.name, by: t.by, fg: t.fg, ink: t.ink || '', paper: t.paper || '', key: t.key, value: t.value, ...(t.body ? { body: t.body } : {}),
   travelled: t.travelled, edge: t.edge === 'left' ? 'right' : 'left', at: t.at == null ? 500 : t.at });

@@ -2,6 +2,8 @@
 import { Gap, says } from './gap.js';
 import { LIVES } from './lives.js';
 import { Board } from './board.js';
+import { Visitor } from './visitor.js';
+import { address, isFriends, link, nameOf, newRoom, toParent } from './wire.js';
 
 const $ = s => document.querySelector(s), q = new URLSearchParams(location.search);
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -54,7 +56,7 @@ function beside(o) {
 }
 
 const nodes = new Map();             // name -> {box, desk, foot}
-let desks = [], listAt = document.baseURI, view = null, me = '', gap = null, socket = null, claim = () => {};
+let desks = [], listAt = document.baseURI, view = null, me = '', gap = null, claim = () => {};
 
 function button(text, act, title) { const b = el('button', '', text); b.type = 'button'; b.title = title || ''; b.onclick = act; return b; }
 
@@ -186,26 +188,18 @@ function alone() {
 
 // ---- in a room: your desk is here, the others are in other people's browsers (docs/rooms-gap.md) ----
 function together(url) {
-  const mine = desks[0], KEY = 'wibwob-room:' + url, cursors = new Map();
-  let pass = null, seat = mine.name, joined = '', inside = false, tries = 0, asked = 0, over = false, retry = 0;
+  const mine = desks[0], KEY = 'wibwob-room:' + url, cursors = new Map(), other = url !== 'parent';
+  let pass = null, seat = mine.name;
   try { pass = JSON.parse(sessionStorage.getItem(KEY)); } catch { /* a first visit, or no storage */ }
   mine.label = 'your desk';
   const n = place(mine, true), who = el('p', 'here', '');
   who.setAttribute('role', 'status');
   who.style.padding = '0 32px';
   $('#gap').prepend(who);
-  const tell = m => { if (socket && socket.readyState === 1) socket.send(JSON.stringify(m)); };
-  claim = id => tell({ t: 'claim', id });
-
-  // The room asks this desk things from here on. Under another name than before it starts afresh: what it had is written down again.
-  let greeting = false;
-  async function hello() {
-    if (!inside || greeting || n.desk.state !== 'playing') return;
-    greeting = true;
-    try { if (joined && joined !== me) await n.desk.command('gap_leave'); joined = me; tell({ t: 'hello', desk: 1 }); } catch { setTimeout(hello, 2000); }
-    greeting = false;
+  if (other && isFriends(nameOf(url))) {                              // the link is the key: whoever has it may send words here
+    const p = el('p', 'invite', 'a friend comes in with this link: '), a = el('a', '', link(location.href, url));
+    a.href = a.textContent; p.style.padding = '0 32px'; p.append(a); who.after(p);
   }
-  n.desk.addEventListener('ready', hello);
 
   // Who is here, as text. A screen reader hears of people who come and go, at most once in ten seconds, and never of a move.
   let names = [], spoken = '', saying = 0;
@@ -214,75 +208,42 @@ function together(url) {
     const others = names.filter(o => o !== me), text = others.length ? `${others.length} other${others.length === 1 ? '' : 's'} here: ${others.slice(0, 12).join(', ')}${others.length > 12 ? ' and more' : ''}` : 'nobody else is here';
     if (text === spoken) return;
     who.textContent = spoken = text;
-    saying = setTimeout(() => { saying = 0; if (inside) here(); }, 10000);
+    saying = setTimeout(() => { saying = 0; if (me) here(); }, 10000);
   }
-  function news(text) { clearTimeout(saying); saying = 0; who.textContent = spoken = text; }
-
-  function away(text) {
-    inside = false;
-    for (const c of cursors.values()) c.remove();
-    cursors.clear();
-    news(text);
-  }
-  // Away and back again: after 1, 2, 4 ... 30 seconds, and not all visitors in the same moment.
-  function again(old) {
-    if (old !== socket) return;
-    socket = null;
-    old.onmessage = old.onclose = null;
-    old.close();
-    if (over) return;
-    const ms = Math.min(30000, 1000 * 2 ** tries++) * (0.75 + Math.random() / 2);
-    if (inside) away('the room is out of reach; your desk goes on, and comes back by itself');
-    clearTimeout(retry);
-    retry = setTimeout(open, ms);
-  }
-
-  function open() {
-    const s = socket = new WebSocket(url);
-    let known = !pass;
-    asked = 0;
-    s.onclose = () => again(s);
-    s.onmessage = async e => {
-      const m = JSON.parse(e.data);
-      if (m.t === 'you') {
-        if (!known) { known = true; tell({ t: 'back', ...pass }); return; }   // the answer is another 'you'
-        inside = true; me = m.name; pass = { name: m.name, key: m.key };
-        try { sessionStorage.setItem(KEY, JSON.stringify(pass)); } catch { /* it comes back as somebody new after a reload */ }
-        nodes.delete(seat); nodes.set(seat = me, n);
+  const WHY = { lost: 'the room is out of reach; your desk goes on, and comes back by itself', full: 'the room is full; trying again in a while', moved: 'you are in this room in another tab; reload to have it here' };
+  const room = new Visitor({
+    open: other ? () => new WebSocket(url) : () => toParent(),
+    run: (name, args) => n.desk.command(name, args), ready: () => n.desk.state === 'playing',
+    name: q.get('as') || '', pass, keep: p => { try { sessionStorage.setItem(KEY, JSON.stringify(p)); } catch { /* it comes back as somebody new after a reload */ } },
+    on: {
+      you(name) {
+        nodes.delete(seat); nodes.set(seat = me = name, n);
         n.box.querySelector('h2').textContent = `your desk (${me})`;
-        setTimeout(() => { if (socket === s) tries = 0; }, 10000);
-        hello();
-      } else if (m.t === 'full') news('the room is full; trying again in a while');
-      else if (m.t === 'moved') { over = true; away('you are in this room in another tab; reload to have it here'); }
-      else if (m.t === 'run') {
-        // Only what the ledger asks of a desk: a server cannot run anything else here.
-        let text = 'err no';
-        asked = Date.now();
-        if (/^gap_[a-z]+$/.test(m.name)) try { text = await n.desk.command(m.name, m.args); } catch { text = ''; }
-        if (socket === s) tell({ t: 'answer', n: m.n, text });
-      } else if (!inside) return;                                     // not yet under the right name
-      else if (m.t === 'here') { names = m.who; here(); }
-      else if (m.t === 'view') {
+      },
+      here(l) { names = l; here(); },
+      view(m) {
         m.skew = m.now - Date.now();
         for (const o of m.order) if (!nodes.has(o)) place({ name: o, label: `${o}'s desk` }, false);
         for (const [o, x] of nodes) if (o !== me && !m.order.includes(o)) { x.box.remove(); nodes.delete(o); }
         show(m);
-      } else if (m.t === 'cursor') cursor(m);
-      else if (m.t === 'bye' && cursors.has(m.who)) { cursors.get(m.who).remove(); cursors.delete(m.who); }
-    };
-  }
-  // A desk in a room is asked something twice a second. One that never was says again that it is here (it was paused, or twelve
-  // others were first); one that is asked no more is on a line that died without a word.
-  setInterval(() => { if (!inside || n.desk.state !== 'playing') return; if (!asked) hello(); else if (Date.now() - asked > 20000) again(socket); }, 5000);
+      },
+      cursor, event(m) { n.desk.dispatchEvent(new CustomEvent('gap-event', { detail: m, bubbles: true })); },
+      bye(o) { if (cursors.has(o)) { cursors.get(o).remove(); cursors.delete(o); } },
+      away(why) { for (const c of cursors.values()) c.remove(); cursors.clear(); clearTimeout(saying); saying = 0; who.textContent = spoken = WHY[why]; }
+    }
+  });
+  n.desk.addEventListener('ready', () => room.hello());
+  claim = id => room.tell({ t: 'claim', id });
 
   // The hands of the others, on the page's cells of 8 x 16. With reduced motion one is shown where it came to rest, not on its way.
   function cursor(m) {
     let c = cursors.get(m.who);
     if (!c) { c = el('pre', 'cursor', '▲ ' + m.who); c.setAttribute('aria-hidden', 'true'); c.style.background = '#000'; c.hidden = true; $('#gap').append(c); cursors.set(m.who, c); }
     const put = () => {
-      const b = $('#gap').getBoundingClientRect(), most = Math.floor((b.width - c.textContent.length * 8) / 8);
+      const home = $('#gap').getBoundingClientRect(), over = m.on && nodes.get(m.on), b = over ? (over.desk || over.box).getBoundingClientRect() : home;   // each visitor's page is laid out differently: over a desk, it is that desk's place that counts
+      const x = Math.round((b.left - home.left + m.x * b.width) / 8), y = Math.round((b.top - home.top + m.y * b.height) / 16);
       c.hidden = false;
-      c.style.transform = `translate(${Math.max(0, Math.min(most, Math.round(m.x * b.width / 8))) * 8}px, ${Math.min(Math.floor(b.height / 16) - 1, Math.round(m.y * b.height / 16)) * 16}px)`;
+      c.style.transform = `translate(${Math.max(0, Math.min(Math.floor((home.width - c.textContent.length * 8) / 8), x)) * 8}px, ${Math.max(0, Math.min(Math.floor(home.height / 16) - 1, y)) * 16}px)`;
     };
     clearTimeout(c.rest);
     if (calm.matches) c.rest = setTimeout(put, 1000); else put();
@@ -296,11 +257,12 @@ function together(url) {
     at = [e.clientX, e.clientY];
     due = due || setTimeout(() => {                                   // the last place is always sent
       due = 0;
-      const b = $('#gap').getBoundingClientRect(), part = (v, low, size) => Math.max(0, Math.min(1, (v - low) / size));
-      tell({ t: 'cursor', x: part(at[0], b.left, b.width), y: part(at[1], b.top, b.height) });
+      const part = (v, low, size) => Math.max(0, Math.min(1, (v - low) / size)), inside = b => at[0] >= b.left && at[0] <= b.right && at[1] >= b.top && at[1] <= b.bottom;
+      const over = [...nodes].map(([name, o]) => [name, (o.desk || o.box).getBoundingClientRect()]).find(o => inside(o[1]));
+      const b = over ? over[1] : $('#gap').getBoundingClientRect();
+      if (me) room.tell({ t: 'cursor', x: part(at[0], b.left, b.width), y: part(at[1], b.top, b.height), ...(over ? { on: over[0] } : {}) });
     }, 100);
   });
-  open();
 }
 
 desks = await which();
@@ -308,7 +270,10 @@ const all = desks, extra = desks.filter(o => o.beside);
 desks = desks.filter(o => !o.beside);
 for (const o of desks) o.ready = await boot(o);
 WibwobEmbed.maxLive = +(q.get('live') || desks.length + extra.length);     // a film beside them takes no desk's place
-if (q.get('room')) { together(q.get('room')); extra.forEach(beside); }
+// ?room=parent: the page around this frame is the room. ?room=new&at=HOST: a room of your own, for friends. Else an address, or NAME@HOST.
+const asked = q.get('room'), roomAt = asked === 'parent' ? asked : asked === 'new' ? address(`${newRoom()}@${q.get('at') || location.host}`) : address(asked);
+if (asked === 'new') history.replaceState(null, '', link(location.href, roomAt));
+if (roomAt) { together(roomAt); extra.forEach(beside); }
 else { for (const o of all) if (o.beside) beside(o); else place(o, true); alone(); }     // in the order of the list
 setInterval(fly, 125);
 document.body.dataset.ready = '1';

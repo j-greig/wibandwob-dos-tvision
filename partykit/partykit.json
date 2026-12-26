@@ -1,5 +1,0 @@
-{
-  "name": "wibwob-rooms",
-  "main": "src/server.ts",
-  "parties": { "gap": "src/gap.ts" }
-}

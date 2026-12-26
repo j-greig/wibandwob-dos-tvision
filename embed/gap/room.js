@@ -1,19 +1,15 @@
-/* A room on a server: desks and visitors in different browsers, one Gap (docs/rooms-gap.md). It knows no transport: whoever runs it
- * calls connect, message, close and step, and gives each connection a send(text) and a shut(). partykit/src/gap.ts does.
- *
- * To the room    {t:'hello', desk?}   this connection has a desk that can be asked things
- *                {t:'back', name, key}   it was here before under that name; the answer is another 'you'
- *                {t:'answer', n, text}   {t:'cursor', x, y}   x and y are 0..1 of the page   {t:'claim', id}
- * From the room  {t:'you', name, key}   {t:'run', n, name, args}   only gap_ commands (the page refuses any other)
- *                {t:'view', ...}   what is where   {t:'here', who:[name]}   {t:'cursor', who, x, y}   {t:'bye', who}
- *                {t:'full'}   {t:'moved'}   the same visitor came in again elsewhere; this connection is closed
+/* A room on a server: desks and visitors in different browsers and terminals, one Gap (docs/rooms-gap.md). It knows no transport:
+ * whoever runs it calls connect, message, close and step, and gives each connection a send(text) and a shut(). partykit/src/gap.ts
+ * does, and so does a page that is the room for its own frames (host() in wire.js, which also has every message).
  *
  * A visitor is a made-up name and a place on the page. Nothing else about them is asked for, kept or passed on.
+ * friends: everybody here was given the link by somebody (isFriends in wire.js), so desks may send words, drawings and apps.
  */
 import { Gap } from './gap.js';
+import { read } from './wire.js';
 
 const WHO = ['moth', 'kettle', 'lighthouse', 'sprout', 'ladder', 'button', 'beetle', 'thimble', 'comet', 'puddle', 'lantern', 'biscuit'];
-const MOST_DESKS = 12, MOST_VISITORS = 60, MOST_CHARS = 32768, PER_SECOND = 40, FLOOD = 400, CURSOR_MS = 60;
+const MOST_DESKS = 12, MOST_VISITORS = 60, PER_SECOND = 40, FLOOD = 400, CURSOR_MS = 60;
 const MOST_SEATS = 24;        // desks the row remembers, those that went a moment ago too
 const SHELF = 40;             // things on the shelf; past that the oldest goes, or strangers could fill the ledger for good
 const HELD = 12;              // things one desk may have when it claims another
@@ -24,8 +20,8 @@ const secret = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.
 
 export class Room {
   // saved: what save() was last given.
-  constructor({ saved, save, now = Date.now, ...options } = {}) {
-    this.now = now;
+  constructor({ saved, save, now = Date.now, friends = false, ...options } = {}) {
+    this.now = now; this.friends = friends;
     this.people = new Map();                                  // connection id -> visitor
     this.seats = new Map(saved ? saved.seats : []);           // name of a desk -> the key that proves it is theirs
     this.count = saved ? saved.count : 0;                     // goes on after a restart: a name is never given twice
@@ -46,22 +42,19 @@ export class Room {
     if (!p) return;
     if (now - p.second >= 1000) { p.second = now; p.heard = 0; }
     if (++p.heard > PER_SECOND) { if (p.heard > FLOOD) this.#out(p); return; }      // before it is read: reading is what costs
-    if (typeof text !== 'string' || text.length > MOST_CHARS) return;
-    let m;
-    try { m = JSON.parse(text); } catch { return; }
-    if (!m || typeof m !== 'object') return;
+    const m = read(text, 'visitor');
+    if (!m) return;
+    const L = this.gap.ledger;
     if (m.t === 'answer') {                                    // one for each question asked, and that one is not counted
       const done = p.asks.get(m.n);
-      if (done) { p.heard--; p.asks.delete(m.n); done(typeof m.text === 'string' ? m.text : ''); }
+      if (done) { p.heard--; p.asks.delete(m.n); done(m.text); }
     } else if (m.t === 'cursor') {
-      const on = v => typeof v === 'number' && v >= 0 && v <= 1;
-      if (on(m.x) && on(m.y)) { p.cursor = { x: +m.x.toFixed(4), y: +m.y.toFixed(4) }; this.#cursor(p, now); }
+      p.cursor = { x: +m.x.toFixed(4), y: +m.y.toFixed(4), ...(m.on && L.state.desks[m.on] ? { on: m.on } : {}) };
+      this.#cursor(p, now);
     } else if (m.t === 'back') { if (!p.asked) { p.asked = true; this.#back(p, m); } }
+    else if (m.t === 'call') { if (!p.desk) this.#call(p, m.name); }
     else if (m.t === 'hello' && m.desk && !p.desk && this.gap.ports.size < MOST_DESKS) this.#seat(p);
-    else if (m.t === 'claim' && p.desk && typeof m.id === 'string') {
-      const L = this.gap.ledger;
-      if (L.open(p.desk) && Object.values(L.state.things).filter(t => t.where === p.desk || t.where === 'gap' && t.to === p.desk).length < HELD) L.claim(m.id, p.desk, now);
-    }
+    else if (m.t === 'claim' && p.desk && L.open(p.desk) && Object.values(L.state.things).filter(t => t.where === p.desk || t.where === 'gap' && t.to === p.desk).length < HELD) L.claim(m.id, p.desk, now);
   }
 
   // The desk keeps its place for BACK_MS: most who drop out come back.
@@ -93,18 +86,27 @@ export class Room {
   }
 
   #welcome(p) {
-    this.#to(p, { t: 'you', name: p.who, key: p.key });
+    this.#to(p, { t: 'you', name: p.who, key: p.key, ...(this.friends ? { friends: 1 } : {}) });
     this.#to(p, { t: 'view', ...this.view() });
     this.#here();
   }
 
   // Only the key gives a name back. Whoever still sits there under it is the same visitor on a line that died, or in another tab.
   #back(p, m) {
-    if (!p.desk && typeof m.name === 'string' && typeof m.key === 'string' && this.seats.get(m.name) === m.key) {
+    if (!p.desk && this.seats.get(m.name) === m.key) {
       const old = [...this.people.values()].find(o => o.who === m.name);
       if (old && old !== p) { this.#to(old, { t: 'moved' }); this.#out(old); }
       this.#all({ t: 'bye', who: p.who }, p);
       p.who = m.name; p.key = m.key;
+    }
+    this.#welcome(p);
+  }
+
+  // Among friends a visitor has the name they ask for, unless somebody has it or has just gone out.
+  #call(p, name) {
+    if (this.friends && !this.seats.has(name) && ![...this.people.values()].some(o => o.who === name)) {
+      this.#all({ t: 'bye', who: p.who }, p);
+      p.who = name; p.key = secret();
     }
     this.#welcome(p);
   }
@@ -117,7 +119,7 @@ export class Room {
     }
     p.desk = p.who;                                           // the room names it, so nobody can be somebody else
     this.seats.set(p.desk, p.key);
-    this.gap.add(p.desk, (name, args) => this.#ask(p, name, args), { guest: true });
+    this.gap.add(p.desk, (name, args) => this.#ask(p, name, args), { guest: !this.friends });
   }
   #forget(name) { this.gap.ledger.forget(name, this.now()); this.seats.delete(name); }
 

@@ -664,6 +664,8 @@ KV keep(TWindow* w) {
 
 }  // namespace
 
+bool deskapp::shelved(const std::string& name, std::string& text) { return !name.empty() && g_apps.read(name, text); }
+
 WW_DESK_FEATURE(desk_app) {
     f.commands = {
         {"new_app", "Make an app from a sentence and open it: about=\"a timer for tea, 4 minutes\" [called= open=0 mind=1 to have a larger model write it] (docs/desk-apps.md)", false},
