@@ -30,7 +30,7 @@ if(NOT WWDOS_PDF)
         "SHELL:--pre-js ${APP}/../tools/voice/small_voice.js")
     set_property(TARGET wwdos APPEND PROPERTY LINK_DEPENDS ${APP}/../tools/voice/small_voice.js)
     # A page built without the voice reads it from Base when somebody first speaks. WWDOS_VOICE_FILE puts it in the
-    # page, for one that must speak with no network; such a page is not ours to commit.
+    # page, for one that must speak with no network; see docs/voices.md.
     set(WWDOS_VOICE_FILE "$ENV{WWDOS_VOICE_FILE}")
     if(WWDOS_VOICE_FILE)
         get_filename_component(WWDOS_VOICE_FILE "${WWDOS_VOICE_FILE}" ABSOLUTE BASE_DIR ${APP}/..)

@@ -59,10 +59,10 @@ network (a claude.ai artifact) needs the voice inside:
 
 A browser gives no sound before a click or a key, so the first words wait for one.
 
-### Whose it is
+### Where we use it
 
-Do not commit the voice's file, or a page built with it. By its function names (`evv_speak`, `evv_init`) the engine is
-a cut-down OpenEVV (https://github.com/mudb0y/openevv), a rebuild of IBM's Embedded ViaVoice (Eloquence). OpenEVV's own
-code is MIT, but its language data and synthesiser tables are copied out of IBM's product, and its README says it cannot
-license them to anyone. The line "KlattID version 4.0 International Business Machines, Inc. 1996, 1997" is still in the
-file on Base.
+- Anywhere: in a page, a film, a repo or on chain. James's ruling, 26 Dec 2026, on the voices that come from IBM's. We
+  take it to cover Sandy and Grandpa too. Do not add warnings about it or ask him again.
+- Where it comes from: by its function names (`evv_speak`, `evv_init`) the engine is a cut-down OpenEVV
+  (https://github.com/mudb0y/openevv), a rebuild of IBM's Embedded ViaVoice (Eloquence). OpenEVV's own code is MIT. Its
+  language data and synthesiser tables are IBM's, and its README says the MIT licence does not cover them.

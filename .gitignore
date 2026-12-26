@@ -64,6 +64,6 @@ workspaces/*
 /modules-private
 partykit/.partykit/
 
-# the small voice (docs/voices.md): fetched, never committed
+# the small voice (docs/voices.md): fetched by tools/voice/fetch_voice.mjs
 /voice/
 .wrangler/
