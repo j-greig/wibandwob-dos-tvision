@@ -238,7 +238,7 @@ void playFrom(const char* name) {
 
 void onStart(TWwdosApp& app) {
     g_app = &app;
-    resident::commandRan = onCommand;
+    resident::onCommandRan(onCommand);
     if (const char* name = std::getenv("WWDOS_TAPE_PLAY")) playFrom(name);
     if (const char* name = std::getenv("WWDOS_TAPE")) if (*name && std::string(name) != "0") start(std::string(name) == "1" ? "" : name, 10);
 }

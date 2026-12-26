@@ -91,7 +91,7 @@ std::string featureRunAs(TWwdosApp& app, const std::string& line, const resident
     resident::WhoScope scope(who);
     std::string r = exec_registry_command(app, name, kv);
     resident::addAct(who, line, "", r.rfind("err", 0) == 0 ? r : "ok");
-    if (resident::commandRan) resident::commandRan(name, kv, who, r);
+    resident::commandRan(name, kv, who, r);
     resident::settle();
     if (r.rfind("err ", 0) == 0 && who.source == resident::Source::Console)
         messageBox(r.c_str() + 4, mfInformation | mfOKButton);

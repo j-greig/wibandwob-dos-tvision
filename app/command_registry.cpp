@@ -109,7 +109,7 @@ std::string patternMode(Call& c) {
 // A type with arguments of its own gets them; the rest open at their own size.
 std::string openTypeNamed(TWwdosApp& app, const std::string& type, const std::map<std::string, std::string>& kv) {
     const WindowTypeSpec* spec = find_window_type_by_name(type);
-    if (!spec || !spec->create) return "err unknown command";
+    if (!spec || !spec->spawnable()) return "err unknown command";
     const char* err = spec->open(app, spec->spawn ? kv : std::map<std::string, std::string>{});
     return err ? err : "ok";
 }

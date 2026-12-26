@@ -775,7 +775,9 @@ std::vector<IpcFrame> g_ipc;
 
 }  // namespace
 
-void (*commandRan)(const std::string&, const KV&, const Who&, const std::string&) = nullptr;
+namespace { std::vector<CommandHeard> g_heard; }
+void onCommandRan(CommandHeard f) { g_heard.push_back(f); }
+void commandRan(const std::string& name, const KV& kv, const Who& who, const std::string& resp) { for (auto f : g_heard) f(name, kv, who, resp); }
 
 namespace { std::vector<Who> g_ipcAs; }
 void ipcAs(const Who& who) { g_ipcAs.assign(1, who); }
@@ -820,7 +822,7 @@ void ipcEnd(const std::string& cmd, const KV& kv, const std::string& resp) {
             }
         }
         addAct(currentWho(), describeCmd(name, kv), win, resultOf(resp));
-        if (commandRan) commandRan(name, kv, currentWho(), resp);
+        commandRan(name, kv, currentWho(), resp);
     }
     settle();   // what the command opened, moved or closed, after the command itself
     if (!g_ipc.empty()) g_ipc.pop_back();

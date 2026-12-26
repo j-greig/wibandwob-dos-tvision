@@ -18,10 +18,10 @@ const Named kNamed[] = {
 struct Row { Scope scope; const char* names; };
 const Row kRows[] = {
     {Scope::Out, "open_terminal open_rex open_backrooms_tv open_browser open_cast open_paint_file open_wibwob open_room_chat open_workspace "
-                 "open_text_view open_frame_player open_ascii_image open_colour_film open_apps open_midi"},
+                 "open_find open_text_view open_frame_player open_ascii_image open_colour_film open_apps open_midi"},
     {Scope::Look, "get_* look_* list_* *_state describe help acts acts_history standing residents_about window_text window_types preview_figlet "
                   "gallery_list figlet_list_fonts desktop_get board_read things warm_spot hear sound voice layout_check came_back person_events "
-                  "door_list terminal_status mosh_status find finds ask_plan"},
+                  "door_list terminal_status mosh_status ask_plan"},
     {Scope::Note, "board_post guestbook_sign leave"},
     {Scope::Sound, "say tr808 synth tracker event_score open_event_score"},
     {Scope::Desk, "open_* cascade tile close_window move_window resize_window move_many focus_window raise_window lower_window scroll_window "
@@ -55,6 +55,7 @@ bool scopeNamed(const std::string& name, Scope& out) {
 Scope scopeOf(const std::string& command, const std::map<std::string, std::string>& kv) {
     auto str = [&](const char* k) { auto it = kv.find(k); return it == kv.end() ? std::string() : it->second; };
     if (command == "exec_command") return str("name") == "exec_command" ? Scope::Out : scopeOf(str("name"), kv);
+    if (command == "find") return str("where") == "open" ? Scope::Look : Scope::Out;   // the rest of it is the person's own papers
     if (command == "create_window") return str("type").empty() ? Scope::Desk : scopeOf("open_" + str("type"), kv);
     if (fits(kByPath, command)) return Scope::Out;
     // A file is named by its path in many commands; one that is only a name stays in the desk's own shelves.

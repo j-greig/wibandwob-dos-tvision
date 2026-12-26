@@ -151,6 +151,8 @@ set(WWDOS_SOURCES
     desk_app.cpp
     desk_app_make.cpp
     desk_app_window.cpp
+    finder.cpp
+    finder_window.cpp
 )
 
 # Left out of the browser build.

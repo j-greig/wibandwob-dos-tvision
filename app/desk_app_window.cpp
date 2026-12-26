@@ -21,6 +21,7 @@
 #include "desk_feature.h"
 #include "desk_windows.h"
 #include "ega_theme.h"
+#include "line_edit.h"
 #include "mind.h"
 #include "paste_keys.h"
 #include "shelf.h"
@@ -176,7 +177,7 @@ public:
                 focus = s.item;
                 if (it.kind == Item::Button) go(it.act);
                 else if (it.kind == Item::Check) flip(it);
-                else if (it.kind == Item::Field) caret = (int)app.values[it.name].text().size();
+                else if (it.kind == Item::Field) typed.put(app.values[it.name].text());
                 else if (it.kind == Item::Show) {
                     auto& l = app.lists[it.name];
                     const int k = from(l, s.h) + at.y - (s.y - top);
@@ -224,7 +225,8 @@ private:
     std::vector<Spot> spots;
     std::vector<TScreenCell> cells;
     TColorAttr ink, face, lit, dim;
-    int focus = -1, top = 0, caret = 0, burst = 0;
+    ww::LineEdit typed;                       // the field with the focus
+    int focus = -1, top = 0, burst = 0;
     double lastRun = 0;
 
     std::string kept() const { std::string t; if (!name.empty()) g_kept.read(name, t); return t; }
@@ -269,7 +271,7 @@ private:
             i = (i + way + n) % n;
             if (holds(app.items[(size_t)i])) { focus = i; break; }
         }
-        if (typing()) caret = (int)app.values[app.items[(size_t)focus].name].text().size();
+        if (typing()) typed.put(app.values[app.items[(size_t)focus].name].text());
     }
     void flip(const Item& it) {
         go(it.name + " = not " + it.name);
@@ -293,23 +295,12 @@ private:
             else return false;
             return true;
         }
-        std::string s = app.values[it.name].text();
-        caret = std::max(0, std::min(caret, (int)s.size()));
-        auto before = [&s](int p) { do --p; while (p > 0 && ((unsigned char)s[(size_t)p] & 0xC0) == 0x80); return std::max(0, p); };
-        auto after = [&s](int p) { do ++p; while (p < (int)s.size() && ((unsigned char)s[(size_t)p] & 0xC0) == 0x80); return std::min((int)s.size(), p); };
-        const TStringView t = k.getText();
-        if (enter) { if (it.act.empty()) step(1); else { go(it.act); caret = (int)app.values[it.name].text().size(); } return true; }
-        if (k.keyCode == kbLeft) caret = before(caret);
-        else if (k.keyCode == kbRight) caret = after(caret);
-        else if (k.keyCode == kbHome) caret = 0;
-        else if (k.keyCode == kbEnd) caret = (int)s.size();
-        else if (k.keyCode == kbBack) { if (caret) { const int p = before(caret); s.erase((size_t)p, (size_t)(caret - p)); caret = p; put(it, s); } }
-        else if (k.keyCode == kbDel) { if (caret < (int)s.size()) { s.erase((size_t)caret, (size_t)(after(caret) - caret)); put(it, s); } }
-        else if (!t.empty() && (unsigned char)t[0] >= ' ' && t[0] != 0x7f && s.size() < 500) { s.insert((size_t)caret, t.data(), t.size()); caret += (int)t.size(); put(it, s); }
-        else return false;
+        if (enter) { if (it.act.empty()) step(1); else { go(it.act); typed.put(app.values[it.name].text()); } return true; }
+        if (!typed.key(k)) return false;
+        app.values[it.name] = deskapp::Value(typed.text);
+        app.changed = true;
         return true;
     }
-    void put(const Item& it, const std::string& s) { app.values[it.name] = deskapp::Value(s); app.changed = true; }
 
     // ---- where everything is, from the top down; returns how tall it is
     int place(int width, int room) {
@@ -386,14 +377,13 @@ private:
                 break;
             }
             case Item::Field: {
-                const std::string label = t.empty() ? "" : t + " ", v = app.values[it.name].text();
+                const std::string label = t.empty() ? "" : t + " ";
                 put(s.x, y, s.w, label, here ? lit : ink);
-                const int at = s.x + wide(label), room = s.w - wide(label);
-                if (room < 2) break;
-                put(at, y, room, std::string(room, ' '), face);
-                const int c = here ? std::max(0, std::min(caret, (int)v.size())) : 0, before = wide(v.substr(0, (size_t)c)), skip = std::max(0, before - room + 1);
-                TText::drawStr(TSpan<TScreenCell>(&line(y)[at], (size_t)room), 0, v, skip, face);
-                if (here && y >= 0 && y < size.y) cells[(size_t)y * size.x + at + before - skip].attribute = lit;
+                if (y < 0 || y >= size.y) break;
+                ww::LineEdit line;
+                line.put(app.values[it.name].text());
+                if (here && typed.text == line.text) line.caret = typed.caret;
+                line.draw(&cells[(size_t)y * size.x + s.x + wide(label)], s.w - wide(label), face, lit, here);
                 break;
             }
             case Item::Show: {
@@ -410,7 +400,6 @@ private:
             }
         }
     }
-    TScreenCell* line(int y) { return &cells[(size_t)std::max(0, std::min(size.y - 1, y)) * size.x]; }
 
     void big(const Spot& s, int y, const std::string& t) {
         bool known = (int)t.size() * 4 - 1 <= s.w;

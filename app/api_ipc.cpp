@@ -611,6 +611,7 @@ std::string runVerb(TWwdosApp& app, const std::string& cmd, const KV& kv) {
     }
     for (const auto& c : get_command_capabilities())
         if (cmd == c.name) return exec_registry_command(app, cmd, kv);
+    if (cmd.compare(0, 5, "open_") == 0 && find_window_type_by_name(cmd.substr(5))) return exec_registry_command(app, cmd, kv);   // any window type
     return resident::unknownCommand(cmd);
 }
 
