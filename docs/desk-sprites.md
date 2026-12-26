@@ -41,7 +41,7 @@ sprite_state
 - `to_x to_y ms`: move from the current position in `ms` milliseconds; the app advances it from its idle loop.
   `arc=<rows>` lifts the path by that many rows at the midpoint.
 - `fg bg`: BIOS colours 0-15. `fg=auto`: black over a light cell, white over a dark one, sent as 24-bit colour
-  (the default in `desk_actors.py` and stories). `show=0` hides. `solid=1` draws the spaces in the text too. `front=1` draws this sprite over the others. Without `bg`, a cell takes
+  (the default in `desk_actors.py` and stories). `show=0` hides. `solid=1` draws the spaces in the text too. `front=1` draws this sprite over the others, and over a pane from `open_ahead`. Without `bg`, a cell takes
   the background under it; over a shade glyph (░ ▒ ▓ █, the desk pattern) it takes the mix of that cell's two colours.
   For a 16-colour cell the mix needs the terminal's palette: start the app with
   `WWDOS_TERM_PALETTE=rrggbb,...` (16 values, ANSI order 0-15). `tools/term_palette.py` prints that value by asking

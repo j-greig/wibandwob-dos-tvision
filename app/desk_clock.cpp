@@ -139,6 +139,9 @@ std::string clockPace(const std::map<std::string, std::string>& kv) {
     return say();
 }
 
+void clockStop() { clockPace({{"rate", "0"}}); }
+void clockHold(bool on) { if (on) state().lock.lock(); else state().lock.unlock(); }
+
 Clock::time_point Clock::now() noexcept {
     std::lock_guard<std::mutex> g(state().lock);
     return state().now(Real::now());

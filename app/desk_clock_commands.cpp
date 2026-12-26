@@ -23,16 +23,8 @@ std::string step(TWwdosApp& app, const KV& kv) {
     if (clockStepping()) return "err the desk is already in a step";
     const double ms = std::atof(p.str("ms", "40").c_str());
     if (!(ms > 0 && ms <= 600000)) return "err ms goes from 1 to 600000";
-    const bool hands = p.num("hands", 0) != 0;
-    clockStepping(true);
-    for (double left = ms; left > 1e-6;) {
-        const double slice = std::min<double>(left, kSliceMs);
-        left -= slice;
-        clockPass(slice, hands);
-        app.idle();
-    }
-    clockStepping(false);
-    TArtView::drawLate();
+    clockRun(app, ms, p.num("hands", 0) != 0);
+    if (afterStep) afterStep(app);
     const std::string file = p.str("file");
     if (!file.empty()) return deskRun(app, "desk_frame", {{"file", file}});
     return "ok";
@@ -47,6 +39,20 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
 }
 
 }  // namespace
+
+void (*afterStep)(TWwdosApp& app) = nullptr;
+
+void clockRun(TWwdosApp& app, double ms, bool hands) {
+    clockStepping(true);
+    for (double left = ms; left > 1e-6;) {
+        const double slice = std::min<double>(left, kSliceMs);
+        left -= slice;
+        clockPass(slice, hands);
+        app.idle();
+    }
+    clockStepping(false);
+    TArtView::drawLate();
+}
 
 }  // namespace ww
 

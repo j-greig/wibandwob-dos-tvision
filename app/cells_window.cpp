@@ -116,17 +116,18 @@ const char* spawn(TWwdosApp& app, const KV& kv) {
 
 void showOne(TView* v, void*) { if (auto* w = dynamic_cast<TCellsWindow*>(v)) if (w->view->load()) w->view->drawView(); }
 
-std::string frame(const std::string& path) {
+// bare: the screen buffer as it is, without the layers that go over it.
+std::string frame(const std::string& path, bool bare) {
     if (path.empty()) return "err missing file";
     const int32_t size[2] = {TScreen::screenWidth, TScreen::screenHeight};
     std::vector<FileCell> out((size_t)size[0] * size[1]);
-    ww::featuresScreenShow();
+    if (!bare) ww::featuresScreenShow();
     for (size_t i = 0; i < out.size(); ++i) {
         const TScreenCell& c = TScreen::screenBuffer[i];
         out[i] = {c.character.isWideCharTrail() ? 0 : codepoint(ww::cellText(c)), ww::ega(c.attribute.getForeground(), true), ww::ega(c.attribute.getBackground(), false), 0};
         if (c.attribute.getStyle() & slReverse) std::swap(out[i].ink, out[i].paper);
     }
-    ww::featuresScreenLift();
+    if (!bare) ww::featuresScreenLift();
     FILE* f = std::fopen(path.c_str(), "wb");
     if (!f) return "err cannot write " + path;
     const bool ok = std::fwrite(size, 4, 2, f) == 2 && std::fwrite(out.data(), sizeof(FileCell), out.size(), f) == out.size();
@@ -165,7 +166,7 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
     *handled = true;
     if (name == "open_cells") { const char* err = spawn(app, kv); return err ? err : "ok"; }
     if (name == "cells_show") { TProgram::deskTop->forEach(showOne, nullptr); return "ok"; }
-    if (name == "desk_frame") return frame(Params(kv).str("file"));
+    if (name == "desk_frame") return frame(Params(kv).str("file"), Params(kv).num("bare", 0) != 0);
     if (name == "desk_cells") return ground(Params(kv).str("path"));
     *handled = false;
     return "";
