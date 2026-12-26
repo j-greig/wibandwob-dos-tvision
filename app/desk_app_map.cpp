@@ -60,6 +60,28 @@ std::vector<std::string> letters(const std::string& s) {      // UTF-8 letters
 
 }  // namespace
 
+// Parted by commas; or by blanks, where a sum such as  y(sky) - 1  stays whole.
+std::vector<std::string> argsOf(const std::string& s) {
+    std::vector<std::string> out;
+    int deep = 0;
+    bool quoted = false, open = false, commas = false, after = false;
+    for (char c : s) { if (c == '"') quoted = !quoted; if (!quoted && c == '(') ++deep; if (!quoted && c == ')') --deep; if (!quoted && !deep && c == ',') commas = true; }
+    quoted = false;
+    deep = 0;
+    for (size_t i = 0; i < s.size(); ++i) {
+        const char c = s[i];
+        if (c == '"') quoted = !quoted;
+        if (!quoted && c == '(') ++deep;
+        if (!quoted && c == ')') --deep;
+        if (!quoted && deep <= 0 && (c == ',' || (c == ' ' && !commas))) { open = open && commas && c != ','; continue; }
+        const bool sum = !quoted && deep <= 0 && !commas && i + 1 < s.size() && s[i + 1] == ' ' && std::string("+-*/%").find(c) != std::string::npos;
+        if (!out.empty() && (sum || after)) { out.back() += std::string(" ") + c; open = true; after = sum; continue; }
+        if (!open) { out.emplace_back(); open = true; }
+        out.back() += c;
+    }
+    return out;
+}
+
 bool inkOf(const std::string& text, Ink& out) {
     const auto w = words(text);
     size_t i = 0;
@@ -111,6 +133,22 @@ const Tile& App::tile(const std::string& t) const {
     return i != tiles.end() ? i->second : t == "#" ? wall : t == "@" ? player : plain;
 }
 
+// What something that moves stands on: what most of the cells beside it are.
+std::string App::floorAt(const Map& m, int x, int y) const {
+    std::map<std::string, int> near;
+    std::string best = m.floor;
+    int most = 0;
+    for (int dy = -1; dy <= 1; ++dy) for (int dx = -1; dx <= 1; ++dx) {
+        if ((!dx && !dy) || !m.in(x + dx, y + dy)) continue;
+        const std::string& c = m.at(x + dx, y + dy);
+        const Tile& t = tile(c);
+        if (c == "@" || t.solid || t.take || t.push || t.way != Tile::Still || !t.act.empty()) continue;
+        const int n = near[c] += dx && dy ? 1 : 3;
+        if (n > most) { most = n; best = c; }
+    }
+    return best;
+}
+
 std::string App::parseMap(const std::string& name, const std::vector<std::string>& rows, int line) {
     Map& m = maps[name];
     std::vector<std::vector<std::string>> all;
@@ -126,11 +164,12 @@ std::string App::parseMap(const std::string& name, const std::vector<std::string
 
 // ---------------------------------------------------------------- walking
 
-void App::touch(const std::string& name, int i) {
+void App::touch(const std::string& name, int i, const std::string& who) {
     Map& m = maps[name];
     const Tile t = tile(m.things[(size_t)i].tile);
     if (at - m.things[(size_t)i].spoke < 1 && m.things[(size_t)i].spoke > 0) return;     // it says so once, not at every step
     m.things[(size_t)i].spoke = std::max(at, 0.001);
+    values["by"] = Value(who);
     if (t.take) m.things.erase(m.things.begin() + i);
     if (!t.act.empty()) act(t.act); else settle();
 }
@@ -139,6 +178,7 @@ bool App::walk(const std::string& name, int dx, int dy) {
     Map& m = maps[name];
     const int me = m.thing("@");
     if (me < 0) return false;
+    if (dy && tile("@").sideways) return true;
     const int x = m.things[(size_t)me].x + dx, y = m.things[(size_t)me].y + dy;
     if (!m.in(x, y)) return true;
     const auto go = [&] { m.things[(size_t)me].x = x; m.things[(size_t)me].y = y; };
@@ -157,15 +197,75 @@ bool App::walk(const std::string& name, int dx, int dy) {
             return true;
         }
         m.things[i].spoke = 0;                                // bumped into on purpose, so it always answers
-        touch(name, (int)i);
+        touch(name, (int)i, "@");
         return true;
     }
     const Tile k = tile(m.at(x, y));
+    values["by"] = Value(std::string("@"));
     if (!k.solid) {
-        if (k.take) m.at(x, y) = m.floor;
+        if (k.take) m.at(x, y) = floorAt(m, x, y);
         go();
     }
     if (!k.act.empty()) act(k.act); else settle();
+    return true;
+}
+
+// Something that rolls comes in again at the other side; something that paces turns round.
+bool App::roll(const std::string& name, size_t i) {
+    Map& m = maps[name];
+    Thing& t = m.things[i];
+    const Tile& k = tile(t.tile);
+    const int dx = (k.way == Tile::Left ? -1 : k.way == Tile::Right ? 1 : 0) * t.turn, dy = (k.way == Tile::Up ? -1 : k.way == Tile::Down ? 1 : 0) * t.turn;
+    const auto shut = [&](int x, int y) { return !m.in(x, y) || tile(m.at(x, y)).solid; };
+    const auto held = [&](int x, int y) { for (const auto& o : m.things) if (o.x == x && o.y == y && o.tile != "@") return true; return false; };
+    int x = t.x + dx, y = t.y + dy;
+    if (k.course == Tile::Pace) {
+        if (shut(x, y) || held(x, y)) { t.turn = -t.turn; return true; }
+    } else if (shut(x, y)) {
+        while (!shut(x - dx, y - dy)) { x -= dx; y -= dy; }
+    }
+    if (held(x, y)) return true;
+    const int me = m.thing("@");
+    const bool met = me >= 0 && m.things[(size_t)me].x == x && m.things[(size_t)me].y == y;
+    t.x = x;
+    t.y = y;
+    if (!met) return true;
+    t.spoke = 0;
+    touch(name, (int)i, std::string(t.tile));
+    return false;                                             // what it did may have changed the map
+}
+
+// Something that flies comes to a cell: what is there answers, `by` is the flyer's letter. True when it stops there.
+bool App::fly(const std::string& name, size_t i, double now) {
+    Map& m = maps[name];
+    const Tile& k = tile(m.things[i].tile);
+    const std::string me = m.things[i].tile;
+    const int x = m.things[i].x + (k.way == Tile::Left ? -1 : k.way == Tile::Right ? 1 : 0), y = m.things[i].y + (k.way == Tile::Up ? -1 : k.way == Tile::Down ? 1 : 0);
+    m.things[i].next = now + k.seconds;
+    if (k.course != Tile::Fly) return roll(name, i);
+    const auto gone = [&] { m.things.erase(m.things.begin() + (long)i); return false; };
+    if (!m.in(x, y)) return gone();
+    for (size_t n = 0; n < m.things.size(); ++n) {
+        if (n == i || m.things[n].x != x || m.things[n].y != y) continue;
+        if (m.things[n].tile == me) return true;              // behind another of its kind: it waits
+        const bool player = m.things[n].tile == "@";
+        const Tile hit = player ? k : tile(m.things[n].tile);
+        if (hit.take && !player) { m.things.erase(m.things.begin() + (long)n); if (n < i) --i; }
+        gone();
+        values["by"] = Value(player ? std::string("@") : me);
+        if (!hit.act.empty()) act(hit.act); else settle();
+        return false;
+    }
+    const Tile hit = tile(m.at(x, y));
+    if (hit.solid || hit.take) {
+        if (hit.take) m.at(x, y) = floorAt(m, x, y);
+        gone();
+        values["by"] = Value(me);
+        if (!hit.act.empty()) act(hit.act); else settle();
+        return false;
+    }
+    m.things[i].x = x;
+    m.things[i].y = y;
     return true;
 }
 
@@ -181,6 +281,7 @@ bool App::creep(double now) {
             const bool first = m.things[i].next == 0;
             m.things[i].next = now + k.seconds;
             if (first) continue;
+            if (k.way >= Tile::Left) { any = true; if (!fly(name, i, now)) break; continue; }
             const int me = m.thing("@");
             int dx = 0, dy = 0;
             if (k.way != Tile::Wander && me >= 0) {
@@ -191,7 +292,7 @@ bool App::creep(double now) {
             if ((!dx && !dy) || pick(6) == 0) { dx = dy = 0; const int d = pick(4); (d < 2 ? dx : dy) = d % 2 ? 1 : -1; }
             const int x = m.things[i].x + dx, y = m.things[i].y + dy;
             if (!m.in(x, y) || tile(m.at(x, y)).solid) continue;
-            if (me >= 0 && m.things[(size_t)me].x == x && m.things[(size_t)me].y == y) { touch(name, (int)i); any = true; break; }
+            if (me >= 0 && m.things[(size_t)me].x == x && m.things[(size_t)me].y == y) { touch(name, (int)i, std::string(m.things[i].tile)); any = true; break; }
             bool free = true;
             for (const auto& o : m.things) free = free && !(o.x == x && o.y == y);
             if (!free) continue;
@@ -202,30 +303,21 @@ bool App::creep(double now) {
     return any;
 }
 
+// make MAP "b" X Y     one more b there       reset MAP     as it was written
 // swap MAP "D" "."     every D of the map becomes a .
 // place MAP "C" X Y    the C goes there; the first cell is 1 1
 std::string App::mapAct(const std::string& what, const std::string& rest, bool* handled) {
-    *handled = what == "swap" || what == "place";
+    *handled = what == "swap" || what == "place" || what == "make" || what == "reset";
     if (!*handled) return "";
     std::istringstream in(rest);
     std::string name;
     in >> name;
     if (!maps.count(name)) return "there is no map " + name;
     Map& m = maps[name];
+    if (what == "reset") { m = firstMaps.at(name); return ""; }
     std::string tail;
     std::getline(in, tail);
-    // "a" "b", or "a" X Y with expressions that hold no blanks or are parted by commas
-    std::vector<std::string> args;
-    int deep = 0;
-    bool quoted = false, open = false;
-    for (char c : tail + " ") {
-        if (c == '"') quoted = !quoted;
-        if (!quoted && c == '(') ++deep;
-        if (!quoted && c == ')') --deep;
-        if (!quoted && deep <= 0 && (c == ' ' || c == ',')) { open = false; continue; }
-        if (!open) { args.emplace_back(); open = true; }
-        args.back() += c;
-    }
+    const std::vector<std::string> args = argsOf(tail);
     std::vector<Value> v;
     for (const auto& a : args) { std::string err; v.push_back(eval(a, &err)); if (!err.empty()) return err; }
     if (what == "swap") {
@@ -241,14 +333,21 @@ std::string App::mapAct(const std::string& what, const std::string& rest, bool* 
         }
         return "";
     }
-    if (v.size() != 3) return "place MAP \"C\" X Y";
+    if (v.size() != 3) return what + " MAP \"C\" X Y";
     const std::string t = v[0].text();
     const int x = (int)v[1].number() - 1, y = (int)v[2].number() - 1;
     if (!m.in(x, y)) return "";
+    if (what == "make") {                                     // one more of them
+        const Tile& k = tile(t);
+        if (!k.push && k.way == Tile::Still) { m.at(x, y) = t; return ""; }
+        if (tile(m.at(x, y)).solid || m.things.size() > 400) return "";
+        m.things.push_back({t, x, y, 0, 0, 1});
+        return "";
+    }
     const int i = m.thing(t);
     if (i >= 0) { m.things[(size_t)i].x = x; m.things[(size_t)i].y = y; return ""; }
     for (int cy = 0; cy < m.h; ++cy) for (int cx = 0; cx < m.w; ++cx) if (m.at(cx, cy) == t) { m.at(cx, cy) = m.floor; cx = m.w; cy = m.h; }
-    m.things.push_back({t, x, y, 0, 0});
+    m.things.push_back({t, x, y, 0, 0, 1});
     return "";
 }
 

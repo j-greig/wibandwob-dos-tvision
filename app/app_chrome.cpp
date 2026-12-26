@@ -10,6 +10,7 @@
 #define Uses_TRect
 #include <tvision/tv.h>
 
+#include "desk_app.h"
 #include "desk_clock.h"
 #include "app_chrome.h"
 #include "wwdos_app.h"
@@ -165,6 +166,13 @@ class TCustomStatusLine : public TStatusLine
 {
 public:
     TCustomStatusLine(const TRect& bounds, TStatusDef& aDefs) : TStatusLine(bounds, aDefs) {}
+
+    // Every key passes here first, so a program in front gets the F keys it named before the desk's own use of them.
+    virtual void handleEvent(TEvent& event) override
+    {
+        if (deskapp::takesKey(event)) return clearEvent(event);
+        TStatusLine::handleEvent(event);
+    }
 
     virtual TColorAttr mapColor(uchar index) noexcept override
     {

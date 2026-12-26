@@ -9,8 +9,10 @@
 #define Uses_MsgBox
 #include "desk_clock.h"
 #include "art_view.h"
+#include "core/words.h"
 
 #include <chrono>
+#include <cmath>
 #include <functional>
 #include <fstream>
 #include <set>
@@ -65,7 +67,7 @@ const char* large(char c) {
     if (std::isalpha((unsigned char)c)) return letters[std::toupper((unsigned char)c) - 'A'];
     switch (c) {
         case ' ': return "00000"; case ':': return "02020"; case '.': return "00002"; case ',': return "00024"; case '-': return "00700"; case '+': return "02720";
-        case '/': return "11244"; case '!': return "22202"; case '?': return "71202"; case '%': return "51245"; case '$': return "36763"; default: return nullptr;
+        case '/': return "11244"; case '^': return "25200"; case '\'': return "22000"; case '!': return "22202"; case '?': return "71202"; case '%': return "51245"; case '$': return "36763"; default: return nullptr;
     }
 }
 
@@ -108,7 +110,7 @@ public:
         return ww::Scopes(s);
     }
 
-    std::string press(const std::string& what) {   // the button, tab, choice, menu item, line of a list, box to tick or key of that name
+    std::string press(const std::string& what, bool asked = false) {   // the button, tab, choice, menu item, line of a list, box to tick or key of that name
         app.saying.clear();
         std::string there;
         for (size_t i = 0; i < app.items.size(); ++i) {
@@ -136,6 +138,22 @@ public:
             }
         }
         for (const auto& k : app.keys) if (k.key == what) return go(k.act);
+        if (!asked) {                                         // "7" means "Door 7" when only one has that word
+            std::string only;
+            int n = 0;
+            const auto part = [&](const std::string& t) {
+                const std::string a = " " + core::lower(t) + " ", b = core::lower(what);
+                for (size_t p = 0; !b.empty() && (p = a.find(b, p)) != std::string::npos; ++p)
+                    if (!std::isalnum((unsigned char)a[p - 1]) && !std::isalnum((unsigned char)a[p + b.size()])) { if (t != only) ++n; only = t; return; }
+            };
+            for (size_t i = 0; i < app.items.size(); ++i) {
+                const Item& it = app.items[i];
+                if (!app.shown((int)i)) continue;
+                if (it.kind == Item::Button || it.kind == Item::Entry || it.kind == Item::Check) part(app.fill(it.text));
+                if (it.kind == Item::Tabs || it.kind == Item::Choice) for (const auto& o : it.options) part(app.fill(o));
+            }
+            if (n == 1) return press(only, true);
+        }
         return "err there is nothing to press called \"" + what + "\"" + (there.empty() ? "" : "; there is " + ww::clipText(there, 400));
     }
     // A step in the map that is to be seen, and typing in the field with this label: for whoever has no keyboard.
@@ -160,6 +178,7 @@ public:
         }
         return "err no field is labelled \"" + label + "\"" + (there.empty() ? "" : "; there is " + there);
     }
+    void pressKey(const std::string& act) { app.saying.clear(); go(std::string(act)); }
     std::string said(const std::string& err) { trouble = err; drawView(); return err.empty() ? "" : "err " + err; }
     std::string go(const std::string& act) {
         trouble = app.act(act);
@@ -180,7 +199,7 @@ public:
             if (!app.shown((int)at)) continue;
             const std::string t = app.fill(i.text);
             switch (i.kind) {
-                case Item::Text: case Item::Big: case Item::Head: case Item::Foot: case Item::Entry: out.push_back(t); break;
+                case Item::Text: case Item::Big: case Item::Head: case Item::Foot: case Item::Entry: case Item::Ticker: out.push_back(t); break;
                 case Item::Box: case Item::Menu: if (!t.empty()) out.push_back(t); break;
                 case Item::Tabs: case Item::Choice: for (const auto& o : i.options) out.push_back((app.values.at(i.name).text() == o ? "(*) " : "( ) ") + app.fill(o)); break;
                 case Item::Place: {
@@ -188,7 +207,7 @@ public:
                     for (int y = 0; y < m.h; ++y) { std::string row; for (int x = 0; x < m.w; ++x) { std::string c = m.at(x, y); for (const auto& k : m.things) if (k.x == x && k.y == y) c = k.tile; row += c; } out.push_back(row); }
                     break;
                 }
-                case Item::Table: case Item::Chart: for (const auto& l : app.lists.at(i.name).items) out.push_back(l); break;
+                case Item::Table: case Item::Chart: case Item::Feed: for (const auto& l : app.lists.at(i.name).items) out.push_back(l); break;
                 case Item::Button: out.push_back("[" + t + "]"); break;
                 case Item::Field: out.push_back(t + ": " + app.values.at(i.name).text()); break;
                 case Item::Check: out.push_back(std::string(app.values.at(i.name).yes() ? "[x] " : "[ ] ") + t); break;
@@ -436,6 +455,11 @@ private:
 
     // ---- where everything is, from the top down; returns how tall it is
     int layout(int width, int room) {
+        app.fresh();
+        if (!app.wanted.empty()) {
+            for (size_t i = 0; i < app.items.size(); ++i) if (app.items[i].name == app.wanted && app.items[i].holds() && app.shown((int)i)) focus = (int)i;
+            app.wanted.clear();
+        }
         spots.clear();
         later.clear();
         int up = 0, down = 0;                 // rows the bars take
@@ -486,7 +510,7 @@ private:
         return out;
     }
     int artWide(int i) const { int w = 1; std::istringstream in(app.fill(app.items[(size_t)i].text)); for (std::string l; std::getline(in, l);) w = std::max(w, wide(l)); return w; }
-    static bool gives(const Item& it) { return it.kind == Item::Show || it.kind == Item::Table; }
+    static bool gives(const Item& it) { return it.kind == Item::Show || it.kind == Item::Table || it.kind == Item::Feed; }
     bool grows(int i) {                       // it can use more rows than it needs
         const Item& it = app.items[(size_t)i];
         if (gives(it)) return true;
@@ -632,9 +656,12 @@ private:
         }
         return out;
     }
+    // Its chosen line is used somewhere, so it stays marked when the window is busy elsewhere.
+    bool chosen(const Item& it) const { return !it.act.empty() || app.source.find("chosen(" + it.name) != std::string::npos || app.source.find("at(" + it.name) != std::string::npos; }
     static int from(const deskapp::List& l, int rows) { return std::max(0, std::min(l.at - rows + 1, (int)l.items.size() - rows)); }
 
-    void put(int x, int y, int most, const std::string& s, TColorAttr a) {
+    void put(int x, int y, int most, std::string s, TColorAttr a) {
+        for (char& c : s) if (c == '\x01') c = '"';           // it was \" in the text of the app
         if (y < 0 || y >= size.y || x < 0 || x >= size.x || most <= 0) return;
         TText::drawStr(TSpan<TScreenCell>(&cells[(size_t)y * size.x + x], (size_t)std::min(most, size.x - x)), 0, s, 0, a);
     }
@@ -644,10 +671,11 @@ private:
         const bool here = s.item == focus && (state & sfFocused);
         const int y = s.y - top;
         const std::string t = app.fill(it.text);
-        const TColorAttr ink = over(over(this->ink, s.page), it.colour), lit = over(over(this->lit, s.page), it.colour), dim = over(over(this->dim, s.page), it.colour);
+        const bool field = it.kind == Item::Field;            // its colour is of the part that is typed in
+        const TColorAttr ink = field ? over(this->ink, s.page) : over(over(this->ink, s.page), it.colour), lit = over(over(this->lit, s.page), it.colour), dim = over(over(this->dim, s.page), it.colour);
         const TColorAttr face = it.colour.paper >= 0 || it.colour.ink >= 0 ? over(this->face, it.colour) : this->face;
         const TColorAttr shade = over(this->shade, {s.page.paper == 0 ? 8 : -1, s.page.paper});
-        if (it.colour.paper >= 0 && it.kind != Item::Button && it.kind != Item::Box && it.kind != Item::Place) fillRect(s.x, y, s.w, s.h, ink);
+        if (it.colour.paper >= 0 && !field && it.kind != Item::Button && it.kind != Item::Box && it.kind != Item::Place) fillRect(s.x, y, s.w, s.h, ink);
         switch (it.kind) {
             case Item::Text: {
                 int k = 0;
@@ -691,6 +719,13 @@ private:
                 break;
             }
             case Item::Table: table(s, it, y, here, ink, lit); break;
+            case Item::Feed: {                                // the last that was said, wrapped, at the foot of it
+                std::vector<std::string> lines;
+                for (const auto& l : app.lists[it.name].items) for (const auto& w : wrap(l, s.w)) lines.push_back(w);
+                const int n = std::min(s.h, (int)lines.size());
+                for (int k = 0; k < n; ++k) put(s.x, y + k, s.w, lines[lines.size() - (size_t)n + (size_t)k], ink);
+                break;
+            }
             case Item::Chart: {
                 const auto& l = app.lists[it.name].items;
                 double most = 1e-9;
@@ -706,7 +741,39 @@ private:
             case Item::Place: place(s, it, y, ink); break;
             case Item::Line: for (int x = 0; x < s.w; ++x) put(s.x + x, y, 1, "\xE2\x94\x80", dim); break;
             case Item::Gap: break;
-            case Item::Art: { std::istringstream in(t); int k = 0; for (std::string l; std::getline(in, l);) put(s.x, y + k++, s.w, l, ink); break; }
+            case Item::Art: {
+                std::istringstream in(t);
+                int k = 0;
+                for (std::string l; std::getline(in, l); ++k) {
+                    if (!it.placed) put(s.x, y + k, s.w, l, ink);
+                    if (it.dyes.empty() && !it.placed) continue;
+                    int x = 0;
+                    for (size_t i = 0; i < l.size() && x < s.w;) {        // letter by letter: a placed drawing lets what is under its blanks show
+                        size_t n = 1;
+                        while (i + n < l.size() && ((unsigned char)l[i + n] & 0xC0) == 0x80) ++n;
+                        const std::string c = l.substr(i, n);
+                        const auto d = it.dyes.find(c);
+                        if (d != it.dyes.end() || (it.placed && (c != " " || it.colour.paper >= 0))) put(s.x + x, y + k, s.w - x, c, d != it.dyes.end() ? over(ink, d->second) : ink);
+                        x += std::max(0, wide(c));
+                        i += n;
+                    }
+                }
+                break;
+            }
+            case Item::Ticker: {                              // it goes by from right to left, for ever
+                fillRect(s.x, y, s.w, 1, ink);
+                const std::string line = t + "   \xC2\xB7   ";
+                const int w = std::max(1, wide(line)), off = (int)std::fmod(nowS() * 7, w);
+                int x = -off;
+                while (x < s.w) for (size_t i = 0; i < line.size() && x < s.w;) {
+                    size_t n = 1;
+                    while (i + n < line.size() && ((unsigned char)line[i + n] & 0xC0) == 0x80) ++n;
+                    if (x >= 0) put(s.x + x, y, s.w - x, line.substr(i, n), ink);
+                    x += std::max(0, wide(line.substr(i, n)));
+                    i += n;
+                }
+                break;
+            }
             case Item::Big: big(s, y, t, lit); break;
             case Item::Button: {
                 put(s.x, y, s.w, (here ? "\xE2\x96\xBA " : "  ") + t + std::string(20, ' '), here ? lit : face);
@@ -730,7 +797,7 @@ private:
                 line.put(app.values[it.name].text());
                 if (here && typed.text == line.text) line.caret = typed.caret;
                 const int fx = s.x + wide(label), fw = std::min(s.w - wide(label), size.x - fx);
-                const TColorAttr box = app.coloured ? both(app.scheme.field) : this->face;
+                const TColorAttr box = over(app.coloured ? both(app.scheme.field) : this->face, it.colour);
                 TColorAttr caret = box; caret.setForeground(box.getBackground()); caret.setBackground(box.getForeground());
                 if (fw > 1 && fx >= 0) line.draw(&cells[(size_t)y * size.x + fx], fw, box, app.coloured ? caret : this->lit, here);
                 break;
@@ -741,9 +808,9 @@ private:
                 const int first = from(l, s.h);
                 for (int k = 0; k < s.h && first + k < (int)l.items.size(); ++k) {
                     const size_t n = (size_t)(first + k);
-                    const bool on = l.at == (int)n && (here || (app.coloured && !it.act.empty()));
+                    const bool on = l.at == (int)n && (here || (app.coloured && chosen(it)));
                     if (on) put(s.x, y + k, s.w, std::string(s.w, ' '), face);
-                    put(s.x, y + k, s.w, std::string(l.ticked[n] ? " \xE2\x88\x9A " : " \xC2\xB7 ") + l.items[n], on ? face : l.ticked[n] ? dim : ink);
+                    put(s.x, y + k, s.w, std::string(l.ticked[n] ? " \xE2\x88\x9A " : " \xC2\xB7 ") + trimmed(l.items[n].substr(0, l.items[n].find(" | "))), on ? face : l.ticked[n] ? dim : ink);
                 }
                 if (l.items.empty()) put(s.x, y, s.w, " nothing yet", dim);
                 break;
@@ -801,10 +868,12 @@ private:
         if (me >= 0) one(m.things[(size_t)me].x, m.things[(size_t)me].y, "@", true);
     }
 
-    void big(const Spot& s, int y, const std::string& t, TColorAttr lit) {
+    void big(const Spot& s, int y, std::string t, TColorAttr lit) {
+        const std::string plain = t;
+        for (size_t p; (p = t.find("\xC2\xB0")) != std::string::npos;) t.replace(p, 2, "^");        // degrees
         bool known = (int)t.size() * 4 - 1 <= s.w;
         for (char c : t) known = known && large(c);
-        if (!known) { put(s.x + std::max(0, (s.w - wide(t)) / 2), y + 1, s.w, t, lit); return; }
+        if (!known) { put(s.x + std::max(0, (s.w - wide(plain)) / 2), y + 1, s.w, plain, lit); return; }
         int x = s.x + (s.w - ((int)t.size() * 4 - 1)) / 2;
         for (char c : t) {
             const char* g = large(c);
@@ -850,6 +919,7 @@ std::string openText(TWwdosApp& app, const std::string& name, const std::string&
     App look;
     const std::string err = look.parse(text);
     if (!err.empty()) return "err " + err;
+    if (look.whole) { look.width = std::min(160, TProgram::deskTop->size.x - 2); look.height = TProgram::deskTop->size.y; }
     auto* w = new TAppWindow(given ? r : TRect(0, 0, look.width + 2, 12), name);
     w->view->load(text);
     w->dress();
@@ -1081,6 +1151,19 @@ KV keep(TWindow* w) {
 }  // namespace
 
 bool deskapp::shelved(const std::string& name, std::string& text) { return !name.empty() && g_apps.read(name, text); }
+
+namespace deskapp {
+// The program in front has first call on the keys it named; the desk's own come after.
+bool takesKey(TEvent& ev) {
+    auto* w = ev.what == evKeyDown ? dynamic_cast<TAppWindow*>(TProgram::deskTop->current) : nullptr;
+    if (!w || TProgram::application->current != TProgram::deskTop) return false;
+    const int k = ev.keyDown.keyCode;
+    if (k < kbF1 || k > kbF10) return false;
+    const std::string name = "f" + std::to_string((k - kbF1) / 0x100 + 1);
+    for (const auto& key : w->view->app.keys) if (key.key == name) { w->view->pressKey(key.act); return true; }
+    return false;
+}
+}  // namespace deskapp
 
 WW_DESK_FEATURE(desk_app) {
     f.commands = {

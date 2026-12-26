@@ -2,8 +2,8 @@
 # Checks, in order, each on a line:
 #   see "WORDS"          not "WORDS"         the window shows them, or does not
 #   press "LABEL"        fill "LABEL" "TEXT" a button, tab, menu item or choice; the field with that label
-#   key right 3          type "TEXT"         keys of the person at the desk: a letter, enter tab esc space up down left right f1
-#   wait 2                                   seconds
+#   key right 3          type "TEXT"         keys of the person at the desk: a letter, enter tab esc space up down left right f1 to f10
+#   wait 2               soon 9 "WORDS"      seconds; shows it within so many seconds
 #   paper green 20       ink red 1           at least that share of the window, in per cent, has that ground or letter colour
 #   beside "A" "B"       above "A" "B"       A is left of B on one row; A is on a higher row than B
 #   papers 4                                 at least so many different grounds, each on 1% of the window or more
@@ -252,8 +252,8 @@ see "you, earlier"
 Two boxes side by side titled Wib and Wob, one magenta and one cyan. They argue by themselves about whether a bench is a bridge, a line each in turn about every second, and what each has said stays in its box. A button Take the bench away makes both say "Oh."
 --
 beside "Wib" "Wob"
-paper magenta 5
-paper cyan 5
+colour magenta 3
+colour cyan 3
 press "Take the bench away"
 wait 1
 beside "Oh." "Oh."

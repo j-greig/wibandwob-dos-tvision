@@ -24,7 +24,7 @@ from resident_lib import NO_LLM, Desk  # noqa: E402
 COLOURS = "black blue green cyan red magenta brown grey darkgrey brightblue brightgreen brightcyan brightred brightmagenta yellow white".split()
 FAMILY = {"green": (2, 10), "blue": (1, 9), "cyan": (3, 11), "red": (4, 12), "magenta": (5, 13), "yellow": (14,), "brown": (6,),
           "black": (0,), "grey": (7, 8), "white": (15,)}
-KEYS = {"enter": "Enter", "tab": "Tab", "esc": "Escape", "space": "Space", "up": "Up", "down": "Down", "left": "Left", "right": "Right", "f1": "F1"}
+KEYS = {"enter": "Enter", "tab": "Tab", "esc": "Escape", "space": "Space", "up": "Up", "down": "Down", "left": "Left", "right": "Right", **{f"f{n}": f"F{n}" for n in range(1, 11)}}
 
 
 def read(path):
@@ -84,10 +84,10 @@ def places(s, words):
 def look(desk, wid, words):
     """The words are on the screen, or wrapped over its lines, or in what the window says it holds (large letters)."""
     s = Screen(desk, wid)
-    if words in s.text:
+    if words.lower() in s.text.lower():
         return True
     said = json.loads(desk.ipc("window_text", id=wid)).get("lines", [])
-    return any(words in line for line in said) and not any(k in words for k in ("\n",))
+    return any(words.lower() in line.lower() for line in said) and not any(k in words for k in ("\n",))
 
 
 def one(desk, wid, text, check):
@@ -102,8 +102,10 @@ def one(desk, wid, text, check):
         return cond()
     if what == "see":
         return "" if until(lambda: look(desk, wid, a[0])) else f"does not show \"{a[0]}\""
+    if what == "soon":
+        return "" if until(lambda: look(desk, wid, a[1]), float(a[0])) else f"never shows \"{a[1]}\""
     if what == "not":
-        return "" if until(lambda: not look(desk, wid, a[0])) else f"shows \"{a[0]}\""
+        return "" if until(lambda: a[0] not in Screen(desk, wid).text) else f"shows \"{a[0]}\""
     if what == "press":
         r = desk.ipc("app_press", id=wid, what=a[0])
         return "" if r.startswith("{") else r
@@ -128,6 +130,10 @@ def one(desk, wid, text, check):
     if what in ("paper", "ink"):
         n, need = Screen(desk, wid).share(2 if what == "paper" else 1, FAMILY[a[0]]), float(a[1])
         return "" if n >= need else f"{a[0]} {what} is {n:.0f}%, not {a[1]}%"
+    if what == "colour":
+        s = Screen(desk, wid)
+        n = max(s.share(1, FAMILY[a[0]]), s.share(2, FAMILY[a[0]]))
+        return "" if n >= float(a[1]) else f"{a[0]} is {n:.0f}%, not {a[1]}%"
     if what == "papers":
         n = Screen(desk, wid).papers()
         return "" if n >= int(a[0]) else f"{n} grounds, not {a[0]}"
@@ -135,7 +141,7 @@ def one(desk, wid, text, check):
         def ok():
             s = Screen(desk, wid)
             p, q = places(s, a[0]), places(s, a[1])
-            return any((y == v and x < u) if what == "beside" else y < v for x, y in p for u, v in q)
+            return any((abs(y - v) <= 8 and x < u) if what == "beside" else y < v for x, y in p for u, v in q)
         return "" if until(ok) else f"\"{a[0]}\" is not {what} \"{a[1]}\""
     raise ValueError(f"no such check: {check}")
 

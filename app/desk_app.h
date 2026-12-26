@@ -26,6 +26,8 @@
 
 #include "command_scope.h"
 
+struct TEvent;
+
 namespace deskapp {
 
 struct Value {
@@ -41,13 +43,13 @@ struct Value {
     bool yes() const { return isNumber ? n != 0 : !s.empty() && s != "0"; }
 };
 
-struct List { std::vector<std::string> items; std::vector<bool> ticked; int at = 0; };
+struct List { std::vector<std::string> items; std::vector<bool> ticked; int at = 0;  bool head = false; };
 
 struct Ink { int ink = -1, paper = -1; };                    // EGA 0-15; -1 is what is around it
 
 struct Item {                                                 // something in the window; the ones in a block come after it
     enum Kind { Text, Big, Field, Button, Check, Meter, Show, Art, Line, Gap,
-                Row, Box, If, Head, Foot, Menu, Entry, Tabs, Choice, Table, Chart, Place } kind;
+                Row, Box, If, Head, Foot, Menu, Entry, Tabs, Choice, Table, Chart, Feed, Ticker, Place } kind;
     std::string text;                                         // its words, with {expressions} in them
     std::string name;                                         // the value, list or map it shows
     std::string a, b;                                         // a meter's expressions; a = an If's condition
@@ -57,10 +59,13 @@ struct Item {                                                 // something in th
     int up = -1;                                              // the block it is in, or -1 for the window
     bool centred = false;                                     // its words are
     Ink colour;
+    std::string colourBy;                                     // or an expression that says which
+    std::map<std::string, Ink> dyes;                          // of single letters of a drawing
     std::vector<int> widths;                                  // of what is in a Row; 0 shares what is left
     std::vector<std::string> options;                         // of Tabs and Choice; the headings of a Table
     bool placed = false, middle = false;                      // `at X Y`, `at centre`: over the rest, not in the flow
     int px = 0, py = 0, pw = 0, ph = 0;
+    std::string pxBy, pyBy;                                   // expressions for them
 
     bool block() const { return kind == Row || kind == Box || kind == If || kind == Menu; }
     bool holds() const {                                      // it can have the focus
@@ -73,12 +78,14 @@ struct Tile {
     std::string glyph;                                        // "" is the letter itself
     Ink colour;
     bool solid = false, take = false, push = false;
-    enum Way { Still, Wander, Chase, Flee } way = Still;
+    enum Course { Fly, Roll, Pace } course = Fly;             // at the end of its line: gone, in again at the other side, back
+    bool sideways = false;                                    // the player walks left and right only
+    enum Way { Still, Wander, Chase, Flee, Left, Right, Up, Down } way = Still;
     double seconds = 0.5;                                     // between steps
     std::string act;
     int line = 0;
 };
-struct Thing { std::string tile; int x = 0, y = 0; double next = 0, spoke = 0; };
+struct Thing { std::string tile; int x = 0, y = 0; double next = 0, spoke = 0; int turn = 1; };
 struct Map {
     int w = 0, h = 0;
     std::string floor = " ";
@@ -108,8 +115,10 @@ public:
     std::string source, title, about, by, from;               // from: the desk or visitor it came from, "" for one made here
     bool coloured = false;                                    // it has a scheme; without one it looks like the desk
     Scheme scheme;
+    std::string schemeBy, groundBy;                           // expressions for the colours of the window and its ground
     std::string ground;                                       // what the window is filled with, "" is nothing
     Ink groundInk;
+    bool whole = false;                                       // as wide and tall as the desk
     int width = 40, height = 0;                               // height 0: as much as it holds
     ww::Scopes can;                                           // what its label asks for
     std::vector<Item> items;
@@ -122,12 +131,15 @@ public:
     std::map<std::string, List> lists;
     std::map<std::string, Map> maps;
     std::map<std::string, Tile> tiles;
+    std::map<std::string, std::string> deeds;                 // `do NAME : ACTIONS`
+    std::string wanted;                                       // what `focus NAME` asked for, until the window has done it
     std::string saying;                                       // what `say` said last, until a key
 
     bool shown(int item) const;                               // none of the blocks it is in is an If that is false
     const Tile& tile(const std::string& t) const;
     // The player of a map takes a step. False when there is no player in it.
     bool walk(const std::string& map, int dx, int dy);
+    void fresh();                                             // colours and places that expressions say
     std::string pressed(int item, const std::string& option); // one of its options was
 
     // What the values and lists that are kept hold, as text; and back. Only names the app has are taken.
@@ -157,16 +169,25 @@ private:
     std::string parseMap(const std::string& name, const std::vector<std::string>& rows, int line);
     std::string mapAct(const std::string& what, const std::string& rest, bool* handled);
     bool creep(double now);                                   // what walks by itself
-    void touch(const std::string& map, int thing);            // it met the player
+    bool fly(const std::string& map, size_t thing, double now);   // one that goes on in a line; false when it is gone
+    bool roll(const std::string& map, size_t thing);
+    void touch(const std::string& map, int thing, const std::string& by);            // it met the player
     struct Later { double at; std::string act; };
     std::vector<Later> later;                                 // `after 2 ...`
     double at = 0;                                            // when the last tick was
+    std::map<std::string, Value> firstValues;                 // for `restart`
+    std::map<std::string, List> firstLists;
+    int deedsDeep = 0;
+    std::string floorAt(const Map& m, int x, int y) const;
+    std::map<std::string, Map> firstMaps;                     // as they were written, for `reset`
     std::map<std::string, std::string> written;               // name -> how the app sets it at first
     friend struct Reader;
 };
 
 // The same text with its `from` line set (or taken out when it is empty): done to an app that arrives.
+std::vector<std::string> argsOf(const std::string& s);         // "!" x(sky) y(sky) - 1  is three
 std::string language();                                       // how an app is written, for whoever writes one
+bool takesKey(TEvent& ev);                                    // the app in front has named this F key; it is done
 std::string withFrom(const std::string& text, const std::string& from);
 bool shelved(const std::string& name, std::string& text);      // an app of this desk's shelf, by the name it has there
 
