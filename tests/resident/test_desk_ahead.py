@@ -26,7 +26,8 @@ def frame(d, cmd="desk_frame", **kv):
     data = open(path, "rb").read()
     os.unlink(path)
     w, h = struct.unpack("<ii", data[:8])
-    return [[data[8 + 8 * (y * w + x):][:6] for x in range(w)] for y in range(h)]
+    lamp = h - 1        # the API lamp in the status line is on real time
+    return [[b"" if y == lamp else data[8 + 8 * (y * w + x):][:6] for x in range(w)] for y in range(h)]
 
 
 def patch(f, x, y, w, h):
@@ -41,7 +42,7 @@ def children(d):
     family = {pid}
     for _ in range(4):
         family |= {r[0] for r in rows if r[1] in family}
-    return [r for r in rows if r[0] in family and r[3] == "wwdos"]
+    return sorted(r[0] for r in rows if r[0] in family and r[3] == "wwdos")
 
 
 def stepped():
@@ -56,7 +57,8 @@ def stepped():
         told = frame(d, "desk_ahead", ms=4000)
         now = frame(d)
         assert told != now
-        assert frame(d) == now, "looking changed the desk"
+        again = frame(d)
+        assert again == now, f"looking changed the desk: {[(x, y, now[y][x], again[y][x]) for y in range(40) for x in range(120) if now[y][x] != again[y][x]][:5]}"
         d.ipc("desk_step", ms=4000)
         came = frame(d)
         wrong = [(x, y) for y in range(40) for x in range(120) if told[y][x] != came[y][x]]
@@ -67,7 +69,7 @@ def stepped():
         at = dict(x=40, y=8, w=40, h=16)
         pane = d.j("open_ahead", s=2, **at)["id"]
         d.ipc("desk_step", ms=40)
-        assert d.j("ahead_state")["copies"] == [{"s": 2, "ahead_ms": 2000, "shown": True}], d.j("ahead_state")
+        assert d.j("ahead_state")["copies"] == [{"s": 2, "ahead_ms": 2000, "shown": True}], "not two seconds ahead"
         for _ in range(10):
             d.ipc("desk_step", ms=40)
         told = patch(frame(d), **at)
@@ -125,7 +127,7 @@ def live():
         d.ipc("open_terminal", x=0, y=20, w=50, h=15, exec="sh -c 'for i in 1 2 3 4 5 6 7 8; do echo word$i; sleep 0.3; done; sleep 30'")
         d.ipc("sprite", name="w", text="@@@", x=0, y=10, to_x=110, to_y=10, ms=11000, air=2, win="")
         d.ipc("open_ahead", s=3, x=60, y=2, w=30, h=16)
-        assert wait(lambda: any(c["shown"] for c in d.j("ahead_state")["copies"]), 8), d.j("ahead_state")
+        assert wait(lambda: any(c["shown"] for c in d.j("ahead_state")["copies"]), 8), "not two seconds ahead"
         assert wait(lambda: "@@@" in d.screen()[11][61:89], 6), "\n".join(d.screen())
         x = [s for s in d.j("sprite_state")["sprites"] if s["name"] == "w"][0]["x"]
         assert x < 58, f"the walker is at {x} and was to be seen before it came"

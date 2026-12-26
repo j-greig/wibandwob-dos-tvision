@@ -49,7 +49,10 @@ using Real = std::chrono::steady_clock;
 static_assert(std::is_trivially_copyable<TScreenCell>::value, "a copy hands its screen over as bytes");
 
 const int kMostS = 120, kMostCopies = 4;
-const int kPatienceMs = 15000;      // a copy that has not answered by then is stuck
+// A copy is made of one thread. If another one held a lock at that moment (a terminal in mid-word), the lock is never
+// given back in the copy and it stands still for ever. So nobody waits long, and another copy is made.
+const int kPatienceMs = 1000;       // and an eighth of the time it was asked to live through
+const int kTries = 3;
 const int kAgainMs = 200;           // a desk where much is done does not make a new copy for each of it
 const int kFreshMs = 10000;         // terminals and other desks go their own way, so a copy is not kept for ever
 
@@ -117,6 +120,7 @@ public:
         const Ask a = {std::max(0.0, until - at)};
         if (shown && a.ms < 1e-3) return;
         at += a.ms;
+        patience = kPatienceMs + (int)(a.ms / 8);
         if (write(line, &a, sizeof a) != (ssize_t)sizeof a) { end(); return; }
         asked = realMs();
     }
@@ -126,8 +130,8 @@ public:
         Answer r;
         struct pollfd p = {line, POLLIN, 0};
         int n;
-        do n = poll(&p, 1, wait ? kPatienceMs : 0); while (n < 0 && errno == EINTR);
-        if (n == 0 && !wait && realMs() - asked < kPatienceMs) return false;
+        do n = poll(&p, 1, wait ? patience : 0); while (n < 0 && errno == EINTR);
+        if (n == 0 && !wait && realMs() - asked < patience) return false;
         asked = 0;
         if (n <= 0 || read(line, &r, sizeof r) != (ssize_t)sizeof r || r.w != w || r.h != h) { end(); return false; }
         return shown = true;
@@ -180,6 +184,7 @@ private:
 
     pid_t pid = 0;
     int line = -1;
+    int patience = kPatienceMs;
     size_t bytes = 0;
     double born, asked = 0;
 };
@@ -280,8 +285,14 @@ void follow(TWwdosApp& app, bool stepped) {
             if (n->look(false)) { c = std::move(n); show(s); }
             else if (!n->good()) n.reset();
         }
+        if (stepped) c->look(true);             // it may still be on its way to an earlier moment
         c->go(until);
         if (c->look(stepped)) show(s);
+        for (int i = 1; stepped && !c->good() && i < kTries; ++i) {
+            c.reset(new Copy(app, hidePanes));
+            c->go(until);
+            if (c->look(true)) show(s);
+        }
     }
     for (auto i = next.begin(); i != next.end();) i = std::find(want.begin(), want.end(), i->first) == want.end() ? next.erase(i) : std::next(i);
 }
@@ -349,10 +360,15 @@ std::string ahead(TWwdosApp& app, const KV& kv) {
         if (m == MAP_FAILED) return "err no memory for a copy";
         g_said = (char*)m;
     }
-    g_said[0] = 0;
-    Copy c(app, tryLine);
-    c.go(nowMs() + ms);
-    if (!c.look(true)) return "err the copy did not get there";
+    std::unique_ptr<Copy> made;
+    for (int i = 0; i < kTries && !(made && made->shown); ++i) {
+        g_said[0] = 0;
+        made.reset(new Copy(app, tryLine));
+        made->go(nowMs() + ms);
+        made->look(true);
+    }
+    if (!made->shown) return "err the copy did not get there";
+    const Copy& c = *made;
     std::ostringstream o;
     o << "{\"ok\":true,\"ms\":" << ms;
     if (!g_try.empty()) o << ",\"said\":" << json_quote(g_said);
@@ -432,6 +448,6 @@ WW_DESK_FEATURE(desk_ahead) {
     f.start = [](TWwdosApp&) { ww::afterStep = [](TWwdosApp& app) { follow(app, true); }; resident::onCommandRan(commandRan);
                                sprites::covers = [](TWindow* w) { return pane(w) != nullptr; }; };
     f.stop = [](TWwdosApp&) { g_copies.clear(); };
-    f.menu = {{"~T~en seconds from now", "open_ahead"}};
+    f.menu = {{"Ten seconds from now", "open_ahead"}};
     f.windowTypes = {{"ahead", spawn, [](TWindow* w) { return pane(w) != nullptr; }, nullptr, 50, 20}};
 }

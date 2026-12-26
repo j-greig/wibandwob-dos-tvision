@@ -14,7 +14,7 @@ set(WWDOS_SOURCES
     command_registry.cpp
     desk_feature.cpp
     desk_clock.cpp
-    desk_glide.cpp
+    desk_clock_commands.cpp
     resident_input.cpp
     resident_senses.cpp
     resident_acts.cpp
@@ -127,6 +127,7 @@ set(WWDOS_SOURCES
     carry_country.cpp
     dive.cpp
     still.cpp
+    downstairs.cpp
     when_place.cpp
     when_window.cpp
     warm_spot.cpp
@@ -167,6 +168,7 @@ set(WWDOS_SOURCES
     removals/house.cpp
     removals/draw.cpp
     removals/rooms.cpp
+    desk_glide.cpp
     desk_ahead.cpp
 )
 

@@ -15,6 +15,7 @@
 #include <tvision/tv.h>
 
 #include "command_params.h"
+#include "desk_clock.h"
 #include "core/json_utils.h"
 #include "desk_app.h"
 #include "desk_feature.h"
@@ -46,7 +47,7 @@ const size_t kMostBody = 8000;          // letters of an app that crosses
 const int kMostW = 40, kMostH = 12;     // cells of a drawing that arrives
 const double kFall = 45, kGrow = 900;   // milliseconds for a cell, a row and a stage
 
-double nowMs() { return (double)resident::actsClockMs(); }
+double nowMs() { return ww::deskMillis(); }
 
 // ---------------------------------------------------------------- what there is
 

@@ -50,6 +50,15 @@ def slow():
     """At a quarter of the pace a two second walk takes eight."""
     d = Desk(f"slow{os.getpid()}", env=NO_LLM).start()
     try:
+        d.ipc("desk_clock", rate="0")
+        ms = d.j("desk_clock")["ms"]
+        d.ipc("desk_clock", catch=600, over=300)
+        d.ipc("desk_step", ms=200)
+        assert abs(d.j("desk_clock")["ms"] - ms - 600) <= 2, "it gains two for each one"
+        assert abs(d.j("desk_clock")["catching"] - 200) <= 2
+        d.ipc("desk_step", ms=400)
+        assert abs(d.j("desk_clock")["ms"] - ms - 1200) <= 2, "and then goes at its own pace"
+        assert d.ipc("desk_clock", catch=-500, over=400).startswith("err")
         d.ipc("desk_clock", rate="0.25")
         d.ipc("sprite", name="w", text="x", x=0, y=3, to_x=100, to_y=3, ms=2000, air=2, win="")
         time.sleep(2.0)

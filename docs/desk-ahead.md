@@ -19,7 +19,7 @@ Tools menu: "Ten seconds from now".
 - Everything the desk will do by itself: glides, sprites, weather, timers, tapes, chance, and what `later` has planned.
 - Not what somebody has yet to do, what a program in a terminal will print, or what a model will say.
 - The copy has no terminal, sockets or files, so nothing it does gets out: no sound, no writing, no answers.
-- It has one thread. Work that another thread does stops there.
+- It has one thread. Work that another thread does stops there, and a lock that one held stays shut: a copy that does not answer in about a second is thrown away and another is made.
 - A command that changes something, a key or a click ends the copies; the next picture comes from new ones.
 - At most four distances at once. Each is one process.
 
