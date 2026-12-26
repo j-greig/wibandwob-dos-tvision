@@ -4,6 +4,7 @@
 //   open_cells path= [title= x= y= w= h=]     a window that shows the cells in a file
 //   cells_show                                every such window reads its file again
 //   desk_frame file=                          writes what the desk shows, now, to a file
+//   desk_cells path=                          the bare desktop behind every window shows the cells in a file; no path: as it was
 //
 // Both files are the same: two 32-bit numbers, wide and high, then 8 bytes a cell, row by row: the character (32 bits),
 // its ink and its paper (8 bits each, EGA 0-15), and 16 bits of nothing. A character of 0 is the right half of a wide one.
@@ -13,12 +14,14 @@
 #define Uses_TDeskTop
 #define Uses_TScreen
 #define Uses_TColorAttr
+#define Uses_TText
 #include "art_view.h"
 
 #include "command_params.h"
 #include "desk_feature.h"
 #include "ega_theme.h"
 #include "screen_text.h"
+#include "wibwob_background.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -130,11 +133,38 @@ std::string frame(const std::string& path) {
     return std::fclose(f) == 0 && ok ? "ok" : "err cannot write " + path;
 }
 
+// The bare desktop: a picture from a file, over whatever the desktop would have drawn there.
+Picture g_ground;
+bool (*g_floorBefore)(int, TScreenCell*, int) = nullptr;
+
+bool paintGround(int y, TScreenCell* row, int width) {
+    if (g_ground.cells.empty()) return g_floorBefore && g_floorBefore(y, row, width);
+    for (int x = 0; x < width; ++x) {
+        const FileCell c = x < g_ground.w && y < g_ground.h ? g_ground.cells[(size_t)y * g_ground.w + x] : FileCell{' ', 7, 0, 0};
+        row[x] = TScreenCell {};
+        TText::drawStr(TSpan<TScreenCell>(&row[x], 1), 0, utf8(c.glyph ? c.glyph : ' '), 0, TColorAttr(TColorBIOS(c.ink & 15), TColorBIOS(c.paper & 15)));
+    }
+    return true;
+}
+
+std::string ground(const std::string& path) {
+    Picture p;
+    if (!path.empty() && !readCells(path, p)) return "err path is a file of cells that can be read";
+    g_ground = std::move(p);
+    if (TWibWobBackground::floor != paintGround) {
+        g_floorBefore = TWibWobBackground::floor;
+        TWibWobBackground::floor = paintGround;
+    }
+    TProgram::deskTop->background->drawView();
+    return "ok";
+}
+
 std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* handled) {
     *handled = true;
     if (name == "open_cells") { const char* err = spawn(app, kv); return err ? err : "ok"; }
     if (name == "cells_show") { TProgram::deskTop->forEach(showOne, nullptr); return "ok"; }
     if (name == "desk_frame") return frame(Params(kv).str("file"));
+    if (name == "desk_cells") return ground(Params(kv).str("path"));
     *handled = false;
     return "";
 }
@@ -146,6 +176,7 @@ WW_DESK_FEATURE(cells_window) {
         {"open_cells", "Open a window that shows a file of cells another program writes: path= [title= x= y= w= h=]", false},
         {"cells_show", "Every window of cells reads its file again", false},
         {"desk_frame", "Write what the desk shows now, sprites and layers included, as a file of cells: file=", false},
+        {"desk_cells", "The bare desktop behind the windows shows a file of cells: path= (no path: as it was)", false},
     };
     f.exec = exec;
     f.says = [](const std::string&, const KV&) { return std::string(); };

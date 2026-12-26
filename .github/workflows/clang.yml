@@ -1,0 +1,23 @@
+# The Mac and the browser build with clang, the cloud machines with gcc: this says so when a change only suits gcc.
+name: clang
+on:
+  pull_request:
+    paths: ['app/**', 'CMakeLists.txt', '.github/workflows/clang.yml']
+  push:
+    branches: [main]
+    paths: ['app/**', 'CMakeLists.txt']
+concurrency:
+  group: clang-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  compiles:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -y -q clang libncurses-dev libssl-dev
+      - run: git submodule update --init --depth 1 vendor/tvision vendor/tvterm vendor/MicropolisCore && git -C vendor/tvterm submodule update --init --recursive --depth 1
+      - run: CC=clang CXX=clang++ cmake -B build-clang -S . -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build-clang --target wwdos -j4

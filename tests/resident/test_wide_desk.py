@@ -36,6 +36,11 @@ def main():
         assert not (ch[1:89] == ord("a")).any(), "nothing left behind"
         desk.show({"a": Pane(200, 60, None, "one", "blue")})
         assert not (desk.frame()[0][8:20, 20:52] == ord("b")).any(), "closed"
+
+        desk.ground(picture(320, 88, "g"))
+        ch, ink, _ = desk.frame()
+        assert (ch[1:60] == ord("g")).all() and ink[5, 7] == 8, "the bare desktop shows the file"
+        assert (ch[62:74, 201:241] == ord("c")).all(), "behind the windows"
     finally:
         desk.close()
     print("wide desk: ok")
