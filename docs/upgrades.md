@@ -75,10 +75,29 @@ invented; the set's own art and order are wib&wob's.
 | 5 | jobs at night, your own check among them, and a changelog when you come back (`docs/night-shift.md`) | `open_night`, A, *a game about a moth*; `night action=now` does the night at once | `tests/resident/test_night_shift.py` |
 | 6 | F9 finds anything in plain words; `tidy` puts old things away and never deletes (`docs/find.md`) | F9, *the list with the snail* | `tests/resident/test_find.py` |
 | 7 | a door for other people's agents: passes with leave to look, note, use the desk or make sound, limits, a log, HTTP and MCP (`docs/agent-api.md`) | `python tools/api_server/visitors.py pass new kim --may look,note`, then `serve` | `tests/api/test_visitors.py` |
-| 8 | a desk that hears of what happens elsewhere, and a house of twelve rooms with one cat in it (`docs/sources.md`, `docs/house.md`) | `node tools/gap/source.mjs --house invented --once SOCKET`, `open_house`, `house_clock pace=60` | `contracts/` `npm test`, `tests/gap/sources.test.mjs`, `house.py` |
+| 8 | a desk that hears of what happens elsewhere, and a house of twelve rooms with one cat in it (`docs/sources.md`, `docs/house.md`) | see To film, below | `contracts/` `npm test`, `tests/gap/sources.test.mjs`, `house.py` |
 
 Along the way: one dispatcher for every command line; one table of what a command reaches; `send_text` now writes in the window it is told to (it wrote in
 the front one whatever `id=` said); no two items of Desk things have one letter.
+
+## To film
+
+Start the desk with `WWDOS_BOOT=0 WWDOS_SLEEP_MS=0 WWDOS_WARM=0`, so nothing opens by itself. Tried at 80x50 (one portrait screen) and 192x54 (16:9).
+`SOCKET` is the desk's own, `/tmp/wibwob_NAME.sock`; a command goes to it with `tools/api_server` or any script that writes a line.
+
+- **Ask**: F9, type *open a cube on the left and a torus on the right*, Enter. The best single shot: a sentence, then the desk does it.
+- **App**: `new_app about="a timer for tea, 4 minutes"`. Press Y or N on the line at the bottom, which asks if it may make a sound.
+- **Tape**: `tape action=start called=show`, do things, `tape action=stop`, `open_tape called=show`, Space. F goes on from that second.
+- **Night**: `open_night`, A, an idea, Enter, then `night action=now`.
+- **House, all lit**, a day in 24 minutes:
+
+      node tools/gap/source.mjs --house invented --start 1766700000 --once SOCKET
+      open_house
+      house_clock at=1766745000 pace=60
+
+  To film the twelve being lit one after another, set `at=1766700000 pace=600`: a room every six seconds. `across=12` makes a street. `house_radio on=1` for the tune.
+- **Two desks**: `node tools/gap/join.mjs new HOST` in one, the link in the other, then `thing_make kind=seed` and `thing_send to=right`.
+- **To a file**: `desk_record` (`app/README.md`), or a tape, which is an asciinema cast.
 
 ## Parked
 

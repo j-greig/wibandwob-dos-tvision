@@ -288,6 +288,10 @@ std::string state() {
 }
 
 std::string clock(const Params& p) {
+    for (const char* k : {"at", "pace"}) {
+        const std::string v = p.str(k);
+        if (v.find_first_not_of("0123456789.") != std::string::npos) return std::string("err ") + k + " is a number: at=<seconds since 1970> pace=<times as fast>";
+    }
     if (p.on("now")) { g_clock.set = false; g_clock.pace = 1; return "ok"; }
     const double t = time(), pace = p.has("pace") ? std::atof(p.str("pace").c_str()) : g_clock.pace;
     if (!(pace >= 0 && pace <= 3600)) return "err pace is 0 to 3600";

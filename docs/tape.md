@@ -4,7 +4,7 @@ A tape is the desk remembered: every screen, every command with who ran it, and 
 You can scrub it, step from act to act, go back to any moment and carry on from there, or send it to somebody who
 says "it did not do that here".
 
-    Tools > Record on/off                 or   tape action=start called="the bug"
+    Tools > Desk things > Record                 or   tape action=start called="the bug"
     tape action=mark text="here it goes wrong"
     tape action=stop
     open_tape called="the bug"            the window; without called=, the newest

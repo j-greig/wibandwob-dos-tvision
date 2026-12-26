@@ -71,6 +71,7 @@ def main():
         check(json.loads(a.ipc("outside_state"))["sources"][0]["n"] == n, "told twice, heard once")
 
         # Pictures: a room by itself, and what each of its bytes does.
+        check(a.ipc("house_clock", at="22:00").startswith("err"), "a clock time is refused, not read as 22 seconds past 1970")
         a.ipc("house_clock", at=START + 41000)
         a.ipc("open_house_room", n=state(a)["cat"], x=0, y=0, w=40, h=14)
         time.sleep(.3)
