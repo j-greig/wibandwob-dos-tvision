@@ -113,6 +113,12 @@ void TWibWobBackground::handleEvent(TEvent& event)
 bool (*TWibWobBackground::floor)(int, TScreenCell*, int) = nullptr;
 void (*TWibWobBackground::over)(int, TScreenCell*, int) = nullptr;
 
+void TWibWobBackground::rowOf(int y, TScreenCell* row, int width) const
+{
+    if (floor && floor(y, row, width)) return;
+    for (int x = 0; x < width; ++x) { row[x].character = (uchar) pattern; row[x].attribute = baseAttr(); }
+}
+
 void TWibWobBackground::draw()
 {
     if (!floor && !over) {
@@ -123,7 +129,7 @@ void TWibWobBackground::draw()
     }
     std::vector<TScreenCell> row(size.x);
     for (int y = 0; y < size.y; ++y) {
-        if (!floor || !floor(y, row.data(), size.x)) for (auto& c : row) { c.character = (uchar) pattern; c.attribute = baseAttr(); }
+        rowOf(y, row.data(), size.x);
         if (over) over(y, row.data(), size.x);
         writeBuf(0, y, size.x, 1, row.data());
     }

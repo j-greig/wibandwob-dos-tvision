@@ -10,6 +10,21 @@ A tight string carries. On a slack one the words slide to the lowest place and h
 - On a string: a click plucks it (long is low, slack is dull), the wheel lets it out or takes it in, the right button cuts it, a double click goes along it to the window at its far end.
 - **Follow the string** in the same menu goes from the window in front to the next one, however far away on the desk (`docs/pan-mode.md`), and from the last one back.
 
+## The back of the desk
+
+**Alt-O** (Tools > Desk things > Turn the desk round) turns every window round in its place, from the left to the right. On its back a window shows what is written on its front the wrong way round, a strip of tape with its name in the colour of its front, and its sockets: what comes in on the left, what goes out on the right, and a free one under each. The keys still go to the front window, so you can type and watch it leave from behind.
+
+- Drag from a free `out` socket to another back: a new string. Drag a plug out of an `in` socket and drop it on another back: the same string, with its knots, goes there now. Drop it on nothing: it is gone.
+- A back can be taken anywhere to move it. A string still plucks, reels, cuts and follows as it does in front.
+- Wib and Wob live here: `desk_back walk=wib`, `wob`, `both` or `off`. They go along the strings from window to window, and a string sinks under them.
+- `desk_back on=1|0`, `now=1` for no turning, `desk_back_state`.
+
+## Machines
+
+A TR-808, a tracker or a synth puts what it plays on its strings as it plays it: a drum by its two letters (`bd`), a note as `C-3`. They go three times as fast as words, and the string jumps with each. Knots sort them: `only:bd`. A synth window plays the notes that arrive, with its own patch, so a tracker on a string plays a second voice, later by the length of the string. A slack string holds twelve; what is played after that is let go.
+
+`tools/backs/films.py acid|bleep|chill OUT.mp4` films three desks of 80 x 50 to three kinds of late eighties UK music. The desk plays the notes, and `tools/backs/sound.py` gives them richer voices: a machine is silent until it has a string, and in the first one the slack of a string is the filter.
+
 ## Commands
 
 | command | what |
@@ -31,6 +46,7 @@ A tight string carries. On a slack one the words slide to the lowest place and h
 | text editor, poured text | each line once Enter is pressed; a line changed later, when it has been still for 0.6 s | a new line at the end |
 | terminal | each line that is printed | types the words; Enter only with `run=1` |
 | FIGlet | its text when it changes | the line, in big letters |
+| TR-808, tracker, synth | each beat or note as it is played | a synth plays notes; the other two wear the line as their title |
 | Wib&Wob, Scramble | each message | the line as a question |
 | a window with no words of its own | nothing | wears the line as its title |
 
@@ -50,4 +66,6 @@ A tight string carries. On a slack one the words slide to the lowest place and h
 
 `app/yarn.cpp`: 28 nodes in world cells, a row counting for two columns, moved in steps of a 60th of a second on the desk's clock. It draws through `TWibWobBackground::over`, which runs after whatever painted the floor, so strings lie over the sun or downstairs and show through glass. `DeskFeature::keepDesk` and `openDesk` keep what a saved desk has besides windows.
 
-Test: `tests/resident/test_yarn.py [part ...]` (about 25 s).
+`app/desk_back.cpp` is one view over the whole desk, under menus and dialogs. The windows go on behind it, and their buffers are what it shows. Other code that wants the strings or the sockets: `app/yarn.h`, `app/desk_back.h`.
+
+Tests: `tests/resident/test_yarn.py [part ...]` (about 25 s), `tests/resident/test_desk_back.py [part ...]` (about 20 s).

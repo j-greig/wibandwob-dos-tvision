@@ -44,6 +44,7 @@ public:
     std::string getPresetName() const;
 
     virtual void draw() override;
+    void rowOf(int y, TScreenCell* row, int width) const;     // one row as draw() shows it, without what over adds
     // Draws one row in place of the pattern when it answers true (sun.cpp).
     static bool (*floor)(int y, TScreenCell* row, int width);
     // Then lays something over the finished row, whoever drew it (yarn.cpp).

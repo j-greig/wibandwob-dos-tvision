@@ -14,16 +14,20 @@
 #include "core/json_utils.h"
 #include "describe.h"
 #include "desk_arrange.h"
+#include "desk_back.h"
 #include "desk_clock.h"
 #include "desk_feature.h"
 #include "desk_sprites.h"
 #include "desk_windows.h"
 #include "ega_theme.h"
 #include "pan_mode.h"
+#include "sound/ears.h"
 #include "sound/soft.h"
 #include "sound/sound_host.h"
+#include "sound/stream.h"
 #include "tvterm_view.h"
 #include "wibwob_background.h"
+#include "yarn.h"
 
 #include <algorithm>
 #include <cmath>
@@ -43,6 +47,8 @@ const int kNodes = 28;
 const double kStep = 1 / 60.0;         // seconds in one step of the physics
 const double kGravity = 150;           // columns a second, each second
 const double kPace = 26;               // columns a word goes in a second
+const double kQuick = 85;               // the same for a beat or a note from a machine
+const size_t kMostBeats = 12;          // of those, waiting at one end or hanging
 const double kFallSeconds = 1.3;       // how long what has been cut or let go is still seen
 const size_t kMostWords = 4000;        // waiting at one end; more are let go and counted
 const int kLookMs = 100;               // between looks at what a window says
@@ -57,12 +63,12 @@ struct Node : P { double wasX = 0, wasY = 0; };
 
 // A line on its way: its words share it, and the window at the end gets it when the last of them is there. On a string that
 // runs to the right or down the last word goes first, so what is on the string can be read.
-struct Line { std::string said; std::vector<std::string> words, path; int left = 0; };      // words: those that have come, in their places
+struct Line { std::string said; std::vector<std::string> words, path; int left = 0; bool beat = false; };      // words: those that have come, in their places
 struct Word { std::string text; std::shared_ptr<Line> line; size_t place = 0; double s = 0; size_t knot = 0; };
 struct Fall { std::string text; P at; double vx, vy; int ink; Clock::time_point since; };
 
 enum Side { kLeft, kRight, kTop, kBottom, kFree };
-struct End { std::string id; Side side = kFree; P at; TRect box; bool seen = false; };
+struct End { std::string id; Side side = kFree; P at, front; TRect box; bool seen = false; };
 
 struct Yarn {
     std::string id;
@@ -76,6 +82,7 @@ struct Yarn {
     std::deque<Word> waiting;
     std::deque<Word> on;               // the first of them is the furthest along
     long carried = 0, lost = 0;
+    std::map<int, double> feet;        // who stands on it: by node, how heavy
     double sleepy = 0;                 // seconds without a movement worth drawing
     int cut = -1;                      // it is parted after this node, and falling
     bool heldA = true, heldB = true;
@@ -115,8 +122,8 @@ struct Yarn {
     }
 };
 
-// What a window said when it was last looked at.
-struct Ear { std::vector<std::string> seen, still; Clock::time_point changed; std::deque<std::string> ours; bool begun = false; };
+// What a window said when it was last looked at. A machine is not looked at but heard, up to then.
+struct Ear { std::vector<std::string> seen, still; Clock::time_point changed; std::deque<std::string> ours; bool begun = false; double heard = 0; };
 
 struct Ride { std::string yarn; bool toB = true; P from; Clock::time_point since; double ms = 0; };
 
@@ -129,6 +136,7 @@ struct State {
     int made = 0, inks = 0;
     double due = 0;
     Clock::time_point last, looked;
+    struct { std::string window; P from; TPoint was; } drag;      // a back that is being moved
     P mouse;                           // in the world, as the nodes are
     bool dirty = false;
     sound::SoftVoice voice;
@@ -137,6 +145,7 @@ struct State {
 struct Mark { std::string ch; int ink; };
 std::map<int, std::map<int, Mark>> g_marks;       // desk row, column: what is drawn over the floor
 bool g_drawn = false;
+bool g_backs = false;                 // they are drawn over the backs, where a shade is light and not a floor
 
 TWwdosApp* g_app = nullptr;
 std::string typeOf(const std::string& id) { TWindow* w = arrange::find(id); return w ? arrange::placeOf(w).type : ""; }
@@ -175,6 +184,29 @@ void part(Yarn& y, int where, bool a, bool b) {      // it falls from there, and
     y.heldA = a; y.heldB = b;
     y.cutAt = Clock::now();
     wake(y);
+}
+
+// An end is somewhere else. A new side, or another place on it, is no pull: the slack stays what it was. moved is what
+// tieUp has seen of its two windows.
+void place(Yarn& y, End& e, P at, int moved) {
+    if (at.x == e.at.x && at.y == e.at.y) return;
+    const double was = y.length > 0 ? y.span() : 0;
+    e.at = at;
+    wake(y);
+    if (y.length > 0 && (!(moved & 7) || moved & 8)) y.length += y.span() - was;
+}
+
+// Behind the desk a string goes into a socket. On the way round its end is between the two places.
+void plugIn(const std::vector<Yarn*>& live, std::map<Yarn*, int>& moved) {
+    std::map<std::string, int> outs, ins, out, in;
+    for (Yarn* y : live) { ++outs[y->a.id]; ++ins[y->b.id]; }
+    for (Yarn* y : live) for (End* e : {&y->a, &y->b}) {
+        const bool leaves = e == &y->a;
+        P to;
+        back::socket(e->id, e->box, leaves, leaves ? out[e->id]++ : in[e->id]++, leaves ? outs[e->id] : ins[e->id], to.x, to.y);
+        const double t = smooth(back::turned(e->id));
+        place(*y, *e, {e->front.x + (to.x - e->front.x) * t, e->front.y + (to.y - e->front.y) * t}, moved[y] | (t > 0 && t < 1 ? 8 : 0));
+    }
 }
 
 // Reads where the windows are, spreads the strings along the sides they leave from, and lets a tight one pull.
@@ -220,16 +252,10 @@ void tieUp() {
             for (size_t i = 0; i < v.size(); ++i) v[i].at = std::max(v[i].at, std::max(from + room * (i + 1), i ? v[i - 1].at + room : 0));
             for (size_t i = v.size(); i-- > 0;) v[i].at = std::min(v[i].at, std::min(from + size - room * (v.size() - i), i + 1 < v.size() ? v[i + 1].at - room : 1e9));
         }
-        for (size_t i = 0; i < v.size(); ++i) {
-            const double was = v[i].y->length > 0 ? v[i].y->span() : 0;
-            const P at = spot(v[i].e->box, v[i].e->side, v[i].at);
-            if (at.x == v[i].e->at.x && at.y == v[i].e->at.y) continue;
-            v[i].e->at = at;
-            wake(*v[i].y);
-            // A new side, or another place on it, is no pull: the slack stays what it was.
-            if (v[i].y->length > 0 && (!(moved[v[i].y] & 7) || moved[v[i].y] & 8)) v[i].y->length += v[i].y->span() - was;
-        }
+        if (!back::any()) for (auto& h : v) place(*h.y, *h.e, spot(h.e->box, h.e->side, h.at), moved[h.y]);
+        else for (auto& h : v) h.e->front = spot(h.e->box, h.e->side, h.at);
     }
+    if (back::any()) plugIn(live, moved);
     for (Yarn* y : live) {
         if (y->length <= 0) continue;
         const int m = moved[y];
@@ -255,12 +281,15 @@ void tieUp() {
 // ---------------------------------------------------------------- how it hangs
 
 void swing(Yarn& y) {
-    const double seg = y.length / (kNodes - 1);
+    const double behind = back::any() ? (back::turned(y.a.id) + back::turned(y.b.id)) / 2 : 0;
+    const double seg = (y.length + behind * (3 + y.span() * .1)) / (kNodes - 1);          // a plug has a little to spare
     std::vector<double> light(kNodes, 1);                             // a node with a word on it is heavier
     for (auto& w : y.on) if (w.s > 0) {
         const int i = std::min(kNodes - 1, (int)std::lround(w.s / std::max(.1, seg)));
         light[i] = 1 / (1 / light[i] + y.width(w.text) * .12);
     }
+    for (auto& f : y.feet) light[f.first] = 1 / (1 / light[f.first] + f.second);
+    y.feet.clear();
     auto held = [&](int i) { return (i == 0 && y.heldA) || (i == kNodes - 1 && y.heldB); };
     double most = 0;
     for (int i = 0; i < kNodes; ++i) {
@@ -324,8 +353,10 @@ bool past(const std::string& knot, Word& w) {
     return true;
 }
 
-void send(Yarn& y, const std::string& said, const std::vector<std::string>& path) {
+void send(Yarn& y, const std::string& said, const std::vector<std::string>& path, bool beat = false) {
+    if (beat && y.waiting.size() + (y.taut() ? 0 : y.on.size()) >= kMostBeats) { ++y.lost; return; }
     auto line = std::make_shared<Line>();
+    line->beat = beat;
     line->said = said;
     line->path = path;
     std::vector<Word> words;
@@ -339,12 +370,13 @@ void send(Yarn& y, const std::string& said, const std::vector<std::string>& path
     wake(y);
 }
 // Everything that window said, on to every string that leaves it, except to a window the line has been in.
-void tell(const std::string& id, const std::string& said, std::vector<std::string> path) {
+void tell(const std::string& id, const std::string& said, std::vector<std::string> path, bool beat = false) {
     if (said.find_first_not_of(" \t") == std::string::npos) return;
     path.push_back(id);
-    for (auto& y : g.yarns) if (y.cut < 0 && y.a.id == id && std::find(path.begin(), path.end(), y.b.id) == path.end()) send(y, said, path);
+    for (auto& y : g.yarns) if (y.cut < 0 && y.a.id == id && std::find(path.begin(), path.end(), y.b.id) == path.end()) send(y, said, path, beat);
 }
 
+bool machine(const std::string& type) { return type == "tr808" || type == "tracker" || type == "synth"; }
 bool chat(const std::string& type) { return type == "wibwob" || type == "scramble" || type == "room_chat"; }
 
 std::vector<std::string> textOf(const std::string& id) {
@@ -379,15 +411,24 @@ void arrive(Yarn& y, const Line& line) {
         else run("send_text", {{"id", id}, {"content", put}, {"mode", "append"}});
     } else if (type == "terminal") run("terminal_write", {{"window_id", id}, {"text", text + (y.run ? "\n" : " ")}});
     else if (type == "figlet_text") run("figlet_set_text", {{"id", id}, {"text", text}});
-    else if (type == "wibwob") run("wibwob_ask", {{"text", text}});
+    else if (type == "synth") {
+        for (auto& w : line.words) if (sound::parseNote(w) >= 0) run("synth", {{"action", "note"}, {"id", id}, {"note", w}});
+    } else if (type == "wibwob") run("wibwob_ask", {{"text", text}});
     else if (type == "scramble") run("scramble_say", {{"text", text}});
     else run("window_title", {{"id", id}, {"title", text}});          // it holds no words, so it wears them
-    if (type != "terminal" && !chat(type)) tell(id, text, line.path); // those answer in their own words
+    if (type != "terminal" && type != "synth" && !chat(type)) tell(id, text, line.path, line.beat); // those answer in their own words
+}
+
+// Which of the sockets at that end it is in.
+int plugOf(const Yarn& y, bool out) {
+    int i = 0;
+    for (auto& o : g.yarns) { if (&o == &y) break; if (o.cut < 0 && (out ? o.a.id == y.a.id : o.b.id == y.b.id)) ++i; }
+    return i;
 }
 
 // A word is at the end, or a knot has kept it (then came is false).
 void done(Yarn& y, Word& w, bool came) {
-    if (came) { w.line->words[w.place] = w.text; ++y.carried; }
+    if (came) { w.line->words[w.place] = w.text; ++y.carried; back::lit(y.b.id, false, plugOf(y, false)); }
     else g.falls.push_back({w.text, y.at(w.s), 3, -14, y.ink, Clock::now()});
     if (--w.line->left <= 0) arrive(y, *w.line);
 }
@@ -395,14 +436,14 @@ void done(Yarn& y, Word& w, bool came) {
 void along(Yarn& y, double dt) {
     const double total = y.total(), low = y.lowest();
     const bool runs = y.taut() || low > total - 3;
-    const double pace = kPace * std::min(8.0, 1 + y.waiting.size() / 20.0);
+    const double hurry = std::min(8.0, 1 + y.waiting.size() / 20.0);
     const bool acrossA = y.a.side == kLeft || y.a.side == kRight, acrossB = y.b.side == kLeft || y.b.side == kRight;
     const auto fits = [&](P p, const std::string& w, P q, const std::string& v) {
         return std::floor(p.y / 2) != std::floor(q.y / 2) || std::fabs(p.x - q.x) >= (y.width(w) + y.width(v)) / 2.0 + 1;
     };
     for (size_t i = 0; i < y.on.size(); ++i) {
         Word& w = y.on[i];
-        double to = w.s + pace * dt;
+        double to = w.s + (w.line->beat ? kQuick : kPace) * hurry * dt;
         const double hang = std::max(total * .25, std::min(total * .75, low));       // it may still be falling into place
         if (!runs && w.s <= hang + 8) to = w.s < hang ? std::min(to, hang) : w.s;   // one that is well past it goes on
         const auto free = [&](double s) {                             // not only of the one before it: a string that hangs has two sides
@@ -438,10 +479,34 @@ void along(Yarn& y, double dt) {
 
 // ---------------------------------------------------------------- what a window has said since
 
+void jolt(Yarn& y, double where, double hard) {                       // where: 0 to 1 along it
+    for (int i = 1; i < kNodes - 1; ++i) {
+        const double t = i / (kNodes - 1.0), near = t < where ? t / std::max(.05, where) : (1 - t) / std::max(.05, 1 - where);
+        y.n[i].wasY += near * hard;
+    }
+    wake(y);
+}
+
 void hearNew(const std::string& id, const std::string& line, Ear& ear, const std::string& type) {
     for (auto i = ear.ours.begin(); i != ear.ours.end(); ++i)
         if (*i == line || (chat(type) && line.find(*i) != std::string::npos)) { ear.ours.erase(i); return; }
     tell(id, line, {});
+}
+
+// What a machine has played since: the drum by its two letters, a note as C-4. The strings that leave it jump.
+void hearBeats(const std::string& id) {
+    Ear& ear = g.ears[id];
+    const double now = sound::clockMs() + sound::leadMs();
+    if (!ear.begun) { ear.begun = true; ear.heard = now; return; }
+    for (auto& h : sound::ears().since(now, now - ear.heard)) {
+        if (h.window != id || h.startMs <= ear.heard) continue;
+        tell(id, h.midi >= 0 ? sound::noteName(h.midi) : h.voice, {}, true);
+        for (auto& y : g.yarns) if (y.cut < 0 && y.a.id == id) {
+            jolt(y, .15, h.midi >= 0 ? .2 : h.voice == "bd" ? .9 : h.voice == "sd" || h.voice == "cp" ? .6 : .1);
+            back::lit(id, true, plugOf(y, true));
+        }
+    }
+    ear.heard = now;
 }
 
 void listen(const std::string& id) {
@@ -545,7 +610,7 @@ void over(int y, TScreenCell* row, int width) {
         if (x + w > width) continue;
         TColorRGB paper;
         const TColorAttr was = row[x].attribute;
-        TColor ground = sprites::backgroundUnder(row[x], paper) ? TColor(paper) : was.getBackground();
+        TColor ground = !g_backs && sprites::backgroundUnder(row[x], paper) ? TColor(paper) : was.getBackground();
         int fg = m.second.ink;
         if (overBright(TColorAttr(TColor(ww::egaRGB(fg)), ground))) fg = fg >= 9 && fg < 15 ? fg - 8 : 0;
         TText::drawStr(TSpan<TScreenCell>(&row[x], w), 0, m.second.ch.c_str(), 0, TColorAttr(TColor(ww::egaRGB(fg)), ground));
@@ -566,12 +631,13 @@ void draw() {
             const P p = y.at(total * (k + 1) / (y.knots.size() + 1));
             ink((int)std::floor(p.x) - px, (int)std::floor(p.y / 2) - py, "◆", y.ink);
         }
-        drawHead(y, px, py);
+        if (!back::any()) drawHead(y, px, py);
         for (auto& w : y.on) drawWord(w.text, y.at(w.s), 15, px, py);
     }
     for (auto& f : g.falls) drawWord(f.text, f.at, f.ink, px, py);
     if (g.loose) { one(*g.loose); ink((int)std::floor(g.loose->b.at.x) - px, (int)std::floor(g.loose->b.at.y / 2) - py, "○", 15); }
     g_drawn = !g_marks.empty();
+    if (back::any()) return back::redraw();                           // it draws them itself, over the backs
     TWibWobBackground::over = g_drawn ? over : nullptr;
     desk->background->drawView();
     sprites::again();
@@ -580,11 +646,7 @@ void draw() {
 // ---------------------------------------------------------------- hands on it
 
 void pluck(Yarn& y, double where) {
-    for (int i = 1; i < kNodes - 1; ++i) {
-        const double t = i / (kNodes - 1.0), near = t < where ? t / std::max(.05, where) : (1 - t) / std::max(.05, 1 - where);
-        y.n[i].wasY += near * 1.6;
-    }
-    wake(y);
+    jolt(y, where, 1.6);
     sound::Note n;
     if (!sound::softPatch("drop", n.patch)) return;
     n.midi = std::max(36, std::min(96, (int)std::lround(118 - 12 * std::log2(std::max(4.0, y.length)) - (y.taut() ? 0 : 7))));
@@ -716,6 +778,19 @@ std::string stateOf(const Yarn& y) {
 
 TWindow* front() { const auto w = arrange::windows(); return w.empty() ? nullptr : w.front(); }
 
+void loosen(const std::string& id) {                                 // a string from there to the pointer
+    g.loose.reset(new Yarn);
+    Yarn& y = *g.loose;
+    y.a.id = id;
+    y.ink = 15;
+    y.a.box = arrange::placeOf(ww::deskFind(*g_app, id)).normal;
+    y.a.side = kBottom;
+    y.a.at = spot(y.a.box, kBottom, middle(y.a.box).x);
+    y.b.at = {y.a.at.x + 12, y.a.at.y + 6};
+    y.length = 20;
+    y.straight();
+}
+
 std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* handled) {
     if (name.compare(0, 4, "yarn") != 0) return "";
     *handled = true;
@@ -730,16 +805,7 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
     if (name == "yarn_start") {
         TWindow* w = p.has("from") ? ww::deskFind(app, p.str("from")) : front();
         if (!w) return "err no window to tie it to";
-        g.loose.reset(new Yarn);
-        Yarn& y = *g.loose;
-        y.a.id = ww::deskIdOf(app, w);
-        y.ink = 15;
-        y.a.box = arrange::placeOf(w).normal;
-        y.a.side = kBottom;
-        y.a.at = spot(y.a.box, kBottom, middle(y.a.box).x);
-        y.b.at = {y.a.at.x + 12, y.a.at.y + 6};
-        y.length = 20;
-        y.straight();
+        loosen(ww::deskIdOf(app, w));
         return "ok click the window it goes to";
     }
     if (name == "yarn_cut" && p.on("all")) {
@@ -780,6 +846,8 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
     return "ok";
 }
 
+int freeSocket(const std::string& id) { return (int)std::count_if(g.yarns.begin(), g.yarns.end(), [&](const Yarn& y) { return y.cut < 0 && y.a.id == id; }); }
+
 void tick(TWwdosApp& app) {
     g_app = &app;
     if (g.yarns.empty() && !g.loose && g.falls.empty() && !g_drawn) { g.last = Clock::now(); return; }
@@ -789,11 +857,12 @@ void tick(TWwdosApp& app) {
     g.voice.tick(sound::clockMs());
     tieUp();
     rideOn();
+    for (auto& y : g.yarns) if (y.cut < 0 && machine(typeOf(y.a.id))) hearBeats(y.a.id);
     if (sinceMs(g.looked) >= kLookMs) {
         g.looked = now;
         std::vector<std::string> from;
         for (auto& y : g.yarns) if (y.cut < 0 && std::find(from.begin(), from.end(), y.a.id) == from.end()) from.push_back(y.a.id);
-        for (auto& id : from) listen(id);
+        for (auto& id : from) if (!machine(typeOf(id))) listen(id);
         for (auto i = g.ears.begin(); i != g.ears.end();) i = std::find(from.begin(), from.end(), i->first) == from.end() ? g.ears.erase(i) : std::next(i);
     }
     bool move = g.dirty || !g.falls.empty() || g.loose;
@@ -821,6 +890,7 @@ void tick(TWwdosApp& app) {
             if (TWindow* w = ww::deskFind(app, y.a.id)) y.a.box = arrange::placeOf(w).normal; else { g.loose.reset(); continue; }
             sides(y.a.box, box, y.a.side, none);
             y.a.at = spot(y.a.box, y.a.side, wants(y.a.box, y.a.side, y.b.at));
+            if (back::any()) { const int n = freeSocket(y.a.id); back::socket(y.a.id, y.a.box, true, n, n, y.a.at.x, y.a.at.y); }
             y.length = std::max(8.0, y.span() * 1.12);
             swing(y);
         }
@@ -830,8 +900,49 @@ void tick(TWwdosApp& app) {
     if (move || (g_drawn && g.yarns.empty())) draw();
 }
 
+void letGo(const std::string& window) {                              // the loose end is let go over a window, or over none
+    Yarn y = *g.loose;
+    g.loose.reset();
+    g.dirty = true;
+    std::string err;
+    Yarn* made = window.empty() ? nullptr : knot(y.a.id, window, err);
+    if (!made) return;
+    made->knots = y.knots;                                            // one that was unplugged is the same string still
+    made->deed = y.deed;
+    made->run = y.run;
+    if (y.ink != 15) made->ink = y.ink;
+}
+
+// The mouse behind the desk: a string is pulled out of a socket and put in another, and a back is moved. True when it was that.
+bool behind(TEvent& e, TPoint where) {
+    if (g.loose && e.what == evMouseUp) {
+        if (apart(g.mouse, g.drag.from) > 3) letGo(back::socketAt(g.mouse.x, g.mouse.y).window);      // else a click, and it hangs on
+        return true;
+    }
+    if (!g.drag.window.empty() && e.what & (evMouseUp | evMouseMove | evMouseAuto)) {
+        TWindow* w = ww::deskFind(*g_app, g.drag.window);
+        if (e.what == evMouseUp || !w) { g.drag.window.clear(); return true; }
+        w->moveTo((short)(g.drag.was.x + std::lround(g.mouse.x - g.drag.from.x)), (short)(g.drag.was.y + std::lround((g.mouse.y - g.drag.from.y) / 2)));
+        return true;
+    }
+    if (e.what != evMouseDown || !(e.mouse.buttons & mbLeftButton) || !TProgram::deskTop->getExtent().contains(where)) return false;
+    const back::Hit h = back::socketAt(g.mouse.x, g.mouse.y);
+    if (h.i < 0) return false;
+    Yarn* in = nullptr;
+    int i = 0;
+    for (auto& y : g.yarns) if (y.cut < 0 && (h.out ? y.a.id : y.b.id) == h.window && i++ == h.i) in = &y;
+    if (h.out ? in != nullptr : !in) return false;                    // the near end of a string stays where it is
+    std::string id = h.window;
+    Yarn was;
+    if (in) { was = *in; id = was.a.id; g.yarns.remove_if([&](const Yarn& y) { return &y == in; }); }
+    loosen(id);
+    g.drag.from = g.mouse;
+    if (in) { g.loose->knots = was.knots; g.loose->deed = was.deed; g.loose->run = was.run; g.loose->ink = was.ink; }
+    return true;
+}
+
 void afterEvent(TWwdosApp& app, TEvent& e) {
-    if (g.yarns.empty() && !g.loose) return;
+    if (g.yarns.empty() && !g.loose && !back::any()) return;
     if (TheTopView && TheTopView != TProgram::application) return;    // a menu or a dialog has the desk
     TDeskTop* desk = TProgram::deskTop;
     if (g.loose && e.what == evKeyDown && e.keyDown.keyCode == kbEsc) { g.loose.reset(); g.dirty = true; e.what = evNothing; return; }
@@ -840,18 +951,25 @@ void afterEvent(TWwdosApp& app, TEvent& e) {
     g.mouse = {where.x + pan::offset().x + .5, (where.y + pan::offset().y) * 2 + 1.0};
     if (g.loose && e.what == evMouseDown) {
         TWindow* w = windowAt(where);
-        const std::string from = g.loose->a.id;
-        g.loose.reset();
-        g.dirty = true;
-        std::string err;
-        if (w) knot(from, ww::deskIdOf(app, w), err);
+        letGo(w ? ww::deskIdOf(app, w) : "");
         e.what = evNothing;
         return;
     }
-    if (!(e.what & (evMouseDown | evMouseWheel)) || e.mouse.controlKeyState & (kbAltShift | kbCtrlShift) || !desk->getExtent().contains(where) || windowAt(where)) return;
+    if (back::any() && behind(e, where)) { e.what = evNothing; return; }
+    if (!(e.what & (evMouseDown | evMouseWheel)) || e.mouse.controlKeyState & (kbAltShift | kbCtrlShift) || !desk->getExtent().contains(where) ||
+        (!back::any() && windowAt(where))) return;
     double at = 0;
     Yarn* y = under(g.mouse, at);
-    if (!y) return;
+    if (!y) {
+        TWindow* w = back::any() && e.what == evMouseDown ? windowAt(where) : nullptr;
+        if (!w) return;
+        w->select();                                                  // a back is taken anywhere to move it
+        g.drag.window = ww::deskIdOf(app, w);
+        g.drag.from = g.mouse;
+        g.drag.was = w->origin;
+        e.what = evNothing;
+        return;
+    }
     if (e.what == evMouseWheel) {
         const int by = e.mouse.wheel == mwUp || e.mouse.wheel == mwLeft ? -3 : 3;       // up takes it in, down lets it out
         y->length = std::max(y->span() + 1, y->length + by);
@@ -894,6 +1012,27 @@ void openDesk(TWwdosApp& app, const std::string& kept, const std::map<std::strin
 }
 
 }  // namespace
+
+namespace yarn {
+
+std::vector<Plug> plugs(const std::string& window) {
+    std::vector<Plug> out;
+    for (auto& y : g.yarns) if (y.cut < 0 && y.a.id == window) out.push_back({y.id, y.b.id, true, y.ink});
+    for (auto& y : g.yarns) if (y.cut < 0 && y.b.id == window) out.push_back({y.id, y.a.id, false, y.ink});
+    return out;
+}
+double total(const std::string& id) { const Yarn* y = find(id); return y ? y->total() : 0; }
+void at(const std::string& id, double s, double& x, double& y) { if (const Yarn* f = find(id)) { const P p = f->at(s); x = p.x; y = p.y; } }
+void weigh(const std::string& id, double s, double kilos) {
+    Yarn* y = find(id);
+    if (!y) return;
+    y->feet[std::max(1, std::min(kNodes - 2, (int)std::lround(s / std::max(1.0, y->total()) * (kNodes - 1))))] += kilos;
+    wake(*y);
+}
+void row(int y, TScreenCell* cells, int width) { g_backs = true; over(y, cells, width); g_backs = false; }
+void again() { for (auto& y : g.yarns) wake(y); g.dirty = true; }
+
+}  // namespace yarn
 
 WW_DESK_FEATURE(yarn) {
     f.commands = {
