@@ -9,6 +9,7 @@ keyboard and mouse reach the app; the resident's goes through the socket.
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -89,6 +90,10 @@ class Desk:
 
     # ---------------------------------------------------------------- life
     def start(self, timeout=10.0):
+        if not (os.path.isfile(self.binary) and os.access(self.binary, os.X_OK)):
+            raise SystemExit(f"no desktop to test at {self.binary}. Build one with tools/cloud_setup.sh, or name yours: WWDOS_BIN=<path to wwdos>")
+        if not shutil.which("tmux"):
+            raise SystemExit("the tests run the desktop in tmux, which is not installed (tools/cloud_setup.sh does it)")
         self.stop()
         extra = "".join(f"{k}={shlex.quote(v)} " for k, v in self.env.items())
         cmd = (f"cd {REPO} && {extra}WIBWOB_INSTANCE={self.name} WWDOS_TR808_AUDIO=0 "
@@ -101,9 +106,13 @@ class Desk:
                 return self.ipc("get_canvas_size")
             except OSError:
                 return None
-        if wait(answers, timeout):
+        if wait(lambda: answers() or not self.alive(), timeout) and self.alive():
             return self
-        raise RuntimeError(f"desktop {self.name} did not start ({self.binary})")
+        try:
+            said = open(self.log, errors="replace").read()[-600:].strip()
+        except OSError:
+            said = ""
+        raise RuntimeError(f"desktop {self.name} did not start ({self.binary})" + (f"\n{said}" if said else ""))
 
     def quit(self, timeout=10.0):
         """The person chooses Exit (Alt+X); returns True when the app has ended."""

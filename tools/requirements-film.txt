@@ -1,0 +1,7 @@
+# What the film tools need (tools/film.py, cells_paint.py, deskstep.py, widefilm.py, deskwall.py, tries.py).
+# tools/cloud_setup.sh installs these; by hand: python3 -m pip install -r tools/requirements-film.txt, and ffmpeg and tmux.
+numpy
+numba
+pillow
+pyfiglet
+scipy

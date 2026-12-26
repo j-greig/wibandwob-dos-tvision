@@ -29,6 +29,10 @@ struct Params {
         auto it = kv.find(key);
         return it == kv.end() ? otherwise : it->second == "1" || it->second == "true";
     }
+    // How wide and how tall, by either name: w or width, h or height.
+    bool sized() const { return has("w") || has("width") || has("h") || has("height"); }
+    int wide(int otherwise = 0) const { return num("w", num("width", otherwise)); }
+    int high(int otherwise = 0) const { return num("h", num("height", otherwise)); }
     // x, y, w and h as a rectangle in box, or nullptr unless all four are given.
     const TRect* bounds(TRect& box) const {
         if (!has("x") || !has("y") || !has("w") || !has("h")) return nullptr;

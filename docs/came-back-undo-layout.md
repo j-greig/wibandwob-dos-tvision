@@ -75,6 +75,9 @@ stack. Kept: place, size, zoom and front-to-back order, for the last 64 steps, i
        "text":"w5 \"Top\" lies over w4 \"Low\": 144 cells, 47% of its inside, 24 characters hidden",
        "fix":"move_window id=w4 x=10 y=12"}, ...],"shown":4}
 
+An `overlap` and a `sprite_on_window` also have `hidden_words`: what is written in the lower window and cannot be read now.
+For a film, `tools/film.py check` lists them with the time.
+
 | kind | what | numbers |
 |---|---|---|
 | `off_desk` | part or all of a window is outside the view | `cells_off`, `pct_off` |

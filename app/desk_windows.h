@@ -20,6 +20,9 @@ inline std::vector<TWindow*> deskWindows()
     return out;
 }
 
+// Where a window on its way stands between the cells (desk_glide.cpp): its x and y with their fractions. False for one at rest.
+bool betweenCells(TWindow* w, double& x, double& y);
+
 // The front-most window of a class, or nullptr.
 template <class T> T* frontWindow()
 {

@@ -4,6 +4,7 @@
 #define Uses_TFrame
 #define Uses_TScrollBar
 #include "wwdos_app.h"
+#include "command_params.h"
 
 #include "core/json_utils.h"
 #include "describe.h"
@@ -20,6 +21,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <sstream>
+#include <typeinfo>
 
 // --- Ids ---
 
@@ -128,7 +130,8 @@ std::string api_get_state(TWwdosApp& app)
         json << "}";
         ++z;
     }
-    json << "],\"pan\":{\"x\":" << camera.x << ",\"y\":" << camera.y << "},\"chat_log\":[";
+    // y counts from the row under the menu bar: a window's row on the screen is desk_row + y.
+    json << "],\"desk_row\":" << app.deskTop->origin.y << ",\"pan\":{\"x\":" << camera.x << ",\"y\":" << camera.y << "},\"chat_log\":[";
     bool first = true;
     for (const auto& entry : app.chatLog_) {
         json << (first ? "" : ",") << "{\"seq\":" << entry.seq << ",\"sender\":\"" << json_escape(entry.sender)
@@ -192,6 +195,18 @@ std::string api_resize_window(TWwdosApp& app, const std::string& id, int width, 
     relocateExact(w, TRect(at.x, at.y, at.x + width, at.y + height));
     app.publishWindowEvent("state_changed", id);
     return kDone;
+}
+
+std::string api_resize_window(TWwdosApp& app, const Params& p)
+{
+    TWindow* w = app.findWindowById(p.str("id"));
+    return w ? api_resize_window(app, p.str("id"), p.wide(w->size.x), p.high(w->size.y)) : kNoWindow;
+}
+
+std::string api_move_window(TWwdosApp& app, const Params& p)
+{
+    const std::string id = p.str("id"), moved = api_move_window(app, id, p.num("x"), p.num("y"));
+    return moved == kDone && p.sized() ? api_resize_window(app, p) : moved;
 }
 
 // Scrolls any window that has a vertical scroll bar. Lines count from 1; to= wins over by=; neither only reads.
@@ -264,6 +279,73 @@ std::string api_window_shadow(TWwdosApp& app, const std::string& id, bool on)
     if (!w) return "err window not found";
     w->setState(sfShadow, on);
     w->owner->drawView();   // the desk under the shadow
+    return "ok";
+}
+
+namespace {
+
+// A frame that looks as it was told, in front or behind. Everything else about it is TFrame's.
+class TSetFrame : public TFrame {
+public:
+    explicit TSetFrame(const TRect& r) : TFrame(r) {}
+    enum Lines { Auto, Single, Double } lines = Auto;
+    int ink = -1, titleInk = -1;
+    bool icons = true;
+
+    void draw() override {
+        auto* w = (TWindow*) owner;
+        const ushort was = state;
+        const uchar flags = w->flags;
+        if (lines == Double) state |= sfActive;
+        if (lines == Single) state &= ~sfActive;
+        if (!icons || !(was & sfActive)) w->flags &= ~(wfClose | wfZoom | wfGrow);   // the icons are the front window's
+        TFrame::draw();
+        w->flags = flags;
+        state = was;
+    }
+    TColorAttr mapColor(uchar index) noexcept override {
+        TColorAttr a = TFrame::mapColor(index);
+        const int n = index == 2 || index == 4 ? titleInk : ink;
+        if (n >= 0) a.setForeground(ww::egaRGB(n));
+        return a;
+    }
+};
+
+// "" or what is wrong; "auto" is -1.
+bool readInk(const Params& p, const char* key, int& ink)
+{
+    if (!p.has(key)) return true;
+    const std::string s = p.str(key);
+    if (s == "auto") { ink = -1; return true; }
+    if (s.empty() || s.size() > 2 || s.find_first_not_of("0123456789") != std::string::npos || std::stoi(s) > 15) return false;
+    ink = std::stoi(s);
+    return true;
+}
+
+}  // namespace
+
+std::string api_window_frame(TWwdosApp& app, const Params& p)
+{
+    TWindow* w = app.findWindowById(p.str("id"));
+    if (!w) return "err window not found";
+    auto* f = dynamic_cast<TSetFrame*>(w->frame);
+    int ink = f ? f->ink : -1, titleInk = f ? f->titleInk : -1;
+    const std::string lines = p.str("lines");
+    if (!lines.empty() && lines != "double" && lines != "single" && lines != "auto") return "err lines is double, single or auto";
+    if (!readInk(p, "ink", ink) || !readInk(p, "title_ink", titleInk)) return "err ink and title_ink are 0 to 15, or auto";
+    if (!f) {
+        if (!w->frame || typeid(*w->frame) != typeid(TFrame)) return "err this window draws a frame of its own";
+        f = new TSetFrame(w->frame->getBounds());
+        f->state |= w->frame->state & sfActive;
+        w->destroy(w->frame);
+        w->frame = f;
+        w->insertBefore(f, nullptr);      // behind everything in the window, where TWindow puts it
+    }
+    f->ink = ink;
+    f->titleInk = titleInk;
+    if (!lines.empty()) f->lines = lines == "double" ? TSetFrame::Double : lines == "single" ? TSetFrame::Single : TSetFrame::Auto;
+    if (p.has("icons")) f->icons = p.on("icons");
+    ww::redrawDeep(w);
     return "ok";
 }
 

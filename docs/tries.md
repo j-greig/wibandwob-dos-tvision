@@ -41,7 +41,8 @@ The desks step their own clock (`docs/desk-clock.md`), so a try runs as fast as 
 
 ## A fresh machine
 
-- `tools/cloud_setup.sh` takes a ready-made build when one matches HEAD's source: from `WWDOS_READY` first (default `/mnt/project-files/wibwob/dos-ready`), then from the `ready-builds` release on GitHub. With no match it compiles.
+- `tools/cloud_setup.sh` takes a ready-made build when one matches HEAD's source: from `WWDOS_READY` first (default `/mnt/project-files/wibwob/dos-ready`), then from the `ready-builds` release on GitHub. With no match it compiles, with the compiler cache from the same places, so only what you changed is compiled.
+- To change `app/`: `tools/cloud_setup.sh --compile` once, then `ninja -C build wwdos` after each edit.
 - GitHub makes a new build a few minutes after a change to `app/` reaches main (`.github/workflows/ready-build.yml`).
 - To have one sooner in our own project, run `tools/cloud_setup.sh --save` after the merge.
 

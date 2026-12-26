@@ -13,6 +13,8 @@
 #include "desk_app.h"
 #include "desk_clock.h"
 #include "app_chrome.h"
+#include "command_params.h"
+#include "desk_windows.h"
 #include "wwdos_app.h"
 #include "ega_theme.h"
 #include "llm/base/auth_config.h"
@@ -24,6 +26,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <vector>
 
 // Chrome as material: when set, the bar shows menuText instead of the menu labels (menus still open by
 // hotkey), the kaomoji slot shows kaomojiText, and the status line shows statusText only.
@@ -262,13 +265,42 @@ private:
 TMenuBar* newMenuBar(const TRect& bounds, TSubMenu& menu) { return new TCustomMenuBar(bounds, menu); }
 TStatusLine* newStatusLine(const TRect& bounds, TStatusDef& defs) { return new TCustomStatusLine(bounds, defs); }
 
-// chrome_set: which = "menu" | "status" | "kaomoji"; empty text restores the original.
-std::string api_chrome_set(TWwdosApp&, const std::string& which, const std::string& text)
+// Takes a bar away, or brings it back, and gives the desktop the rows the bars leave. The windows keep their places on
+// the desktop, so without the menu bar they stand one row higher on the screen.
+static void showBar(TView* bar, bool on)
 {
+    TDeskTop* desk = TProgram::deskTop;
+    if (!bar || !desk || on == ((bar->state & sfVisible) != 0)) return;
+    if (!on) bar->hide();
+    auto rows = [](TView* v) { return v && (v->state & sfVisible) ? v->size.y : 0; };
+    TRect r = TProgram::application->getExtent();
+    r.a.y += rows(TProgram::menuBar) + (on && bar == TProgram::menuBar ? bar->size.y : 0);
+    r.b.y -= rows(TProgram::statusLine) + (on && bar == TProgram::statusLine ? bar->size.y : 0);
+    std::vector<std::pair<TWindow*, uchar>> grow;       // a window would grow with the desktop
+    for (TWindow* w : ww::deskWindows()) { grow.push_back({w, (uchar) w->growMode}); w->growMode = 0; }
+    desk->changeBounds(r);
+    for (auto& g : grow) g.first->growMode = g.second;
+    if (on) bar->show();
+    ww::redrawDeep(TProgram::application);
+}
+
+// chrome_set: part = "menu" | "status" | "kaomoji"; empty text restores the original, show=0 takes the bar away.
+std::string api_chrome_set(TWwdosApp&, const Params& p)
+{
+    const std::string which = p.str("part"), text = p.str("text");
+    if (p.has("show")) {
+        if (which != "menu" && which != "status") return "err only the menu and the status line can be put away";
+        showBar(which == "menu" ? (TView*) TProgram::menuBar : (TView*) TProgram::statusLine, p.on("show"));
+        if (!p.has("text")) return "ok";
+    }
     if (which == "menu") menuText = text;
     else if (which == "kaomoji") kaomojiText = text;
     else if (which == "status") statusText = text;
-    else if (which == "reset") { menuText.clear(); kaomojiText.clear(); statusText.clear(); }
+    else if (which == "reset") {
+        menuText.clear(); kaomojiText.clear(); statusText.clear();
+        showBar(TProgram::menuBar, true);
+        showBar(TProgram::statusLine, true);
+    }
     else return "err unknown chrome part (menu|status|kaomoji|reset)";
     if (TProgram::menuBar) TProgram::menuBar->drawView();
     if (TProgram::statusLine) TProgram::statusLine->drawView();

@@ -28,6 +28,25 @@ jobs:
           gh release view ready-builds >/dev/null 2>&1 || gh release create ready-builds --prerelease --title "Ready-made builds" \
             --notes "wwdos for 64-bit Linux (Ubuntu 22.04 and newer), one file for each state of the source. Do not pick one by hand: clone the repository and run tools/cloud_setup.sh, which takes the one that matches."
           gh release upload ready-builds "$WWDOS_READY"/*.gz --clobber
-          # keep the newest 20
-          gh api "repos/$GH_REPO/releases/tags/ready-builds" --jq '.assets | sort_by(.created_at) | reverse | .[20:][].name' |
+          # keep the newest 20, and the compiler caches
+          gh api "repos/$GH_REPO/releases/tags/ready-builds" --jq '[.assets[] | select(.name | startswith("ccache-") | not)] | sort_by(.created_at) | reverse | .[20:][].name' |
             while read -r old; do gh release delete-asset ready-builds "$old" --yes; done
+
+  # What the compiler made of every file, for the compiler that cloud machines have: a change to app/ then compiles
+  # only what it touches. tools/cloud_setup.sh downloads it when it has to compile.
+  cache:
+    needs: linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      WWDOS_READY: ${{ github.workspace }}/../ready
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -y -q libncurses-dev libssl-dev
+      - run: tools/cloud_setup.sh --compile --save
+      - run: |
+          name=ccache-$(uname -m)-$(c++ -dumpfullversion).tar
+          mv "$WWDOS_READY/ccache.tar" "$name"
+          gh release upload ready-builds "$name" --clobber

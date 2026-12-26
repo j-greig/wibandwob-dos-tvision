@@ -25,6 +25,7 @@
 #include "desk_feature.h"
 #include "desk_windows.h"
 #include "ega_theme.h"
+#include "readable.h"
 #include "line_edit.h"
 #include "mind.h"
 #include "paste_keys.h"
@@ -56,7 +57,7 @@ std::string mark(const std::string& text) {   // of the words a yes was given to
 
 struct Ask { std::string window, command; KV kv; };
 std::vector<Ask> g_asks;                      // commands of apps; they wait for the tick, since one may close its own window
-std::set<std::string> g_changed;              // apps whose file was written again
+std::map<std::string, bool> g_changed;        // apps whose file was written again; true: to be begun again, not gone on with
 
 // Large letters, three cells by five half cells: a digit for each row.
 const char* large(char c, bool roomy = true) {
@@ -86,7 +87,9 @@ public:
     bool asks = false;                        // for something it may not do yet
 
     // "" or what is wrong; the window then keeps what it had.
-    std::string load(const std::string& text) {
+    // fresh: as if it were opened now. Otherwise an app that is open goes on from where it stood.
+    std::string load(const std::string& text, bool fresh = false) {
+        const App before = app;
         App next;
         const std::string err = next.parse(text);
         if (!err.empty()) return err;
@@ -102,7 +105,8 @@ public:
         if (focus < 0 && !quiet) step(1);
         if (focus >= 0 && app.items[(size_t)focus].kind == Item::Menu) { const int was = focus; step(1); if (focus < 0) focus = was; }
         trouble.clear();
-        app.begin(nowS());
+        if (fresh || before.source.empty()) app.begin(nowS());
+        else app.goOn(before, nowS());
         return "";
     }
 
@@ -292,7 +296,7 @@ public:
         ink = a;
         face = a; face.setForeground(a.getBackground()); face.setBackground(a.getForeground());
         lit = a; if (a.getForeground().isBIOS()) lit.setForeground(TColorBIOS(15));
-        dim = a; if (a.getForeground().isBIOS()) dim.setForeground(TColorBIOS(8));
+        dim = ww::dimmed(a);
         // A button's shadow differs from the button and from the window: black, or dark grey where either is black.
         const auto black = [](TColor c) { return c.isBIOS() ? c.asBIOS() == 0 : c.isRGB() ? ((uint32_t)c.asRGB() & 0xFFFFFF) == 0 : c.isDefault(); };
         shade = a; shade.setForeground(black(a.getBackground()) || black(a.getForeground()) ? TColor(TColorRGB(85, 85, 85)) : TColor(TColorRGB(0, 0, 0)));
@@ -584,6 +588,7 @@ private:
         const int pad = width > 20 ? 1 : 0;
         const Frame all{pad, up, std::max(1, width - 2 * pad), std::max(0, room - up - down)};
         int tall = up + flow(kids, all.x, all.y, all.w, all.h, all, {}) + down;
+        const int flowed = tall;
         for (size_t n = 0; n < later.size(); ++n) {           // what is placed, over the rest; it may hold more of the kind
             const auto [i, f, page] = later[n];
             const Item& it = app.items[(size_t)i];
@@ -595,7 +600,8 @@ private:
             settleAt(i, f.x + px, f.y + py, w, h, f, page);
             if (f.y == all.y) tall = std::max(tall, up + py + h + down);
         }
-        int foot = std::max(tall, room) - down;
+        // Something placed too low is cut, or lies under the foot; it does not push the foot out of the window. hidden_rows says so.
+        int foot = std::max(room ? flowed : tall, room) - down;
         for (size_t i = 0; i < app.items.size(); ++i) if (app.items[i].kind == Item::Foot && app.items[i].up < 0) spots.push_back({(int)i, 0, foot++, width, 1, {}});
         return tall;
     }
@@ -1162,9 +1168,9 @@ std::string sender() {                        // who an app is from: "" for the 
     return w.source == resident::Source::Console || w.source == resident::Source::App ? "" : w.actor;
 }
 
-std::string writeApp(const std::string& name, const std::string& text) {
+std::string writeApp(const std::string& name, const std::string& text, bool fresh = false) {
     if (!g_apps.write(name, text)) return "err cannot write in " + g_apps.dir();
-    g_changed.insert(name);
+    g_changed[name] = fresh;
     return "";
 }
 
@@ -1223,7 +1229,7 @@ void tick(TWwdosApp& app) {
             if (auto* a = dynamic_cast<TAppWindow*>(w)) if (g_changed.count(a->view->name)) {
                 std::string text;
                 a->view->keepNow();
-                if (g_apps.read(a->view->name, text) && a->view->load(text).empty()) { a->dress(); a->setTitle(a->view->app.title); ww::redrawDeep(a); }
+                if (g_apps.read(a->view->name, text) && a->view->load(text, g_changed[a->view->name]).empty()) { a->dress(); a->setTitle(a->view->app.title); ww::redrawDeep(a); }
             }
         g_changed.clear();
     }
@@ -1319,7 +1325,7 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
         std::string slug = ww::slug(p.str("called").empty() ? a.title : p.str("called"), 24), now;
         App was;
         if (g_apps.read(slug, now) && was.parse(now).empty() && was.from != from && !from.empty()) slug = g_apps.freeName(slug);
-        const std::string bad = writeApp(slug, deskapp::withFrom(text, from));
+        const std::string bad = writeApp(slug, deskapp::withFrom(text, from), p.on("fresh"));
         return bad.empty() ? "{\"ok\":true,\"called\":" + json_quote(slug) + ",\"from\":" + json_quote(from) + "}" : bad;
     }
     auto* w = p.has("id") ? dynamic_cast<TAppWindow*>(ww::deskFind(app, p.str("id"))) : ww::frontWindow<TAppWindow>();
@@ -1385,7 +1391,7 @@ WW_DESK_FEATURE(desk_app) {
         {"app_list", "The apps on the shelf, what each is for, who it is from and what it may do", false},
         {"app_language", "How an app is written, in one page, with an example", false},
         {"app_read", "An app's text: called=", false},
-        {"app_write", "Put an app on the shelf, or change one of your own: text= [called=]. An open window of it changes at once. Mistakes come back with their line", false},
+        {"app_write", "Put an app on the shelf, or change one of your own: text= [called=]. An open window of it changes at once and goes on: values, lists, maps and timers whose own line is the same keep what they have (fresh=1: it begins again). Mistakes come back with their line", false},
         {"app_state", "What an app holds now: id= (the front one without)", false},
         {"app_press", "Press something in an app by its words: id= what=Start", false},
         {"app_fill", "Type in a field of an app by its label: id= what=\"Your name\" text=Moth", false},

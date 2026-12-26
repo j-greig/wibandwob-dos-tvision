@@ -11,6 +11,7 @@
 #include <functional>
 #include <map>
 #include <string>
+#include <cstdint>
 #include <vector>
 
 class TView;
@@ -59,6 +60,10 @@ std::string cmdMouse(const KV& kv);    // resident_mouse
 std::string cmdStatus(const KV& kv);   // resident_status
 std::string cmdManners(const KV& kv);  // resident_manners
 std::string cmdFront(const KV& kv);    // resident_front
+// The first and last number in the answer of a command that queued something; false for any other answer.
+bool queuedRange(const std::string& answer, uint64_t& first, uint64_t& last);
+// What became of them. done is false while one still waits.
+std::string resultsOf(uint64_t first, uint64_t last, bool& done);
 std::string cmdPress(const KV& kv);    // resident_press
 std::string cmdMenu(const KV& kv);     // resident_menu
 

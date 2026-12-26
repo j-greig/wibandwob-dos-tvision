@@ -37,6 +37,9 @@ open dist-web/wwdos.html       # or wwdos-webgl.html, hello.html, hello-webgl.ht
 configures `kernel/` with `emcmake` into `build-web/`, builds, and runs `kernel/tools/bundle.py`
 to write `dist-web/<target>.html` (xterm.js page) and `dist-web/<target>-webgl.html` (WebGL page).
 
+GitHub builds the pages for every change to `app/` or `kernel/` and opens each one (`.github/workflows/web-build.yml`, emsdk 6.0.13);
+the pages are kept a week with the run.
+
 Targets:
 
 | target | what | option |

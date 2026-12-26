@@ -7,6 +7,8 @@
             ...
 
     film(script, seconds, "out.mp4", cols=160, rows=50, cell=12)     # script(desk, frame) is called before each frame
+    film(..., smooth=True)                               # windows that glide move by pixels, not by cells: for close shots
+    film(..., words=True)                                # prints the words that a window or a sprite covers, and when
 
 film() cuts the time into parts and films each on a desk of its own, all at once; the parts join because the same seed and
 the same script give the same desk. A part first runs its desk up to where it starts, without drawing it.
@@ -23,7 +25,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "tests" / "resident")]
-from cells_paint import Painter, read_cells  # noqa: E402
+from cells_paint import Painter, read_cells, read_layers  # noqa: E402
 from resident_lib import Desk  # noqa: E402
 
 BINARY = os.environ.get("WWDOS_BIN", str(HERE.parent / "build" / "app" / "wwdos"))
@@ -64,6 +66,16 @@ class SteppedDesk:
         self.do("desk_step", ms=ms, file=f"{self.dir}/f")
         return read_cells(f"{self.dir}/f")
 
+    def layers(self):
+        """What the desk shows now, for Painter.layers: windows on their way stand between the cells."""
+        said = self.do("desk_layers", file=f"{self.dir}/l")
+        return read_layers(f"{self.dir}/l", said)
+
+    def covered(self):
+        """[(window id, [words])]: what is written in a window and has another window or a sprite over it."""
+        found = [f for kind in ("overlap", "sprite_on_window") for f in self.do("look_layout", kind=kind, limit=200)["findings"]]
+        return [(f["windows"][-1], f["hidden_words"]) for f in found if f.get("hidden_words")]
+
     def frames(self, n):
         for _ in range(n):
             yield self.step()
@@ -80,7 +92,8 @@ class SteppedDesk:
 
 
 def _part(job):
-    script, first, last, out, cell, crf, kw = job
+    script, first, last, out, cell, crf, smooth, words, kw = job
+    told = set()
     paint = Painter()
     with SteppedDesk(f"p{first}", **kw) as d:
         ff = None
@@ -89,26 +102,31 @@ def _part(job):
             got = d.step(look=f >= first)
             if got is None:
                 continue
+            for i, some in d.covered() if words else ():
+                if (i, *some) not in told:
+                    told.add((i, *some))
+                    print(f"{(f + 1) / kw.get('fps', 25):7.2f} s  {i} covered: {' '.join(some)}", flush=True)
             if ff is None:
                 h, w = got[0].shape
                 ff = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", f"{w * cell}x{h * cell * 2}",
                                        "-r", str(kw.get("fps", 25)), "-colorspace", "bt709", "-color_range", "tv", "-i", "-", "-c:v", "libx264",
                                        "-preset", "veryfast", "-crf", str(crf), "-threads", "1", "-pix_fmt", "yuv420p", "-colorspace", "bt709",
                                        "-color_primaries", "bt709", "-color_trc", "bt709", out], stdin=subprocess.PIPE)
-            ff.stdin.write(paint.yuv(*got, cell=cell))
+            ff.stdin.write(paint.layers(d.layers(), cell=cell) if smooth else paint.yuv(*got, cell=cell))
         ff.stdin.close()
         if ff.wait():
             raise RuntimeError(f"ffmpeg failed on {out}")
     return out
 
 
-def film(script, seconds, out, cell=12, desks=None, crf=17, sound=None, **kw):
-    """script must be a function at the top of a module. sound: a file laid under the picture."""
-    total = round(seconds * kw.get("fps", 25))
+def film(script, seconds, out, cell=12, desks=None, crf=17, sound=None, smooth=False, words=False, start=0, **kw):
+    """script must be a function at the top of a module. sound: a file laid under the picture. start: seconds to leave out."""
+    skip = round(start * kw.get("fps", 25))
+    total = round(seconds * kw.get("fps", 25)) - skip
     desks = max(1, min(desks or os.cpu_count() or 1, total))
     tmp = tempfile.mkdtemp(prefix="deskfilm-")
-    cuts = [total * i // desks for i in range(desks + 1)]
-    jobs = [(script, a, b, f"{tmp}/{i:03d}.mp4", cell, crf, kw) for i, (a, b) in enumerate(zip(cuts, cuts[1:]))]
+    cuts = [skip + total * i // desks for i in range(desks + 1)]
+    jobs = [(script, a, b, f"{tmp}/{i:03d}.mp4", cell, crf, smooth, words, kw) for i, (a, b) in enumerate(zip(cuts, cuts[1:]))]
     try:
         with ProcessPoolExecutor(desks, mp_context=get_context("fork")) as pool:
             parts = list(pool.map(_part, jobs))

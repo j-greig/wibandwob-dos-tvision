@@ -99,6 +99,34 @@ int ink(TWindow* w, const TRect& r) {
     return sum.n;
 }
 
+// The words that r covers in the window, whole, though only a letter of one may be under it.
+std::vector<std::string> wordsUnder(TWindow* w, const TRect& r) {
+    std::vector<std::string> out;
+    const TRect in = inside(w), hid = meet(r, in);
+    if (!w->buffer) return out;
+    for (int y = hid.a.y; y < hid.b.y; ++y) {
+        std::string word;
+        bool letters = false, under = false;
+        for (int x = in.a.x; x <= in.b.x; ++x) {
+            const std::string c = x < in.b.x ? cellText(w->buffer[y * w->size.x + x]) : " ";
+            if (x < in.b.x && c.empty()) continue;             // the right half of a wide one
+            const unsigned char k = (unsigned char)c[0];
+            // Letters of any script, not frames, blocks or drawings: those start at U+2000.
+            const bool in_word = std::isalnum(k) || c == "'" || c == "-" || (k >= 0xC3 && k < 0xE2) || k == 0xE3 || (k >= 0xE4 && k < 0xEE);
+            if (in_word) { word += c; letters = letters || std::isalpha(k) || k >= 0xC3; under = under || (x >= hid.a.x && x < hid.b.x); continue; }
+            if (letters && under) out.push_back(word);
+            word.clear();
+            letters = under = false;
+        }
+    }
+    return out;
+}
+std::string wordsJson(const std::vector<std::string>& words) {
+    std::string s = ",\"hidden_words\":[";
+    for (size_t i = 0; i < words.size() && i < 12; ++i) s += (i ? "," : "") + json_quote(words[i]);
+    return s + "]";
+}
+
 std::string rtrim(std::string s) { while (!s.empty() && s.back() == ' ') s.pop_back(); return s; }
 std::string ltrim(const std::string& s) { size_t p = s.find_first_not_of(' '); return p == std::string::npos ? "" : s.substr(p); }
 bool startsWith(const std::string& s, const std::string& p) { return s.size() >= p.size() && s.compare(0, p.size(), p) == 0; }
@@ -337,7 +365,7 @@ struct Check {
             int hiddenPct = area(in) ? area(hid) * 100 / area(in) : 0;
             hid.move(-low.r.a.x, -low.r.a.y);
             int text = ink(low.w, hid);
-            add("overlap", {top.id, low.id}, num("cells", p.cells) + ",\"on_top\":" + json_quote(top.id) + num("hidden_pct", hiddenPct) + num("hidden_text", text),
+            add("overlap", {top.id, low.id}, num("cells", p.cells) + ",\"on_top\":" + json_quote(top.id) + num("hidden_pct", hiddenPct) + num("hidden_text", text) + wordsJson(wordsUnder(low.w, hid)),
                 named(top.id, top.title) + " lies over " + named(low.id, low.title) + ": " + count(p.cells, "cell", "cells") + ", " +
                 std::to_string(hiddenPct) + "% of its inside, " + count(text, "character", "characters") + " hidden", fix);
         }
@@ -412,7 +440,7 @@ struct Check {
                 if (Desk(wins, nullptr).nearest(s.w, s.h, r.a, at))
                     fix = "sprite name=" + s.name + " x=" + std::to_string(at.x + api_pan_x()) + " y=" + std::to_string(at.y + api_pan_y()) +
                           (s.air == 0 ? " air=1" : "");   // air=0 shows inside windows only
-                add("sprite_on_window", {v.id}, ",\"sprite\":" + json_quote(s.name) + num("cells", area(on)) + num("hidden_text", text),
+                add("sprite_on_window", {v.id}, ",\"sprite\":" + json_quote(s.name) + num("cells", area(on)) + num("hidden_text", text) + wordsJson(wordsUnder(v.w, local)),
                     "sprite " + s.name + " stands on " + named(v.id, v.title) + ": " + count(area(on), "cell", "cells") + ", " +
                     count(text, "character", "characters") + " under it", fix);
                 break;

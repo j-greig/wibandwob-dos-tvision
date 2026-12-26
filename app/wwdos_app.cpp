@@ -223,7 +223,14 @@ TDeskTop* TWwdosApp::initDeskTop(TRect r)
 // The app palette comes from the theme (app/ega_theme.cpp): the black-and-white palette
 // by default, Turbo Vision's Borland colours in exact 24-bit EGA when the theme is ega.
 // Both carry the eight window-colour families at indices 136..199.
-TPalette& TWwdosApp::getPalette() const { return ww::appPalette(); }
+TPalette& TWwdosApp::getPalette() const
+{
+    TPalette& p = ww::appPalette();
+    // The frame and title of a brown window that is not in front: black, since grey on brown cannot be read. The films
+    // keep the grey (app/readable.h), so this is not in ega_theme.cpp. 192 is the first of the brown window's eight.
+    p[192] = ww::egaAttr(0, 6);
+    return p;
+}
 
 void TWwdosApp::run()
 {
