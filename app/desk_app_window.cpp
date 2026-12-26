@@ -151,6 +151,9 @@ public:
         face = a; face.setForeground(a.getBackground()); face.setBackground(a.getForeground());
         lit = a; if (a.getForeground().isBIOS()) lit.setForeground(TColorBIOS(15));
         dim = a; if (a.getForeground().isBIOS()) dim.setForeground(TColorBIOS(8));
+        // A button's shadow differs from the button and from the window: black, or dark grey where either is black.
+        const auto black = [](TColor c) { return c.isBIOS() ? c.asBIOS() == 0 : c.isRGB() ? ((uint32_t)c.asRGB() & 0xFFFFFF) == 0 : c.isDefault(); };
+        shade = a; shade.setForeground(black(a.getBackground()) || black(a.getForeground()) ? TColor(TColorRGB(85, 85, 85)) : TColor(TColorRGB(0, 0, 0)));
         for (auto& c : cells) c = TScreenCell(' ', ink);
         const int room = size.y - (asks || !trouble.empty() ? 1 : 0);
         const int tall = place(size.x, room);
@@ -223,7 +226,7 @@ private:
     struct Spot { int item, x, y, w, h; };
     std::vector<Spot> spots;
     std::vector<TScreenCell> cells;
-    TColorAttr ink, face, lit, dim;
+    TColorAttr ink, face, lit, dim, shade;
     ww::LineEdit typed;                       // the field with the focus
     int focus = -1, top = 0, burst = 0;
     double lastRun = 0;
@@ -364,8 +367,8 @@ private:
             case Item::Button: {
                 put(s.x, y, s.w, (here ? "\xE2\x96\xBA " : "  ") + t + std::string(20, ' '), here ? lit : face);
                 if (here) { for (int x = 0; x < s.w; ++x) if (y >= 0 && y < size.y) { auto& c = cells[(size_t)y * size.x + s.x + x]; TColorAttr a = face; a.setForeground(ink.getBackground()); c.attribute = a; } }
-                put(s.x + s.w, y, 1, "\xE2\x96\x84", dim);
-                for (int x = 1; x <= s.w; ++x) put(s.x + x, y + 1, 1, "\xE2\x96\x80", dim);
+                put(s.x + s.w, y, 1, "\xE2\x96\x84", shade);
+                for (int x = 1; x <= s.w; ++x) put(s.x + x, y + 1, 1, "\xE2\x96\x80", shade);
                 break;
             }
             case Item::Check: put(s.x, y, s.w, std::string(here ? "\xE2\x96\xBA" : " ") + (app.values[it.name].yes() ? "[x] " : "[ ] ") + t, here ? lit : ink); break;
