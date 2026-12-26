@@ -44,7 +44,7 @@ TScriptView::TScriptView(const TRect& bounds, TScrollBar* bar, const char* name,
     : TScroller(bounds, nullptr, bar), name(name), script(script) {
     growMode = gfGrowHiX | gfGrowHiY;
     eventMask |= evBroadcast | evKeyboard | evMouse;
-    srand(ww::dice());
+    srand(ww::clockSeeded() ? ww::dice() : (unsigned)std::time(nullptr));
     seed = rand() % 100000;
 }
 

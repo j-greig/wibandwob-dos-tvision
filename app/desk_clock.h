@@ -7,6 +7,8 @@
 #pragma once
 
 #include <chrono>
+#include <map>
+#include <string>
 #include <ctime>
 
 namespace ww {
@@ -25,9 +27,13 @@ double wallSeconds();        // the time of day as the desk has it, seconds sinc
 std::time_t wallTime();
 double clockRate();          // 1 is real time, 0 is stopped
 bool clockTouched();         // true once somebody has changed the pace or stepped it
-bool clockStepping();        // true inside desk_step: the event loop is not running
+bool clockStepping();
+void clockStepping(bool on);        // true inside desk_step: the event loop is not running
+bool clockSeeded();
 unsigned dice();             // a seed for a generator: from chance, or the next of a row that a seed fixed
 
 void clockStart();           // before the first timer: Turbo Vision's timers follow this clock too
+std::string clockPace(const std::map<std::string, std::string>& kv);   // the desk_clock command
+void clockPass(double ms, bool hands);                                 // time passes: for the desk, or for hands alone
 
 }  // namespace ww

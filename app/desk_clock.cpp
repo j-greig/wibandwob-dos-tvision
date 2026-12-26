@@ -1,14 +1,9 @@
-// See desk_clock.h.
-//
-//   desk_clock [rate= wall= seed=]        what time the desk has, and at what pace; rate=0 stops it
-//   desk_step ms= [hands=1 file=]         moves a desk on by ms, whatever its pace, and optionally writes what it shows
+// See desk_clock.h. The commands are in desk_clock_commands.cpp, so a program that only needs the time links this alone.
 #define Uses_TProgram
 #define Uses_TTimerQueue
 #include "desk_clock.h"
 
 #include "command_params.h"
-#include "desk_feature.h"
-#include "wwdos_app.h"
 
 #include <algorithm>
 #include <cmath>
@@ -23,7 +18,6 @@ namespace ww {
 namespace {
 
 using Real = std::chrono::steady_clock;
-const int kSliceMs = 20;             // a step runs the desk this often inside itself, as the event loop would
 const double kMostRate = 16;
 
 struct State {
@@ -31,26 +25,31 @@ struct State {
     Real::time_point desk = Real::now(), real = desk;   // at the real moment, the desk had this time
     double rate = 1, wallAhead = 0;  // wallAhead: seconds between the desk's time of day and the world's at rate 1
     double wallAt = 0;               // the desk's time of day at desk
+    double catchLeft = 0, catchPace = 0;   // milliseconds still to gain (or lose, below 0), and how many for each that passes
     double handsAhead = 0;           // milliseconds: hands go on while the desk stands still
     bool handsFree = false, touched = false, seeded = false;
     std::mt19937 dice;
     State() { wallAt = std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count(); }
     Real::time_point now(Real::time_point r) const {
         if (!touched) return r;
-        return desk + std::chrono::duration_cast<Real::duration>((r - real) * rate);
+        return desk + std::chrono::duration_cast<Real::duration>(std::chrono::duration<double, std::milli>(passes(gone(r))));
     }
+    double gone(Real::time_point r) const { return std::chrono::duration<double, std::milli>(r - real).count() * rate; }
+    double caught(double ms) const { return catchLeft < 0 ? std::max(catchLeft, -ms * catchPace) : std::min(catchLeft, ms * catchPace); }
+    double passes(double ms) const { return ms + caught(ms); }
     // From here on the pace is what it is set to next; what has passed stays passed.
     void settle() {
         const auto r = Real::now(), d = now(r);
         wallAt = wall(r);
         handsAhead = hands(r);
+        if (touched) catchLeft -= caught(gone(r));
         desk = d;
         real = r;
         touched = true;
     }
     double hands(Real::time_point r) const {
-        const double gone = std::chrono::duration<double, std::milli>(r - real).count();
-        return handsAhead + (handsFree && touched ? gone * std::max(0.0, 1 - rate) : 0);
+        const double ms = std::chrono::duration<double, std::milli>(r - real).count();
+        return handsAhead + (handsFree && touched ? ms * std::max(0.0, 1 - rate) : 0);
     }
     double wall(Real::time_point r) const {
         if (!touched) return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
@@ -79,8 +78,10 @@ std::string say() {
     char day[32];
     const std::time_t t = wallTime();
     std::strftime(day, sizeof day, "%Y-%m-%dT%H:%M:%S", std::localtime(&t));
+    double left;
+    { std::lock_guard<std::mutex> g(state().lock); state().catchLeft == 0 ? left = 0 : (state().settle(), left = state().catchLeft); }
     std::ostringstream o;
-    o << "{\"rate\":" << clockRate() << ",\"ms\":" << deskMs() << ",\"wall\":\"" << day << "\",\"seeded\":" << (state().seeded ? "true" : "false") << "}";
+    o << "{\"rate\":" << clockRate() << ",\"ms\":" << deskMs() << ",\"wall\":\"" << day << "\",\"catching\":" << std::lround(left) << ",\"seeded\":" << (state().seeded ? "true" : "false") << "}";
     return o.str();
 }
 
@@ -101,9 +102,9 @@ bool readWall(const std::string& s, double& out) {
     return out >= 0;
 }
 
-using KV = std::map<std::string, std::string>;
+}  // namespace
 
-std::string pace(const KV& kv) {
+std::string clockPace(const std::map<std::string, std::string>& kv) {
     const Params p(kv);
     State& s = state();
     if (kv.count("rate")) {
@@ -120,6 +121,14 @@ std::string pace(const KV& kv) {
         s.settle();
         s.wallAt = w;
     }
+    if (kv.count("catch")) {
+        const double by = std::atof(p.str("catch").c_str()), over = std::atof(p.str("over", "1000").c_str());
+        if (!(over > 0) || by <= -over) return "err over= is how long to take, in ms, and a desk can lose less than that: its clock never goes back";
+        std::lock_guard<std::mutex> g(s.lock);
+        s.settle();
+        s.catchLeft = by;
+        s.catchPace = std::fabs(by) / over;
+    }
     if (kv.count("hands")) {
         std::lock_guard<std::mutex> g(s.lock);
         s.settle();
@@ -128,41 +137,6 @@ std::string pace(const KV& kv) {
     if (kv.count("seed")) seed((unsigned)std::strtoul(p.str("seed").c_str(), nullptr, 10));
     return say();
 }
-
-std::string step(TWwdosApp& app, const KV& kv) {
-    const Params p(kv);
-    if (g_stepping) return "err the desk is already in a step";
-    const double ms = std::atof(p.str("ms", "40").c_str());
-    if (!(ms > 0 && ms <= 600000)) return "err ms goes from 1 to 600000";
-    const bool hands = p.num("hands", 0) != 0;
-    g_stepping = true;
-    for (double left = ms; left > 1e-6;) {
-        const double slice = std::min<double>(left, kSliceMs);
-        left -= slice;
-        {
-            std::lock_guard<std::mutex> g(state().lock);
-            state().settle();
-            const auto by = std::chrono::duration_cast<Real::duration>(std::chrono::duration<double, std::milli>(slice));
-            if (hands) state().handsAhead += slice;
-            else { state().desk += by; state().wallAt += slice / 1000; }
-        }
-        app.idle();
-    }
-    g_stepping = false;
-    const std::string file = p.str("file");
-    if (!file.empty()) return deskRun(app, "desk_frame", {{"file", file}});
-    return "ok";
-}
-
-std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* handled) {
-    *handled = true;
-    if (name == "desk_clock") return pace(kv);
-    if (name == "desk_step") return step(app, kv);
-    *handled = false;
-    return "";
-}
-
-}  // namespace
 
 template struct Timers<&TProgram::timerQueue>;
 
@@ -189,6 +163,19 @@ bool clockTouched() {
     return state().touched;
 }
 bool clockStepping() { return g_stepping; }
+void clockStepping(bool on) { g_stepping = on; }
+void clockPass(double slice, bool hands) {
+    std::lock_guard<std::mutex> g(state().lock);
+    state().settle();
+    if (hands) state().handsAhead += slice;
+    else {
+        const double ms = state().passes(slice);
+        state().catchLeft -= state().caught(slice);
+        state().desk += std::chrono::duration_cast<Real::duration>(std::chrono::duration<double, std::milli>(ms));
+        state().wallAt += ms / 1000;
+    }
+}
+bool clockSeeded() { return state().seeded; }
 unsigned dice() { return state().seeded ? (unsigned)state().dice() : std::random_device{}(); }
 
 void clockStart() {
@@ -196,15 +183,7 @@ void clockStart() {
     q->~TTimerQueue();
     new (q) TTimerQueue(deskMs);
     if (const char* n = std::getenv("WWDOS_SEED")) seed((unsigned)std::strtoul(n, nullptr, 10));
-    if (const char* r = std::getenv("WWDOS_RATE")) pace({{"rate", r}});
+    if (const char* r = std::getenv("WWDOS_RATE")) clockPace({{"rate", r}});
 }
 
 }  // namespace ww
-
-WW_DESK_FEATURE(desk_clock) {
-    f.commands = {
-        {"desk_clock", "The desk's own clock: rate= is its pace (1 real time, 0.25 slow, 0 stopped, at most 16), wall= its time of day (03:00), seed= makes chance fall the same way each time, hands=1 lets pointers and gliding windows go on at real pace while the rest is slow or stopped; with nothing, what they are", false},
-        {"desk_step", "Move the whole desk on by ms= (40), best with the clock stopped: windows, sprites, weather and timers; hands=1 moves only pointers and gliding windows, and everything else stands still; file= also writes what it shows then, as desk_frame does", false},
-    };
-    f.exec = ww::exec;
-}

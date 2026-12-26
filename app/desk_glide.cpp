@@ -414,13 +414,14 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
 
 void tick(TWwdosApp& app) { point(app); travel(); }
 
-// A right click on a title bar rolls the window up or down.
+// The wheel on a title bar rolls the window up, and down again.
 void afterEvent(TWwdosApp&, TEvent& e) {
-    if (e.what != evMouseDown || !(e.mouse.buttons & mbRightButton) || !TProgram::deskTop) return;
+    if (e.what != evMouseWheel || !(e.mouse.wheel & (mwUp | mwDown)) || !TProgram::deskTop) return;
     const TPoint at = TProgram::deskTop->makeLocal(e.mouse.where);
     TWindow* w = windowAt(at.x, at.y);
-    if (!w || at.y != w->origin.y || g_ways.count(w)) return;
-    rollOne(w, !g_rolled.count(w), 200, 0);
+    if (!w || at.y != w->origin.y) return;
+    const bool up = e.mouse.wheel & mwUp;
+    if (!g_ways.count(w) && up != (g_rolled.count(w) > 0)) rollOne(w, up, 200, 0);
     e.what = evNothing;
 }
 
