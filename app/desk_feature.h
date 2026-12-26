@@ -10,6 +10,7 @@
 //       f.menu = {{"~W~arm spot", "warm_spot action=show"}};
 //   }
 //
+// A menu letter that an earlier feature has goes to that feature, and yours gets the next free one of its label.
 // Add the file to app/sources.cmake (both builds read it). What a feature can count on:
 // - Commands. exec sets *handled = true for a command it owns and returns the answer ("ok", "err ...", or JSON);
 //   an "ok" after a window was registered becomes {"ok":true,"id":...} like every other command. Built-in
