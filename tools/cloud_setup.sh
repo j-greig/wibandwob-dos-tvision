@@ -1,26 +1,30 @@
 #!/usr/bin/env bash
-# Makes a fresh cloud machine ready to run, film and change WibWob-DOS. Safe to run again.
+# Makes a fresh Debian or Ubuntu machine ready to run, film and change WibWob-DOS. Safe to run again.
 #
 #   tools/cloud_setup.sh             submodules, packages, and build/app/wwdos
 #   tools/cloud_setup.sh --save      the same, then keep the build for the next machine
 #   tools/cloud_setup.sh --compile   compile even when a kept build matches
 #
-# A kept build is used when its source is the same as HEAD's and nothing under app/ is changed. Otherwise the kept
-# compiler cache makes the build short. Both are in WWDOS_READY (default: the project's shared folder).
+# A kept build is used when its source is the same as HEAD's and nothing under app/ is changed. It comes from
+# WWDOS_READY (default: our project's shared folder), else from the "ready-builds" release on GitHub, which
+# .github/workflows/ready-build.yml fills after a change to app/ reaches main. With neither, this compiles, using the
+# compiler cache in WWDOS_READY when there is one.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 START=$SECONDS
 READY=${WWDOS_READY:-/mnt/project-files/wibwob/dos-ready}
+RELEASE=${WWDOS_RELEASE:-https://github.com/j-greig/wibandwob-dos-tvision/releases/download/ready-builds}
 SAVE=0 COMPILE=0
-for a in "$@"; do case $a in --save) SAVE=1 ;; --compile) COMPILE=1 ;; *) sed -n '2,10p' "$0"; exit 2 ;; esac; done
+for a in "$@"; do case $a in --save) SAVE=1 ;; --compile) COMPILE=1 ;; *) sed -n '2,12p' "$0"; exit 2 ;; esac; done
 say() { echo "[$((SECONDS - START))s] $*"; }
 export CCACHE_DIR=${CCACHE_DIR:-/tmp/wwdos-ccache} CCACHE_BASEDIR=$PWD CCACHE_NOHASHDIR=1 CCACHE_COMPRESS=1
 
 get_submodules() {      # the pinned commits only, all at once; a failure names the module
   local m pids=()
+  git submodule --quiet init      # first and once: three at a time would fight over .git/config
   for m in vendor/tvision vendor/tvterm vendor/MicropolisCore; do
     [ -n "$(ls -A $m 2>/dev/null)" ] && continue
-    (git submodule update --init --depth 1 $m >/tmp/submodule-$(basename $m).log 2>&1 || { echo "could not fetch $m:"; cat /tmp/submodule-$(basename $m).log; exit 1; }) & pids+=($!)
+    (git submodule update --depth 1 $m >/tmp/submodule-$(basename $m).log 2>&1 || { echo "could not fetch $m:"; cat /tmp/submodule-$(basename $m).log; exit 1; }) & pids+=($!)
   done
   for m in "${pids[@]}"; do wait "$m"; done
   [ -n "$(ls -A vendor/tvterm/deps/tvision 2>/dev/null)" ] || git -C vendor/tvterm submodule --quiet update --init --recursive --depth 1
@@ -45,11 +49,16 @@ source_key() { { git rev-parse HEAD:app HEAD:CMakeLists.txt HEAD:vendor/tvision 
 KEY=$(source_key)
 CLEAN=1; [ -z "$(git status --porcelain -- app CMakeLists.txt)" ] || CLEAN=0
 packages & P=$!
-if [ $COMPILE = 0 ] && [ $CLEAN = 1 ] && [ -e "$READY/$KEY.gz" ]; then
+KEPT=""
+if [ $COMPILE = 0 ] && [ $CLEAN = 1 ]; then
+  if [ -e "$READY/$KEY.gz" ]; then KEPT=$READY/$KEY.gz
+  elif [ "$(uname -s)" = Linux ] && curl -fsSL --max-time 60 -o "/tmp/wwdos-$KEY.gz" "$RELEASE/$KEY.gz" 2>/dev/null; then KEPT=/tmp/wwdos-$KEY.gz
+  fi
+fi
+if [ -n "$KEPT" ]; then
   mkdir -p build/app
   rm -f build/app/wwdos
-  gunzip -c "$READY/$KEY.gz" > build/app/wwdos && chmod +x build/app/wwdos
-  if works build/app/wwdos; then wait $P; say "ready: build/app/wwdos, kept build $KEY"; exit 0; fi
+  if gunzip -c "$KEPT" > build/app/wwdos && chmod +x build/app/wwdos && works build/app/wwdos; then wait $P; say "ready: build/app/wwdos, kept build $KEY"; exit 0; fi
   say "the kept build does not run here; compiling"
 fi
 get_submodules & S=$!
