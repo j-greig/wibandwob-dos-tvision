@@ -174,9 +174,10 @@ struct Reader {
     Value sum() {
         Value v = product();
         for (;;) {
-            if (take("+") || take("&")) {
+            const bool joins = take("&");                     // "7" & "7" is 77, "7" + "7" is 14
+            if (joins || take("+")) {
                 const Value r = product();
-                v = v.numeric() && r.numeric() ? Value(v.number() + r.number()) : Value((v.text() + r.text()).substr(0, kMostText));
+                v = !joins && v.numeric() && r.numeric() ? Value(v.number() + r.number()) : Value((v.text() + r.text()).substr(0, kMostText));
             } else if (take("-")) { v = Value(v.number() - product().number()); }
             else return v;
         }
@@ -288,6 +289,7 @@ struct Reader {
         const List* list = nullptr;
         std::vector<Value> v;
         if (f == "total") return total(f);
+        const size_t firstArg = p;
         blank();
         size_t q = p;
         while (q < s.size() && (std::isalnum((unsigned char)s[q]) || s[q] == '_')) ++q;
@@ -302,6 +304,9 @@ struct Reader {
         }
         auto n = [&](size_t i, double otherwise = 0) { return i < v.size() ? v[i].number() : otherwise; };
         auto t = [&](size_t i) { return i < v.size() ? v[i].text() : std::string(); };
+        if (!list && f == "pick") { if (!v.empty()) return v[(size_t)(chance() * v.size()) % v.size()]; fail("pick(LIST) or pick(\"a\", \"b\")"); return {}; }
+        if (!list) for (const char* w : {"count", "item", "last", "at", "chosen", "cell", "sum", "find", "ticked"})
+            if (f == w) { fail(f + "() takes a list first, and there is no list " + trim(s.substr(firstArg, s.find_first_of(",)", firstArg) - firstArg))); return {}; }
         if (list) {
             const auto& it = list->items;
             if (f == "count") return Value((double)it.size());
@@ -392,6 +397,7 @@ Value App::eval(const std::string& expression, std::string* err) const {
 std::string App::fill(const std::string& text) const {
     std::string out;
     for (size_t p = 0; p < text.size();) {
+        if (text.compare(p, 2, "{{") == 0) { out += '{'; p += 2; continue; }      // a brace that is one
         const size_t e = text[p] == '{' ? text.find('}', p) : std::string::npos;
         if (e == std::string::npos) { out += text[p++]; continue; }
         std::string x = text.substr(p + 1, e - p - 1);
@@ -553,7 +559,7 @@ std::string App::parse(const std::string& text) {
     std::string nowBy;                                        // the same when an expression says it
     std::map<std::string, Ink> dyes;
     std::map<std::string, std::vector<Map::Sign>> signs;
-    std::vector<int> tileLines;
+    std::string swallowed;                                    // what a drawing took that looks like a line of the app
     auto add = [&](Item& i) {
         i.up = blocks.empty() ? -1 : blocks.back().item;
         if (i.kind != Item::If && i.kind != Item::Row) { i.colour = now; i.colourBy = nowBy; }
@@ -695,6 +701,7 @@ std::string App::parse(const std::string& text) {
         else if (what == "do") {
             if (!isName(label) || act.empty()) return bad("do NAME : ACTIONS, and then `do NAME` as an action");
             deeds[label] = act;
+            deedLines[label] = n;
         }
         else if (what == "head") { item.kind = Item::Head; add(item); }
         else if (what == "foot") { item.kind = Item::Foot; add(item); }
@@ -793,6 +800,12 @@ std::string App::parse(const std::string& text) {
                 lines.push_back(rows[r].text);
             }
             if (!ended) return bad(what + " goes on until a line that says end");
+            for (size_t k = 0; what == "art" && swallowed.empty() && k < lines.size(); ++k) {      // did it forget its own end?
+                std::string t = lines[k];
+                const std::string w = word(t);
+                for (const char* q : {"art", "gap", "centre", "button", "row", "box", "text", "colour", "if", "head", "foot", "show", "field", "big"})
+                    if (w == q) { swallowed = ". The drawing at line " + std::to_string(from) + " took line " + std::to_string(from + (int)k + 1) + " (" + ww::clipText(trim(lines[k]), 30) + ") as a part of it: is its own end missing?"; break; }
+            }
             if (what == "art") {
                 if (lines.size() > 48) return bad("a drawing is 48 rows at most");
                 item.kind = Item::Art;
@@ -834,6 +847,7 @@ std::string App::parse(const std::string& text) {
                 if (way != Tile::Still) { t.way = way; if (!words.empty() && (std::isdigit((unsigned char)words[0]) || words[0] == '.')) t.seconds = std::max(0.1, std::atof(word(words).c_str())); }
                 else if (w == "sideways") t.sideways = true;
                 else if (w == "any") t.any = true;
+                else if (t.way != Tile::Still && std::atof(w.c_str()) > 0) t.seconds = std::max(0.05, std::atof(w.c_str()));
                 else if (w == "fly" || w == "roll" || w == "pace") {
                     const std::string to = word(words);
                     t.way = to == "left" ? Tile::Left : to == "right" ? Tile::Right : to == "up" ? Tile::Up : to == "down" ? Tile::Down : Tile::Still;
@@ -879,7 +893,7 @@ std::string App::parse(const std::string& text) {
         } else if (what == "start") atStart = act;
         else return bad("an app has no \"" + what + "\"" + instead(what));
     }
-    if (!blocks.empty()) return said(blocks.back().line, "this " + blocks.back().what + " has no end");
+    if (!blocks.empty()) return said(blocks.back().line, "this " + blocks.back().what + " has no end" + swallowed);
     if (title.empty()) return "an app starts with: app ITS NAME";
     if (items.empty()) return "there is nothing in the window";
     for (auto& s : signs) maps[s.first].signs = s.second;
@@ -928,6 +942,7 @@ std::string App::check() {
     auto at = [](int line, const std::string& why) { return "line " + std::to_string(line) + ": " + why; };
     auto wellFilled = [&](const std::string& t) {
         for (size_t p = 0; (p = t.find('{', p)) != std::string::npos && err.empty();) {
+            if (p + 1 < t.size() && t[p + 1] == '{') { p += 2; continue; }
             const size_t e = t.find('}', p);
             if (e == std::string::npos) break;
             std::string x = t.substr(p + 1, e - p - 1);
@@ -964,7 +979,7 @@ std::string App::check() {
         }
         return std::string();
     };
-    if (deedsDeep == 0) for (const auto& d : deeds) if (!(err = tryAct(d.second)).empty()) return "do " + d.first + ": " + err;
+    if (deedsDeep == 0) for (const auto& d : deeds) if (!(err = tryAct(d.second)).empty()) return at(deedLines[d.first], err);
     for (const auto& i : items) if (!i.act.empty()) if (!(err = tryAct(i.act)).empty()) return at(i.line, err);
     for (const auto& k : keys) if (!(err = tryAct(k.act)).empty()) return at(k.line, err);
     for (const auto& e : every) {
@@ -1023,7 +1038,11 @@ std::string App::act(const std::string& actions) {
             if (!err.empty()) return err;
             continue;
         }
-        if (!sets && what == "focus") { wanted = rest; continue; }
+        if (!sets && what == "focus") {
+            if (rest != "none" && !has(rest) && !maps.count(rest)) return "focus NAME: there is nothing named " + rest + "; focus none leaves them all";
+            wanted = rest;
+            continue;
+        }
         if (!sets && what == "restart") {                              // as it was when it opened; what is kept stays
             for (const auto& f : firstValues) if (std::find(keeps.begin(), keeps.end(), f.first) == keeps.end()) values[f.first] = f.second;
             for (const auto& f : firstLists) if (std::find(keeps.begin(), keeps.end(), f.first) == keeps.end()) lists[f.first] = f.second;
@@ -1307,7 +1326,8 @@ table LIST ROWS Sock, Left, Right : ACTIONS     the same with columns and headin
 tint OOPS bright red        lines of a list, table or feed that have the word OOPS are in that colour
 meter A of B                a bar
 chart LIST ROWS             upright bars of the last numbers in a list, ROWS tall, the largest as tall as it goes
-art ... end                 a drawing, every blank kept; art centre puts it in the middle. {name:12} in any words takes 12 cells whatever name is
+art ... end                 a drawing, every blank kept; art centre puts it in the middle. {name:12} in any words takes 12 cells whatever name is;
+                            {{ is a brace
 dye "~≈" bright blue        above a drawing: those letters of it have that colour. One line for each colour
 menu TITLE ... end          in the bar at the top; in it: item LABEL : ACTIONS
 
@@ -1316,7 +1336,8 @@ box TITLE ... end           a frame round what is in it. Room that is left over 
 row ... end                 side by side, in equal shares; row 20 * 30 gives widths, * is the rest
 if CONDITION ... else ... end     seen only while it is true, and takes no room when it is not: pages, tabs, answers
 at X Y   at X Y WIDE TALL   the thing on the next line goes there, over the rest; at centre 40 with a box is a dialog. {expressions}
-                            make it move: at {x} {17 - floor * 3} and then art ... end, and its blanks let the rest show
+                            make it move: at {x} {17 - floor * 3} and then art ... end, and its blanks let the rest show, and its
+                            letters stand on what is behind them unless they have a ground of their own
 
 MAPS, seen from above
 map yard                    #######
@@ -1349,13 +1370,13 @@ key LETTER : ACTIONS        also space enter esc left right up down f1 to f10. L
                             to `key space` first
 start : ACTIONS             when it opens
 ACTIONS are parted by ";" and done one after another; each may end in "if CONDITION", asked when its turn comes:
-NAME = EXPRESSION   say "Words, {name}" (a box, until a key)   after 1.5 ACTION   focus NAME   ring
+NAME = EXPRESSION   say "Words, {name}" (a box, until a key)   after 1.5 ACTION   focus NAME (focus none leaves a field)   ring
 restart (all as it was at first)   do NAME: yours, from a line  do NAME : ACTIONS  and so `do serve if x > 0` does many things on one if
-add LIST X   top LIST X (at its head)   drop LIST (the chosen line)   drop LIST 2   drop LIST last   clear NAME   put LIST, LINE, X
+add LIST X   top LIST X (at its head)   drop LIST (the chosen line)   drop LIST 2   drop LIST last   clear NAME   put LIST, 3, X (its third line)
 put LIST, LINE, COLUMN, X   limit LIST 40 (the oldest go)   sort LIST   sort LIST 2 down (by column 2)   tick LIST 2   run COMMAND name=value (of the desk; needs `can desk`)
 
-EXPRESSIONS  + - * / %  == != < <= > >=  and or not  ( )  "text"; + joins words; true is 1, false is 0
-if(c, a, b) random(1, 6) chance(20) pick(list) floor round(x, 2) abs min max sin len upper lower has(text, part)
+EXPRESSIONS  + - * / %  == != < <= > >=  and or not  ( )  "text"; + adds numbers and joins words, & always joins; true is 1, false is 0
+if(c, a, b) random(1, 6) chance(20) pick(list) pick("a", "b", "c") floor round(x, 2) abs min max sin len upper lower has(text, part)
 mid(text, 4, 3) = 3 letters from the 4th   pad(text, 8) pad(text, -8) (blanks after, before) repeat("*", n) plural(n, "sock") = "2 socks" money(x) = 1.50 mmss(65) = 1:05 mmss(65, 2) = 01:05
 clock() = 09:41 date() day() hour() minute() second()
 count(l) item(l, n) last(l) at(l) = the number of the chosen line, chosen(l) cell(l, LINE, COLUMN) sum(l) sum(l, COLUMN) find(l, text) ticked(l)

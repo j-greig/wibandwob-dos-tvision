@@ -202,6 +202,7 @@ bool App::walk(const std::string& name, int dx, int dy) {
         const Thing& t = m.things[i];
         if ((int)i == me || t.x != x || t.y != y) continue;
         const Tile& k = tile(t.tile);
+        if (k.course != Tile::Fly && k.way >= Tile::Left && k.act.empty() && !k.take && !k.push && !k.solid) continue;      // water that rolls by
         if (k.push) {
             const int nx = x + dx, ny = y + dy;
             if (!m.in(nx, ny) || tile(m.at(nx, ny)).solid) return true;
@@ -291,6 +292,22 @@ bool App::fly(const std::string& name, size_t i, double now) {
     return true;
 }
 
+// How many steps each cell is from the player, round the walls; -1 where nobody can come from.
+static std::vector<int> stepsFrom(const Map& m, int x, int y, const std::function<bool(int, int)>& shut) {
+    std::vector<int> far((size_t)(m.w * m.h), -1), next{y * m.w + x};
+    far[(size_t)next[0]] = 0;
+    for (size_t k = 0; k < next.size(); ++k) {
+        const int cx = next[k] % m.w, cy = next[k] / m.w;
+        for (int d = 0; d < 4; ++d) {
+            const int nx = cx + (d == 0) - (d == 1), ny = cy + (d == 2) - (d == 3);
+            if (!m.in(nx, ny) || far[(size_t)(ny * m.w + nx)] >= 0 || shut(nx, ny)) continue;
+            far[(size_t)(ny * m.w + nx)] = far[(size_t)next[k]] + 1;
+            next.push_back(ny * m.w + nx);
+        }
+    }
+    return far;
+}
+
 bool App::creep(double now) {
     bool any = false;
     for (size_t n = 0; n < items.size(); ++n) {               // only in a map that is to be seen
@@ -307,9 +324,15 @@ bool App::creep(double now) {
             const int me = m.thing("@");
             int dx = 0, dy = 0;
             if (k.way != Tile::Wander && me >= 0) {
-                const int ax = m.things[(size_t)me].x - m.things[i].x, ay = m.things[(size_t)me].y - m.things[i].y;
-                if (std::abs(ax) >= std::abs(ay)) dx = ax > 0 ? 1 : ax < 0 ? -1 : 0; else dy = ay > 0 ? 1 : -1;
-                if (k.way == Tile::Flee) { dx = -dx; dy = -dy; }
+                const auto far = stepsFrom(m, m.things[(size_t)me].x, m.things[(size_t)me].y, [&](int x, int y) { return tile(m.at(x, y)).solid; });
+                int best = k.way == Tile::Flee ? -1 : 1 << 30;
+                const int from = pick(4);
+                for (int n = 0; n < 4; ++n) {
+                    const int d = (n + from) % 4, ex = (d == 0) - (d == 1), ey = (d == 2) - (d == 3), x = m.things[i].x + ex, y = m.things[i].y + ey;
+                    if (!m.in(x, y) || far[(size_t)(y * m.w + x)] < 0) continue;
+                    const int f = far[(size_t)(y * m.w + x)];
+                    if (k.way == Tile::Flee ? f > best : f < best) { best = f; dx = ex; dy = ey; }
+                }
             }
             if ((!dx && !dy) || pick(6) == 0) { dx = dy = 0; const int d = pick(4); (d < 2 ? dx : dy) = d % 2 ? 1 : -1; }
             const int x = m.things[i].x + dx, y = m.things[i].y + dy;

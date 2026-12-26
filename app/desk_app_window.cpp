@@ -59,17 +59,20 @@ std::vector<Ask> g_asks;                      // commands of apps; they wait for
 std::set<std::string> g_changed;              // apps whose file was written again
 
 // Large letters, three cells by five half cells: a digit for each row.
-const char* large(char c) {
+const char* large(char c, bool roomy = true) {
     static const char* const digits[] = {"75557", "26227", "71747", "71717", "55711", "74717", "74757", "71222", "75757", "75717"};
     static const char* const letters[] = {"25755", "65656", "34443", "65556", "74647", "74644", "34553", "55755", "72227", "11152", "55655", "44447", "57755",
                                           "65555", "25552", "65644", "25563", "65655", "34216", "72222", "55557", "55552", "55775", "55255", "55222", "71247"};
     if (c >= '0' && c <= '9') return digits[c - '0'];
+    if (roomy) switch (std::toupper((unsigned char)c)) { case 'M': return "AKEAA"; case 'N': return "AIECA"; case 'W': return "AAEE:"; default: break; }      // five cells wide
     if (std::isalpha((unsigned char)c)) return letters[std::toupper((unsigned char)c) - 'A'];
     switch (c) {
         case ' ': return "00000"; case ':': return "02020"; case '.': return "00002"; case ',': return "00024"; case '-': return "00700"; case '+': return "02720";
         case '/': return "11244"; case '^': return "25200"; case '\'': return "22000"; case '!': return "22202"; case '?': return "71202"; case '%': return "51245"; case '$': return "36763"; default: return nullptr;
     }
 }
+
+int largeWide(char c) { c = (char)std::toupper((unsigned char)c); return c == 'M' || c == 'N' || c == 'W' ? 5 : 3; }
 
 class TAppView : public TArtView {
 public:
@@ -95,8 +98,8 @@ public:
         weigh();
         focus = -1;
         open = -1;
-        for (size_t i = 0; i < app.items.size(); ++i) if (focus < 0 && app.items[i].kind == Item::Place && plays((int)i)) focus = (int)i;
-        if (focus < 0) step(1);
+        for (size_t i = 0; i < app.items.size(); ++i) if (focus < 0 && !quiet && app.items[i].kind == Item::Place && plays((int)i)) focus = (int)i;
+        if (focus < 0 && !quiet) step(1);
         if (focus >= 0 && app.items[(size_t)focus].kind == Item::Menu) { const int was = focus; step(1); if (focus < 0) focus = was; }
         trouble.clear();
         app.begin(nowS());
@@ -393,6 +396,7 @@ private:
     std::vector<TScreenCell> cells;
     TColorAttr ink, face, lit, dim, shade;
     ww::LineEdit typed;                       // the field with the focus
+    bool quiet = false;                       // `focus none`: nothing has it until somebody chooses
     int focus = -1, top = 0, burst = 0;
     double lastRun = 0;
 
@@ -548,6 +552,7 @@ private:
         app.fresh();
         if (!app.wanted.empty()) {
             for (size_t i = 0; i < app.items.size(); ++i) if (app.items[i].name == app.wanted && app.items[i].holds() && app.shown((int)i)) focus = (int)i;
+            if ((quiet = app.wanted == "none")) focus = -1;
             app.wanted.clear();
         }
         spots.clear();
@@ -727,6 +732,10 @@ private:
         return a;
     }
     TColorAttr tinted(TColorAttr a, const std::string& line) const { for (const auto& t : app.tints) if (line.find(t.first) != std::string::npos) return over(a, t.second); return a; }
+    TColorAttr behind(TColorAttr a, bool through, int x, int y) const {      // on what is there already
+        if (through && x >= 0 && y >= 0 && x < size.x && y < size.y) { const TColorAttr was = cells[(size_t)y * size.x + x].attribute; a.setBackground(was.getBackground()); }
+        return a;
+    }
     TColorAttr barAttr() const { return app.coloured ? both(app.scheme.bar) : face; }
     TColorAttr pickAttr() const { return app.coloured ? both(app.scheme.pick) : lit; }
     void fillRect(int x, int y, int w, int h, TColorAttr a) { for (int r = 0; r < h; ++r) put(x, y + r, w, std::string((size_t)std::max(0, w), ' '), a); }
@@ -785,7 +794,10 @@ private:
         const TColorAttr ink = field ? over(this->ink, s.page) : over(over(this->ink, s.page), it.colour), lit = over(over(this->lit, s.page), it.colour), dim = over(over(this->dim, s.page), it.colour);
         const TColorAttr face = shows(it.colour.paper >= 0 || it.colour.ink >= 0 ? over(this->face, it.colour) : this->face);
         const TColorAttr shade = over(this->shade, {s.page.paper == 0 ? 8 : -1, s.page.paper});
-        if (it.colour.paper >= 0 && !field && it.kind != Item::Gap && it.kind != Item::Page && it.kind != Item::Menu && it.kind != Item::Button && it.kind != Item::Box && it.kind != Item::Place) fillRect(s.x, y, s.w, s.h, ink);
+        if (it.colour.paper >= 0 && !field && it.kind != Item::Gap && it.kind != Item::Page && it.kind != Item::Menu && it.kind != Item::Button && it.kind != Item::Box && it.kind != Item::Place) {
+            const int w = it.kind == Item::Art && it.centred ? std::min(s.w, artWide(s.item)) : s.w;
+            fillRect(s.x + (s.w - w) / 2, y, w, s.h, ink);
+        }
         switch (it.kind) {
             case Item::Text: {
                 int k = 0;
@@ -866,7 +878,7 @@ private:
                         while (i + n < l.size() && ((unsigned char)l[i + n] & 0xC0) == 0x80) ++n;
                         const std::string c = l.substr(i, n);
                         const auto d = it.dyes.find(c);
-                        if (d != it.dyes.end() || (it.placed && (c != " " || it.colour.paper >= 0))) put(s.x + x, y + k, s.w - x, c, d != it.dyes.end() ? over(ink, d->second) : ink);
+                        if (d != it.dyes.end() || (it.placed && (c != " " || it.colour.paper >= 0))) put(s.x + x, y + k, s.w - x, c, behind(d != it.dyes.end() ? over(ink, d->second) : ink, it.placed && it.colour.paper < 0 && (d == it.dyes.end() || d->second.paper < 0), s.x + x, y + k));
                         x += std::max(0, wide(c));
                         i += n;
                     }
@@ -999,18 +1011,23 @@ private:
     void big(const Spot& s, int y, std::string t, TColorAttr lit) {
         const std::string plain = t;
         for (size_t p; (p = t.find("\xC2\xB0")) != std::string::npos;) t.replace(p, 2, "^");        // degrees
-        bool known = (int)t.size() * 4 - 1 <= s.w;
+        int all = -1;
+        for (char c : t) all += largeWide(c) + 1;
+        const bool roomy = all <= s.w;                        // else M, N and W are as narrow as the others
+        if (!roomy) all = (int)t.size() * 4 - 1;
+        bool known = all <= s.w;
         for (char c : t) known = known && large(c);
         if (!known) { put(s.x + std::max(0, (s.w - wide(plain)) / 2), y + 1, s.w, plain, lit); return; }
-        int x = s.x + (s.w - ((int)t.size() * 4 - 1)) / 2;
+        int x = s.x + (s.w - all) / 2;
         for (char c : t) {
-            const char* g = large(c);
+            const char* g = large(c, roomy);
+            const int cells = roomy ? largeWide(c) : 3;
             for (int r = 0; r < 3; ++r)
-                for (int col = 0; col < 3; ++col) {
-                    const bool up = (g[r * 2] - '0') >> (2 - col) & 1, down = r < 2 && ((g[r * 2 + 1] - '0') >> (2 - col) & 1);
+                for (int col = 0, w = cells - 1; col <= w; ++col) {
+                    const bool up = (g[r * 2] - '0') >> (w - col) & 1, down = r < 2 && ((g[r * 2 + 1] - '0') >> (w - col) & 1);
                     if (up || down) put(x + col, y + r, 1, up && down ? "\xE2\x96\x88" : up ? "\xE2\x96\x80" : "\xE2\x96\x84", lit);
                 }
-            x += 4;
+            x += cells + 1;
         }
     }
 };

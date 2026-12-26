@@ -137,6 +137,7 @@ public:
     std::map<std::string, Map> maps;
     std::map<std::string, Tile> tiles;
     std::map<std::string, std::string> sums;                  // `calc NAME = EXPRESSION`: worked out each time it is read
+    std::map<std::string, int> deedLines;                     // where each was written
     std::map<std::string, std::string> deeds;                 // `do NAME : ACTIONS`
     std::string wanted;                                       // what `focus NAME` asked for, until the window has done it
     std::string saying;                                       // what `say` said last, until a key
