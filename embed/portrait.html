@@ -14,7 +14,7 @@
   * { box-sizing: border-box; min-width: 0; }
   html { height: 100%; }
   body { margin: 0; min-height: 100%; background: #000; color: var(--grey); font: 20px/var(--line) VT323, Menlo, Consolas, monospace; overflow-x: clip; }
-  main { display: grid; justify-content: center; grid-template-columns: var(--w); --w: min(100vw, max(320px, (100svh - 232px) * .8)); }
+  main { display: grid; justify-content: center; grid-template-columns: var(--w); --w: min(100vw, max(320px, (100svh - 248px) * .8)); }
   h1, p, output { margin: 0; font: inherit; }
   .name { display: flex; justify-content: space-between; height: 24px; padding: 2px 8px; position: relative; }
   .name button { all: unset; cursor: pointer; color: var(--grey); padding: 0 4px; margin: -2px 0; line-height: 24px; }
@@ -31,7 +31,7 @@
   #ask::placeholder { color: var(--grey); }
   #go, #scenes button { border: 0; border-radius: 0; min-height: 44px; font: inherit; cursor: pointer; background: var(--grey); color: #000; }
   #go { padding: 0 12px; }
-  #scenes { display: grid; grid-template-columns: repeat(8, auto); gap: 2px; }
+  #scenes { display: grid; grid-template-columns: repeat(9, auto); gap: 2px; }
   #scenes button { padding: 0; background: #2a2a2a; color: #fff; }
   #scenes button[aria-current=true] { background: #fff; color: #000; }
   #scenes button.next { background: var(--grey); color: #000; }
@@ -78,6 +78,7 @@
 import { Gap } from './gap/gap.js';
 import { Follow, chain, node } from './gap/sources.js';
 import * as house from './gap/house.js';
+import { Memory, ideas, newest } from './attract.js';
 
 const $ = s => document.querySelector(s), wait = ms => new Promise(r => setTimeout(r, ms));
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -129,7 +130,7 @@ async function speak(who, text) {
   hush();
   if (!sound) return wait(600 + text.length * 45);
   let pcm;
-  try { pcm = (await engine)(who, text); } catch (e) { console.warn(`no voice: ${e.message}`); return wait(600 + text.length * 45); }
+  try { pcm = (await engine)(who, text.replace(/%/g, ' percent')); } catch (e) { console.warn(`no voice: ${e.message}`); return wait(600 + text.length * 45); }
   if (!sound || !pcm.length) return;
   hush();
   const buffer = audio.createBuffer(1, pcm.length, WWSmallVoice.RATE), out = buffer.getChannelData(0), s = audio.createBufferSource();
@@ -162,11 +163,11 @@ async function ask(name, text) {
 }
 
 // The sentence is typed where you would type it.
-async function type(name, text) {
+async function type(name, text, going = () => true) {
   choose(name);
   const box = $('#ask');
   if (calm) box.value = text;
-  else for (let i = 1; i <= text.length; i++) { box.value = text.slice(0, i); box.scrollLeft = 1e4; await wait(28); }
+  else for (let i = 1; i <= text.length && going(); i++) { box.value = text.slice(0, i); box.scrollLeft = 1e4; await wait(28); }
   await wait(250);
 }
 
@@ -301,6 +302,59 @@ const SCENES = [
 const follow = new Follow({ house: chain({ contract: 'invented', ask: node(house.invented({ start: 1766700000, each: 3600 })), depth: 0, topics: house.topics, means: house.means }) });
 follow.add((c, a) => run('wib', c, a)).add((c, a) => run('wob', c, a));
 
+// ---- by themselves: each sentence comes from what is on the desks and the newest block (attract.js), and the model says how to do it ----
+const IDLE = 20000, memory = new Memory(), sky = { wib: '', wob: '' };
+let auto = false, looping = null, touched = Date.now();
+async function look(name) { return { windows: (read(await run(name, 'get_state')).windows || []).filter(w => /^w\d+$/.test(w.id)), sky: sky[name] }; }
+async function step(me) {
+  const fact = await newest(), desk = { wib: await look('wib'), wob: await look('wob') };
+  for (const idea of ideas({ me, desks: desk, fact, memory })) {
+    const plan = read(await run(me, 'ask_plan', { text: idea.text }));
+    if (!auto) return;
+    if (plan.error || plan.sure < 0.8 || !new RegExp(idea.expect).test(plan.program)) { (window.passed = window.passed || []).push([idea.text, plan.program]); memory.texts.set(idea.text, memory.n); continue; }
+    said(idea.why); wrote('');
+    const spoken = speak(me, idea.why);
+    await type(me, idea.text, () => auto);
+    if (!auto) return;
+    wrote(`${fact.what === 'block' ? `Block ${fact.number}. ` : ''}The model: ${plan.program}`);
+    const done = read(await run(me, 'ask', { text: idea.text }));
+    if (done.error) { memory.texts.set(idea.text, memory.n); await spoken; continue; }     // no such picture, say: the next idea
+    if ('sky' in idea) sky[me] = idea.sky;
+    memory.did(me, idea, done.opened);
+    (window.shown = window.shown || []).push({ me, text: idea.text, kind: idea.kind, why: idea.why, program: plan.program });
+    if (idea.note) {
+      await onward(me);
+      const lying = (read(await run(me === 'wib' ? 'wob' : 'wib', 'things')).things || []).filter(t => t.kind === 'note' && t.mode === 'lying');
+      if (lying.length > 2) await run(me === 'wib' ? 'wob' : 'wib', 'thing_drop', { id: lying[0].id });
+    }
+    await spoken;
+    for (let i = 0; i < 8 && auto; i++) await wait(300);
+    return;
+  }
+}
+function setAuto(on) {
+  auto = on;
+  const b = $('#scene-auto');
+  b.firstChild.textContent = on ? 'Stop' : 'Auto';
+  b.setAttribute('aria-current', on);
+  if (!on) { touched = Date.now(); hush(); return looping || Promise.resolve(); }
+  buttons.forEach(o => { if (o !== b) o.setAttribute('aria-current', false); o.classList.remove('next'); });
+  return looping = looping || (async () => {
+    let me = to, wrong = 0;
+    while (auto) {
+      if (document.hidden) { await wait(500); continue; }
+      try { await step(me); wrong = 0; } catch (e) { if (++wrong > 3) { setAuto(false); said(`They stopped: ${e.message}. Press Auto again.`); break; } await wait(1000); }
+      me = me === 'wib' ? 'wob' : 'wib';
+    }
+    looping = null;
+  })();
+}
+for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { touched = Date.now(); }, true);
+setInterval(() => {      // left alone, they begin
+  if (auto || looping || busy || $('#start').open || document.hidden || document.activeElement === $('#ask') || Date.now() - touched < IDLE || Object.values(desks).some(d => d.entered)) return;
+  setAuto(true);
+}, 1000);
+
 // ---- one thing at a time ----
 let busy = true;
 const buttons = SCENES.map(([name, what], i) => {
@@ -311,13 +365,21 @@ const buttons = SCENES.map(([name, what], i) => {
   $('#scenes').append(b);
   return b;
 });
+{
+  const b = buttons[0].cloneNode(true);
+  b.id = 'scene-auto'; b.firstChild.textContent = 'Auto'; b.lastChild.textContent = 'they go on by themselves'; b.setAttribute('aria-label', 'Auto: they go on by themselves, or stop');
+  b.onclick = () => { if (!busy) setAuto(!auto); };
+  $('#scenes').append(b); buttons.push(b);
+}
 async function act(f, i = -1) {
   if (busy) return;
   busy = true;
+  if (auto || looping) await setAuto(false);
   buttons.forEach((b, n) => { b.disabled = true; b.classList.remove('next'); b.setAttribute('aria-current', n === i); });
   $('#go').disabled = true;
   try { await f(); } catch (e) { said(`That did not work: ${e.message}. Press it again.`); }
   busy = false;
+  touched = Date.now();
   buttons.forEach((b, n) => { b.disabled = false; b.classList.toggle('next', n === i + 1); });
   $('#go').disabled = false;
 }
@@ -334,9 +396,9 @@ $('#form').addEventListener('submit', e => {
     if (note) await onward(to);
   });
 });
-$('#to').onclick = () => choose(to === 'wib' ? 'wob' : 'wib');
-document.querySelectorAll('[data-desk]').forEach(b => { b.onclick = () => choose(b.dataset.desk); });
-$('#ask').addEventListener('focus', e => e.target.select());
+$('#to').onclick = () => auto || choose(to === 'wib' ? 'wob' : 'wib');
+document.querySelectorAll('[data-desk]').forEach(b => { b.onclick = () => { if (!auto) choose(b.dataset.desk); }; });
+$('#ask').addEventListener('focus', async e => { if (auto) { await setAuto(false); e.target.value = ''; said('They stopped. Type what you want.'); } e.target.select(); });
 buttons.forEach(b => { b.disabled = true; });
 $('#go').disabled = true;
 
