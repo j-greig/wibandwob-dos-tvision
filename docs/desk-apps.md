@@ -23,7 +23,7 @@ screen from a description, with six tools: `docs/screens.md`.
 | `new_app about= [called= open=0 mind=1]` | make one from a sentence |
 | `open_app called=` | open it; without a name, the shelf |
 | `app_list`, `app_read`, `app_state` | what there is, its text, what it holds now |
-| `app_write text= [called=]` | write one, or change your own; an open window changes at once and keeps its values |
+| `app_write text= [called=]` | write one, or change your own; an open window changes at once and goes on: values, lists, maps and timers whose own line is the same keep what they have, so a running clock loses no time. `fresh=1` begins again |
 | `app_press what=`, `app_set what= to=` | use one from outside |
 | `app_import path=`, `app_export path=` | give one away, take one in |
 

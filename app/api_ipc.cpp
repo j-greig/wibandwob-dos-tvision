@@ -373,6 +373,19 @@ bool ApiIpcServer::pollOne() {
     std::string cmd;
     std::string resp = run_command_line(*app_, line, cmd);
 
+    if (cmd.compare(0, 9, "resident_") == 0) {
+        // wait=1: the answer comes when everything this command queued has been delivered or refused.
+        const KV kv = parse_line(line, cmd);
+        const Params given(kv);
+        Waiter wt;
+        if (given.on("wait") && resident::queuedRange(resp, wt.since, wt.upTo)) {
+            wt.fd = fd;
+            wt.deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(std::max(0, std::min(given.num("ms", 10000), 60000)));
+            waiters_.push_back(wt);
+            return true;
+        }
+    }
+
     if ((cmd == "person_wait" || cmd == "room_wait") && resp.find("\"count\":0,") != std::string::npos) {
         // Nothing yet: hold the connection; poll() answers when a gesture arrives or the time is up.
         Waiter wt;
@@ -578,9 +591,9 @@ const Verb kVerbs[] = {
     {"get_canvas_size", "", says<api_get_canvas_size>},
     {"exec_command", "name!", execCommand},
     {"create_window", "", createWindow},
-    {"move_window", "id/x/y", [](Call& c) { return api_move_window(c.app, c.str("id"), c.num("x"), c.num("y")); }},
-    {"resize_window", "id/width/height",
-        [](Call& c) { return api_resize_window(c.app, c.str("id"), c.num("width"), c.num("height")); }},
+    {"move_window", "id/x/y", [](Call& c) { return api_move_window(c.app, c); }},
+    {"resize_window", "", [](Call& c) {
+        return c.has("id") && c.sized() ? api_resize_window(c.app, c) : "err missing id/width/height"; }},
     {"move_many", "moves", moveMany},
     {"pattern_mode", "", patternMode},
     {"open_workspace", "path!", openWorkspace},
@@ -697,6 +710,16 @@ void ApiIpcServer::serveGestures() {
     if (waiters_.empty()) return;
     auto now = std::chrono::steady_clock::now();
     for (auto it = waiters_.begin(); it != waiters_.end();) {
+        if (it->upTo) {
+            bool done = false;
+            const std::string resp = resident::resultsOf(it->since, it->upTo, done) + "\n";
+            if (!done && now < it->deadline) { ++it; continue; }
+            (void)safe_write(it->fd, resp.c_str(), resp.size());
+            ::shutdown(it->fd, SHUT_WR);
+            ::close(it->fd);
+            it = waiters_.erase(it);
+            continue;
+        }
         int count = 0;
         bool room = !it->room.empty();
         std::string list = room ? resident::roomSince(it->since, it->room, count)

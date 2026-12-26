@@ -10,7 +10,7 @@
 # A kept build is used when its source is the same as HEAD's and nothing under app/ is changed. It comes from
 # WWDOS_READY (default: our project's shared folder), else from the "ready-builds" release on GitHub, which
 # .github/workflows/ready-build.yml fills after a change to app/ reaches main. With neither, this compiles, using the
-# compiler cache in WWDOS_READY when there is one.
+# compiler cache from the same two places when there is one, so a change to app/ compiles in seconds.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 START=$SECONDS
@@ -20,6 +20,8 @@ SAVE=0 COMPILE=0 READY_ONLY=0
 for a in "$@"; do case $a in --save) SAVE=1 ;; --compile) COMPILE=1 ;; --ready) READY_ONLY=1 ;; *) sed -n '2,14p' "$0"; exit 2 ;; esac; done
 say() { echo "[$((SECONDS - START))s] $*"; }
 export CCACHE_DIR=${CCACHE_DIR:-/tmp/wwdos-ccache} CCACHE_BASEDIR=$PWD CCACHE_NOHASHDIR=1 CCACHE_COMPRESS=1
+# The compiler is known by its version, so a cache made on another machine with the same one is used here.
+export CCACHE_COMPILERCHECK=${CCACHE_COMPILERCHECK:-%compiler% -dumpfullversion}
 
 get_submodules() {      # the pinned commits only, all at once; a failure names the module
   local m pids=()
@@ -33,8 +35,8 @@ get_submodules() {      # the pinned commits only, all at once; a failure names 
 }
 
 packages() {
-  python3 -c 'import numpy, numba, PIL, pyfiglet' 2>/dev/null ||
-    PIP_BREAK_SYSTEM_PACKAGES=1 PIP_ROOT_USER_ACTION=ignore python3 -m pip install -q numpy numba pillow pyfiglet
+  python3 -c 'import numpy, numba, PIL, pyfiglet, scipy' 2>/dev/null ||      # tools/requirements-film.txt
+    PIP_BREAK_SYSTEM_PACKAGES=1 PIP_ROOT_USER_ACTION=ignore python3 -m pip install -q -r tools/requirements-film.txt
   local want=() p
   local tools=(tmux:tmux); [ $READY_ONLY = 1 ] || tools+=(ccache:ccache ninja:ninja-build cmake:cmake)
   for p in "${tools[@]}"; do command -v "${p%%:*}" >/dev/null || want+=("${p##*:}"); done
@@ -77,7 +79,15 @@ fi
 [ $READY_ONLY = 0 ] || { wait $P; say "no kept build for this machine"; exit 1; }
 get_submodules & S=$!
 wait $P; wait $S; say "packages and submodules"
-if [ ! -d "$CCACHE_DIR" ] && [ -e "$READY/ccache.tar" ]; then mkdir -p "$CCACHE_DIR"; tar -xf "$READY/ccache.tar" -C "$CCACHE_DIR"; say "compiler cache"; fi
+CACHE=ccache-$(uname -m)-$(${CXX:-c++} -dumpfullversion).tar
+if [ ! -d "$CCACHE_DIR" ]; then
+  from=$READY/ccache.tar
+  if [ ! -e "$from" ]; then
+    from=/tmp/$CACHE
+    [ "$(uname -s)" = Linux ] && curl -fsSL --max-time 60 -o "$from" "$RELEASE/$CACHE" 2>/dev/null || rm -f "$from"
+  fi
+  if [ -e "$from" ]; then mkdir -p "$CCACHE_DIR"; tar -xf "$from" -C "$CCACHE_DIR"; say "compiler cache"; fi
+fi
 cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache >/tmp/wwdos-cmake.log 2>&1 || { tail -20 /tmp/wwdos-cmake.log; exit 1; }
 ninja -C build wwdos >/tmp/wwdos-ninja.log 2>&1 || { grep -A12 -m3 -E 'error|FAILED' /tmp/wwdos-ninja.log; exit 1; }
 works build/app/wwdos

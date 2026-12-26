@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""The film tools: the kit's commands, big letters, the check for flashing, windows between the cells, and what the desk got for films.
+
+    WWDOS_BIN=build/app/wwdos python3 tests/test_film_kit.py [name of a test ...]
+
+Starts its own desktops. About 20 s. Needs tools/requirements-film.txt, ffmpeg and tmux.
+"""
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tests" / "resident")]
+import numpy as np  # noqa: E402
+
+import film_check  # noqa: E402
+from cells_paint import Painter, read_cells, write_cells  # noqa: E402
+from deskstep import SteppedDesk  # noqa: E402
+from film_bubble import bubble  # noqa: E402
+from resident_lib import Results  # noqa: E402
+
+R = Results()
+TMP = tempfile.mkdtemp(prefix="filmkit-")
+
+
+def kit(*args):
+    return subprocess.run([sys.executable, str(ROOT / "tools/film.py"), *args], capture_output=True, text=True, cwd=TMP)
+
+
+def refused(f):
+    try:
+        f()
+    except (RuntimeError, ValueError):
+        return True
+    return False
+
+
+def test_kit():
+    R.check(kit("new", "a").returncode == 0, "new makes a folder")
+    R.check(kit("new", "a").returncode != 0, "new does not write over a film")
+    f = Path(TMP, "a/film.py")
+    f.write_text(f.read_text().replace("SECONDS = 8", "SECONDS = 6"))
+    r = kit("still", "a", "0.5", "2")
+    R.check(r.returncode == 0 and Path(TMP, "a/stills/sheet.png").exists(), f"still {r.stderr[-300:]}")
+    r = kit("film", "a", "--from", "1", "--to", "2")
+    R.check(r.returncode == 0 and abs(film_check.shape(f"{TMP}/a/piece.mp4")[2] - 25) < .01, f"a piece {r.stderr[-300:]}")
+    r = kit("film", "a")
+    R.check(r.returncode == 0, f"film {r.stderr[-300:]}")
+    r = kit("check", "a")
+    R.check(r.returncode == 0 and "6.0" in r.stdout and "1440x1800" in r.stdout, f"check {r.stdout} {r.stderr[-300:]}")
+    r = kit("join", "all.mp4", "a/film.mp4", "a/piece.mp4", "a/film.mp4")
+    out = kit("check", "all.mp4").stdout
+    R.check(r.returncode == 0 and " 13.0" in out, f"join {out} {r.stderr[-300:]}")
+
+
+def test_letters():
+    rows, t = bubble("Is it raining? I ask for the plants.", big=1)
+    R.check(len({len(r) for r in rows[:-1]}) == 1 and len(rows[0]) <= 80, "the rows of a bubble are as long as each other")
+    R.check(" " not in "".join(rows[:-1]), "a bubble covers what is under it")
+    R.check(refused(lambda: bubble("incomprehensibilities", big=2)) and refused(lambda: bubble("ᐢ")), "what does not fit, or has no letter, is refused")
+
+
+def clip(name, pictures):
+    ff = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "320x180", "-r", "25", "-i", "-", "-pix_fmt", "yuv420p", f"{TMP}/{name}.mp4"], stdin=subprocess.PIPE)
+    ff.communicate(b"".join(p.astype(np.uint8).tobytes() for p in pictures))
+    return film_check.flashes(f"{TMP}/{name}.mp4")
+
+
+def test_flashes():
+    def lit(on, colour=(255, 255, 255), part=1.0):
+        a = np.zeros((180, 320, 3))
+        a[:round(180 * part), :round(320 * part)] = np.array(colour) * on
+        return a
+    R.check(clip("fast", [lit(f // 3 % 2) for f in range(75)]), "four light flashes a second are found")
+    R.check(not clip("slow", [lit(f // 6 % 2) for f in range(75)]), "two a second are not")
+    R.check(not clip("small", [lit(f // 3 % 2, part=.12) for f in range(75)]), "a small corner is not")
+    R.check(any(k == "red" for _, k, _, _ in clip("red", [lit(f // 3 % 2, (255, 0, 0)) for f in range(75)])), "red is found")
+    R.check(not clip("fade", [lit(f / 75) for f in range(75)]), "a slow fade is not")
+
+
+def test_between():
+    P = Painter()
+    with SteppedDesk("between", cols=80, rows=30, texture="░") as d:
+        a = d.do("open_garden", x=2, y=2)["id"]
+        write_cells(f"{TMP}/b", np.full((8, 30), 32, np.uint32), np.full((8, 30), 7, np.uint8), np.zeros((8, 30), np.uint8))
+        d.do("open_cells", path=f"{TMP}/b", x=34, y=12, w=32, h=10, title="Over it")
+        d.do("glide", line=f"move_window id={a} x=21 y=6", ms=1000)
+        for _ in range(9):
+            d.step()
+        d.do("desk_frame", file=f"{TMP}/f")
+        whole = P.yuv(*read_cells(f"{TMP}/f"), cell=12)
+        layers = d.layers()
+        R.check(any(l.id == a and l.x % 1 for l in layers), f"a gliding window stands between the cells {[(l.id, l.x) for l in layers]}")
+        R.check(P.layers([l._replace(x=round(l.x), y=round(l.y)) for l in layers], cell=12) == whole, "on whole cells the layers are the screen, shadows too")
+        R.check(P.layers(layers, cell=12) != whole, "between them they are not")
+        for _ in range(30):
+            d.step()
+        R.check(len(d.layers()) == 1, "at rest there is one picture")
+        R.check(d.covered() == [(a, ["nothing", "yet"])], f"covered words are named {d.covered()}")
+
+
+def test_desk():
+    with SteppedDesk("fordesk", cols=80, rows=30) as d:
+        write_cells(f"{TMP}/c", np.full((6, 20), ord("x"), np.uint32), np.full((6, 20), 7, np.uint8), np.zeros((6, 20), np.uint8))
+        a, b = (d.do("open_cells", path=f"{TMP}/c", x=x, y=5, w=22, h=8, title="Title")["id"] for x in (2, 40))
+        d.do("window_colour", id=a, colour="brown")
+
+        def screen():
+            d.do("desk_frame", file=f"{TMP}/f")
+            return read_cells(f"{TMP}/f")
+        ch, ink, paper = screen()
+        R.check(paper[6, 10] == 6 and ink[6, 12] == 0, "the title of a brown window behind another is black")
+        R.check(chr(ch[8, 2]) == "│", "a window behind has a single frame")
+        d.do("window_frame", id=a, lines="double", ink=8)
+        ch, ink, _ = screen()
+        R.check(chr(ch[8, 2]) == "║" and ink[8, 2] == 8, "it can have a double one, in dark grey")
+        d.do("window_frame", id=a, lines="auto", ink="auto")
+        R.check(chr(screen()[0][8, 2]) == "│", "and its own again")
+        R.check(d.do("get_state")["desk_row"] == 1, "desk_row is 1 under the menu bar")
+        for part in ("menu", "status"):
+            d.do("chrome_set", part=part, show=0)
+        d.step()
+        ch, _, _ = screen()
+        R.check(d.do("get_canvas_size")["desk_row"] == 0 and "File" not in "".join(map(chr, ch[0])) and "Exit" not in "".join(map(chr, ch[-1])), "the bars are gone, and desk_row is 0")
+        R.check(chr(ch[5, 40]) == "╔", "a window's row is now the screen's row")
+        d.do("chrome_set", part="reset")
+        d.step()
+        ch, _, _ = screen()
+        R.check("File" in "".join(map(chr, ch[0])) and "Exit" in "".join(map(chr, ch[-1])) and [w["h"] for w in d.do("get_state")["windows"]] == [8, 8], "reset brings them back, and no window changed its size")
+        d.do("close_window", id=b)
+
+
+def test_app_goes_on():
+    text = 'app t\nlet n = 0\nlet other = {}\nevery 1 : n = n + 1\ntext "n {{n}} {{other}}"'
+    with SteppedDesk("goeson", cols=80, rows=30) as d:
+        d.do("app_write", called="t", text=text.format(1))
+        i = d.do("open_app", called="t")["id"]
+
+        def says():
+            d.step()
+            return " ".join(d.do("window_text", id=i)["lines"])
+        for _ in range(25 * 3 + 12):
+            d.step()
+        R.check("n 3 1" in says(), f"the timer ran {says()!r}")
+        d.do("app_write", called="t", text=text.format(5))
+        R.check("n 3 5" in says(), f"a change keeps the value and takes the new line {says()!r}")
+        for _ in range(12):
+            d.step()
+        R.check("n 4 5" in says(), f"and the timer keeps its second {says()!r}")
+        d.do("app_write", called="t", text=text.format(5), fresh=1)
+        R.check("n 0 5" in says(), f"fresh=1 begins again {says()!r}")
+
+
+def test_app_foot():
+    with SteppedDesk("foot", cols=80, rows=30) as d:
+        d.do("app_write", called="t", text="app t\nsize 30 8\ntext top\nat 2 6\nart\n  one\n  two\n  three\n  four\nend\nfoot the foot")
+        i = d.do("open_app", called="t")["id"]
+        d.do("resize_window", id=i, width=32, height=10)
+        d.step()
+        w = d.do("get_state")["windows"][0]
+        d.do("desk_frame", file=f"{TMP}/f")
+        rows = ["".join(map(chr, r[w["x"]:w["x"] + w["w"]])) for r in read_cells(f"{TMP}/f")[0][w["y"] + 1:][:w["h"]]]
+        R.check(any("the foot" in r for r in rows), f"a drawing placed low leaves the foot in the window {rows}")
+
+
+def test_find_on_the_desks_clock():
+    with SteppedDesk("finds", cols=100, rows=40) as d:
+        i = d.do("open_find", text="put the windows side by side")["id"]
+
+        def answered():
+            d.step()
+            return any(r.startswith("do ") for r in d.do("window_text", id=i)["lines"])
+        R.check(not answered() and any(answered() for _ in range(9)), "the small model answers after 300 ms of the desk's clock, with no waiting")
+
+
+def test_wait():
+    with SteppedDesk("waits", cols=80, rows=30, env={"WWDOS_RATE": "1"}) as d:
+        i = d.do("open_notebook", x=2, y=2)["id"]
+        r = d.do("resident_key", id=i, keys="Down Up", wait=1)
+        R.check(r["count"] == 2 and r["delivered"] + r["refused"] == 2 and r["ok"] == (r["refused"] == 0), f"wait=1 says what became of the keys {r}")
+
+
+TESTS = {k[5:]: v for k, v in list(globals().items()) if k.startswith("test_")}
+if __name__ == "__main__":
+    import traceback
+    for name in sys.argv[1:] or TESTS:
+        print(f"-- {name}")
+        try:
+            TESTS[name]()
+        except Exception:
+            traceback.print_exc()
+            R.check(False, f"{name} ran to its end")
+    sys.exit(R.finish())

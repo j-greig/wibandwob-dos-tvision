@@ -22,7 +22,8 @@ At the start: `WWDOS_RATE=0`, `WWDOS_SEED=7`.
 
 Start with `WWDOS_RATE=0 WWDOS_SEED=7`, open what you like, then one `desk_step ms=40 file=` for each frame. A frame takes as
 long as it needs and none is lost. Two desks with the same seed and the same commands give the same frames, so a
-film can be cut in parts and every part filmed at once. `tools/deskstep.py` does both.
+film can be cut in parts and every part filmed at once. `tools/deskstep.py` does both,
+and `tools/film.py` (`docs/film-kit.md`) is the short way to a whole film.
 
 ## Several desks, each with its own time
 

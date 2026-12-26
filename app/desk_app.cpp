@@ -1220,6 +1220,42 @@ void App::begin(double now) {
     if (!atStart.empty()) act(atStart);
 }
 
+void App::goOn(const App& before, double now) {
+    at = now;
+    auto same = [&](const std::string& name) {
+        const auto a = written.find(name);
+        const auto b = before.written.find(name);
+        return a != written.end() && b != before.written.end() && a->second == b->second;
+    };
+    for (auto& v : values) { const auto was = before.values.find(v.first); if (was != before.values.end() && same(v.first)) v.second = was->second; }
+    for (auto& l : lists) { const auto was = before.lists.find(l.first); if (was != before.lists.end() && same(l.first)) l.second = was->second; }
+    auto drawn = [](const Map& a, const Map& b) {                 // the two were written the same
+        if (a.w != b.w || a.h != b.h || a.base != b.base || a.things.size() != b.things.size()) return false;
+        for (size_t i = 0; i < a.things.size(); ++i) if (a.things[i].tile != b.things[i].tile || a.things[i].x != b.things[i].x || a.things[i].y != b.things[i].y) return false;
+        return true;
+    };
+    for (auto& m : maps) {
+        const auto now_ = firstMaps.find(m.first);
+        const auto then = before.firstMaps.find(m.first), was = before.maps.find(m.first);
+        if (now_ != firstMaps.end() && then != before.firstMaps.end() && was != before.maps.end() && drawn(now_->second, then->second)) m.second = was->second;
+    }
+    std::vector<bool> taken(before.every.size(), false);
+    for (auto& e : every) {
+        e.next = now + e.seconds;
+        for (size_t i = 0; i < before.every.size(); ++i) {
+            const Every& b = before.every[i];
+            if (taken[i] || b.seconds != e.seconds || b.when != e.when || b.act != e.act) continue;
+            taken[i] = true;
+            e.next = b.next;
+            break;
+        }
+    }
+    later = before.later;
+    std::string err;
+    for (auto& w : when) w.was = eval(w.when, &err).yes();       // what is true already does not happen again
+    if (!atStart.empty() && atStart != before.atStart) act(atStart);
+}
+
 bool App::tick(double now) {
     bool any = false;
     at = now;

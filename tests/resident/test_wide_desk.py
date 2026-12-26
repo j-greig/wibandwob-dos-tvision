@@ -17,7 +17,7 @@ def picture(w, h, letter):
 
 
 def main():
-    desk = WideDesk(f"wide{os.getpid()}", os.environ.get("WWDOS_BIN", ROOT / "build-glitch/app/wwdos"))
+    desk = WideDesk(f"wide{os.getpid()}", os.environ.get("WWDOS_BIN", ROOT / "build/app/wwdos"))
     try:
         a, b = picture(60, 20, "a"), picture(30, 10, "b")
         desk.show({"a": Pane(10, 5, a, "one", "brown"), "b": Pane(20, 8, b, "two", "blue")})

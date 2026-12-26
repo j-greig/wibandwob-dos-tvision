@@ -873,6 +873,32 @@ std::string sharingError(TView* w) {
 
 }  // namespace
 
+bool queuedRange(const std::string& answer, uint64_t& first, uint64_t& last) {
+    unsigned long long a = 0, b = 0;
+    if (std::sscanf(answer.c_str(), "{\"ok\":true,\"first\":%llu,\"last\":%llu", &a, &b) != 2) return false;
+    first = a;
+    last = b;
+    return true;
+}
+
+std::string resultsOf(uint64_t first, uint64_t last, bool& done) {
+    size_t delivered = 0, refused = 0;
+    std::string why;
+    for (const auto& e : g_log) {
+        if (e.seq < first || e.seq > last) continue;
+        if (e.result.rfind("refused", 0) != 0) { ++delivered; continue; }
+        ++refused;
+        if (why.empty()) why = e.what + ": " + e.result;
+    }
+    const size_t count = (size_t) (last - first + 1);
+    done = delivered + refused >= count;
+    std::ostringstream os;
+    os << "{\"ok\":" << (done && !refused ? "true" : "false") << ",\"first\":" << first << ",\"last\":" << last << ",\"count\":" << count
+       << ",\"delivered\":" << delivered << ",\"refused\":" << refused << ",\"why\":" << json_quote(why)
+       << ",\"timeout\":" << (done ? "false" : "true") << "}";
+    return os.str();
+}
+
 std::string cmdKey(const KV& kv) {
     std::string err;
     TView* target = resolveTarget(kv, err);

@@ -4,6 +4,8 @@
 //   open_cells path= [title= x= y= w= h=]     a window that shows the cells in a file
 //   cells_show                                every such window reads its file again
 //   desk_frame file=                          writes what the desk shows, now, to a file
+//   desk_layers file= [of=w1,w2]              the same in layers: what is behind the windows on their way, then each window
+//                                             from the lowest of them up, so a painter can put them between the cells
 //   desk_cells path=                          the bare desktop behind every window shows the cells in a file; no path: as it was
 //
 // Both files are the same: two 32-bit numbers, wide and high, then 8 bytes a cell, row by row: the character (32 bits),
@@ -19,6 +21,8 @@
 
 #include "command_params.h"
 #include "desk_feature.h"
+#include "desk_windows.h"
+#include "core/json_utils.h"
 #include "ega_theme.h"
 #include "screen_text.h"
 #include "wibwob_background.h"
@@ -116,22 +120,95 @@ const char* spawn(TWwdosApp& app, const KV& kv) {
 
 void showOne(TView* v, void*) { if (auto* w = dynamic_cast<TCellsWindow*>(v)) if (w->view->load()) w->view->drawView(); }
 
+FileCell fileCell(const TScreenCell& c) {
+    FileCell out = {c.character.isWideCharTrail() ? 0 : codepoint(ww::cellText(c)), ww::ega(c.attribute.getForeground(), true), ww::ega(c.attribute.getBackground(), false), 0};
+    if (c.attribute.getStyle() & slReverse) std::swap(out.ink, out.paper);
+    return out;
+}
+
 // bare: the screen buffer as it is, without the layers that go over it.
-std::string frame(const std::string& path, bool bare) {
-    if (path.empty()) return "err missing file";
-    const int32_t size[2] = {TScreen::screenWidth, TScreen::screenHeight};
-    std::vector<FileCell> out((size_t)size[0] * size[1]);
+Picture screenNow(bool bare) {
+    Picture p;
+    p.w = TScreen::screenWidth;
+    p.h = TScreen::screenHeight;
+    p.cells.resize((size_t)p.w * p.h);
     if (!bare) ww::featuresScreenShow();
-    for (size_t i = 0; i < out.size(); ++i) {
-        const TScreenCell& c = TScreen::screenBuffer[i];
-        out[i] = {c.character.isWideCharTrail() ? 0 : codepoint(ww::cellText(c)), ww::ega(c.attribute.getForeground(), true), ww::ega(c.attribute.getBackground(), false), 0};
-        if (c.attribute.getStyle() & slReverse) std::swap(out[i].ink, out[i].paper);
-    }
+    for (size_t i = 0; i < p.cells.size(); ++i) p.cells[i] = fileCell(TScreen::screenBuffer[i]);
     if (!bare) ww::featuresScreenLift();
+    return p;
+}
+
+std::string write(const std::string& path, const std::vector<Picture>& all) {      // one after the other
+    if (path.empty()) return "err missing file";
     FILE* f = std::fopen(path.c_str(), "wb");
     if (!f) return "err cannot write " + path;
-    const bool ok = std::fwrite(size, 4, 2, f) == 2 && std::fwrite(out.data(), sizeof(FileCell), out.size(), f) == out.size();
+    bool ok = true;
+    for (const Picture& p : all) {
+        const int32_t size[2] = {p.w, p.h};
+        ok = ok && std::fwrite(size, 4, 2, f) == 2 && std::fwrite(p.cells.data(), sizeof(FileCell), p.cells.size(), f) == p.cells.size();
+    }
     return std::fclose(f) == 0 && ok ? "ok" : "err cannot write " + path;
+}
+
+const uint32_t kClear = 0xFFFFFFFF;          // a cell of a layer that shows what is under it
+
+// The first picture is the desk without the lowest window that is named (or on its way) and all that is in front of it;
+// then each of those windows, from the back to the front; last what is over them all: sprites, weather, pointers.
+std::string layers(TWwdosApp& app, const std::string& path, const std::string& of) {
+    TDeskTop* desk = TProgram::deskTop;
+    std::vector<TWindow*> wins;
+    for (TWindow* w : ww::deskWindows()) if (w->state & sfVisible) wins.insert(wins.begin(), w);      // the back one first
+    size_t from = wins.size();
+    for (size_t i = wins.size(); i-- > 0;) {
+        double x, y;
+        if (of.empty() ? ww::betweenCells(wins[i], x, y) : ("," + of + ",").find("," + ww::deskIdOf(app, wins[i]) + ",") != std::string::npos) from = i;
+    }
+    std::vector<Picture> all = {screenNow(false)};
+    std::string said = "{\"layers\":[";
+    if (from < wins.size()) {
+        if (!desk->buffer || desk->lockFlag) return "err the desk is busy drawing";
+        const Picture whole = all[0];
+        const size_t n = (size_t)desk->size.x * desk->size.y;
+        auto onDesk = [&](Picture& p, const TScreenCell* cells) {       // the desktop's part of the screen, from its own buffer
+            for (int y = 0; y < desk->size.y; ++y) for (int x = 0; x < desk->size.x; ++x)
+                p.cells[(size_t)(y + desk->origin.y) * p.w + x + desk->origin.x] = fileCell(cells[(size_t)y * desk->size.x + x]);
+        };
+        const std::vector<TScreenCell> before(desk->buffer, desk->buffer + n);
+        Picture plain = whole;                // with every window, and nothing over them
+        ++desk->lockFlag;                     // it draws into its buffer and no further, as in glass.cpp
+        desk->redraw();
+        onDesk(plain, desk->buffer);
+        for (size_t i = from; i < wins.size(); ++i) wins[i]->state &= ~sfVisible;
+        desk->redraw();
+        onDesk(all[0], desk->buffer);
+        for (size_t i = from; i < wins.size(); ++i) {
+            TWindow* w = wins[i];
+            w->state |= sfVisible;
+            w->drawView();
+            Picture p;
+            p.w = w->size.x;
+            p.h = w->size.y;
+            for (int y = 0; y < p.h; ++y) for (int x = 0; x < p.w; ++x) {
+                const int dx = w->origin.x + x, dy = w->origin.y + y;
+                const bool on = dx >= 0 && dy >= 0 && dx < desk->size.x && dy < desk->size.y;
+                p.cells.push_back(w->buffer ? fileCell(w->buffer[(size_t)y * w->size.x + x]) : on ? fileCell(desk->buffer[(size_t)dy * desk->size.x + dx]) : FileCell{' ', 7, 0, 0});
+            }
+            all.push_back(std::move(p));
+            double x = w->origin.x, y = w->origin.y;
+            ww::betweenCells(w, x, y);
+            char at[96];
+            std::snprintf(at, sizeof at, ",\"x\":%.4f,\"y\":%.4f", x + desk->origin.x, y + desk->origin.y);
+            said += (said.back() == '[' ? "" : ",") + ("{\"id\":" + json_quote(ww::deskIdOf(app, w))) + at + ",\"w\":" + std::to_string(w->size.x) +
+                    ",\"h\":" + std::to_string(w->size.y) + ",\"shadow\":" + (w->state & sfShadow ? "true" : "false") + "}";
+        }
+        --desk->lockFlag;
+        std::copy(before.begin(), before.end(), desk->buffer);
+        Picture over = whole;
+        for (size_t i = 0; i < over.cells.size(); ++i) if (!std::memcmp(&whole.cells[i], &plain.cells[i], sizeof(FileCell))) over.cells[i] = {kClear, 0, 0, 0};
+        all.push_back(std::move(over));
+    }
+    const std::string wrote = write(path, all);
+    return wrote == "ok" ? said + "]}" : wrote;
 }
 
 // The bare desktop: a picture from a file, over whatever the desktop would have drawn there.
@@ -166,7 +243,8 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
     *handled = true;
     if (name == "open_cells") { const char* err = spawn(app, kv); return err ? err : "ok"; }
     if (name == "cells_show") { TProgram::deskTop->forEach(showOne, nullptr); return "ok"; }
-    if (name == "desk_frame") return frame(Params(kv).str("file"), Params(kv).num("bare", 0) != 0);
+    if (name == "desk_frame") return write(Params(kv).str("file"), {screenNow(Params(kv).num("bare", 0) != 0)});
+    if (name == "desk_layers") return layers(app, Params(kv).str("file"), Params(kv).str("of"));
     if (name == "desk_cells") return ground(Params(kv).str("path"));
     *handled = false;
     return "";
@@ -179,6 +257,7 @@ WW_DESK_FEATURE(cells_window) {
         {"open_cells", "Open a window that shows a file of cells another program writes: path= [title= x= y= w= h=]", false},
         {"cells_show", "Every window of cells reads its file again", false},
         {"desk_frame", "Write what the desk shows now, sprites and layers included, as a file of cells: file=", false},
+        {"desk_layers", "desk_frame in layers, for a painter that puts windows between the cells: file= [of=w1,w2, else the windows on their way]. Answers where each window stands, with fractions", false},
         {"desk_cells", "The bare desktop behind the windows shows a file of cells: path= (no path: as it was)", false},
     };
     f.exec = exec;

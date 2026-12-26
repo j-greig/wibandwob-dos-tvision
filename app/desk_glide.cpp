@@ -19,6 +19,7 @@
 #include "desk_feature.h"
 #include "desk_sprites.h"
 #include "desk_undo.h"
+#include "desk_windows.h"
 #include "core/json_utils.h"
 
 #include <algorithm>
@@ -426,6 +427,23 @@ void afterEvent(TWwdosApp&, TEvent& e) {
 }
 
 }  // namespace
+
+bool ww::betweenCells(TWindow* w, double& x, double& y) {
+    double px = 0, py = 0;
+    auto on = g_ways.find(w);
+    if (on != g_ways.end()) { px = on->second.at[0]; py = on->second.at[1]; }
+    else {
+        const Pointer* hand = nullptr;                       // or a pointer carries it
+        if (TProgram::application) for (auto& k : g_pointers) if (k.second.moving && !k.second.held.empty() && arrange::find(k.second.held) == w) hand = &k.second;
+        if (!hand) return false;
+        px = hand->x - hand->holdX;
+        py = hand->y - hand->holdY;
+    }
+    if (std::lround(px) != w->origin.x || std::lround(py) != w->origin.y) return false;     // something else has moved it since
+    x = px;
+    y = py;
+    return true;
+}
 
 WW_DESK_FEATURE(desk_glide) {
     f.commands = {

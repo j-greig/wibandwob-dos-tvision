@@ -158,6 +158,9 @@ public:
 
     bool moves() const { return !every.empty() || clock || !maps.empty(); }    // it needs a timer
     void begin(double now);
+    // Goes on from where the app stood before its text was changed: every value, list and map whose own line is the same
+    // has what it held, and every timer whose line is the same goes on from where it was. In place of begin().
+    void goOn(const App& before, double now);
     bool tick(double now);                                    // true when something ran
     std::string act(const std::string& actions);              // "" or an error
     std::string fill(const std::string& text) const;          // {expressions} in their places

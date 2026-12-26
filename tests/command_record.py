@@ -8,6 +8,7 @@ parameters and sends each of them complete, with each parameter left out, empty 
 by both doors of the socket (its own name, and exec_command). After a call that changed the windows it
 writes the windows too, and at the end the act log, which holds the parameters as the socket kept them.
 """
+import fcntl
 import json
 import os
 import re
@@ -121,6 +122,8 @@ def main():
     name = sys.argv[3] if len(sys.argv) > 3 else f"command{os.getpid()}"
     os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
     tmp = f"/tmp/cr{os.getpid()}"   # short: the act log cuts a value at 24 characters
+    turn = open("/tmp/wwdos-command-record.lock", "w")      # some commands write in the checkout: two recorders take turns
+    fcntl.flock(turn, fcntl.LOCK_EX)
     had_state, had_exports = os.path.exists("workspace_state.json"), os.path.exists("exports")
     lines = []
 
