@@ -1,3 +1,4 @@
+#include "desk_clock.h"
 #include "script_view.h"
 #include "llm/base/command_pipe.h"
 
@@ -43,7 +44,7 @@ TScriptView::TScriptView(const TRect& bounds, TScrollBar* bar, const char* name,
     : TScroller(bounds, nullptr, bar), name(name), script(script) {
     growMode = gfGrowHiX | gfGrowHiY;
     eventMask |= evBroadcast | evKeyboard | evMouse;
-    srand((unsigned)time(nullptr));
+    srand(ww::dice());
     seed = rand() % 100000;
 }
 
@@ -153,7 +154,7 @@ std::string TScriptView::fileName(const char* ext) const {
     mkdir("exports", 0755);
     mkdir(dir.c_str(), 0755);
     char stamp[64];
-    time_t now = time(nullptr);
+    time_t now = ww::wallTime();
     strftime(stamp, sizeof(stamp), "%Y%m%dT%H%M%S", localtime(&now));
     std::string what = preset();
     std::replace(what.begin(), what.end(), ' ', '-');
@@ -208,7 +209,7 @@ void TScriptView::draw() {
     b.moveStr(0, text, dim);
     b.moveStr(1, what, title);
     const int at = W - (int)flashText.size() - 2;
-    if (!flashText.empty() && time(nullptr) - flashAt < 3 && at > (int)text.size() + 2) b.moveStr(at, flashText, news);
+    if (!flashText.empty() && ww::wallTime() - flashAt < 3 && at > (int)text.size() + 2) b.moveStr(at, flashText, news);
     writeLine(0, H - 1, W, 1, b);
 }
 

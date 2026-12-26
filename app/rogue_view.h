@@ -2,6 +2,7 @@
 #ifndef ROGUE_VIEW_H
 #define ROGUE_VIEW_H
 
+#include "desk_clock.h"
 #include "art_view.h"
 
 #include <deque>
@@ -72,7 +73,7 @@ private:
     Player player;
     bool gameOver {false}, victory {false};
     int camX {0}, camY {0};
-    std::mt19937 rng {std::random_device{}()};
+    std::mt19937 rng {ww::dice()};
 };
 
 TWindow* createRogueWindow(const TRect& bounds);

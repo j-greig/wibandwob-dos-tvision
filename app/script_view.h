@@ -10,6 +10,7 @@
 
 #define Uses_TScroller
 #define Uses_TKeys
+#include "desk_clock.h"
 #include "art_view.h"
 #include <tvision/tv.h>
 
@@ -43,7 +44,7 @@ protected:
 
     void launch();
     void reseed() { seed = rand() % 100000; launch(); }
-    void flash(const std::string& s) { flashText = s; flashAt = time(nullptr); }   // for three seconds
+    void flash(const std::string& s) { flashText = s; flashAt = ww::wallTime(); }   // for three seconds
     void save();
     void setPaused(bool on);
     void poll();

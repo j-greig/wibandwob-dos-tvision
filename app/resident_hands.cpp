@@ -4,6 +4,7 @@
 #define Uses_TWindow
 #include <tvision/tv.h>
 
+#include "desk_clock.h"
 #include "resident_hands.h"
 #include "desk_mosh.h"
 #include "resident_senses.h"
@@ -26,7 +27,7 @@ namespace resident {
 
 namespace {
 
-using Clock = std::chrono::steady_clock;
+using Clock = ww::Clock;
 
 std::string jsonStr(const std::string& resp, const char* key) {
     std::string k = std::string("\"") + key + "\":\"";

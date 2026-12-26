@@ -18,6 +18,7 @@
 #define Uses_MsgBox
 #include <tvision/tv.h>
 
+#include "desk_clock.h"
 #include "resident_senses.h"
 #include "resident_overlay.h"
 #include "desk_mosh.h"
@@ -38,7 +39,7 @@ extern TView *TheTopView;
 namespace resident {
 namespace {
 
-using Clock = std::chrono::steady_clock;
+using Clock = ww::Clock;
 const Clock::time_point g_t0 = Clock::now();
 
 long long nowMs() {

@@ -23,6 +23,7 @@
 #define Uses_TGroup
 #include <tvision/tv.h>
 
+#include "desk_clock.h"
 #include "desk_sprites.h"
 #include "ega_theme.h"
 #include "screen_text.h"
@@ -49,7 +50,7 @@ std::function<void(std::vector<LayerCell>&)> layer;
 
 namespace {
 
-using Clock = std::chrono::steady_clock;
+using Clock = ww::Clock;
 using Frame = std::vector<std::vector<std::string>>;   // rows of cells, one UTF-8 character each
 
 class TRun : public TView {

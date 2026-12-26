@@ -4,6 +4,7 @@
 #define Uses_TProgram
 #define Uses_TDeskTop
 #define Uses_TText
+#include "desk_clock.h"
 #include "house.h"
 
 #include <chrono>
@@ -28,7 +29,7 @@ using cells::Canvas;
 const double kBehind = 45;      // the house is shown this long ago, so that what a chain has to say is there in time
 
 struct { double from = 0, since = 0, pace = 1; bool set = false, sound = false; } g_clock;
-double wall() { return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count(); }
+double wall() { return ww::wallSeconds(); }
 double time() { return g_clock.set ? g_clock.from + (wall() - g_clock.since) * g_clock.pace : wall() - kBehind; }
 
 const House& now(double t) {

@@ -7,6 +7,7 @@
 #define Uses_TProgram
 #define Uses_TDeskTop
 #define Uses_MsgBox
+#include "desk_clock.h"
 #include "art_view.h"
 
 #include <chrono>
@@ -38,7 +39,7 @@ const ww::Shelf g_apps("APPS", ".app"), g_kept("APPS", ".kept"), g_let("APPS", "
 const double kRunEvery = 0.2;                 // seconds between commands of one app, after the first few
 const int kRunBurst = 8;
 
-double nowS() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+double nowS() { return std::chrono::duration<double>(ww::Clock::now().time_since_epoch()).count(); }
 int wide(const std::string& s) { return strwidth(TStringView(s)); }
 std::string mark(const std::string& text) {   // of the words a yes was given to
     unsigned h = 2166136261u;

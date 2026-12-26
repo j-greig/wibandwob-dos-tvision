@@ -3,6 +3,7 @@
 #define Uses_TScreenCell
 #define Uses_TText
 #define Uses_TGroup
+#include "desk_clock.h"
 #include "wwdos_app.h"
 
 #include "core/json_utils.h"
@@ -48,7 +49,7 @@ std::string api_set_theme_variant_sweep(TWwdosApp& app, const std::string& varia
     // Window buffers hold the old colours; drop them, then let idle() paint band by band.
     ww::freeBuffersDeep(&app);
     app.sweepOn_ = true;
-    app.sweepT0_ = std::chrono::steady_clock::now();
+    app.sweepT0_ = ww::Clock::now();
     app.sweepMs_ = sweepMs;
     app.sweepDone_ = 0;
     app.stepSweep();
@@ -68,7 +69,7 @@ void TWwdosApp::stepSweep()
     if (!sweepOn_) return;
     int rows = size.y;
     auto el = std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::steady_clock::now() - sweepT0_).count();
+        ww::Clock::now() - sweepT0_).count();
     int target = sweepMs_ > 0 ? (int)std::min<long long>(rows, (long long)rows * el / sweepMs_ + 1) : rows;
     if (target > sweepDone_) {
         // A window about to rebuild its buffer must repaint every cell (terminal views

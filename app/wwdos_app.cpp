@@ -10,6 +10,7 @@
 #define Uses_TStaticText
 #define Uses_TText
 #define Uses_MsgBox
+#include "desk_clock.h"
 #include "rogue_view.h"
 #include "deep_signal_view.h"
 #include "wwdos_app.h"
@@ -249,6 +250,7 @@ int main()
         if (auto* tw = dynamic_cast<TWibWobTerminalWindow*>(v)) tw->markDirty();
     });
 
+    ww::clockStart();   // before the first timer
     TWwdosApp app;
     app.run();
     return 0;
@@ -326,7 +328,7 @@ void TWwdosApp::idle()
     }
 
     // Poll IPC server for incoming API commands
-    if (ipcServer) ipcServer->poll();
+    if (ipcServer && !ww::clockStepping()) ipcServer->poll();   // a step came in through it
     // Poll Scramble async LLM calls (non-blocking)
     scrambleEngine.poll();
     // Residents inside the app answer the person's gestures (resident_hands.cpp).

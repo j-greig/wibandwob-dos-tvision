@@ -19,6 +19,7 @@
 #define Uses_TWindow
 #include <tvision/tv.h>
 
+#include "desk_clock.h"
 #include "core/json_utils.h"
 #include "desk_feature.h"
 #include "desk_mosh.h"
@@ -39,7 +40,7 @@ extern int api_pan_y();
 namespace {
 
 using KV = std::map<std::string, std::string>;
-using Clock = std::chrono::steady_clock;
+using Clock = ww::Clock;
 
 const int kStepMs = 80;
 const int kFull = 7;          // eighths of a cell a pool or a drift can hold in one column
@@ -579,7 +580,7 @@ std::string exec(TWwdosApp&, const std::string& name, const KV& kv, bool* handle
     }
     begin();
     if (has("seed")) sow((uint32_t)std::strtoul(str("seed", "1").c_str(), nullptr, 10));
-    else if (g.step == 0) sow((uint32_t)Clock::now().time_since_epoch().count());
+    else if (g.step == 0) sow((uint32_t)ww::dice());
     g.clock = str("clock", "1") != "0";
     g.own = action == "own";
     g.rate = rate;

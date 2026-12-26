@@ -1,3 +1,4 @@
+#include "desk_clock.h"
 #include "desk_app.h"
 
 #include <algorithm>
@@ -58,7 +59,7 @@ std::string word(std::string& rest) {
     return w;
 }
 double chance() {
-    static std::mt19937 r{std::random_device{}()};
+    static std::mt19937 r{ww::dice()};
     return std::uniform_real_distribution<double>(0, 1)(r);
 }
 using core::lower;
@@ -212,7 +213,7 @@ struct Reader {
             return {};
         }
         if (isTime(f)) {
-            const std::time_t now = std::time(nullptr);
+            const std::time_t now = ww::wallTime();
             const std::tm tm = *std::localtime(&now);
             char b[40];
             if (f == "hour") return Value((double)tm.tm_hour);

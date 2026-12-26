@@ -1,3 +1,4 @@
+#include "desk_clock.h"
 #include "game_of_life_view.h"
 
 #include <random>
@@ -9,7 +10,7 @@ TGameOfLifeView::TGameOfLifeView(const TRect& bounds) : TArtView(bounds, "life",
 
 // 12% alive keeps patterns going longest.
 void TGameOfLifeView::seed() {
-    std::mt19937 gen(std::random_device{}());
+    std::mt19937 gen(ww::dice());
     std::uniform_real_distribution<> chance(0.0, 1.0);
     gridW = std::max(0, size.x);
     gridH = std::max(0, size.y);
