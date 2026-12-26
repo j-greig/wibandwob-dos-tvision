@@ -87,7 +87,7 @@ def _special(c, w, h):
         t0 = max(1, round(w / 8))
         cx, cy = (w - t0) // 2, (h - t0) // 2
         def arc(d, W, H, t):
-            r = W * .42
+            r = min(W * .42, cx * 4 - t / 2 if cx else W * .42, W - cx * 4 - t / 2)
             x, y = cx * 4, cy * 4
             sx, sy = (1 if c in "╭╰" else -1), (1 if c in "╭╮" else -1)
             ox, oy = x + t / 2 + sx * r, y + t / 2 + sy * r
