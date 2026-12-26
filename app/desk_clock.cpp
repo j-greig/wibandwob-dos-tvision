@@ -67,6 +67,7 @@ TTimePoint deskMs() {
 // name a private member, which is the one door the language leaves open.
 template <TTimerQueue* Q> struct Timers { friend TTimerQueue* programTimers() { return Q; } };
 TTimerQueue* programTimers();
+template struct Timers<&TProgram::timerQueue>;
 
 void seed(unsigned n) {
     state().dice.seed(n);
@@ -137,8 +138,6 @@ std::string clockPace(const std::map<std::string, std::string>& kv) {
     if (kv.count("seed")) seed((unsigned)std::strtoul(p.str("seed").c_str(), nullptr, 10));
     return say();
 }
-
-template struct Timers<&TProgram::timerQueue>;
 
 Clock::time_point Clock::now() noexcept {
     std::lock_guard<std::mutex> g(state().lock);
