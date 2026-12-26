@@ -66,6 +66,9 @@ def main():
         d.desk.person_keys("Up", "Up", "Up")
         run(1)
         R.check(state()["wib"][0] < x0, "the up arrow walks forward")
+        x1 = state()["wib"][0]
+        d.do("downstairs_walk", go=-6)
+        R.check(state()["wib"][0] > x1 + 3, "and downstairs_walk does the same, backwards here")
 
         print("\n[shut in] four windows round them")
         d.do("close_window", id=eyes)

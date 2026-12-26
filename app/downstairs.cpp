@@ -376,6 +376,22 @@ void nearest(Person& p) {                                                   // o
     p.y = best / g.W * 2 + 1;
 }
 
+// Somebody else walks Wib: units forward, radians to the right, radians up. For the next few seconds Wib does nothing alone.
+void steer(float go, float right, float up) {
+    if (g.steer <= 0) g.wantPitch = 0;
+    g.steer = 12;
+    g.wantYaw += right;
+    g.wantPitch = clamp(g.wantPitch + up, -.3f, 1.4f);
+    Person& p = g.p[0];
+    for (; std::fabs(go) > .01f; go -= clamp(go, -1, 1)) {                  // along the wall when straight on is shut
+        const float k = clamp(go, -1, 1), x = k * std::cos(g.wantYaw), y = k * std::sin(g.wantYaw);
+        if (freeAt(p.x + x, p.y + y)) { p.x += x; p.y += y; }
+        else if (freeAt(p.x + x, p.y)) p.x += x;
+        else if (freeAt(p.x, p.y + y)) p.y += y;
+        else break;
+    }
+}
+
 void live(double dt) {
     g.since += dt;
     if (!g.lines.empty() && (g.lines.front().left -= dt) <= 0) g.lines.pop_front();
@@ -507,24 +523,14 @@ public:
     }
 
     bool press(const KeyDownEvent& k) override {
-        const float step = 1.8f;
-        float go = 0;
         switch (k.keyCode) {
-            case kbUp: go = step; break;
-            case kbDown: go = -step; break;
-            case kbLeft: g.wantYaw -= .3f; break;
-            case kbRight: g.wantYaw += .3f; break;
-            case kbPgUp: g.wantPitch = std::min(1.4f, g.wantPitch + .35f); break;
-            case kbPgDn: g.wantPitch = std::max(-.3f, g.wantPitch - .35f); break;
+            case kbUp: steer(1.8f, 0, 0); break;
+            case kbDown: steer(-1.8f, 0, 0); break;
+            case kbLeft: steer(0, -.3f, 0); break;
+            case kbRight: steer(0, .3f, 0); break;
+            case kbPgUp: steer(0, 0, .35f); break;
+            case kbPgDn: steer(0, 0, -.35f); break;
             default: return TArtView::press(k);
-        }
-        g.steer = 12;
-        if (go) {                                                           // along the wall when straight on is shut
-            const float x = go * std::cos(g.wantYaw), y = go * std::sin(g.wantYaw);
-            Person& p = g.p[0];
-            if (freeAt(p.x + x, p.y + y)) { p.x += x; p.y += y; }
-            else if (freeAt(p.x + x, p.y)) p.x += x;
-            else if (freeAt(p.x, p.y + y)) p.y += y;
         }
         return true;
     }
@@ -611,6 +617,7 @@ bool isEyes(TWindow* w) { const char* k = artKind(w); return k && !std::strcmp(k
 
 void turn(bool to) {
     if (to == g.on || !TProgram::deskTop) return;
+    if (TWibWobBackground::floor != paint) { floorBelow = TWibWobBackground::floor; TWibWobBackground::floor = paint; }
     g.on = to;
     g.deep = 0;
     g.since = g.quiet = 0;
@@ -691,6 +698,11 @@ std::string exec(TWwdosApp&, const std::string& name, const std::map<std::string
         if (freeAt(x + 5, y)) g.p[1].x += 5; else if (freeAt(x - 5, y)) g.p[1].x -= 5;
         g.goalX = -1;
         if (kv.count("face")) { g.yaw = g.wantYaw = (float) num("face", 0) * kPi / 180; g.pause = 2; }
+    } else if (name == "downstairs_walk") {
+        *handled = true;
+        if (!g.on || g.indoors || !g.here) return "err nobody is downstairs";
+        const double to = kPi / 180;
+        steer(clamp((float) num("go", 0), -200, 200), (float) (num("turn", 0) * to), (float) (num("look", 0) * to));
     } else if (name == "downstairs_state") *handled = true;
     else return "";
     return stateJson();
@@ -702,13 +714,13 @@ WW_DESK_FEATURE(downstairs) {
     f.commands = {
         {"downstairs", "Downstairs (docs/downstairs.md): every window is the roof of a building and the floor of the desk is the street between them, where Wib and Wob walk. on=1|0 or toggle=1, hour=0..24, rate=hours a second, walk=0 to have them stand. open_eyes shows what Wib sees", false},
         {"downstairs_state", "Where Wib and Wob are on the street, which way Wib faces, the windows Wib can see from there (sees), and whether the windows have shut them in (boxed)", false},
+        {"downstairs_walk", "Walk Wib yourself, as the arrow keys of an eyes window do: go= columns forward (less than 0 is back), turn= degrees to the right, look= degrees up. Walls stop Wib. Wob follows", false},
         {"downstairs_put", "Stand them on the street at x= y=, facing face= degrees (0 is right, 90 is down the screen)", false},
     };
     f.exec = exec;
     f.says = [](const std::string& name, const std::map<std::string, std::string>&) { return name == "downstairs_state" ? std::string() : name; };
     f.windowTypes = {{"eyes", nullptr, isEyes, createEyes, 78, 24}};
     f.menu = {{"~D~ownstairs", "downstairs toggle=1"}, {"What Wib sees do~w~n there", "open_eyes"}};
-    f.start = [](TWwdosApp&) { floorBelow = TWibWobBackground::floor; TWibWobBackground::floor = paint; };
     f.tick = tick;
     f.afterEvent = [](TWwdosApp&, TEvent& e) { if (e.what & evMouse) g.arrow = e.mouse.where; };
 }

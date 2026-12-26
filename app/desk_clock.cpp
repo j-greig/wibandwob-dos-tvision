@@ -164,9 +164,9 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
     return "";
 }
 
-}  // namespace
+template struct Timers<&TProgram::timerQueue>;   // clang wants it in the namespace that has the template
 
-template struct Timers<&TProgram::timerQueue>;
+}  // namespace
 
 Clock::time_point Clock::now() noexcept {
     std::lock_guard<std::mutex> g(state().lock);

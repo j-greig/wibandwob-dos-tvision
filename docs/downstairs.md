@@ -14,6 +14,7 @@ Every window is the roof of a building, and the floor of the desk is the street 
 
 - `downstairs on= hour= rate= walk= toggle=`: `hour` is 0 to 24 (15 at the start), `rate` hours in a second (0 holds it), `walk=0` has them stand.
 - `downstairs_state`: where they are in desk cells, `facing` in degrees (0 right, 90 down the screen), `sees` (the windows Wib can see, nearest first), `boxed` (shut in), `indoors` (no street left), `says`.
+- `downstairs_walk go= turn= look=`: walks Wib as the arrow keys do: columns forward, degrees right, degrees up.
 - `downstairs_put x= y= face=`: stands them somewhere. An error when a building is there.
 - `open_eyes x= y= w= h=`.
 
@@ -26,3 +27,7 @@ Every window is the roof of a building, and the floor of the desk is the street 
 - The usual window shadows are put away while it is on.
 - A tick is 80 ms. A 160 by 50 desk with six windows takes about 2 ms a frame.
 - Tests: `python3 tests/resident/test_downstairs.py`, about 5 s.
+
+## The page
+
+- `kernel/build-web.sh`, then `python3 kernel/tools/make_page.py downstairs` writes `dist-web/downstairs.html`: walking buttons for a thumb, day and night, and windows that land beside them.
