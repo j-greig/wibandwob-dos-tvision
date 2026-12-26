@@ -520,18 +520,10 @@ std::string open(TWwdosApp& app, const Doc& d, const resident::Who& who) {
     if (d.away)                               // it comes back to its shelf first
         for (const auto& n : filesIn(life::home() + "/" + kAway + "/" + (d.kind == "app" ? "APPS" : "TAPES"), {".app", ".kept", ".let", ".cast", ".txt"}))
             if (n.substr(0, n.find('.')) == d.key.substr(d.key.find(':') + 1)) move({d.kind == "app" ? "APPS" : "TAPES", n}, false);
-    std::istringstream in(d.open);
     std::string name;
-    KV kv;
-    in >> name;
-    for (std::string w; in >> w;) {
-        const size_t eq = w.find('=');
-        std::string v;
-        for (size_t i = eq + 1; eq != std::string::npos && i < w.size(); ++i) if (w[i] == '%' && i + 2 < w.size()) { v += (char)std::strtol(w.substr(i + 1, 2).c_str(), nullptr, 16); i += 2; } else v += w[i];
-        if (eq != std::string::npos) kv[w.substr(0, eq)] = v;
-    }
+    const auto kv = ww::commandWords(d.open, name);
     const std::string r = ww::deskRunAs(app, name, kv, who);
-    if (r.compare(0, 3, "err") != 0 && d.kind != "app" && d.kind != "tape" && d.kind != "desk" && d.kind != "window") used(key);   // heard() counted the others
+    if (r.compare(0, 3, "err") != 0 && d.kind != "app" && d.kind != "tape" && d.kind != "desk" && d.kind != "window" && d.kind != "do") used(key);   // heard() counted the others
     return r;
 }
 

@@ -12,6 +12,8 @@ add_executable(wwdos ${WWDOS_WEB_SOURCES})
 target_include_directories(wwdos PRIVATE ${APP})
 target_compile_definitions(wwdos PRIVATE WWDOS_WASM=1)
 include(${APP}/build_number.cmake)
+include(${APP}/nano/embed.cmake)
+nano_embed(wwdos)
 target_compile_options(wwdos PRIVATE -Wno-deprecated-declarations -fexceptions)
 target_link_libraries(wwdos PRIVATE tvision)
 # The primer library is embedded in the wasm data segment, so the page needs no fetch.

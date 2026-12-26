@@ -1,4 +1,4 @@
-"""The command language the nano model writes, as data. The model file carries this table (runtime.export), so the
+"""The command language the nano model writes, as data. The model file carries this table (runtime.py export), so the
 desk's own reader (app/nano/grammar.cpp) and this one accept exactly the same programs and neither lists a word twice.
 
 A program is statements parted by `;`. Each statement is a verb and a pattern:
@@ -41,10 +41,6 @@ END = "</s>"
 # Every word that belongs to the language itself. A copied word among them is not a copy to the model.
 WORDS = list(dict.fromkeys(list(VERBS) + ["title", "in", "[", "]", "|", ";", '"', "/", "="] + SEL_KINDS + VARS +
                            [w for s in SETS.values() for w in s]))
-
-
-def table() -> dict:
-    return {"sets": SETS, "verbs": VERBS}
 
 
 class Constraint:

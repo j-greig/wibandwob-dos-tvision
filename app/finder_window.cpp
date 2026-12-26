@@ -1,13 +1,16 @@
 // The one box (docs/find.md): F9, some words, and what the desk has of them, the best first. Enter opens it.
-// With nothing typed it shows what was touched last.
+// With nothing typed it shows what was touched last. When what is typed asks for something to be done, and not found, that
+// comes first, in words, and Enter does it (docs/ask.md).
 #define Uses_TText
 #define Uses_TProgram
 #define Uses_TDeskTop
 #include "art_view.h"
 
+#include <chrono>
 #include <ctime>
 #include <set>
 
+#include "ask.h"
 #include "command_params.h"
 #include "core/json_utils.h"
 #include "desk_feature.h"
@@ -57,7 +60,24 @@ public:
         for (const auto& w : finder::read(box.text, (long long)std::time(nullptr)).words) want.insert(w);
         words = want;
         at = top = 0;
+        said.clear();
+        typedAt = std::chrono::steady_clock::now();
+        asking = box.text.find(' ') != std::string::npos;
     }
+    // The model is asked once the typing has stopped for a moment, or Enter was pressed.
+    void consider(bool now) {
+        if (!asking || (!now && std::chrono::steady_clock::now() - typedAt < std::chrono::milliseconds(300))) return;
+        asking = false;
+        const ask::Plan p = ask::plan(box.text);
+        if (!ask::worthOffering(p)) return;
+        finder::Doc d;
+        d.kind = "do"; d.key = "do"; d.title = ask::inWords(p.program());
+        d.open = ww::commandLine("ask_do", {{"program", p.program()}});
+        rows.insert(rows.begin(), {d, p.program()});
+        if (at) ++at;
+        drawView();
+    }
+    void answer(const std::string& why) { said = why; drawView(); }
     void type(const std::string& s) { box.put(s); look(); drawView(); }
 
     void draw() override {
@@ -100,6 +120,7 @@ public:
                 if (k < r.line.size()) put(x++, y + 1, std::string(1, ch < ' ' ? ' ' : (char)ch), dim, size.x - x);
             }
         }
+        if (!said.empty()) put(6, size.y - 1, said, lit);
         if (rows.empty()) put(6, 2, box.text.empty() ? "Nothing here yet." : "Nothing of that on this desk.", dim);
         for (int y = 0; y < size.y; ++y) writeLine(0, y, size.x, 1, &c[(size_t)y * size.x]);
     }
@@ -135,10 +156,13 @@ protected:
 private:
     struct Row { finder::Doc doc; std::string line; };
     static std::string lower(std::string s) { for (char& c : s) c = (char)std::tolower((unsigned char)c); return s; }
-    void choose() { if (at < (int)rows.size()) g_chosen.push_back({id, rows[(size_t)at].doc}); }
+    void choose() { consider(true); if (at < (int)rows.size()) g_chosen.push_back({id, rows[(size_t)at].doc}); }
     std::vector<Row> rows;
     std::set<std::string> words;
     int at = 0, top = 0;
+    std::string said;                             // why something could not be done
+    bool asking = false;
+    std::chrono::steady_clock::time_point typedAt;
 };
 
 class TFindWindow : public TTileWindow {
@@ -165,13 +189,16 @@ const char* spawn(TWwdosApp& app, const KV& kv) {
 }
 
 void tick(TWwdosApp& app) {
+    if (auto* w = ww::frontWindow<TFindWindow>()) w->view->consider(false);
     if (g_chosen.empty()) return;
     const auto all = std::move(g_chosen);
     g_chosen.clear();
     for (const auto& c : all) {
         const std::string r = c.doc.key.empty() ? "" : finder::open(app, c.doc, resident::personWho());
-        TWindow* w = ww::deskFind(app, c.window);
-        if (w && r.compare(0, 3, "err") != 0) w->close();
+        auto* w = dynamic_cast<TFindWindow*>(ww::deskFind(app, c.window));
+        const std::string why = r.compare(0, 3, "err") == 0 ? r.substr(std::min<size_t>(4, r.size())) : json_string_field(r, "stopped");
+        if (w && why.empty()) w->close();
+        else if (w) { w->select(); w->view->answer(why); }
     }
 }
 

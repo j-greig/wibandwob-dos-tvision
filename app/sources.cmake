@@ -142,6 +142,9 @@ set(WWDOS_SOURCES
     door_window.cpp
     crossing.cpp
     outside.cpp
+    ask.cpp
+    nano/grammar.cpp
+    nano/model.cpp
     house.cpp
     house_life.cpp
     colour_film.cpp

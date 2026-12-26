@@ -14,21 +14,9 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from tok import shape
+
 PAD, BOS, EOS, UNK = "<pad>", "<s>", "</s>", "<unk>"
-
-
-def shape(t: str) -> int:
-    if t.isdigit():
-        return 1
-    if t.isupper() and len(t) > 1:
-        return 2
-    if t[:1].isupper():
-        return 3
-    if t in ("'", '"'):
-        return 4
-    if not t[:1].isalnum():
-        return 5
-    return 0
 
 
 N_SHAPES = 6

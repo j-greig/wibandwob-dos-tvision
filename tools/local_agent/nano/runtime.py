@@ -3,46 +3,44 @@
     python3 tools/local_agent/nano/runtime.py export /tmp/nano/nano.pt /tmp/nano/nano.bin
     python3 tools/local_agent/nano/runtime.py run /tmp/nano/nano.bin "open two editors side by side"
 
-File: b"NANO1", u32 header length, header (config, vocabularies, tensor table), then the tensors.
-The header is zlib-compressed JSON.
-Matrices are int8 with one float16 scale per output row; vectors (biases, norms) are float16.
+File: a header of lines, then the tensors. The desk reads the same file (app/nano/model.cpp).
+
+    NANO2 / cfg KEY NUMBER / in WORDS / out WORDS / own WORDS / set NAME WORDS / verb NAME PATTERN / q8|f16 NAME ROWS COLS OFFSET / end
+
+q8 is int8 with one float16 scale per row after it; f16 (biases, norms) has one row.
 """
 from __future__ import annotations
 
-import json
-import struct
 import sys
-import zlib
 from pathlib import Path
 
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from tok import tokenize  # noqa: E402
+from tok import shape, tokenize  # noqa: E402
 
 
 def export(pt: str, out: str) -> int:
     import torch
     ck = torch.load(pt, map_location="cpu")
-    table, blobs, off = {}, [], 0
+    import grammar
+    head, blobs, off = ["NANO2"], [], 0
+    head += [f"cfg {k} {v}" for k, v in ck["cfg"].items()]
+    head += ["in " + " ".join(ck["vin"]), "out " + " ".join(ck["vout"]), "own " + " ".join(grammar.WORDS)]
+    head += [f"set {k} " + " ".join(v) for k, v in grammar.SETS.items()] + [f"verb {k} {v}" for k, v in grammar.VERBS.items()]
     for name, t in ck["state"].items():
         a = t.float().numpy()
         if a.ndim == 2:
             scale = np.abs(a).max(1, keepdims=True) / 127.0
             scale[scale == 0] = 1.0
-            q = np.clip(np.round(a / scale), -127, 127).astype(np.int8)
-            b = q.tobytes() + scale.astype(np.float16).tobytes()
-            table[name] = {"kind": "q8", "shape": list(a.shape), "off": off, "len": len(b)}
+            b = np.clip(np.round(a / scale), -127, 127).astype(np.int8).tobytes() + scale.astype(np.float16).tobytes()
+            head.append(f"q8 {name} {a.shape[0]} {a.shape[1]} {off}")
         else:
             b = a.astype(np.float16).tobytes()
-            table[name] = {"kind": "f16", "shape": list(a.shape), "off": off, "len": len(b)}
+            head.append(f"f16 {name} 1 {a.shape[0]} {off}")
         blobs.append(b); off += len(b)
-    sys.path.insert(0, str(HERE))
-    import grammar
-    head = zlib.compress(json.dumps({"cfg": ck["cfg"], "vin": ck["vin"], "vout": ck["vout"], "dsl": grammar.WORDS, "grammar": grammar.table(), "t": table},
-                                    separators=(",", ":")).encode(), 9)
-    data = b"NANO1" + struct.pack("<I", len(head)) + head + b"".join(blobs)
+    data = ("\n".join(head) + "\nend\n").encode() + b"".join(blobs)
     Path(out).write_bytes(data)
     return len(data)
 
@@ -71,25 +69,22 @@ def _softmax(x):
 
 class NanoRuntime:
     def __init__(self, path: str):
-        data = Path(path).read_bytes()
-        assert data[:5] == b"NANO1"
-        n = struct.unpack("<I", data[5:9])[0]
-        h = json.loads(zlib.decompress(data[9:9 + n]))
-        base = 9 + n
-        self.cfg, self.vin, self.vout = h["cfg"], h["vin"], h["vout"]
-        self.dsl = set(h["dsl"])
+        head, _, body = Path(path).read_bytes().partition(b"\nend\n")
+        lines = [ln.split() for ln in head.decode().split("\n")]
+        assert lines[0] == ["NANO2"], "not a model file of this kind"
+        words = {ln[0]: ln[1:] for ln in lines if ln[0] in ("in", "out", "own")}
+        self.cfg = {ln[1]: int(ln[2]) for ln in lines if ln[0] == "cfg"}
+        self.vin, self.vout, self.dsl = words["in"], words["out"], set(words["own"])
         self.sin = {w: i for i, w in enumerate(self.vin)}
         self.sout = {w: i for i, w in enumerate(self.vout)}
         self.W = {}
-        for name, e in h["t"].items():
-            raw = data[base + e["off"]: base + e["off"] + e["len"]]
-            if e["kind"] == "q8":
-                r, c = e["shape"]
-                q = np.frombuffer(raw[: r * c], dtype=np.int8).reshape(r, c).astype(np.float32)
-                s = np.frombuffer(raw[r * c:], dtype=np.float16).astype(np.float32).reshape(r, 1)
-                self.W[name] = q * s
+        for kind, name, r, c, off in (ln for ln in lines if ln[0] in ("q8", "f16")):
+            r, c, off = int(r), int(c), int(off)
+            if kind == "q8":
+                s = np.frombuffer(body, np.float16, r, off + r * c).astype(np.float32).reshape(r, 1)
+                self.W[name] = np.frombuffer(body, np.int8, r * c, off).reshape(r, c).astype(np.float32) * s
             else:
-                self.W[name] = np.frombuffer(raw, dtype=np.float16).astype(np.float32).reshape(e["shape"])
+                self.W[name] = np.frombuffer(body, np.float16, c, off).astype(np.float32)
         self.d, self.heads = self.cfg["d"], self.cfg["heads"]
 
     def _mha(self, p, q_in, kv_in, mask=None):
@@ -117,7 +112,6 @@ class NanoRuntime:
         return hdn @ W[p + "linear2.weight"].T + W[p + "linear2.bias"]
 
     def encode(self, toks):
-        from model import shape
         W = self.W
         ids = [self.sin.get(t.lower(), self.sin["<unk>"]) for t in toks]
         x = W["in_emb.weight"][ids] + W["shape_emb.weight"][[shape(t) for t in toks]] + W["in_pos.weight"][: len(toks)]

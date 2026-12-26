@@ -39,10 +39,12 @@ static void putCommand(ushort command, void* info)
 
 // --- Text editor ---
 
-// The front-most editor, focused; ids "auto" and "text_editor" open one when there is none.
+// The editor of that id, focused. An id that names no window is the front-most one, as it always was; "auto" and
+// "text_editor" open one when there is none.
 static TTextEditorView* editorFor(TWwdosApp& app, const std::string& id)
 {
-    auto* editor = ww::frontWindow<TTextEditorWindow>();
+    TWindow* named = app.findWindowById(id);
+    auto* editor = named ? dynamic_cast<TTextEditorWindow*>(named) : ww::frontWindow<TTextEditorWindow>();
     if (!editor && (id == "auto" || id == "text_editor")) {
         TRect r = app.deskTop->getBounds();
         r.grow(-5, -3);
