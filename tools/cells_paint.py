@@ -173,9 +173,10 @@ class _Atlas:
 
 
 @njit(parallel=True, cache=True)
-def _yuv(ix, ink, paper, masks, C, w, h, ox, oy, W, H, Y, U, V):
+def _yuv(ix, ink, paper, masks, C, w, h, ox, oy, W, H, Y, U, V, todo):
     rows, cols = ix.shape
-    for py in prange(H // 2):
+    for n in prange(len(todo)):
+        py = todo[n]
         for k in range(2):
             y = py * 2 + k + oy
             cy, gy = y // h, y % h
@@ -211,6 +212,7 @@ def _yuv(ix, ink, paper, masks, C, w, h, ox, oy, W, H, Y, U, V):
 class Painter:
     def __init__(self):
         self.atlases = {}
+        self.last = self.pic = None
 
     def _at(self, cell):
         if cell not in self.atlases:
@@ -220,10 +222,25 @@ class Painter:
     def yuv(self, ch, ink, paper, cell=12, x=0., y=0., size=None):
         """yuv420p, BT.709. x, y: the cell at the top left; a part of a cell is a part of its pixels."""
         W, H = size or (ch.shape[1] * cell, ch.shape[0] * cell * 2)
+        h = cell * 2
         A = self._at(cell)
         ix = A.index(ch)
-        Y, U, V = np.empty((H, W), np.uint8), np.empty((H // 2, W // 2), np.uint8), np.empty((H // 2, W // 2), np.uint8)
-        _yuv(ix, ink, paper, A.masks, YUV, cell, cell * 2, int(round(x * cell)), int(round(y * cell * 2)), W, H, Y, U, V)
+        ox, oy = int(round(x * cell)), int(round(y * h))
+        view = (ix.shape, cell, ox, oy, W, H)
+        todo = np.arange(H // 2)
+        if self.last and self.last[0] == view:     # the same view as last time: only rows of cells that changed
+            _, i, f, b = self.last
+            row = ((ix != i) | (ink != f) | (paper != b)).any(1)
+            hit = np.zeros(H + 1, bool)
+            for r in np.flatnonzero(row):
+                hit[max(0, r * h - oy):max(0, (r + 1) * h - oy)] = True
+            todo = np.flatnonzero(hit[:H // 2 * 2:2] | hit[1:H // 2 * 2:2])
+        else:
+            self.pic = np.empty((H, W), np.uint8), np.empty((H // 2, W // 2), np.uint8), np.empty((H // 2, W // 2), np.uint8)
+        Y, U, V = self.pic
+        if len(todo):
+            _yuv(ix, ink, paper, A.masks, YUV, cell, h, ox, oy, W, H, Y, U, V, todo)
+        self.last = view, ix.copy(), ink.copy(), paper.copy()
         return Y.tobytes() + U.tobytes() + V.tobytes()
 
     def rgb(self, ch, ink, paper, cell=12, x=0, y=0, size=None):
