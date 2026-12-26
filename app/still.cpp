@@ -8,7 +8,9 @@
 #define Uses_TBackground
 #define Uses_TWindow
 #define Uses_TFrame
+#include "desk_clock.h"
 #include "still.h"
+#include "glass.h"
 #include "art_view.h"
 #include "cell_canvas.h"
 
@@ -25,7 +27,7 @@ namespace {
 
 using cells::Canvas;
 using cells::length;
-using Clock = std::chrono::steady_clock;
+using Clock = ww::Clock;
 const double kStep = 1. / 25;
 const int kShut = 5, kHeld = 9, kOpen = 16;     // a blink, in steps: shut by, held until, open by
 const double kWait = 9;                         // seconds with nothing going past before the bus comes
@@ -220,6 +222,7 @@ void hide(const TRect& r) {
 // Where every window is now. One that has jumped since the last look passed over everything between.
 // The floor asks too, so a cell is never drawn as it was before the window went over it.
 void look() {
+    if (glass::looking()) return;               // windows are put aside for a moment, not moved
     TDeskTop* desk = TProgram::deskTop;
     if (g.W != desk->size.x || g.H != desk->size.y) begin();
     const auto now = covering();

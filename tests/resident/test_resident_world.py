@@ -81,7 +81,9 @@ def test_describe(desk):
     desk.ipc("tape", action="start", called="world")
     time.sleep(0.5)
     desk.ipc("tape", action="stop")
-    args = {**OPEN_ARGS, "colour_film": {"path": desk.j("tape_export", called="world", **{"as": "film"}).get("file", "")}}
+    cells = f"/tmp/{desk.name}.cells"
+    desk.ipc("desk_frame", file=cells)
+    args = {**OPEN_ARGS, "cells": {"path": cells}, "colour_film": {"path": desk.j("tape_export", called="world", **{"as": "film"}).get("file", "")}}
     ok, bad = [], []
     for kind in types:
         if kind in NOT_OPENED:
@@ -195,6 +197,15 @@ def test_scroll(desk):
     R.check(desk.j("scroll_window", id=wid, by=-5)["line"] == 36, "by= moves from there")
     R.check(desk.j("scroll_window", id=wid, to=9999)["line"] == 91, "it stops at the last page")
     R.check("error" in desk.j("scroll_window", id="w9999"), "an unknown window is an error")
+    desk.ipc("close_all")
+    before = {w["id"] for w in desk.j("get_state")["windows"]}
+    desk.ipc("open_text_editor", x=4, y=2, w=30, h=12)
+    wid = ({w["id"] for w in desk.j("get_state")["windows"]} - before).pop()
+    desk.ipc("send_text", id=wid, content="\n".join(f"row {n}" for n in range(1, 101)))
+    desk.ipc("scroll_window", id=wid, to=41)
+    time.sleep(0.3)
+    shown = "\n".join(desk.screen())
+    R.check("row 41" in shown and "row 40" not in shown, "the text editor's words follow its scroll bar")
     desk.ipc("close_all")
     os.unlink(path)
 

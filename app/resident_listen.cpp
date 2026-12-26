@@ -4,6 +4,7 @@
 #define Uses_TWindow
 #include <tvision/tv.h>
 
+#include "desk_clock.h"
 #include "resident_listen.h"
 #include "mind.h"
 #include "resident_senses.h"
@@ -30,7 +31,7 @@ namespace resident {
 
 namespace {
 
-using Clock = std::chrono::steady_clock;
+using Clock = ww::Clock;
 
 bool g_on = false;
 std::string g_rate = "present";          // quiet | present | lively

@@ -1,4 +1,5 @@
 // Desk mosh: shards of the live desktop, moved by a clock. See desk_mosh.h and docs/desk-mosh.md.
+#include "desk_clock.h"
 #include "desk_mosh.h"
 
 #define Uses_TWindow
@@ -36,7 +37,7 @@ extern TView* TheTopView;
 namespace deskmosh {
 namespace {
 
-using Clock = std::chrono::steady_clock;
+using Clock = ww::Clock;
 using Cells = std::vector<TScreenCell>;
 
 // ---------------------------------------------------------------- settings and state

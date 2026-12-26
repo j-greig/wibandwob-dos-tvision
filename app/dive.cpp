@@ -8,6 +8,7 @@
 #define Uses_TWindow
 #define Uses_TFrame
 #define Uses_TText
+#include "desk_clock.h"
 #include "dive.h"
 #include "art_view.h"
 #include "cell_canvas.h"
@@ -28,7 +29,7 @@ namespace {
 using cells::Canvas;
 using cells::glyphs;
 using cells::length;
-using Clock = std::chrono::steady_clock;
+using Clock = ww::Clock;
 const double kStep = 1. / 25;
 const double kRow = .5;                         // metres in a row of the desk
 const double kDeepest = 270;                    // where the enormous one is

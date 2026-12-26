@@ -4,6 +4,7 @@
 //   Home End the ends     F fork from here         E a text film of it       the mouse drags the line of time
 //
 // A window smaller than the desk it shows draws it small: each character stands for a block of cells, in two halves.
+#include "desk_clock.h"
 #include "tape.h"
 
 #define Uses_TDrawBuffer
@@ -86,7 +87,7 @@ public:
     bool playing = false;
 
 protected:
-    using Clock = std::chrono::steady_clock;
+    using Clock = ww::Clock;
     void step() override {
         if (!playing) return;
         const auto now = Clock::now();

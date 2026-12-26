@@ -76,8 +76,8 @@ def record():
 def window(d, middle):
     w = d.j("open_tape", called="one", x=0, y=0, w=120, h=34)["id"]
     d.ipc("tape_show", id=w, at=middle)
-    R.check(any("hello tape" in r for r in d.screen()), "the window shows the desk as it was")
-    R.check(any("the middle" in r for r in d.screen()), "with the mark's words under it")
+    R.check(wait(lambda: any("hello tape" in r for r in d.screen())), "the window shows the desk as it was")
+    R.check(wait(lambda: any("the middle" in r for r in d.screen())), "with the mark's words under it")
     d.person_keys("Home")
     R.check(wait(lambda: not any("hello tape" in r for r in d.screen()), 3), "Home goes to the start")
     d.person_keys("Down", "Down", "Down")

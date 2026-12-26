@@ -2,6 +2,7 @@
 #ifndef DEEP_SIGNAL_VIEW_H
 #define DEEP_SIGNAL_VIEW_H
 
+#include "desk_clock.h"
 #include "art_view.h"
 
 #include <deque>
@@ -55,7 +56,7 @@ private:
     bool gameOver {false}, victory {false};
     std::deque<Message> log;                     // the newest last
     int camX {0}, camY {0};
-    std::mt19937 rng {std::random_device{}()};
+    std::mt19937 rng {ww::dice()};
 };
 
 TWindow* createDeepSignalWindow(const TRect& bounds);

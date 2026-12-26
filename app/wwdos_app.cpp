@@ -10,6 +10,7 @@
 #define Uses_TStaticText
 #define Uses_TText
 #define Uses_MsgBox
+#include "desk_clock.h"
 #include "rogue_view.h"
 #include "deep_signal_view.h"
 #include "wwdos_app.h"
@@ -20,6 +21,7 @@
 #include "browser_view.h"
 #include "desk_feature.h"
 #include "desk_mosh.h"
+#include "glass.h"
 #include "desk_sprites.h"
 #include "desk_status.h"
 #include "ega_theme.h"
@@ -249,6 +251,7 @@ int main()
         if (auto* tw = dynamic_cast<TWibWobTerminalWindow*>(v)) tw->markDirty();
     });
 
+    ww::clockStart();   // before the first timer
     TWwdosApp app;
     app.run();
     return 0;
@@ -262,6 +265,7 @@ void TWwdosApp::getEvent(TEvent& event)
     resident::settle();   // window changes since the last event belong to its author
     if (resident::takeEvent(event)) return;
     bool fromPut = pending.what != evNothing;
+    glass::look();              // what each pane of glass shows, before any layer goes on (docs/glass.md)
     deskmosh::screenBefore();   // the optional screen layer shows only while the screen flushes
     ww::featuresScreenShow();    // the features' layers go over the mosh's and come off before it (desk_feature.h)
     pan::beforeEvent();
@@ -326,7 +330,7 @@ void TWwdosApp::idle()
     }
 
     // Poll IPC server for incoming API commands
-    if (ipcServer) ipcServer->poll();
+    if (ipcServer && !ww::clockStepping()) ipcServer->poll();   // a step came in through it
     // Poll Scramble async LLM calls (non-blocking)
     scrambleEngine.poll();
     // Residents inside the app answer the person's gestures (resident_hands.cpp).

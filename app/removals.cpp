@@ -6,6 +6,7 @@
 #define Uses_TWindow
 #define Uses_TFrame
 #define Uses_TEvent
+#include "desk_clock.h"
 #include "removals.h"
 #include "ask.h"
 #include "cell_canvas.h"
@@ -30,7 +31,7 @@ void (*heardOutside)(const std::string& what) = nullptr;
 
 namespace {
 
-using Clock = std::chrono::steady_clock;
+using Clock = ww::Clock;
 const double kStep = 1. / 25;
 
 class TRoomWindow;
@@ -223,7 +224,7 @@ void turn(TWwdosApp& app, bool to, unsigned seed, double at, double pace) {
         auto word = [&](size_t i) { i += 8; return p.substr(i, p.find(' ', i) - i); };
         return std::pair<std::string, std::string>(word(a), word(b));
     };
-    h.setTime(at > 0 ? at : std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count(), pace);
+    h.setTime(at > 0 ? at : ww::wallSeconds(), pace);
     g.W = desk->size.x; g.H = desk->size.y;
     h.begin(g.W, g.H, seed);
     if (!g.own) { std::ifstream in(keepAt()); std::string s; if (std::getline(in, s)) h.restore(s); }
@@ -251,7 +252,7 @@ void tick(TWwdosApp& app) {
     const double gone = std::chrono::duration<double>(now - g.last).count();
     if (gone < kStep) return;
     g.last = now;
-    if (gone > 5 && !g.own) h.setTime(std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count(), 1);   // the page was asleep
+    if (gone > 5 && !g.own) h.setTime(ww::wallSeconds(), 1);   // the page was asleep
     g.due = std::min(.4, g.due + gone);
     for (size_t i = 0; i < g.windows.size(); ++i) {
         TRoomWindow* w = g.windows[i];
@@ -304,5 +305,5 @@ WW_DESK_FEATURE(removals) {
     f.exec = removals::exec;
     f.tick = removals::tick;
     f.stop = [](TWwdosApp&) { removals::keepIt(); };
-    f.menu = {{"Pass the ~K~itchen", "removals open=1"}};
+    f.menu = {{"Pass the Kitchen", "removals open=1"}};
 }

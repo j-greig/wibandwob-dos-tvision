@@ -1,0 +1,33 @@
+# Builds wwdos for Linux after a change to its source and puts it on the "ready-builds" release.
+# tools/cloud_setup.sh downloads the one whose name matches the checkout's source.
+name: ready-build
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', 'vendor/**', 'CMakeLists.txt', '.github/workflows/ready-build.yml']
+  workflow_dispatch:
+concurrency: ready-build
+permissions:
+  contents: write
+jobs:
+  linux:
+    runs-on: ubuntu-22.04      # the oldest system a kept build has to run on: a build runs on its own glibc and newer
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      WWDOS_READY: ${{ github.workspace }}/../ready
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -y -q libncurses-dev libssl-dev ffmpeg
+      - run: tools/cloud_setup.sh --compile --save
+      - name: The desk starts and draws a still
+        run: python3 tests/resident/test_tries.py
+      - name: Put it on the release
+        run: |
+          gh release view ready-builds >/dev/null 2>&1 || gh release create ready-builds --prerelease --title "Ready-made builds" \
+            --notes "wwdos for 64-bit Linux (Ubuntu 22.04 and newer), one file for each state of the source. Do not pick one by hand: clone the repository and run tools/cloud_setup.sh, which takes the one that matches."
+          gh release upload ready-builds "$WWDOS_READY"/*.gz --clobber
+          # keep the newest 20
+          gh api "repos/$GH_REPO/releases/tags/ready-builds" --jq '.assets | sort_by(.created_at) | reverse | .[20:][].name' |
+            while read -r old; do gh release delete-asset ready-builds "$old" --yes; done

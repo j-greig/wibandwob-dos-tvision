@@ -13,6 +13,7 @@ A desk of 320 by 90 cells, menu bar and status line included, is exactly 3840 x 
 | `open_cells path= [title= x= y= w= h=]` | a window that shows the cells in a file |
 | `cells_show` | every such window reads its file again |
 | `desk_frame file=` | writes what the desk shows to a file |
+| `desk_cells path=` | the bare desktop behind every window shows a file (row 0 is under the menu bar); no path puts it back |
 
 - The file: two 32-bit numbers, wide and high, then 8 bytes a cell (character 32 bits, ink, paper, 16 bits of nothing).
 - They read and write paths, so no pass reaches them (`docs/agent-api.md`).

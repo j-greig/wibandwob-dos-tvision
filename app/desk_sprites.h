@@ -23,6 +23,10 @@ std::string command(const std::string& name, const std::map<std::string, std::st
 // The sprite Scramble is while she walks the desk (warm_spot.cpp). She goes where she likes: nobody's layout.
 const char* const kScramble = "scramble-on-the-desk";
 
+// Set by a feature whose windows show something of their own that no figure may stand in front of (desk_ahead.cpp).
+// A sprite with front=1 still does.
+extern bool (*covers)(TWindow* w);
+
 // Call once before the screen starts: asks the terminal for its 16 colours (OSC 4) and sets WWDOS_TERM_PALETTE,
 // unless the variable is already set or there is no terminal. Waits at most 300 ms.
 void readTermPalette();
@@ -45,6 +49,7 @@ extern std::function<void(std::vector<LayerCell>&)> layer;
 // The screen as it is without sprites and layer (screen rows and columns). It copies the screen: call it once and
 // keep the reference while reading.
 const std::vector<TScreenCell>& underneath();
+void again();    // what is under them has changed: takes its colours afresh
 
 void layout();   // place every sprite now (call after the windows moved, e.g. a pan step)
 void tick();     // advance moves and frame cycles; call from idle

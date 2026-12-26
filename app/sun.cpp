@@ -8,6 +8,7 @@
 #define Uses_TBackground
 #define Uses_TWindow
 #define Uses_TText
+#include "desk_clock.h"
 #include "sun.h"
 #include "desk_sprites.h"
 #include "ega_theme.h"
@@ -29,7 +30,7 @@ void (*heard)(const std::string& what) = nullptr;
 
 namespace {
 
-using Clock = std::chrono::steady_clock;
+using Clock = ww::Clock;
 const double kUp = 6, kDown = 20;       // sunrise and sunset
 const int kFull = 100;                  // the water in a whole snowman
 const int kFlower = 2;                  // water in a flower

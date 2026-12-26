@@ -6,6 +6,7 @@
 // there is one sprout, and every three days it is one character taller, up to seven.
 //
 // WWDOS_GARDEN_SCALE (tests only) makes the garden's clock run that many times faster.
+#include "desk_clock.h"
 #include "garden.h"
 
 #define Uses_TDeskTop
@@ -44,7 +45,7 @@ const int kMost = sizeof kSprout / sizeof *kSprout;
 const char* const kNiff[] = {" ₍ᐢ..ᐢ₎  ", "^^^^^^^^ "};
 const int kNiffX = 3, kNiffW = 8;
 
-double wall() { return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count(); }
+double wall() { return ww::wallSeconds(); }
 
 struct Bed { double dug = 0, rained = 0, hummed = 0; } g_bed;   // wall clock seconds; 0: not yet
 double g_scale = 1;

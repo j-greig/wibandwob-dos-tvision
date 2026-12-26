@@ -34,11 +34,11 @@ class Pane(NamedTuple):
 
 
 class WideDesk:
-    def __init__(self, name, binary, cols=320, rows=90, texture=" ", ground=(1, 0)):
+    def __init__(self, name, binary, cols=320, rows=90, texture=" ", ground=(1, 0), env=None):
         self.dir = f"/dev/shm/widefilm-{name}"
         shutil.rmtree(self.dir, ignore_errors=True)
         os.makedirs(self.dir)
-        self.desk = Desk(name, str(Path(binary).resolve()), cols=cols, rows=rows, env={"WWDOS_SOUND_OUT": "null", "PATH": "/usr/bin:/bin"})
+        self.desk = Desk(name, str(Path(binary).resolve()), cols=cols, rows=rows, env={"WWDOS_SOUND_OUT": "null", "PATH": "/usr/bin:/bin", **(env or {})})
         self.desk.start()
         for cmd, kv in (("set_theme_mode", {"mode": "dark"}), ("set_theme_variant", {"variant": "ega"}),
                         ("desktop_texture", {"char": texture}), ("desktop_color", {"fg": ground[0], "bg": ground[1]})):
@@ -53,6 +53,11 @@ class WideDesk:
 
     def _path(self, name):
         return f"{self.dir}/{name}.cells"
+
+    def ground(self, cells):
+        """what the bare desktop shows behind every window; its row 0 is the row under the menu bar"""
+        write_cells(self._path("ground"), *cells)
+        self.do("desk_cells", path=self._path("ground"))
 
     def show(self, panes, sprites=None, more=()):
         """panes from the back to the front. more: other commands of this frame, as (name, {arguments})."""

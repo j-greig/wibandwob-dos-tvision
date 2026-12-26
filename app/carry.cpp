@@ -7,6 +7,7 @@
 #define Uses_TBackground
 #define Uses_TWindow
 #define Uses_TText
+#include "desk_clock.h"
 #include "carry.h"
 #include "carry_country.h"
 #include "desk_sprites.h"
@@ -29,7 +30,7 @@ void (*heard)(const std::string& what) = nullptr;
 
 namespace {
 
-using Clock = std::chrono::steady_clock;
+using Clock = ww::Clock;
 const double kStep = 1. / 25;
 const double kFall = 70, kSlide = 46;           // cells a second, every second
 const double kGrip = .17, kGripUp = .25;        // the slope that starts a window sliding, on the plank and on another window

@@ -1,5 +1,21 @@
 // The timer, the keys and the window every animated picture shares (art_view.h).
 #include "art_view.h"
+#include "desk_clock.h"
+
+namespace {
+std::vector<TArtView*>& late() { static std::vector<TArtView*> v; return v; }   // ticked in this step, not drawn yet
+}
+
+void TArtView::drawLate() {
+    std::vector<TArtView*> views;
+    views.swap(late());
+    for (auto* v : views) v->drawView();
+}
+
+TArtView::~TArtView() {
+    stop();
+    late().erase(std::remove(late().begin(), late().end(), this), late().end());
+}
 
 TArtView::TArtView(const TRect& bounds, const char* kind, unsigned periodMs, int palettes)
     : TView(bounds), kind(kind), periodMs(periodMs), palettes(palettes) {
@@ -12,7 +28,13 @@ void TArtView::handleEvent(TEvent& ev) {
     TView::handleEvent(ev);
     if (ev.what == evBroadcast) {
         if (ev.message.command != cmTimerExpired || !timer || ev.message.infoPtr != timer) return;
+        if (hidden) return stop();
         step();
+        if (ww::clockStepping()) {                  // several ticks in one step show only the last picture
+            if (std::find(late().begin(), late().end(), this) == late().end()) late().push_back(this);
+            clearEvent(ev);
+            return;
+        }
     } else if (ev.what != evKeyDown || !press(ev.keyDown)) return;
     drawView();
     clearEvent(ev);
@@ -31,8 +53,12 @@ bool TArtView::press(const KeyDownEvent& k) {
 void TArtView::setState(ushort state, Boolean enable) {
     TView::setState(state, enable);
     if (!(state & sfExposed)) return;
-    if (enable) { restart(); start(); drawView(); }
-    else stop();
+    if (!enable) { hidden = true; return; }         // the timer ends at its next tick, unless the view is back by then
+    const bool same = hidden && timer && size == shown;
+    hidden = false;
+    shown = size;
+    if (!same) { restart(); start(); }              // a terminal that says its size again must not start every picture over
+    drawView();
 }
 
 void TArtView::changeBounds(const TRect& bounds) {
@@ -45,7 +71,9 @@ std::string TArtView::running() const {
 }
 
 void TTileWindow::changeBounds(const TRect& b) {
+    const bool onlyMoved = b.b - b.a == size;
     TWindow::changeBounds(b);
+    if (onlyMoved) return;                          // the window keeps its picture, and the picture goes on
     setState(sfExposed, True);
     redraw();
 }

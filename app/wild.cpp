@@ -15,6 +15,7 @@
 #define Uses_TScreenCell
 #include <tvision/tv.h>
 
+#include "desk_clock.h"
 #include "wild.h"
 #include "desk_mosh.h"
 #include "desk_sprites.h"
@@ -145,7 +146,7 @@ double g_real = 0, g_lastTick = -1, g_lastPerson = -1000, g_lastSave = 0, g_catc
 std::time_t g_closedAt = 0;
 
 double realSeconds() {
-    using C = std::chrono::steady_clock;
+    using C = ww::Clock;
     static const C::time_point t0 = C::now();
     return std::chrono::duration<double>(C::now() - t0).count();
 }
@@ -154,7 +155,7 @@ bool present() { return g_real - g_lastPerson < kPresent; }
 // ---------------------------------------------------------------- calendar and weather
 
 std::tm calendar() {
-    std::time_t t = std::time(nullptr) + (std::time_t)(g.ahead * 60);
+    std::time_t t = ww::wallTime() + (std::time_t)(g.ahead * 60);
     std::tm tm{};
     localtime_r(&t, &tm);
     return tm;
@@ -175,7 +176,7 @@ std::string sky() {
     if (g.sky != "auto") return g.sky;
     // A spell of weather lasts six hours, and at least four real seconds when time runs fast.
     double spell = std::max(360.0, g.speed / 60 * 4);
-    double v = hash01((uint32_t)((std::time(nullptr) / 60 + g.ahead) / spell), 77);
+    double v = hash01((uint32_t)((ww::wallTime() / 60 + g.ahead) / spell), 77);
     if (winter()) return v < .36 ? "snow" : v < .48 ? "rain" : v < .62 ? "wind" : "clear";
     if (autumn()) return v < .34 ? "rain" : v < .68 ? "wind" : "clear";
     if (spring()) return v < .34 ? "rain" : v < .46 ? "wind" : "clear";
@@ -1203,7 +1204,7 @@ std::string command(const std::string& name, const KV& kv) {
             std::tm tm{};
             tm.tm_year = y - 1900; tm.tm_mon = m - 1; tm.tm_mday = d; tm.tm_hour = 12;
             tm.tm_isdst = -1;
-            g.ahead = std::difftime(std::mktime(&tm), std::time(nullptr)) / 60;
+            g.ahead = std::difftime(std::mktime(&tm), ww::wallTime()) / 60;
             if (g.on) { readDesk(); lay(); sprites::layout(); }
         }
         save();

@@ -1,4 +1,5 @@
 // The screen as text (screen_text.h).
+#include "desk_clock.h"
 #include "screen_text.h"
 #include "desk_feature.h"
 #include "core/json_utils.h"
@@ -11,6 +12,25 @@
 #include <ctime>
 
 namespace ww {
+
+static const uint32_t kEga[16] = {0x000000, 0x0000aa, 0x00aa00, 0x00aaaa, 0xaa0000, 0xaa00aa, 0xaa5500, 0xaaaaaa,
+                           0x555555, 0x5555ff, 0x55ff55, 0x55ffff, 0xff5555, 0xff55ff, 0xffff55, 0xffffff};
+
+// The nearest of the sixteen; a colour that is one of them is itself.
+uint8_t ega(TColor c, bool ink) {
+    if (c.isBIOS()) return (uint8_t)(c.asBIOS() & 15);
+    if (c.isDefault()) return ink ? 7 : 0;
+    const uint32_t v = c.isRGB() ? c.asRGB() : TColorConversion::XTerm256toRGB(c.asXTerm());
+    int best = 0;
+    long least = 1L << 30;
+    for (int i = 0; i < 16; ++i) {
+        const long r = (long)(kEga[i] >> 16) - (long)(v >> 16 & 255), g = (long)(kEga[i] >> 8 & 255) - (long)(v >> 8 & 255), b = (long)(kEga[i] & 255) - (long)(v & 255);
+        const long d = r * r + g * g + b * b;
+        if (d < least) { least = d; best = i; }
+    }
+    return (uint8_t)best;
+}
+
 namespace {
 
 std::string sgrColour(TColor c, bool fg) {
@@ -32,7 +52,7 @@ const TScreenCell* screenRow(int y) { return TScreen::screenBuffer + (size_t)y *
 ScreenCast g_desk;
 std::chrono::steady_clock::time_point g_deskStart;
 double g_deskPeriod = 0, g_deskNext = 0;
-double deskSeconds() { return std::chrono::duration<double>(std::chrono::steady_clock::now() - g_deskStart).count(); }
+double deskSeconds() { return std::chrono::duration<double>(ww::Clock::now() - g_deskStart).count(); }
 
 }  // namespace
 
@@ -131,7 +151,7 @@ std::string deskRecord(const std::string& action, const std::string& file, int f
         if (beforeDeskRecord) beforeDeskRecord();
         std::string err = g_desk.open(file, "WibWob-DOS");
         if (!err.empty()) return err;
-        g_deskStart = std::chrono::steady_clock::now();
+        g_deskStart = ww::Clock::now();
         g_deskPeriod = 1.0 / fps;
         g_deskNext = g_deskPeriod;
     } else if (action == "stop") {

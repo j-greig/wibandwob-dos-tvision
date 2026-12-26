@@ -18,6 +18,7 @@
 #define Uses_MsgBox
 #include <tvision/tv.h>
 
+#include "desk_clock.h"
 #include "resident_senses.h"
 #include "resident_overlay.h"
 #include "desk_mosh.h"
@@ -38,7 +39,7 @@ extern TView *TheTopView;
 namespace resident {
 namespace {
 
-using Clock = std::chrono::steady_clock;
+using Clock = std::chrono::steady_clock;   // real time, as the input queue: a hand still arrives while the desk is stopped
 const Clock::time_point g_t0 = Clock::now();
 
 long long nowMs() {
@@ -715,7 +716,7 @@ bool readOnly(const std::string& name, const KV& kv) {
     // Rule commands (look_mark, resident_hand, window_owner, resident_manners) log
     // themselves through ruleGate; only resident_manners clear=1 is an ordinary act.
     if (name.rfind("look_", 0) == 0 || name == "resident_hand" || name == "window_owner") return true;
-    if (name == "hear" || name == "sound" || name == "warm_spot") return true;   // the ears, the stream's state and the warm spot change nothing
+    if (name == "hear" || name == "sound" || name == "warm_spot" || name == "desk_step" || name == "desk_frame") return true;   // the ears, the stream's state and the warm spot change nothing
     // The terminal transport logs its own acts with what changed (terminal_transport.cpp).
     if (name == "terminal_pause" || name == "terminal_resume" || name == "terminal_toggle" || name == "terminal_release") return true;
     if (name == "terminal_status" || (name == "desk_status" && str(kv, "state").empty())) return true;   // OSC 7501 reads
