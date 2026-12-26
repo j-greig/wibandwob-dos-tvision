@@ -21,6 +21,7 @@
 #include "browser_view.h"
 #include "desk_feature.h"
 #include "desk_mosh.h"
+#include "glass.h"
 #include "desk_sprites.h"
 #include "desk_status.h"
 #include "ega_theme.h"
@@ -264,6 +265,7 @@ void TWwdosApp::getEvent(TEvent& event)
     resident::settle();   // window changes since the last event belong to its author
     if (resident::takeEvent(event)) return;
     bool fromPut = pending.what != evNothing;
+    glass::look();              // what each pane of glass shows, before any layer goes on (docs/glass.md)
     deskmosh::screenBefore();   // the optional screen layer shows only while the screen flushes
     ww::featuresScreenShow();    // the features' layers go over the mosh's and come off before it (desk_feature.h)
     pan::beforeEvent();

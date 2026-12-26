@@ -11,6 +11,7 @@
 #define Uses_TColorAttr
 #include <tvision/tv.h>
 
+#include <cstdint>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -19,6 +20,7 @@ namespace ww {
 
 std::string cellText(const TScreenCell& cell);                  // UTF-8, a space for an empty cell
 std::string cellsAnsi(const TScreenCell* cells, int count);     // with colours as escape codes
+uint8_t ega(TColor c, bool ink);                                // the nearest of the sixteen, 0-15; the default ink is 7, paper 0
 std::string screenText();                                       // rows ended by newlines
 std::string screenAnsi();
 
