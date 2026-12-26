@@ -1,4 +1,5 @@
 // Quiet sounds with no instrument window (soft.h).
+#include "../desk_clock.h"
 #include "sound_host.h"
 #include "soft.h"
 
@@ -11,7 +12,7 @@
 namespace sound {
 
 double chance() {
-    static std::mt19937 rng{std::random_device{}()};
+    static std::mt19937 rng{ww::dice()};
     return std::uniform_real_distribution<double>(0, 1)(rng);
 }
 

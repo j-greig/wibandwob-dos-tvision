@@ -7,6 +7,7 @@
 #define Uses_TWindow
 #include <tvision/tv.h>
 
+#include "desk_clock.h"
 #include "pan_mode.h"
 #include "desk_sprites.h"
 #include "desk_windows.h"
@@ -133,7 +134,7 @@ static void frame()
     bool moving = g.pendX || g.pendY || std::fabs(g.remX) >= 1 || std::fabs(g.remY) >= 1;
     TProgram::eventTimeoutMs = moving ? 8 : 20;
     if (!moving) { g.remX = g.remY = 0; return; }
-    auto now = std::chrono::steady_clock::now();
+    auto now = ww::Clock::now();
     if (std::chrono::duration_cast<std::chrono::milliseconds>(now - g.lastFrame).count() < 8) return;
     g.lastFrame = now;
     auto ease = [](double& rem) {

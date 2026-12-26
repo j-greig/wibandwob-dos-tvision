@@ -1,5 +1,6 @@
 // Monster cam: a small face that follows the one the webcam worker sees.
 // The worker (app/tools/face_worker.py) sends frames to /tmp/face_monster_cam.sock.
+#include "desk_clock.h"
 #include "art_view.h"
 #include "art_windows.h"
 
@@ -20,7 +21,7 @@ namespace {
 
 unsigned long clockMs() {
     return (unsigned long)std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::steady_clock::now().time_since_epoch()).count();
+        ww::Clock::now().time_since_epoch()).count();
 }
 
 class TGenerativeMonsterCamView : public TArtView {

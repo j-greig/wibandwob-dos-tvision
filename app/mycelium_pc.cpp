@@ -17,6 +17,7 @@
 #define Uses_TStatusItem
 #define Uses_TKeys
 #define Uses_TEvent
+#include "desk_clock.h"
 #include "tuiforge_grid.h"
 
 #include <chrono>
@@ -31,7 +32,7 @@
 namespace {
 
 const int kHeight = 50;
-using Clock = std::chrono::steady_clock;
+using Clock = ww::Clock;
 using Ms = std::chrono::milliseconds;
 
 struct Region { int x0, y0, x1, y1; };      // corners included
@@ -116,7 +117,7 @@ void apply_overlay(const TuiGrid& base, const AppState& s, const Regions& region
     for (int col = 43; col <= 73; ++col) out.at(s.scan_row, col).fg |= 8;
 
     // The time, over the masthead's NOV 1985.
-    const std::time_t t = std::time(nullptr);
+    const std::time_t t = ww::wallTime();
     std::strftime(text, sizeof text, "%H:%M:%S", std::localtime(&t));
     write(0, 27, text);
 }
@@ -166,7 +167,7 @@ class MyceliumApp : public TApplication {
 public:
     MyceliumApp(const std::string& dir)
         : TProgInit(&MyceliumApp::initStatusLine, &MyceliumApp::initMenuBar, &MyceliumApp::initDeskTop),
-          rng(std::random_device{}()) {
+          rng(ww::dice()) {
         if (!m.base.load(dir)) std::fprintf(stderr, "error: missing tui.txt/tui.fg/tui.bg in %s\n", dir.c_str());
         m.regions = {{"calc", {57, 10, 65, 21}}, {"palette", {66, 9, 73, 17}}, {"board", {43, 17, 55, 24}},
                      {"catalog", {43, 10, 55, 15}}, {"face", {8, 12, 29, 16}}};

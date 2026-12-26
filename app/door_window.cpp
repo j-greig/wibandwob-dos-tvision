@@ -21,6 +21,7 @@
 #define Uses_TWindow
 #include <tvision/tv.h>
 
+#include "desk_clock.h"
 #include "command_params.h"
 #include "core/files.h"
 #include "core/json_utils.h"
@@ -156,7 +157,7 @@ std::string readPlace(const std::string& slug, Place& out) {
 // The hour as the courtyard has it; WWDOS_DOOR_HOUR holds it still for tests and pictures.
 double hourNow() {
     if (const char* h = std::getenv("WWDOS_DOOR_HOUR")) return std::atof(h);
-    const std::time_t t = std::time(nullptr);
+    const std::time_t t = ww::wallTime();
     const std::tm* l = std::localtime(&t);
     return l->tm_hour + l->tm_min / 60.0 + l->tm_sec / 3600.0;
 }

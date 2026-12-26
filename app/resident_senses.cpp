@@ -12,6 +12,7 @@
 #define Uses_TView
 #include <tvision/tv.h>
 
+#include "desk_clock.h"
 #include "resident_senses.h"
 #include "resident_overlay.h"
 #include "desk_mosh.h"
@@ -36,7 +37,7 @@ extern TView *TheTopView;
 namespace resident {
 namespace {
 
-using Clock = std::chrono::steady_clock;
+using Clock = ww::Clock;
 
 std::string str(const KV& kv, const char* k, const std::string& def = "") {
     auto it = kv.find(k);

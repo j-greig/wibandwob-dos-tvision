@@ -13,6 +13,8 @@ set(WWDOS_SOURCES
     api_ipc.cpp
     command_registry.cpp
     desk_feature.cpp
+    desk_clock.cpp
+    desk_glide.cpp
     resident_input.cpp
     resident_senses.cpp
     resident_acts.cpp

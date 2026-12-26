@@ -2,6 +2,7 @@
 #ifndef SNAKE_VIEW_H
 #define SNAKE_VIEW_H
 
+#include "desk_clock.h"
 #include "art_view.h"
 
 #include <deque>
@@ -36,7 +37,7 @@ private:
     Pos food {0, 0};
     bool gameOver {false}, paused {false};
     int score {0}, highScore {0}, eaten {0};
-    std::mt19937 rng {std::random_device{}()};
+    std::mt19937 rng {ww::dice()};
 };
 
 TWindow* createSnakeWindow(const TRect& bounds);

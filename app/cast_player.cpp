@@ -12,6 +12,7 @@
 #define Uses_TFrame
 #include <tvision/tv.h>
 
+#include "desk_clock.h"
 #include "cast_player.h"
 #include "core/json_utils.h"
 #include "cast_record.h"
@@ -60,7 +61,7 @@ public:
         growMode = gfGrowHiX | gfGrowHiY;
         reset();
         apply(0);
-        last_ = std::chrono::steady_clock::now();
+        last_ = ww::Clock::now();
     }
     ~TCastView() { if (timer_) killTimer(timer_); }
 
@@ -68,7 +69,7 @@ public:
     void setState(ushort aState, Boolean enable) override {
         TView::setState(aState, enable);
         if (aState & sfExposed) {
-            if (enable && !timer_) { last_ = std::chrono::steady_clock::now(); timer_ = setTimer(33, 33); }
+            if (enable && !timer_) { last_ = ww::Clock::now(); timer_ = setTimer(33, 33); }
             else if (!enable && timer_) { killTimer(timer_); timer_ = 0; }
         }
     }
@@ -102,7 +103,7 @@ public:
     void setPlaying(bool on) {
         if (on && pos >= cast.duration()) seek(0);
         playing = on;
-        last_ = std::chrono::steady_clock::now();
+        last_ = ww::Clock::now();
         drawView();
         if (auto* w = dynamic_cast<TWindow*>(owner)) if (w->frame) w->frame->drawView();
     }
@@ -185,7 +186,7 @@ public:
     void handleEvent(TEvent& ev) override {
         TView::handleEvent(ev);
         if (ev.what == evBroadcast && ev.message.command == cmTimerExpired && ev.message.infoPtr == timer_) {
-            auto now = std::chrono::steady_clock::now();
+            auto now = ww::Clock::now();
             double dt = std::chrono::duration<double>(now - last_).count();
             last_ = now;
             if (playing) {
