@@ -171,11 +171,13 @@ set(WWDOS_SOURCES
     pour.cpp
     glass.cpp
     desk_glide.cpp
+    desk_ahead.cpp
 )
 
 # Left out of the browser build.
 set(WWDOS_NATIVE_ONLY
     cast_player.cpp
+    desk_ahead.cpp
 )
 
 # Added to the browser build only.

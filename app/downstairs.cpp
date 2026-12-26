@@ -720,7 +720,7 @@ WW_DESK_FEATURE(downstairs) {
     f.exec = exec;
     f.says = [](const std::string& name, const std::map<std::string, std::string>&) { return name == "downstairs_state" ? std::string() : name; };
     f.windowTypes = {{"eyes", nullptr, isEyes, createEyes, 78, 24}};
-    f.menu = {{"~D~ownstairs", "downstairs toggle=1"}, {"What Wib sees do~w~n there", "open_eyes"}};
+    f.menu = {{"~D~ownstairs", "downstairs toggle=1"}, {"What Wib sees down there", "open_eyes"}};
     f.tick = tick;
     f.afterEvent = [](TWwdosApp&, TEvent& e) { if (e.what & evMouse) g.arrow = e.mouse.where; };
 }

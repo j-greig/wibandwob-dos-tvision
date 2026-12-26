@@ -14,6 +14,7 @@ thing twice.
 | `desk_clock rate=0 hands=1` | the desk stands still and pointers and gliding windows go on (`docs/desk-glide.md`) |
 | `desk_step ms=40 file=PATH` | move everything on by 40 ms, then write the cells it shows, as `desk_frame` does |
 | `desk_step ms=40 hands=1` | only the hands move |
+| `later ms=3000 line=<any command>` | run it when the clock is 3 seconds on (`docs/desk-ahead.md`) |
 
 At the start: `WWDOS_RATE=0`, `WWDOS_SEED=7`.
 

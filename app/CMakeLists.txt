@@ -61,6 +61,7 @@ target_link_libraries(tuiforge_viewer PRIVATE tvision)
 # mycelium-pc-1985/default (override via argv[1]).
 add_executable(mycelium_pc
     mycelium_pc.cpp
+    desk_clock.cpp
 )
 target_link_libraries(mycelium_pc PRIVATE tvision)
 
@@ -74,6 +75,7 @@ add_executable(paint_tui
     paint/figlet_stamp_dialog.cpp
     figlet_utils.cpp
     art_view.cpp
+    desk_clock.cpp
 )
 target_include_directories(paint_tui PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(paint_tui PRIVATE tvision)
@@ -84,6 +86,7 @@ add_executable(tv_ascii_view
     ascii_image_view.cpp
     image_to_text.cpp
     art_view.cpp
+    desk_clock.cpp
 )
 target_compile_definitions(tv_ascii_view PRIVATE TVISION_AVAILABLE)
 target_include_directories(tv_ascii_view PRIVATE ${CMAKE_CURRENT_LIST_DIR})
