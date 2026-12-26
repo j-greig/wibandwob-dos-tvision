@@ -6,6 +6,7 @@
 #define Uses_TTimerQueue
 #include "desk_clock.h"
 
+#include "art_view.h"
 #include "command_params.h"
 #include "desk_feature.h"
 #include "wwdos_app.h"
@@ -149,6 +150,7 @@ std::string step(TWwdosApp& app, const KV& kv) {
         app.idle();
     }
     g_stepping = false;
+    TArtView::drawLate();
     const std::string file = p.str("file");
     if (!file.empty()) return deskRun(app, "desk_frame", {{"file", file}});
     return "ok";
@@ -196,7 +198,12 @@ void clockStart() {
     q->~TTimerQueue();
     new (q) TTimerQueue(deskMs);
     if (const char* n = std::getenv("WWDOS_SEED")) seed((unsigned)std::strtoul(n, nullptr, 10));
-    if (const char* r = std::getenv("WWDOS_RATE")) pace({{"rate", r}});
+    if (const char* r = std::getenv("WWDOS_RATE")) {
+        pace({{"rate", r}});
+        // A seeded desk that starts stopped starts at the same moment every time: a part of a millisecond left over
+        // from the real clock would put a tick in one frame on one run and in the next on another.
+        if (state().seeded && !clockRate()) state().desk = Real::time_point(std::chrono::hours(1));
+    }
 }
 
 }  // namespace ww

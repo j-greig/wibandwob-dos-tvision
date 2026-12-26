@@ -11,7 +11,7 @@
         ids = [d.open(kind, x=2 + i * 4, y=2 + i * 2, w=30, h=14) for i in range(n)]
         for t in d.frames(4):                                # four seconds; one picture a turn
             for i, id in enumerate(ids):
-                d.do("move_window", id=id, x=2 + i * 4 + round(6 * r.wave(t, i)), y=2 + i * 2)
+                d.move(id, 2 + i * 4 + 6 * r.wave(t, i), 2 + i * 2)
 
     tools/tries.py run ideas.py --each 12                    # 12 of each: out/sheet-1.png, out/wall.mp4, out/tries.json
     tools/tries.py run ideas.py --like out:3,7 --out out2    # children of 3 and 7: their choices mixed, some new
@@ -21,6 +21,7 @@
 Give several files: one that does not load is reported and the others run.
 """
 import argparse
+import base64
 import json
 import math
 import multiprocessing as mp
@@ -40,8 +41,9 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.modules.setdefault("tries", sys.modules[__name__])     # an ideas file imports this one, not a second copy
-from cells_paint import Painter  # noqa: E402
-from widefilm import WideDesk  # noqa: E402
+import deskipc  # noqa: E402
+from cells_paint import Painter, read_cells  # noqa: E402
+from widefilm import BATCH, WideDesk  # noqa: E402
 
 FPS = 12
 TRIES = {}
@@ -84,15 +86,30 @@ class Chance:
 class TryDesk(WideDesk):
     """widefilm.WideDesk (show, do, frame), with a clock and the pictures it kept."""
 
-    def __init__(self, name, binary, cols=80, rows=50, **kw):
-        super().__init__(name, binary, cols=cols, rows=rows, **kw)
-        self.kept, self.steps = [], False
-        if not self.desk.ipc("desk_clock", rate=0).startswith("err"):
-            self.steps = True
+    def __init__(self, name, binary, cols=80, rows=50, seed=1, **kw):
+        super().__init__(name, binary, cols=cols, rows=rows, env={"WWDOS_RATE": "0", "WWDOS_SEED": str(seed)}, **kw)
+        self.kept, self.waiting = [], []
+        self.steps = not self.desk.ipc("desk_clock", wall="2026-12-26T12:00").startswith("err")      # docs/desk-clock.md
 
     def open(self, kind, **kv):
         """A window of any kind (tries.py kinds); gives its id."""
         return self.desk.j("create_window", type=kind, **kv)["id"]
+
+    def later(self, cmd, **kv):
+        """Like do, for a command whose answer nobody needs: all of a turn's go to the desk in one message."""
+        self.waiting.append(deskipc.line(cmd, **kv))
+
+    def move(self, id, x, y, w=None, h=None):
+        if w:
+            self.later("resize_window", id=id, width=round(w), height=round(h))
+        self.later("move_window", id=id, x=round(x), y=round(y))
+
+    def _send(self):
+        lines, self.waiting = self.waiting, []
+        for i in range(0, len(lines), BATCH):
+            r = self.do("batch", lines="base64:" + base64.b64encode("\n".join(lines[i:i + BATCH]).encode()).decode())
+            if "err " in r or '"error' in r:
+                raise RuntimeError(r[:300])
 
     def frames(self, seconds, fps=FPS):
         """Gives the time of each picture, and keeps the picture when the turn is over."""
@@ -100,10 +117,13 @@ class TryDesk(WideDesk):
         for n in range(round(seconds * fps)):
             yield n / fps
             if self.steps:
-                self.do("desk_step", ms=round((n + 1) * 1000 / fps) - round(n * 1000 / fps))
+                self.later("desk_step", ms=round((n + 1) * 1000 / fps) - round(n * 1000 / fps), file=f"{self.dir}/desk")
+                self._send()
+                self.kept.append(read_cells(f"{self.dir}/desk"))
             else:                                # a desk with no clock of its own goes at the speed of the wall's
+                self._send()
                 time.sleep(max(0, t0 + (n + 1) / fps - time.time()))
-            self.kept.append(self.frame())
+                self.kept.append(self.frame())
 
 
 def looks(kept):
@@ -129,7 +149,7 @@ def _one(job):
     try:
         _load(path)
         f, desk = TRIES[name]
-        d = TryDesk(f"try{os.getpid()}-{n}", binary, **desk)
+        d = TryDesk(f"try{os.getpid()}-{n}", binary, **{"seed": seed, **desk})
         f(d, r)
         if not d.kept:
             d.kept.append(d.frame())

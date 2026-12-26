@@ -1,0 +1,44 @@
+# Many tries at once
+
+`tools/tries.py` runs many versions of an idea, each on a real desk of its own, and lays them side by side. 48 tries of five seconds take about 10 seconds on a cloud machine with 4 cores.
+
+## Start
+
+    tools/cloud_setup.sh                                 # a fresh cloud machine: seconds when a kept build matches
+    python3 tools/tries.py run ideas.py --each 12        # out/sheet-1.png ..., out/wall.mp4, out/tries.json
+    python3 tools/tries.py run --like out:3,7 --each 24 --out out2      # children of 3 and 7
+    python3 tools/tries.py film out 3 --cell 24          # number 3 at full size
+
+## An ideas file
+
+    import numpy as np
+    from tries import a_try
+    from widefilm import Pane
+
+    @a_try                                               # or @a_try(cols=160, rows=50)
+    def lamp(d, r):
+        size, ink = r.whole("size", 4, 14), r.pick("ink", [7, 14, 15])
+        y, x = np.mgrid[:40, :70]
+        for t in d.frames(4):                            # 12 pictures a second
+            near = np.hypot(x - 35 - 20 * np.sin(t), (y - 20) * 2) < size
+            ch = np.where(near, ord("▒"), ord(" ")).astype("u4")
+            cells = ch, np.full(ch.shape, ink, "u1"), np.zeros(ch.shape, "u1")
+            d.show({"room": Pane(3, 3, cells, "Room", "blue")})        # your own drawing in a real window
+
+- `d.open(kind, x=, y=, w=, h=)` opens any window (`tries.py kinds` lists them). `d.move(id, x, y, w, h)`, `d.do(command, ...)` when you need the answer, `d.later(command, ...)` when you don't (quicker).
+- `r.pick`, `r.whole`, `r.num`: chance decides, and the sheet prints what it chose. Name everything you are not sure about; that is what gets varied and bred.
+- Cells are (characters, ink, paper), as in `docs/wide-desk.md`. Colours are the 16 EGA numbers.
+
+## Reading the result
+
+- A sheet page has ten tries, three stills each: first, middle, last. Look at the pages before the video.
+- `error`, `empty`, `still` and `like 9` mark what is not worth looking at. One broken try, or one broken file, never stops the others.
+- Several people can write a file each: `run a.py b.py c.py`.
+
+## The clock
+
+The desks step their own clock (`docs/desk-clock.md`), so a try runs as fast as the machine can draw it, not in real time. The same number gives the same try again.
+
+## A fresh machine
+
+`tools/cloud_setup.sh` uses a kept build when HEAD's source matches one, else it compiles with the kept compiler cache. After merging a change to `app/`, run `tools/cloud_setup.sh --save` so the next machine is quick. Both are in `WWDOS_READY` (default `/mnt/project-files/wibwob/dos-ready`).

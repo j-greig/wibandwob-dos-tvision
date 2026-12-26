@@ -32,7 +32,8 @@ class TArtView : public TView, public ww::Describable {
 public:
     // kind is the window type's name in the registry; palettes is how many p and o step through.
     TArtView(const TRect& bounds, const char* kind, unsigned periodMs, int palettes = 0);
-    ~TArtView() override { stop(); }
+    ~TArtView() override;
+    static void drawLate();     // the pictures whose ticks fell inside a desk_step (desk_clock.cpp calls it at the end)
 
     void handleEvent(TEvent& ev) override;
     void setState(ushort state, Boolean enable) override;
