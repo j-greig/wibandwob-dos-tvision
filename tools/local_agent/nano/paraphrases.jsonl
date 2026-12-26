@@ -1,0 +1,76 @@
+{"base": "open-01", "goal": "I need a blank editor please"}
+{"base": "open-02", "goal": "start conway's game of life"}
+{"base": "open-03", "goal": "show me the spinning cube"}
+{"base": "open-05", "goal": "can you open a gradient"}
+{"base": "open-06", "goal": "bring up a test card"}
+{"base": "open-08", "goal": "I want to draw something, open paint"}
+{"base": "open-09", "goal": "give me a pair of text editors"}
+{"base": "open-10", "goal": "new editor window called Notes"}
+{"base": "open-11", "goal": "an editor named Petri plus a life simulation"}
+{"base": "open-13", "goal": "editor at position 10,5 with size 50 by 15"}
+{"base": "open-14", "goal": "open an editor, a game of life and an orbit"}
+{"base": "text-01", "goal": "type hello in a new editor"}
+{"base": "text-02", "goal": "compose a three line haiku about the rain in an editor"}
+{"base": "text-03", "goal": "make a shopping list: milk, eggs, bread"}
+{"base": "text-04", "goal": "note 'buy stamps' in an editor with the title Todo"}
+{"base": "text-05", "goal": "count from 1 to 5 in a text editor, each number on its own line"}
+{"base": "text-07", "goal": "a short poem about the moon, two lines, in an editor"}
+{"base": "text-08", "goal": "put Wib on one line and Wob on the next in a new editor"}
+{"base": "text-09", "goal": "wipe what's in the editor and write fresh instead"}
+{"base": "text-10", "goal": "append a line saying 'second line' to the editor"}
+{"base": "text-11", "goal": "list the weekdays Monday through Friday in an editor titled Week"}
+{"base": "text-12", "goal": "two editors: Left says alpha, Right says beta"}
+{"base": "figlet-01", "goal": "big ascii art letters saying HELLO in an editor"}
+{"base": "figlet-03", "goal": "WOB as figlet text using the slant font"}
+{"base": "figlet-06", "goal": "use the small figlet font to write RAIN in an editor"}
+{"base": "figlet-07", "goal": "a Banner editor with WELCOME in giant letters"}
+{"base": "figlet-09", "goal": "put HI in big letters into the editor that's open"}
+{"base": "layout-01", "goal": "two editors next to each other"}
+{"base": "layout-03", "goal": "four text editors in one horizontal row"}
+{"base": "layout-04", "goal": "life, cube and orbit windows side by side from left to right"}
+{"base": "layout-05", "goal": "stack three gradients on top of each other"}
+{"base": "layout-06", "goal": "an editor with a life window underneath it"}
+{"base": "layout-07", "goal": "four test patterns arranged in a 2x2 grid"}
+{"base": "layout-09", "goal": "editor on the left side of the screen, game of life on the right side"}
+{"base": "layout-11", "goal": "paint window across the top half, text editor across the bottom half"}
+{"base": "layout-13", "goal": "open two editors and tile them"}
+{"base": "layout-14", "goal": "three life windows, cascaded"}
+{"base": "layout-16", "goal": "line up all the open windows in a row"}
+{"base": "layout-17", "goal": "Notes goes on the left half, Clock on the right half"}
+{"base": "resize-01", "goal": "a 30 by 10 text editor"}
+{"base": "resize-02", "goal": "resize the window to 60 by 20"}
+{"base": "resize-03", "goal": "move the window to 100, 20 and keep its size"}
+{"base": "resize-05", "goal": "a tiny 20x8 life window right in the middle of the screen"}
+{"base": "resize-06", "goal": "open a cube window covering the full screen"}
+{"base": "resize-07", "goal": "shrink Notes to 25 wide without moving it"}
+{"base": "resize-08", "goal": "move the window into the bottom right corner, same size"}
+{"base": "focus-01", "goal": "put the life window in front"}
+{"base": "focus-02", "goal": "focus the window called First"}
+{"base": "focus-03", "goal": "open a cube, then focus the editor that was already there"}
+{"base": "multi-02", "goal": "Plan editor holding one and two on separate lines, with a cube to its right"}
+{"base": "multi-03", "goal": "a 2x2 dashboard of life, cube, orbit and gradient"}
+{"base": "multi-05", "goal": "DOS in big letters in an editor on the top half, a gradient on the bottom half"}
+{"base": "multi-07", "goal": "a life window and an editor saying alive, then bring the life window to the front"}
+{"base": "multi-09", "goal": "a paint window with an editor called Caption underneath saying 'my drawing'"}
+{"base": "multi-10", "goal": "two editors, the first says one and the second says two, then close the first one"}
+{"base": "multi-13", "goal": "a Colors editor with red, green and blue on their own lines and a gradient below it"}
+{"base": "cleanup-01", "goal": "get rid of that window"}
+{"base": "cleanup-02", "goal": "clear the desktop"}
+{"base": "cleanup-03", "goal": "close everything but Keep"}
+{"base": "cleanup-04", "goal": "shut the cube windows"}
+{"base": "cleanup-05", "goal": "close Old only"}
+{"base": "cleanup-06", "goal": "close every editor and leave the rest"}
+{"base": "cleanup-07", "goal": "close whichever window is on top"}
+{"base": "cleanup-08", "goal": "start over with just one life window"}
+{"base": "cleanup-09", "goal": "remove the editor and tile the remaining windows"}
+{"base": "cleanup-11", "goal": "close the windows less than 40 wide"}
+{"base": "hard-01", "goal": "get rid of the cube and arrange the rest side by side"}
+{"base": "hard-03", "goal": "correct the Draft window so it says: the cat sat on the mat"}
+{"base": "hard-05", "goal": "arrange One, Two and Three left to right in a row"}
+{"base": "hard-07", "goal": "keep only the Keep editor and stretch it over the left half"}
+{"base": "hard-09", "goal": "put Notes in the top left corner, same size"}
+{"base": "hard-11", "goal": "a column of three life windows on the right side"}
+{"base": "hard-15", "goal": "flip the order of the lines in Fruit"}
+{"base": "hard-17", "goal": "order the windows Red, Green, Blue from left to right"}
+{"base": "hard-19", "goal": "duplicate the text of Source into Copy"}
+{"base": "hard-20", "goal": "orbit on the left half and cube on the right half, both at least 60 wide"}
