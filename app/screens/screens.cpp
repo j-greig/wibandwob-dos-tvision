@@ -1,0 +1,2988 @@
+// Written by app/screens/embed.py from the .app files beside it. Do not edit.
+#include "../desk_app.h"
+
+namespace deskapp {
+const std::vector<std::pair<const char*, const char*>>& screens() {
+    static const std::vector<std::pair<const char*, const char*>> all = {
+    {"apology-machine",
+     R"~~~(app Apology machine
+about Apologies made out of parts
+size 90
+colours red on yellow
+list whats = "the soup", "the noise", "your hat"
+list whys = "a gull advised me", "I was a bit early", "the moon was loud"
+list nexts = "I will knock", "I will use a bowl", "I will be a chair"
+let a = "..."
+let b = "..."
+let c = "..."
+head THE APOLOGY MACHINE  Mk III
+row
+box Sorry for
+show whats 4 : a = chosen(whats)
+end
+box Because
+show whys 4 : b = chosen(whys)
+end
+box Next time
+show nexts 4 : c = chosen(nexts)
+end
+end
+box Your apology
+text I am sorry for {a},
+text because {b}.
+text Next time {c}.
+end
+button Send it : say "Accepted, barely"
+foot ☼ all apologies final
+)~~~"},
+    {"bear-form",
+     R"~~~(app Bear application
+about An application form to be a bear
+size 56
+colours white on magenta
+ground ░ bright magenta on magenta
+let who = ""
+let weight = ""
+let fish = 0
+let kind = "Brown"
+head MINISTRY OF BEARS ~ Form B-1
+gap
+box Application to be a bear
+colour black on yellow
+field who Name
+field weight Weight
+colour
+check fish I like fish
+gap
+text What sort of bear
+choice kind "Brown", "Polar", "Other"
+gap
+button Apply : say "Bears have names" if who == ""; say "Welcome, {who}" if who != ""
+end
+gap
+foot ʕ•ᴥ•ʔ  no honey past this point
+)~~~"},
+    {"boat-launcher",
+     R"~~~(app Harbour launcher
+about A program launcher for a boat club, 1991
+size 72
+colours white on blue
+ground ░ green on bright green
+list boats = "Kipper", "Old Susan", "Two Left Oars", "Dave"
+head HARBOUR MENU
+gap
+row 24 *
+colour yellow on blue
+box Boats
+show boats 4
+end
+colour white on blue
+box About
+text {chosen(boats)}
+line
+if chosen(boats) == "Kipper"
+text smells the way you would hope
+end
+if chosen(boats) == "Old Susan"
+text leaks on Tuesdays
+end
+if chosen(boats) == "Two Left Oars"
+text goes round in circles, proudly
+end
+if chosen(boats) == "Dave"
+text not a boat
+end
+end
+end
+gap
+foot Arrows choose a vessel ~ Harbour Sailing Club 1991
+)~~~"},
+    {"bread-clock",
+     R"~~~(app Bread clock
+about A clock for bread
+size 62
+colours yellow on brown
+let sour = 0
+let rolls = 0
+let bun = 0
+every 0.1 : bun = min(20, bun + 1); rolls = min(60, rolls + 1); sour = min(150, sour + 1)
+head THE BREAD CLOCK
+gap
+big {clock()}
+gap
+row 14 * 8
+text Sourdough
+meter sour of 150
+text {if(sour >= 150, "out", "in")}
+end
+row 14 * 8
+text Rolls
+meter rolls of 60
+text {if(rolls >= 60, "out", "in")}
+end
+row 14 * 8
+text A Bun
+meter bun of 20
+text {if(bun >= 20, "out", "in")}
+end
+gap
+button New batch : sour = 0; rolls = 0; bun = 0
+foot Do not open the oven to look
+)~~~"},
+    {"budget-sheet",
+     R"~~~(app budget-sheet
+about Accounts for a small ghost train.
+size 60
+colours black on grey
+let list costs = "Coal | 40", "Sheets | 12", "Screaming | 8"
+let what = ""
+let cost = ""
+let ok = 0
+colour white on red
+head GHOSTCALC 2.0   ·   THE SMALL GHOST TRAIN
+colour
+gap
+box RUNNING COSTS
+table costs 10 Item, Pounds
+line
+text Total {money(sum(costs, 2))}
+end
+box NEW LINE
+field what Item : ok = what != "" and cost != ""; add costs what + " | " + cost if ok; clear what if ok; clear cost if ok
+field cost Pounds : ok = what != "" and cost != ""; add costs what + " | " + cost if ok; clear what if ok; clear cost if ok
+button Put it in : ok = what != "" and cost != ""; add costs what + " | " + cost if ok; clear what if ok; clear cost if ok
+end
+colour white on red
+foot Mind the tunnel. Enter or Put it in.
+colour
+)~~~"},
+    {"castle-of-tuesdays",
+     R"~~~(app castle-of-tuesdays
+about A walk through three rooms of a castle.
+size 62 18
+colours white on blue
+let cup = 0
+let talk = 0
+let reply = ""
+head THE CASTLE OF TUESDAYS
+map castle
+##########################################################
+#..................#..................#..................#
+#..................#..................#..................#
+#..................#..................#........*.........#
+#..................#..................#..................#
+#...@T.............D........K.........D..................#
+#..................#..................#..................#
+#..................#..................#..................#
+#..................#..................#..................#
+#..................#..................#..................#
+##########################################################
+end
+tile # brown on black "▓" solid
+tile . dark grey on black "·"
+tile D bright yellow on black "░"
+tile T bright cyan on black "♥" take : cup = 1; say "You pick up a teacup."
+tile K bright magenta on black "☻" solid : talk = 1
+tile * bright red on black "♣" solid : say "A very small throne."
+tile @ yellow on black "☺"
+sign castle 3 3 ENTRY HALL
+sign castle 23 3 THE CLERK
+sign castle 42 3 TUESDAY ROOM
+text {if(cup, "You carry a teacup.", "Your hands are empty.")}
+text {reply}
+if talk
+at centre 46
+box The clerk
+if cup
+text "Is that MY teacup? Where did you find it?"
+button By the door : reply = "Clerk: By the door! I have looked since Monday."; talk = 0
+button It is mine now : reply = "Clerk: Then you must fill in form 7B. In tea."; talk = 0
+else
+text "It is Tuesday. Do you have an appointment?"
+button Yes : reply = "Clerk: Impossible. I never make them."; talk = 0
+button No : reply = "Clerk: Good. Come back on Tuesday."; talk = 0
+end
+end
+end
+foot Arrows walk. Walk into ☻ to talk.
+)~~~"},
+    {"cat-elevator",
+     R"~~~(app cat-elevator
+about Get the cat into the lift. The cat does not want to.
+size 84
+colours white on black
+let fish = 0
+let open = 0
+let tries = 0
+let won = 0
+let caught = 0
+let t = 0
+let list diary = "You are @. The cat is C.", "Red button calls the lift.", "The cat flees you. It likes sardines more."
+row 58 *
+colour white on black
+map lobby
+######################################################
+#.....................##LLLLLLL##....................#
+#..p..............p...##LLLLLLL##...p.............p..#
+#.....................##LLLLLLL##....................#
+#.....................##LLLLLLL##....................#
+#....ssssss..........B##DDDDDDD##....................#
+#....ssssss.............................ddddddddd....#
+#....................................................#
+#....................................................#
+#.............C......................................#
+#....................................................#
+#.............p......................................#
+#......................................p.............#
+#.......ttt.......................................p..#
+#...................rrrrrrrrrrrrrr...................#
+#...................rrrrrrrrrrrrrr...................#
+#...................rrrrrrrrrrrrrr...................#
+#....................................................#
+#..........................@.........................#
+#..p..............................................S..#
+#....................................................#
+######################################################
+end
+colour bright white on blue
+box - CAT LIFT -
+colour bright yellow on blue
+text Lift doors: {if(open, "OPEN", "SHUT")}
+text Sardine: {if(caught, "being eaten", if(fish, "in your pocket", "bottom right ≈"))}
+text Attempts: {tries}
+gap
+colour bright white on blue
+if won
+colour black on bright green
+art centre
+                 
+  ╔═════╦═════╗   
+  ║  /\_║_/\  ║   
+  ║ ( ò ║ ó ) ║   
+  ║  > ^║^ <  ║   
+  ╚═════╩═════╝   
+                 
+end
+colour black on bright green
+centre THE CAT IS GOING UP.
+centre It wanted ground.
+else
+if caught
+colour black on bright yellow
+centre SHUT THE DOORS
+centre sardine left: {t}
+meter t of 15
+else
+art centre
+  /\_/\  
+ ( -.- ) 
+  > ^ <  
+end
+centre {if(tries == 0, "Cat: no.", if(tries == 1, "Cat: still no.", "Cat: absolutely no."))}
+end
+end
+colour bright white on blue
+line
+feed diary 6
+gap
+button Start over : restart
+end
+end
+foot Arrows walk. Walk into things to use them.
+tile # yellow on brown "▓" solid
+tile . dark grey on black "·"
+tile s bright white on magenta "▄" solid
+tile d bright yellow on brown "═" solid
+tile p bright green on black "♣" solid
+tile r bright red on red "░" any : won = won
+tile t black on cyan "╥" solid
+tile @ bright white on blue "☻"
+tile C bright yellow on black "C" flee 0.45
+tile c bright yellow on brown "c" solid : do nudge
+tile L dark grey on brown "░" any : do car if by == "C" or by == "k"
+tile D white on dark grey "║" solid : add diary "The doors are shut. Red button."
+tile B bright white on red "●" solid : do button
+tile S bright cyan on black "≈" take : fish = 1; swap lobby "C" "k"; add diary "SARDINE. The cat now loves you. Walk into the lift."
+tile k bright yellow on black "C" chase 0.55 : do ate
+do button : do slam if caught and open; do toggle if not caught and not won
+do toggle : open = 1 - open; swap lobby "D" "o" if open; swap lobby "o" "D" if not open; add diary if(open, "DING. Doors open.", "Doors shut. Nobody inside matters.")
+tile o dark grey on brown " " any : won = won
+do slam : open = 0; swap lobby "o" "D"; won = 1; caught = 0; ring; say "The doors close. The cat looks at you through the gap for the whole of the journey."
+do car : do stay if fish and not caught and not won; do leave if not fish and not caught
+do stay : caught = 1; fish = 0; t = 15; tries = tries + 1; swap lobby "k" "c"; add diary "The cat is eating in the lift. Slip past. Press the button. NOW."
+do leave : tries = tries + 1; do out; add diary if(tries == 1, "It came in to prove it could leave. It left.", if(tries == 2, "It looked at the ceiling and left. No fish, no deal.", "It is not a lift cat. It is a sardine cat."))
+do ate : fish = 0; swap lobby "k" "C"; do fresh; add diary "The cat caught you and ate the sardine right there. In the lobby."
+do fresh : make lobby "S" 51 20
+do out : place lobby "C" 10 12 if tries % 2 == 1; place lobby "C" 45 12 if tries % 2 == 0
+do nudge : add diary "Do not nudge an eating cat."
+every 1 if caught : t = t - 1; do bored if t <= 0
+do bored : caught = 0; swap lobby "c" "C"; do out; do fresh; add diary "Sardine finished. Cat leaves. There is another one."
+)~~~"},
+    {"cat-map",
+     R"~~~(app Cat map
+about Where is the cat
+size 62
+colours green
+list rooms = "Kitchen", "Hall", "Attic", "Bed"
+list seen = "Kitchen"
+let r = 1
+let room = "Kitchen"
+start : clear seen; add seen "Kitchen"
+every 1 : r = (r - 1 + random(1, 3)) % 4 + 1; room = item(rooms, r); place house "C" 8 4 if r == 1; place house "C" 22 4 if r == 2; place house "C" 8 9 if r == 3; place house "C" 22 9 if r == 4; add seen room; limit seen 11
+head WHERE IS THE CAT
+row 32 *
+box The house
+map house
+##############################
+#.............#..............#
+#............................#
+#......C......#..............#
+#.............#..............#
+#######.##############.#######
+#.............#..............#
+#.............#..............#
+#............................#
+#.............#..............#
+##############################
+end
+text The cat is in the {room}
+end
+box Log
+show seen 11
+end
+end
+tile # bright green on black "█"
+tile . green on black
+tile C bright yellow "C"
+sign house 4 2 Kitchen
+sign house 20 2 Hall
+sign house 5 7 Attic
+sign house 21 7 Bed
+foot newest at the bottom
+)~~~"},
+    {"cellar-crawl",
+     R"~~~(app cellar-crawl
+about Three cellars, two rats, one hat.
+colours grey on black
+ground black
+let health = 10
+colour bright yellow
+head THE CELLARS UNDER THE HATSHOP
+colour bright red
+text Health {health}
+meter health of 15
+colour
+map cellar
+####################################
+#..........#...........#...........#
+#..........#...........#.....r.....#
+#...@P.................#...........#
+#..........#...........#...........#
+#..........#......................s#
+#..........#...........#...........#
+####################################
+end
+tile # brown on black "▓" solid
+tile . dark grey on black "·"
+tile @ bright yellow "☻"
+tile P bright magenta "P" take : health = health + 5
+tile r bright red "r" chase 0.6 : swap cellar "r" "." if by == "@"; health = health - 1 if by != "@"
+tile s bright red "r" chase 0.8 : swap cellar "s" "." if by == "@"; health = health - 1 if by != "@"
+foot arrows walk   bump a rat to squash it   P is good for you
+when health <= 0 : say "The rats have your hat"; reset cellar; health = 10
+)~~~"},
+    {"chat-with-lift",
+     R"~~~(app chat-with-lift
+about A chat with a lift that would rather not.
+size 72
+colours grey on black
+let msg = ""
+let due = 0
+let list said = "Lift: Oh. It's you."
+let list queue
+let list sulks = "Lift: I was having a lovely stand still.", "Lift: Up. Down. Nobody asks about sideways.", "Lift: Press what you like. You will anyway.", "Lift: I've had a long day of being a box.", "Lift: Mm. Is that my problem?", "Lift: The doors and I are not speaking."
+colour yellow on blue
+head ◆ lift  ·  session on floor 3½  ·  mood: heavy
+colour
+gap
+feed said 16
+line
+colour bright white
+field msg Say : add said "You: " + msg if msg != ""; add queue if(has(lower(msg), "stairs"), "Lift: Fine. Go.", pick(sulks)) if msg != ""; after 1.2 due = 1 if msg != ""; clear msg
+colour dark grey
+foot enter to send  ·  the lift may take its time
+colour
+when due == 1 : add said item(queue, 1) if count(queue) > 0; drop queue 1 if count(queue) > 0; due = 0
+)~~~"},
+    {"committee-of-one",
+     R"~~~(app committee-of-one
+about Six windows that disagree.
+size 78 20
+colours white on black
+let a0 = 0
+let w0 = "Not a penny."
+let a1 = 0
+let w1 = "No more ponds."
+let a2 = 0
+let w2 = "Biscuits are a trap."
+let a3 = 0
+let w3 = "Rain. Disagree."
+let a4 = 0
+let w4 = "Orange? Never."
+let a5 = 0
+let w5 = "I object to all."
+head THE COMMITTEE OF ONE
+row
+colour yellow on red
+box Treasury
+text {w0}
+gap
+button Spend : do p0
+end
+colour black on bright green
+box Parks
+text {w1}
+gap
+button Plant : do p1
+end
+colour white on magenta
+box Snacks
+text {w2}
+gap
+button Chew : do p2
+end
+colour
+end
+row
+colour black on bright cyan
+box Weather
+text {w3}
+gap
+button Forecast : do p3
+end
+colour bright yellow on blue
+box Rhymes
+text {w4}
+gap
+button Rhyme : do p4
+end
+colour black on yellow
+box Objections
+text {w5}
+gap
+button Object : do p5
+end
+colour
+end
+foot {a0+a1+a2+a3+a4+a5} of 6 agree
+do p0 : w1 = if(a1, "No again.", "Ponds are lovely."); a1 = 1 - a1; w2 = if(a2, "Biscuits are a trap.", "Biscuits for all."); a2 = 1 - a2
+do p1 : w2 = if(a2, "No again.", "Biscuits for all."); a2 = 1 - a2; w3 = if(a3, "Rain. Disagree.", "Sunny with consent."); a3 = 1 - a3
+do p2 : w3 = if(a3, "No again.", "Sunny with consent."); a3 = 1 - a3; w4 = if(a4, "Orange? Never.", "Door hinge. Yes."); a4 = 1 - a4
+do p3 : w4 = if(a4, "No again.", "Door hinge. Yes."); a4 = 1 - a4; w5 = if(a5, "I object to all.", "Objection withdrawn."); a5 = 1 - a5
+do p4 : w5 = if(a5, "No again.", "Objection withdrawn."); a5 = 1 - a5; w0 = if(a0, "Not a penny.", "Fine, a penny."); a0 = 1 - a0
+do p5 : w0 = if(a0, "No again.", "Fine, a penny."); a0 = 1 - a0; w1 = if(a1, "No more ponds.", "Ponds are lovely."); a1 = 1 - a1
+)~~~"},
+    {"department-of-doors",
+     R"~~~(app Department of Doors
+about Twelve doors and what is behind them
+size 72
+colours white on black
+head THE DEPARTMENT OF DOORS
+row
+colour white on red
+box 1
+gap
+button Door 1 : say "a mop, standing to attention"
+gap
+end
+colour black on yellow
+box 2
+gap
+button Door 2 : say "the sea, folded"
+gap
+end
+colour white on magenta
+box 3
+gap
+button Door 3 : say "you, earlier"
+gap
+end
+colour black on green
+box 4
+gap
+button Door 4 : say "forty identical hats"
+gap
+end
+end
+row
+colour black on cyan
+box 5
+gap
+button Door 5 : say "a queue for another door"
+gap
+end
+colour white on blue
+box 6
+gap
+button Door 6 : say "Tuesday"
+gap
+end
+colour white on red
+box 7
+gap
+button Door 7 : say "a smaller department"
+gap
+end
+colour black on yellow
+box 8
+gap
+button Door 8 : say "the noise the fridge makes"
+gap
+end
+end
+row
+colour black on green
+box 9
+gap
+button Door 9 : say "a horse on its break"
+gap
+end
+colour white on magenta
+box 10
+gap
+button Door 10 : say "all the other handles"
+gap
+end
+colour white on blue
+box 11
+gap
+button Door 11 : say "a wall, very convincing"
+gap
+end
+colour black on cyan
+box 12
+gap
+button Door 12 : say "the manager, asleep"
+gap
+end
+end
+foot Please close each door behind your eyes
+)~~~"},
+    {"election-of-chairs",
+     R"~~~(app election-of-chairs
+about Live election night for chairs.
+size 70
+colours bright yellow on blue
+let stool = 0
+let pew = 0
+let recliner = 0
+let beanbag = 0
+let winner = ""
+let n = 1
+let slide = 60
+let list news = "Ottoman refuses to concede it is not a chair", "Turnout high among dining sets", "Deckchair folds under questioning", "Exit poll: everyone sat down", "Throne says it is above all this"
+colour bright white on red
+head ★ CHAIR DECISION NIGHT ★ LIVE ★ FIRST TO 100 ★
+colour
+gap
+colour bright yellow on red
+box STOOL  {stool}
+meter stool of 100
+end
+colour bright white on blue
+box PEW  {pew}
+meter pew of 100
+end
+colour blue on yellow
+box RECLINER  {recliner}
+meter recliner of 100
+end
+colour bright white on red
+box BEANBAG  {beanbag}
+meter beanbag of 100
+end
+colour black on bright yellow
+foot NEWS ► {pad(item(news, n), -slide)}
+colour
+if winner != ""
+at centre 56
+colour bright yellow on red
+box DECLARATION
+big WINNER
+big {upper(winner)}
+centre WINNER {winner}
+end
+colour
+end
+every 0.7 if winner == "" : stool = min(100, stool + random(1, 6)) if winner == ""; winner = "Stool" if stool == 100 and winner == ""; pew = min(100, pew + random(1, 6)) if winner == ""; winner = "Pew" if pew == 100 and winner == ""; recliner = min(100, recliner + random(1, 6)) if winner == ""; winner = "Recliner" if recliner == 100 and winner == ""; beanbag = min(100, beanbag + random(1, 6)) if winner == ""; winner = "Beanbag" if beanbag == 100 and winner == ""
+every 0.15 : slide = slide - 1; n = n % count(news) + 1 if slide < len(item(news, n)); slide = 60 if slide < len(item(news, n))
+)~~~"},
+    {"git-of-grudges",
+     R"~~~(app git-of-grudges
+about Version control for grudges.
+size 90 20
+colours grey on black
+list grudges = "Borrowed the good pan | Mo | Tuesday | left it greasy | returned it scrubbed", "Said 'fine' | Ash | Sunday | meant not fine | said what was meant", "Ate my leftovers | Kit | March | ate the dumplings | left a note and dumplings"
+let forgiven = 0
+head git log --grudges
+row 34 *
+box BRANCH: grudges
+show grudges 8
+end
+box DIFF
+if count(grudges) > 0
+colour yellow
+text commit: {cell(grudges, at(grudges), 1)}
+colour
+text who: {cell(grudges, at(grudges), 2)}
+text when: {cell(grudges, at(grudges), 3)}
+gap
+colour bright red
+text - {cell(grudges, at(grudges), 4)}
+colour bright green
+text + {cell(grudges, at(grudges), 5)}
+colour
+else
+text Nothing to resent. Working tree clean.
+end
+end
+end
+foot f = forgive   {forgiven} forgiven
+key f : forgiven = forgiven + 1; drop grudges if count(grudges) > 0
+)~~~"},
+    {"haunted-spreadsheet",
+     R"~~~(app haunted-spreadsheet
+about A spreadsheet where the numbers are frightened of one cell
+size 74
+colours black on grey
+let cx = 2
+let cy = 2
+let towel = 0
+let dread = 1
+let shake = 0
+let brave = 0
+let dels = 0
+let new = 0
+let note = "D4 is quiet. Too quiet, say B4 and C3."
+calc val = 0
+let v21 = 410
+let v31 = 410
+let v41 = 410
+let v51 = 425
+let v22 = 12
+let v32 = 14
+let v42 = 11
+let v52 = 19
+let v23 = 30
+let v33 = 28
+let v43 = 33
+let v53 = 30
+let v24 = 22
+let v34 = 25
+let v54 = 27
+let v25 = 5
+let v35 = 0
+let v45 = 48
+let v55 = 5
+let v26 = 9
+let v36 = 9
+let v46 = 31
+let v56 = 9
+calc p21 = not towel and 3 <= dread and brave != 21
+calc s21 = if(p21, if(shake, pad(v21, 11), pad(" " + v21, 11)), pad(pad(v21, -8), 11))
+calc p31 = not towel and 3 <= dread and brave != 31
+calc s31 = if(p31, if(shake, pad(v31, 11), pad(" " + v31, 11)), pad(pad(v31, -8), 11))
+calc p41 = not towel and 3 <= dread and brave != 41
+calc s41 = if(p41, if(shake, "   '" + v41 + "'    ", "    '" + v41 + "'   "), pad(pad(v41, -8), 11))
+calc p51 = not towel and 3 <= dread and brave != 51
+calc s51 = if(p51, if(shake, pad(v51, -11), pad(v51 + " ", -11)), pad(pad(v51, -8), 11))
+calc p22 = not towel and 2 <= dread and brave != 22
+calc s22 = if(p22, if(shake, pad(v22, 11), pad(" " + v22, 11)), pad(pad(v22, -8), 11))
+calc p32 = not towel and 2 <= dread and brave != 32
+calc s32 = if(p32, if(shake, pad(v32, 11), pad(" " + v32, 11)), pad(pad(v32, -8), 11))
+calc p42 = not towel and 2 <= dread and brave != 42
+calc s42 = if(p42, if(shake, "   '" + v42 + "'    ", "    '" + v42 + "'   "), pad(pad(v42, -8), 11))
+calc p52 = not towel and 2 <= dread and brave != 52
+calc s52 = if(p52, if(shake, pad(v52, -11), pad(v52 + " ", -11)), pad(pad(v52, -8), 11))
+calc p23 = not towel and 2 <= dread and brave != 23
+calc s23 = if(p23, if(shake, pad(v23, 11), pad(" " + v23, 11)), pad(pad(v23, -8), 11))
+calc p33 = not towel and 1 <= dread and brave != 33
+calc s33 = if(p33, if(shake, pad(v33, 11), pad(" " + v33, 11)), pad(pad(v33, -8), 11))
+calc p43 = not towel and 1 <= dread and brave != 43
+calc s43 = if(p43, if(shake, "   '" + v43 + "'    ", "    '" + v43 + "'   "), pad(pad(v43, -8), 11))
+calc p53 = not towel and 1 <= dread and brave != 53
+calc s53 = if(p53, if(shake, pad(v53, -11), pad(v53 + " ", -11)), pad(pad(v53, -8), 11))
+calc p24 = not towel and 2 <= dread and brave != 24
+calc s24 = if(p24, if(shake, pad(v24, 11), pad(" " + v24, 11)), pad(pad(v24, -8), 11))
+calc p34 = not towel and 1 <= dread and brave != 34
+calc s34 = if(p34, if(shake, pad(v34, 11), pad(" " + v34, 11)), pad(pad(v34, -8), 11))
+calc p54 = not towel and 1 <= dread and brave != 54
+calc s54 = if(p54, if(shake, pad(v54, -11), pad(v54 + " ", -11)), pad(pad(v54, -8), 11))
+calc p25 = not towel and 2 <= dread and brave != 25
+calc s25 = if(p25, if(shake, pad(v25, 11), pad(" " + v25, 11)), pad(pad(v25, -8), 11))
+calc p35 = not towel and 1 <= dread and brave != 35
+calc s35 = if(p35, if(shake, pad(v35, 11), pad(" " + v35, 11)), pad(pad(v35, -8), 11))
+calc p45 = not towel and 1 <= dread and brave != 45
+calc s45 = if(p45, if(shake, "   '" + v45 + "'    ", "    '" + v45 + "'   "), pad(pad(v45, -8), 11))
+calc p55 = not towel and 1 <= dread and brave != 55
+calc s55 = if(p55, if(shake, pad(v55, -11), pad(v55 + " ", -11)), pad(pad(v55, -8), 11))
+calc p26 = not towel and 2 <= dread and brave != 26
+calc s26 = if(p26, if(shake, pad(v26, 11), pad(" " + v26, 11)), pad(pad(v26, -8), 11))
+calc p36 = not towel and 2 <= dread and brave != 36
+calc s36 = if(p36, if(shake, pad(v36, 11), pad(" " + v36, 11)), pad(pad(v36, -8), 11))
+calc p46 = not towel and 2 <= dread and brave != 46
+calc s46 = if(p46, if(shake, "   '" + v46 + "'    ", "    '" + v46 + "'   "), pad(pad(v46, -8), 11))
+calc p56 = not towel and 2 <= dread and brave != 56
+calc s56 = if(p56, if(shake, pad(v56, -11), pad(v56 + " ", -11)), pad(pad(v56, -8), 11))
+calc total = if(p21, 0, v21) + if(p31, 0, v31) + if(p41, 0, v41) + if(p51, 0, v51) + if(p22, 0, v22) + if(p32, 0, v32) + if(p42, 0, v42) + if(p52, 0, v52) + if(p23, 0, v23) + if(p33, 0, v33) + if(p43, 0, v43) + if(p53, 0, v53) + if(p24, 0, v24) + if(p34, 0, v34) + if(p54, 0, v54) + if(p25, 0, v25) + if(p35, 0, v35) + if(p45, 0, v45) + if(p55, 0, v55) + if(p26, 0, v26) + if(p36, 0, v36) + if(p46, 0, v46) + if(p56, 0, v56)
+calc hid = p21 + p31 + p41 + p51 + p22 + p32 + p42 + p52 + p23 + p33 + p43 + p53 + p24 + p34 + p54 + p25 + p35 + p45 + p55 + p26 + p36 + p46 + p56
+calc ref = mid("ABCDE", cx, 1) + cy
+calc held = if(cx == 5 and cy == 6, v56, if(cx == 4 and cy == 6, v46, if(cx == 3 and cy == 6, v36, if(cx == 2 and cy == 6, v26, if(cx == 5 and cy == 5, v55, if(cx == 4 and cy == 5, v45, if(cx == 3 and cy == 5, v35, if(cx == 2 and cy == 5, v25, if(cx == 5 and cy == 4, v54, if(cx == 4 and cy == 4, "=???", if(cx == 3 and cy == 4, v34, if(cx == 2 and cy == 4, v24, if(cx == 5 and cy == 3, v53, if(cx == 4 and cy == 3, v43, if(cx == 3 and cy == 3, v33, if(cx == 2 and cy == 3, v23, if(cx == 5 and cy == 2, v52, if(cx == 4 and cy == 2, v42, if(cx == 3 and cy == 2, v32, if(cx == 2 and cy == 2, v22, if(cx == 5 and cy == 1, v51, if(cx == 4 and cy == 1, v41, if(cx == 3 and cy == 1, v31, if(cx == 2 and cy == 1, v21, "(a word. words are fine)"))))))))))))))))))))))))
+calc mood = if(cx == 5 and cy == 6 and p56, "trembling. Has heard things.", if(cx == 4 and cy == 6 and p46, "trembling. Has heard things.", if(cx == 3 and cy == 6 and p36, "trembling. Has heard things.", if(cx == 2 and cy == 6 and p26, "trembling. Has heard things.", if(cx == 5 and cy == 5 and p55, "TERRIFIED. Pressed against the far wall of its cell.", if(cx == 4 and cy == 5 and p45, "TERRIFIED. Pressed against the far wall of its cell.", if(cx == 3 and cy == 5 and p35, "TERRIFIED. Pressed against the far wall of its cell.", if(cx == 2 and cy == 5 and p25, "trembling. Has heard things.", if(cx == 5 and cy == 4 and p54, "TERRIFIED. Pressed against the far wall of its cell.", if(cx == 4 and cy == 4, if(towel, "asleep under a towel", "looking at you"), if(cx == 3 and cy == 4 and p34, "TERRIFIED. Pressed against the far wall of its cell.", if(cx == 2 and cy == 4 and p24, "trembling. Has heard things.", if(cx == 5 and cy == 3 and p53, "TERRIFIED. Pressed against the far wall of its cell.", if(cx == 4 and cy == 3 and p43, "TERRIFIED. Pressed against the far wall of its cell.", if(cx == 3 and cy == 3 and p33, "TERRIFIED. Pressed against the far wall of its cell.", if(cx == 2 and cy == 3 and p23, "trembling. Has heard things.", if(cx == 5 and cy == 2 and p52, "trembling. Has heard things.", if(cx == 4 and cy == 2 and p42, "trembling. Has heard things.", if(cx == 3 and cy == 2 and p32, "trembling. Has heard things.", if(cx == 2 and cy == 2 and p22, "trembling. Has heard things.", if(cx == 5 and cy == 1 and p51, "None", if(cx == 4 and cy == 1 and p41, "None", if(cx == 3 and cy == 1 and p31, "None", if(cx == 2 and cy == 1 and p21, "None", "calm"))))))))))))))))))))))))
+colour white on blue
+head 1-2-BOO  release 3.1        HOUSEHOLD.WK1        {if(towel, "D4: COVERED", "D4: AWAKE")}
+colour black on cyan
+text  {ref}: {held}     mood: {mood}
+colour black on grey
+row 5 12 12 12 12 12
+colour black on cyan
+text
+colour {if(cx == 1, "white on blue", "black on cyan")}
+centre A
+colour {if(cx == 2, "white on blue", "black on cyan")}
+centre B
+colour {if(cx == 3, "white on blue", "black on cyan")}
+centre C
+colour {if(cx == 4, "white on blue", "black on cyan")}
+centre D
+colour {if(cx == 5, "white on blue", "black on cyan")}
+centre E
+end
+row 5 12 12 12 12 12
+colour {if(cy == 1, "white on blue", "black on cyan")}
+centre 1
+colour {if(cx == 1 and cy == 1, "white on black", "black on white")}
+text Rent
+colour {if(cx == 2 and cy == 1, "white on black", if(p21, "bright white on magenta", "black on white"))}
+text {s21}
+colour {if(cx == 3 and cy == 1, "white on black", if(p31, "bright white on magenta", "black on white"))}
+text {s31}
+colour {if(cx == 4 and cy == 1, "white on black", if(p41, "bright white on magenta", "black on white"))}
+text {s41}
+co)~~~"
+     R"~~~(lour {if(cx == 5 and cy == 1, "white on black", if(p51, "bright white on magenta", "black on white"))}
+text {s51}
+end
+row 5 12 12 12 12 12
+colour black on cyan
+text
+colour black on white
+text
+colour {if(cx == 2 and cy == 1, "white on black", if(p21, "bright white on magenta", "black on white"))}
+text {if(p21, if(shake, "(o_o)      ", " (o_o)     "), "")}
+colour {if(cx == 3 and cy == 1, "white on black", if(p31, "bright white on magenta", "black on white"))}
+text {if(p31, if(shake, "(o_o)      ", " (o_o)     "), "")}
+colour {if(cx == 4 and cy == 1, "white on black", if(p41, "bright white on magenta", "black on white"))}
+text {if(p41, if(shake, "  (o_o)    ", "   (o_o)   "), "")}
+colour {if(cx == 5 and cy == 1, "white on black", if(p51, "bright white on magenta", "black on white"))}
+text {if(p51, if(shake, "      (o_o)", "     (o_o) "), "")}
+end
+row 5 12 12 12 12 12
+colour {if(cy == 2, "white on blue", "black on cyan")}
+centre 2
+colour {if(cx == 1 and cy == 2, "white on black", "black on white")}
+text Eggs
+colour {if(cx == 2 and cy == 2, "white on black", if(p22, "bright white on magenta", "black on white"))}
+text {s22}
+colour {if(cx == 3 and cy == 2, "white on black", if(p32, "bright white on magenta", "black on white"))}
+text {s32}
+colour {if(cx == 4 and cy == 2, "white on black", if(p42, "bright white on magenta", "black on white"))}
+text {s42}
+colour {if(cx == 5 and cy == 2, "white on black", if(p52, "bright white on magenta", "black on white"))}
+text {s52}
+end
+row 5 12 12 12 12 12
+colour black on cyan
+text
+colour black on white
+text
+colour {if(cx == 2 and cy == 2, "white on black", if(p22, "bright white on magenta", "black on white"))}
+text {if(p22, if(shake, "(o_o)      ", " (o_o)     "), "")}
+colour {if(cx == 3 and cy == 2, "white on black", if(p32, "bright white on magenta", "black on white"))}
+text {if(p32, if(shake, "(o_o)      ", " (o_o)     "), "")}
+colour {if(cx == 4 and cy == 2, "white on black", if(p42, "bright white on magenta", "black on white"))}
+text {if(p42, if(shake, "  (o_o)    ", "   (o_o)   "), "")}
+colour {if(cx == 5 and cy == 2, "white on black", if(p52, "bright white on magenta", "black on white"))}
+text {if(p52, if(shake, "      (o_o)", "     (o_o) "), "")}
+end
+row 5 12 12 12 12 12
+colour {if(cy == 3, "white on blue", "black on cyan")}
+centre 3
+colour {if(cx == 1 and cy == 3, "white on black", "black on white")}
+text Bus
+colour {if(cx == 2 and cy == 3, "white on black", if(p23, "bright white on magenta", "black on white"))}
+text {s23}
+colour {if(cx == 3 and cy == 3, "white on black", if(p33, "bright yellow on red", "black on white"))}
+text {s33}
+colour {if(cx == 4 and cy == 3, "white on black", if(p43, "bright yellow on red", "black on white"))}
+text {s43}
+colour {if(cx == 5 and cy == 3, "white on black", if(p53, "bright yellow on red", "black on white"))}
+text {s53}
+end
+row 5 12 12 12 12 12
+colour black on cyan
+text
+colour black on white
+text
+colour {if(cx == 2 and cy == 3, "white on black", if(p23, "bright white on magenta", "black on white"))}
+text {if(p23, if(shake, "(o_o)      ", " (o_o)     "), "")}
+colour {if(cx == 3 and cy == 3, "white on black", if(p33, "bright yellow on red", "black on white"))}
+text {if(p33, if(shake, "(°o°)      ", " (°o°)     "), "")}
+colour {if(cx == 4 and cy == 3, "white on black", if(p43, "bright yellow on red", "black on white"))}
+text {if(p43, if(shake, "  (°o°)    ", "   (°o°)   "), "")}
+colour {if(cx == 5 and cy == 3, "white on black", if(p53, "bright yellow on red", "black on white"))}
+text {if(p53, if(shake, "      (°o°)", "     (°o°) "), "")}
+end
+row 5 12 12 12 12 12
+colour {if(cy == 4, "white on blue", "black on cyan")}
+centre 4
+colour {if(cx == 1 and cy == 4, "white on black", "black on white")}
+text Cheese
+colour {if(cx == 2 and cy == 4, "white on black", if(p24, "bright white on magenta", "black on white"))}
+text {s24}
+colour {if(cx == 3 and cy == 4, "white on black", if(p34, "bright yellow on red", "black on white"))}
+text {s34}
+colour {if(towel, if(cx == 4 and cy == 4, "white on black", "white on brown"), if(shake and dread > 1, "white on red", "bright red on black"))}
+centre {if(towel, "▓ towel ▓", if(cx == 4 and cy == 4, "◄ HELLO ►", "? ? ?"))}
+colour {if(cx == 5 and cy == 4, "white on black", if(p54, "bright yellow on red", "black on white"))}
+text {s54}
+end
+row 5 12 12 12 12 12
+colour black on cyan
+text
+colour black on white
+text
+colour {if(cx == 2 and cy == 4, "white on black", if(p24, "bright white on magenta", "black on white"))}
+text {if(p24, if(shake, "(o_o)      ", " (o_o)     "), "")}
+colour {if(cx == 3 and cy == 4, "white on black", if(p34, "bright yellow on red", "black on white"))}
+text {if(p34, if(shake, "(°o°)      ", " (°o°)     "), "")}
+colour {if(towel, "white on brown", "bright red on black")}
+centre {if(towel, "▓▓▓▓▓▓▓▓▓▓▓", if(shake and dread > 1, " ╲( - )╱ ", "  ( ◉ )  "))}
+colour {if(cx == 5 and cy == 4, "white on black", if(p54, "bright yellow on red", "black on white"))}
+text {if(p54, if(shake, "      (°o°)", "     (°o°) "), "")}
+end
+row 5 12 12 12 12 12
+colour {if(cy == 5, "white on blue", "black on cyan")}
+centre 5
+colour {if(cx == 1 and cy == 5, "white on black", "black on white")}
+text Hats
+colour {if(cx == 2 and cy == 5, "white on black", if(p25, "bright white on magenta", "black on white"))}
+text {s25}
+colour {if(cx == 3 and cy == 5, "white on black", if(p35, "bright yellow on red", "black on white"))}
+text {s35}
+colour {if(cx == 4 and cy == 5, "white on black", if(p45, "bright yellow on red", "black on white"))}
+text {s45}
+colour {if(cx == 5 and cy == 5, "white on black", if(p55, "bright yellow on red", "black on white"))}
+text {s55}
+end
+row 5 12 12 12 12 12
+colour black on cyan
+text
+colour black on white
+text
+colour {if(cx == 2 and cy == 5, "white on black", if(p25, "bright white on magenta", "black on white"))}
+text {if(p25, if(shake, "(o_o)      ", " (o_o)     "), "")}
+colour {if(cx == 3 and cy == 5, "white on black", if(p35, "bright yellow on red", "black on white"))}
+text {if(p35, if(shake, "(°o°)      ", " (°o°)     "), "")}
+colour {if(cx == 4 and cy == 5, "white on black", if(p45, "bright yellow on red", "black on white"))}
+text {if(p45, if(shake, "  (°o°)    ", "   (°o°)   "), "")}
+colour {if(cx == 5 and cy == 5, "white on black", if(p55, "bright yellow on red", "black on white"))}
+text {if(p55, if(shake, "      (°o°)", "     (°o°) "), "")}
+end
+row 5 12 12 12 12 12
+colour {if(cy == 6, "white on blue", "black on cyan")}
+centre 6
+colour {if(cx == 1 and cy == 6, "white on black", "black on white")}
+text Biscuits
+colour {if(cx == 2 and cy == 6, "white on black", if(p26, "bright white on magenta", "black on white"))}
+text {s26}
+colour {if(cx == 3 and cy == 6, "white on black", if(p36, "bright white on magenta", "black on white"))}
+text {s36}
+colour {if(cx == 4 and cy == 6, "white on black", if(p46, "bright white on magenta", "black on white"))}
+text {s46}
+colour {if(cx == 5 and cy == 6, "white on black", if(p56, "bright white on magenta", "black on white"))}
+text {s56}
+end
+row 5 12 12 12 12 12
+colour black on cyan
+text
+colour black on white
+text
+colour {if(cx == 2 and cy == 6, "white on black", if(p26, "bright white on magenta", "black on white"))}
+text {if(p26, if(shake, "(o_o)      ", " (o_o)     "), "")}
+colour {if(cx == 3 and cy == 6, "white on black", if(p36, "bright white on magenta", "black on white"))}
+text {if(p36, if(shake, "(o_o)      ", " (o_o)     "), "")}
+colour {if(cx == 4 and cy == 6, "white on black", if(p46, "bright white on magenta", "black on white"))}
+text {if(p46, if(shake, "  (o_o)    ", "   (o_o)   "), "")}
+colour {if(cx == 5 and cy == 6, "white on black", if(p56, "bright white on magenta", "black on white"))}
+text {if(p56, if(shake, "      (o_o)", "     (o_o) "), "")}
+end
+colour black on white
+text  SUM(B1:E6) = {total}      {if(hid, "(" + hid + " numbers declined to be counted)", "(all numbers present and accounted for)")}
+colour black on grey
+line
+text {note}
+colour black on white
+text  > {if(new > 0, new, "")}_   {)~~~"
+     R"~~~(if(new == 0, "(type digits, then SPACE)", "(SPACE to commit " + new + " to " + ref + ")")}
+colour white on blue
+button {if(towel, "Lift the towel", "Tea towel on D4")} : do towelit
+button Comfort : do comfort
+button Delete D4 : do delete
+colour black on grey
+foot Arrows move. Digits type. SPACE commits. Do not look at D4.
+do enter : do set if new > 0
+do set : note = "D4 has no value. D4 has intentions." if cx == 4 and cy == 4; note = "Column A is words. Words cannot be harmed." if cx == 1; note = ref + " accepts " + new + ". Quietly, so as not to be heard." if cx > 1 and not (cx == 4 and cy == 4); v21 = floor(new) if cx == 2 and cy == 1; v31 = floor(new) if cx == 3 and cy == 1; v41 = floor(new) if cx == 4 and cy == 1; v51 = floor(new) if cx == 5 and cy == 1; v22 = floor(new) if cx == 2 and cy == 2; v32 = floor(new) if cx == 3 and cy == 2; v42 = floor(new) if cx == 4 and cy == 2; v52 = floor(new) if cx == 5 and cy == 2; v23 = floor(new) if cx == 2 and cy == 3; v33 = floor(new) if cx == 3 and cy == 3; v43 = floor(new) if cx == 4 and cy == 3; v53 = floor(new) if cx == 5 and cy == 3; v24 = floor(new) if cx == 2 and cy == 4; v34 = floor(new) if cx == 3 and cy == 4; v54 = floor(new) if cx == 5 and cy == 4; v25 = floor(new) if cx == 2 and cy == 5; v35 = floor(new) if cx == 3 and cy == 5; v45 = floor(new) if cx == 4 and cy == 5; v55 = floor(new) if cx == 5 and cy == 5; v26 = floor(new) if cx == 2 and cy == 6; v36 = floor(new) if cx == 3 and cy == 6; v46 = floor(new) if cx == 4 and cy == 6; v56 = floor(new) if cx == 5 and cy == 6; new = 0
+do towelit : towel = 1 - towel; note = if(towel, "Towel on. D4 thinks it is night. All numbers return and deny everything.", "Towel off. D4 noticed who did that.")
+do comfort : brave = cx * 10 + cy; note = "You tell " + ref + " it is a very good number. It believes you for 8 seconds."; after 8 brave = 0
+do delete : dels = dels + 1; dread = min(2, dread + 1); note = if(dels == 1, "Press DEL again to confirm. D4 is reading this.", if(dels == 2, "D4 has deleted the word 'Delete' from its own file. Fear radius: 2.", "D4: =NO()"))
+every 0.4 if not towel : shake = 1 - shake
+every 25 if not towel and dread < 2 : dread = 2; note = "D4 has grown. More numbers have noticed."
+key up : cy = max(1, cy - 1)
+key down : cy = min(6, cy + 1)
+key left : cx = max(1, cx - 1)
+key right : cx = min(5, cx + 1)
+key 0 : new = new * 10 + 0 if new < 1000
+key 1 : new = new * 10 + 1 if new < 1000
+key 2 : new = new * 10 + 2 if new < 1000
+key 3 : new = new * 10 + 3 if new < 1000
+key 4 : new = new * 10 + 4 if new < 1000
+key 5 : new = new * 10 + 5 if new < 1000
+key 6 : new = new * 10 + 6 if new < 1000
+key 7 : new = new * 10 + 7 if new < 1000
+key 8 : new = new * 10 + 8 if new < 1000
+key 9 : new = new * 10 + 9 if new < 1000
+key space : do enter
+)~~~"},
+    {"hotel-keys",
+     R"~~~(app hotel-keys
+about The key rack behind the desk.
+size 64
+colours yellow on brown
+let k1 = 0
+let k2 = 0
+let k3 = 1
+let k4 = 0
+let k5 = 0
+let k6 = 0
+let k7 = 0
+let k8 = 1
+let k9 = 0
+let k10 = 0
+let k11 = 0
+let k12 = 0
+part room n
+if k$n == 1
+colour bright white on red
+box Room $n
+centre out
+button Key $n : k$n = 0
+end
+colour
+else
+colour black on green
+box Room $n
+centre in
+button Key $n : k$n = 1
+end
+colour
+end
+end
+colour black on bright yellow
+head ♦ HOTEL MARGINAL ♦ please leave your key
+colour
+row
+use room 1
+use room 2
+use room 3
+use room 4
+end
+row
+use room 5
+use room 6
+use room 7
+use room 8
+end
+row
+use room 9
+use room 10
+use room 11
+use room 12
+end
+gap
+button All back : k1 = 0; k2 = 0; k3 = 0; k4 = 0; k5 = 0; k6 = 0; k7 = 0; k8 = 0; k9 = 0; k10 = 0; k11 = 0; k12 = 0
+foot {k1 + k2 + k3 + k4 + k5 + k6 + k7 + k8 + k9 + k10 + k11 + k12} out
+)~~~"},
+    {"lawn-green",
+     R"~~~(app lawn-green
+about Setup for installing a lawn.
+size 72 20
+colours black on bright green
+let p = 0
+let on = 0
+colour white on green
+head LAWNSOFT SETUP v1.0
+colour black on bright green
+gap
+colour blue on bright cyan
+box INSTALL YOUR LAWN
+centre {if(p >= 100, "Lawn installed. Keep off.", if(on, "Unpacking " + if(p < 25, "SOIL.DAT", if(p < 50, "SEEDS.PAK", if(p < 75, "BLADES.BIN", "DAISIES.DLL"))), "Press Install to begin."))}
+gap
+colour bright green on green
+meter p of 100
+colour blue on bright cyan
+centre {p}%
+gap
+colour white on blue
+button Install : on = 1 if p < 100
+colour blue on bright cyan
+end
+colour black on bright green
+art
+  \|/  ,  \|/ ,  \|/  ,  \|/  ,  \|/ ,  \|/  ,  \|/  ,  \|/ ,  \|/
+ \\|// | \\|// | \\|// | \\|// | \\|// | \\|// | \\|// | \\|// | \\|//
+end
+foot Do not switch off your garden.
+every 0.3 if on and p < 100 : p = p + 5
+)~~~"},
+    {"letter-from-the-sea-floor",
+     R"~~~(app letter-from-the-seafloor
+about Not a program. A letter from the bottom of the sea. It writes itself, and it can hear you.
+size 100 32
+colours bright cyan on black
+let pg = 1
+let n = 0
+let f = 0
+let fx = 0
+let gx = 90
+let by = 22
+let wait = 0
+let w = ""
+let ans = ""
+let an = 0
+let r = ""
+let l1_0 = "Dear you, up there, being dry,"
+let l1_1 = ""
+let l1_2 = "I am writing from the bottom, where it is"
+let l1_3 = "four degrees and nobody has a Monday."
+let l1_4 = "The pen is an urchin spine. It is still"
+let l1_5 = "attached to the urchin. He has agreed."
+let l1_6 = "You are reading by the light of a fish"
+let l1_7 = "with terrible teeth. Do not mention them."
+let l1_8 = ""
+let l2_0 = "News from down here."
+let l2_1 = ""
+let l2_2 = "The anchor you lost has been made mayor."
+let l2_3 = "Your left flip-flop is doing well and now"
+let l2_4 = "has barnacles of its own. An octopus read"
+let l2_5 = "your postcard eight times, once per arm,"
+let l2_6 = "and would like to know what a 'car' is."
+let l2_7 = "I told him it is a dry crab with a radio."
+let l2_8 = ""
+let l3_0 = "I am not asking you to come down."
+let l3_1 = "You would be very bad at it."
+let l3_2 = ""
+let l3_3 = "Only: next time you stand at the edge in"
+let l3_4 = "your socks, say something to the water."
+let l3_5 = "It takes eleven years to arrive. I will"
+let l3_6 = "still be here, getting slightly wetter."
+let l3_7 = ""
+let l3_8 = "               yours,  THE SEA FLOOR"
+calc t0 = if(pg == 1, l1_0, if(pg == 2, l2_0, l3_0))
+calc t1 = if(pg == 1, l1_1, if(pg == 2, l2_1, l3_1))
+calc t2 = if(pg == 1, l1_2, if(pg == 2, l2_2, l3_2))
+calc t3 = if(pg == 1, l1_3, if(pg == 2, l2_3, l3_3))
+calc t4 = if(pg == 1, l1_4, if(pg == 2, l2_4, l3_4))
+calc t5 = if(pg == 1, l1_5, if(pg == 2, l2_5, l3_5))
+calc t6 = if(pg == 1, l1_6, if(pg == 2, l2_6, l3_6))
+calc t7 = if(pg == 1, l1_7, if(pg == 2, l2_7, l3_7))
+calc t8 = if(pg == 1, l1_8, if(pg == 2, l2_8, l3_8))
+calc total = if(pg == 1, 264, if(pg == 2, 262, 254))
+colour bright cyan on blue
+if f % 2 == 0
+art
+~^~~~~^~~~~^~~~~^~~~~^~~~~^~~~~^~~~~^~~~~^~~~~^~~~~^~~~~^~~~~^~~~~^~~~~^~~~~^~~~~^~~~~^~~~~^~~~~^~~~
+end
+else
+art
+~~~^~~~~^~~~~^~~~~^~~~~^~~~~^~~~~^~~~~^~~~~^~~~~^~~~~^~~~~^~~~~^~~~~^~~~~^~~~~^~~~~^~~~~^~~~~^~~~~^~
+end
+end
+colour blue on black
+art
+  ≈      ≈≈        ≈          ≈     ≈≈≈       ≈        ≈≈          ≈       ≈     ≈≈       ≈ 
+end
+colour bright cyan on black
+colour bright white on black
+at 27 4 46 1
+text {mid(t0, 1, max(0, n - (0)))}
+at 27 5 46 1
+text {mid(t1, 1, max(0, n - (0 + len(t0))))}
+at 27 6 46 1
+text {mid(t2, 1, max(0, n - (0 + len(t0) + len(t1))))}
+at 27 7 46 1
+text {mid(t3, 1, max(0, n - (0 + len(t0) + len(t1) + len(t2))))}
+at 27 8 46 1
+text {mid(t4, 1, max(0, n - (0 + len(t0) + len(t1) + len(t2) + len(t3))))}
+at 27 9 46 1
+text {mid(t5, 1, max(0, n - (0 + len(t0) + len(t1) + len(t2) + len(t3) + len(t4))))}
+at 27 10 46 1
+text {mid(t6, 1, max(0, n - (0 + len(t0) + len(t1) + len(t2) + len(t3) + len(t4) + len(t5))))}
+at 27 11 46 1
+text {mid(t7, 1, max(0, n - (0 + len(t0) + len(t1) + len(t2) + len(t3) + len(t4) + len(t5) + len(t6))))}
+at 27 12 46 1
+text {mid(t8, 1, max(0, n - (0 + len(t0) + len(t1) + len(t2) + len(t3) + len(t4) + len(t5) + len(t6) + len(t7))))}
+colour dark grey on black
+at 45 14 20 1
+text · {pg} of 3 ·
+colour bright magenta on black
+at 27 16 46 2
+text {mid(ans, 1, an)}
+colour green on black
+at 3 11 3 1
+text {if(f % 2 == 0, ")", " (")}
+at 3 12 3 1
+text {if(f % 2 == 0, " (", ")")}
+at 3 13 3 1
+text {if(f % 2 == 0, ")", " (")}
+at 3 14 3 1
+text {if(f % 2 == 0, " (", ")")}
+at 3 15 3 1
+text {if(f % 2 == 0, ")", " (")}
+at 3 16 3 1
+text {if(f % 2 == 0, " (", ")")}
+at 3 17 3 1
+text {if(f % 2 == 0, ")", " (")}
+at 3 18 3 1
+text {if(f % 2 == 0, " (", ")")}
+at 3 19 3 1
+text {if(f % 2 == 0, ")", " (")}
+at 3 20 3 1
+text {if(f % 2 == 0, " (", ")")}
+at 3 21 3 1
+text {if(f % 2 == 0, ")", " (")}
+at 3 22 3 1
+text {if(f % 2 == 0, " (", ")")}
+colour bright green on black
+at 9 16 3 1
+text {if(f % 2 == 0, " (", ")")}
+at 9 17 3 1
+text {if(f % 2 == 0, ")", " (")}
+at 9 18 3 1
+text {if(f % 2 == 0, " (", ")")}
+at 9 19 3 1
+text {if(f % 2 == 0, ")", " (")}
+at 9 20 3 1
+text {if(f % 2 == 0, " (", ")")}
+at 9 21 3 1
+text {if(f % 2 == 0, ")", " (")}
+at 9 22 3 1
+text {if(f % 2 == 0, " (", ")")}
+colour green on black
+at 15 19 3 1
+text {if(f % 2 == 0, ")", " (")}
+at 15 20 3 1
+text {if(f % 2 == 0, " (", ")")}
+at 15 21 3 1
+text {if(f % 2 == 0, ")", " (")}
+at 15 22 3 1
+text {if(f % 2 == 0, " (", ")")}
+colour bright green on black
+at 86 9 3 1
+text {if(f % 2 == 0, " (", ")")}
+at 86 10 3 1
+text {if(f % 2 == 0, ")", " (")}
+at 86 11 3 1
+text {if(f % 2 == 0, " (", ")")}
+at 86 12 3 1
+text {if(f % 2 == 0, ")", " (")}
+at 86 13 3 1
+text {if(f % 2 == 0, " (", ")")}
+at 86 14 3 1
+text {if(f % 2 == 0, ")", " (")}
+at 86 15 3 1
+text {if(f % 2 == 0, " (", ")")}
+at 86 16 3 1
+text {if(f % 2 == 0, ")", " (")}
+at 86 17 3 1
+text {if(f % 2 == 0, " (", ")")}
+at 86 18 3 1
+text {if(f % 2 == 0, ")", " (")}
+at 86 19 3 1
+text {if(f % 2 == 0, " (", ")")}
+at 86 20 3 1
+text {if(f % 2 == 0, ")", " (")}
+at 86 21 3 1
+text {if(f % 2 == 0, " (", ")")}
+at 86 22 3 1
+text {if(f % 2 == 0, ")", " (")}
+colour green on black
+at 93 15 3 1
+text {if(f % 2 == 0, ")", " (")}
+at 93 16 3 1
+text {if(f % 2 == 0, " (", ")")}
+at 93 17 3 1
+text {if(f % 2 == 0, ")", " (")}
+at 93 18 3 1
+text {if(f % 2 == 0, " (", ")")}
+at 93 19 3 1
+text {if(f % 2 == 0, ")", " (")}
+at 93 20 3 1
+text {if(f % 2 == 0, " (", ")")}
+at 93 21 3 1
+text {if(f % 2 == 0, ")", " (")}
+at 93 22 3 1
+text {if(f % 2 == 0, " (", ")")}
+colour bright yellow on black
+at {fx} 3
+art
+><(((°>
+end
+colour bright red on black
+at {gx} 14
+art
+<°)))><
+end
+colour bright cyan on black
+at 80 {by} 1 1
+text °
+at 82 {if(by > 6, by - 4, by + 12)} 1 1
+text o
+at 20 {if(by > 10, by - 7, by + 9)} 1 1
+text ∙
+colour {if(f % 4 < 2, "bright yellow on black", "brown on black")}
+at 70 17
+art
+  ☼
+   \
+end
+colour bright magenta on black
+at 71 19
+art
+    ▄▄█████▄▄     ▄
+  ▄██ ◉ ██████▄ ▄██
+  ▀▀▼▼▼▼▀██████████
+  ▄▲▲▲▲▲▄█████▀ ▀██
+    ▀▀▀▀▀▀▀▀       ▀
+end
+colour yellow on black
+at 1 24
+art
+▁▁▂▃▂▁▁▁▁▁▂▂▁▁▁▁★▁▁▁▂▄▅▄▂▁▁▁▁▁▁▁▂▁▁▁▁▁@▁▁▁▁▂▃▃▂▁▁▁▁▁▁▁▁▁★▁▁▁▁▂▂▁▁▁▁▁▁▁▂▄▂▁▁▁▁▁▂▂▁▁▁▁▁▁▁▁▂▂▂▁
+end
+colour black on yellow
+at 1 25 100 1
+text {pad("  " + if(w == "", "(the sand here will take writing)", "you wrote:  " + w), 100)}
+colour bright yellow on black
+at 1 27 98
+field r write in the sand, then Enter : do send
+colour dark grey on black
+at 1 29 98 1
+centre Enter on bare sand turns the page. The letter turns it anyway, when it is ready.
+every 0.06 if n < total : n = n + 1
+every 0.06 if an < len(ans) : an = an + 1
+every 0.5 : f = f + 1; by = by - 1; do bub if by < 4
+do bub : by = 22
+every 0.2 : fx = fx + 1; gx = gx - 1; do fa if fx > 92; do fb if gx < 1
+do fa : fx = 0
+do fb : gx = 90
+every 1 if n >= total : wait = wait + 1; do turn if wait >= 12
+do turn : pg = pg % 3 + 1; n = 0; wait = 0; ans = ""; an = 0
+do send : do turn if r == ""; do hear if r != ""
+do hear : w = r; an = 0; wait = 0; do h1 if has(lower(r), "miss"); do h2 if has(lower(r), "hello") and not has(lower(r), "miss"); do h3 if has(r, "?"); do h4 if not has(lower(r), "miss") and not has(lower(r), "hello") and not has(r, "?"); clear r
+do h1 : ans = "P.S. Missing is what I do all day. Sit by me. Well. Sit above me."
+do h2 : ans = "P.S. Hello! It arrived early. A crab is reading it aloud, badly."
+do h3 : ans = "P.S. A question. I put it to the whelk. He is thinking until spring."
+do h4 : ans = "P.S. Got it. I have put it under a rock, where the good ones go."
+)~~~"},
+    {"lighthouse",
+     R"~~~(app Lighthouse
+about A lighthouse keeper's panel
+size 70
+colours blues
+list waves = "2", "3", "5", "6", "7", "6", "5", "3", "2", "1"
+list tide = "2", "3", "5", "6", "7", "6", "5", "3", "2", "1", "2", "3"
+let lamp = "on"
+let beam = "======"
+let ships = 4
+let t = 2
+every 1 : lamp = if(lamp == "on", "off", "on"); beam = if(lamp == "on", "======", "      "); t = t + 1; add tide item(waves, t % 10 + 1); limit tide 24
+every 4 : ships = random(1, 9)
+head THE LIGHT ON GANNET ROCK
+row 30 *
+box Tower
+art
+           _
+          /_\
+  {beam} |(O)| {beam}
+          ===
+          | |
+          |_|
+         /   \
+         |[] |
+        /     \
+   ~^~~/_______\~~^~
+  ~~^~~~~^~~~~~^~~~~~
+end
+end
+box Readings
+text Lamp: {lamp}
+text Ships: {ships}
+gap
+box Tide
+chart tide 7
+end
+button Ring bell : say "3 ships looked up"
+end
+end
+foot Trim the wick. Count the ships.
+)~~~"},
+    {"moon-calendar",
+     R"~~~(app moon-calendar
+about A month of thirty days on the moon.
+size 80
+colours yellow on magenta
+let d = 1
+part day n
+button {if(d == $n, "*$n", "$n")} : d = $n
+end
+colour bright white on blue
+head ☼ THE MOON CALENDAR · month of Crumble ☼
+colour
+row 54 *
+box Month
+colour bright cyan
+row
+text Mo
+text Tu
+text We
+text Th
+text Fr
+text Sa
+text Su
+end
+colour black on bright yellow
+row
+gap
+gap
+use day 1
+use day 2
+use day 3
+use day 4
+use day 5
+end
+row
+use day 6
+use day 7
+use day 8
+use day 9
+use day 10
+use day 11
+use day 12
+end
+row
+use day 13
+use day 14
+use day 15
+use day 16
+use day 17
+use day 18
+use day 19
+end
+row
+use day 20
+use day 21
+use day 22
+use day 23
+use day 24
+use day 25
+use day 26
+end
+row
+use day 27
+use day 28
+use day 29
+use day 30
+gap
+gap
+gap
+end
+colour
+end
+colour black on bright green
+box The day
+big {d}
+line
+text {if(d == 13, "Do not iron", "Nothing. Lovely.")}
+gap
+button ◄ Day before : d = max(1, d - 1)
+button Day after ► : d = min(30, d + 1)
+end
+colour
+end
+)~~~"},
+    {"moth-radar",
+     R"~~~(app moth-radar
+about Air traffic control for moths, with one lamp
+size 100
+colours bright cyan on black
+let lamp = 1
+let cleared = ""
+let landed = 0
+let bumps = 0
+list radio = "TOWER: One lamp. Four moths. One at a time, please.", "GERALD: What lamp. Oh. THE lamp."
+let doneA = 0
+calc distA = abs(x(scope, "A") - x(scope)) / 2 + abs(y(scope, "A") - y(scope))
+calc dista = abs(x(scope, "a") - x(scope)) / 2 + abs(y(scope, "a") - y(scope))
+calc stA = if(doneA, "ON THE LAMP", if(cleared == "A", "FINAL APPROACH " + floor(dista) + " m", "HOLDING at " + floor(distA) + " m"))
+let doneB = 0
+calc distB = abs(x(scope, "B") - x(scope)) / 2 + abs(y(scope, "B") - y(scope))
+calc distb = abs(x(scope, "b") - x(scope)) / 2 + abs(y(scope, "b") - y(scope))
+calc stB = if(doneB, "ON THE LAMP", if(cleared == "B", "FINAL APPROACH " + floor(distb) + " m", "HOLDING at " + floor(distB) + " m"))
+let doneC = 0
+calc distC = abs(x(scope, "C") - x(scope)) / 2 + abs(y(scope, "C") - y(scope))
+calc distc = abs(x(scope, "c") - x(scope)) / 2 + abs(y(scope, "c") - y(scope))
+calc stC = if(doneC, "ON THE LAMP", if(cleared == "C", "FINAL APPROACH " + floor(distc) + " m", "HOLDING at " + floor(distC) + " m"))
+let doneD = 0
+calc distD = abs(x(scope, "D") - x(scope)) / 2 + abs(y(scope, "D") - y(scope))
+calc distd = abs(x(scope, "d") - x(scope)) / 2 + abs(y(scope, "d") - y(scope))
+calc stD = if(doneD, "ON THE LAMP", if(cleared == "D", "FINAL APPROACH " + floor(distd) + " m", "HOLDING at " + floor(distD) + " m"))
+colour black on bright cyan
+head ◄ MOTH APPROACH CONTROL ►      one lamp · runway 40 watts      landed {landed}/4   bumps {bumps}
+colour
+row 51 *
+box SCOPE
+map scope
+###############################################
+###############:::::,,,|,,,:::::###############
+###########:::,,,,,,,,,|,,,,,,,,,:::###########
+#########::,,,,,,,,,,,,|,,,,,,,,,,,,::#########
+#######::,,,,,,,,,,:::::::::,,,,,,,,,,::#######
+#####::,,,,,,,,:::,,,,,|,,,,,:::,,,,,B,,::#####
+####::,,,A,,,::,,,,,,,,|,,,,,,,,::,,,,,,,::####
+###::,,,,,,::,,,,,,,,,,|,,,,,,,,,,::,,,,,,::###
+###:,,,,,,::,,,,,,,:::,|,:::,,,,,,,::,,,,,,:###
+##::,,,,,::,,,,,,::,,,,|,,,,::,,,,,,::,,,,,::##
+##:,,,,,,:,,,,,,::,,,,,|,,,,,::,,,,,,:,,,,,,:##
+##:-,-,-,:,-,-,-:-,-,-,@,-,-,-:-,-,-,:,-,-,-:##
+##:,,,,,,:,,,,,,::,,,,,|,,,,,::,,,,,,:,,,,,,:##
+##::,,,,,::,,,,,,::,,,,|,,,,::,,,,,,::,,,,,::##
+###:,,,,,,::,,,,,,,:::,|,:::,,,,,,,::,,,,,,:###
+###::,,,,,,::,,,,,,,,,,|,,,,,,,,,,::,,,,,,::###
+####::,,,,,,,::,,,,,,,,|,,,,,,,,::,,,,,,,::####
+#####::,,,,D,,,:::,,,,,|,,,,,:::,,,C,,,,::#####
+#######::,,,,,,,,,,:::::::::,,,,,,,,,,::#######
+#########::,,,,,,,,,,,,|,,,,,,,,,,,,::#########
+###########:::,,,,,,,,,|,,,,,,,,,:::###########
+###############:::::,,,|,,,:::::###############
+###############################################
+end
+end
+box FLIGHT STRIPS
+colour {if(doneA, "black on green", if(cleared == "A", "black on yellow", "white on blue"))}
+text [G] MTH 1  GERALD · Big. Furry.
+text     {stA}
+colour
+row
+button Clear Gerald : do clearA
+button Hold Gerald : do holdA
+end
+colour {if(doneB, "black on green", if(cleared == "B", "black on yellow", "white on blue"))}
+text [B] MTH 2  BRENDA · Has been here before.
+text     {stB}
+colour
+row
+button Clear Brenda : do clearB
+button Hold Brenda : do holdB
+end
+colour {if(doneC, "black on green", if(cleared == "C", "black on yellow", "white on blue"))}
+text [D] MTH 3  DUSTY · Mostly powder.
+text     {stC}
+colour
+row
+button Clear Dusty : do clearC
+button Hold Dusty : do holdC
+end
+colour {if(doneD, "black on green", if(cleared == "D", "black on yellow", "white on blue"))}
+text [K] MTH 4  KEITH · Thinks he is a wasp.
+text     {stD}
+colour
+row
+button Clear Keith : do clearD
+button Hold Keith : do holdD
+end
+colour {if(lamp, "black on yellow", "white on dark grey")}
+button LAMP {if(lamp, "ON ☼", "OFF ○")} : do flick
+if lamp
+colour yellow
+art centre
+   \   |   /
+     .---.
+ -- ( ☼☼☼ ) --
+     '-|-'
+       |
+     __|__
+end
+else
+colour dark grey
+art centre
+
+     .---.
+    (     )
+     '-|-'
+       |
+     __|__
+end
+end
+colour
+end
+end
+box RADIO
+tint TOWER: bright yellow
+tint PANIC bright red
+feed radio 4
+end
+colour black on bright cyan
+foot Arrows carry the lamp. Regulations advise against carrying the lamp.
+colour
+tile # dark grey on black " " solid
+tile , dark grey on black " "
+tile - dark grey on black "·"
+tile | dark grey on black "·"
+tile : green on black "·"
+tile @ black on yellow "☼"
+tile A bright white "G" wander 0.8 : do bumpA if lamp
+tile a black on yellow "G" chase 0.6 : do landA
+do clearA : add radio "TOWER: Negative, Gerald. You are already on it." if doneA; add radio "TOWER: Negative. The lamp is off. It is just a shape." if not lamp and not doneA; add radio "TOWER: Hold, Gerald. The lamp is taken." if lamp and cleared != "" and cleared != "A" and not doneA; do goA if lamp and cleared == "" and not doneA
+do goA : cleared = "A"; swap scope "A" "a"; add radio "TOWER: Gerald, cleared to bonk. Lamp, runway 40W."
+do holdA : add radio "GERALD: Holding. Reluctantly. Around what, though." if cleared == "A"; swap scope "a" "A"; cleared = "" if cleared == "A"
+do landA : swap scope "a" ","; doneA = 1; landed = landed + 1; cleared = ""; add radio "GERALD: Landed. I am never leaving."; say "All four moths are on one lamp. The lamp is now mostly moth. Good night." if landed == 4
+do bumpA : bumps = bumps + 1; add radio "PANIC: Gerald has bumped the lamp without clearance."
+tile B bright white "B" wander 0.8 : do bumpB if lamp
+tile b black on yellow "B" chase 0.6 : do landB
+do clearB : add radio "TOWER: Negative, Brenda. You are already on it." if doneB; add radio "TOWER: Negative. The lamp is off. It is just a shape." if not lamp and not doneB; add radio "TOWER: Hold, Brenda. The lamp is taken." if lamp and cleared != "" and cleared != "B" and not doneB; do goB if lamp and cleared == "" and not doneB
+do goB : cleared = "B"; swap scope "B" "b"; add radio "TOWER: Brenda, cleared to bonk. Lamp, runway 40W."
+do holdB : add radio "BRENDA: Holding. Reluctantly. Around what, though." if cleared == "B"; swap scope "b" "B"; cleared = "" if cleared == "B"
+do landB : swap scope "b" ","; doneB = 1; landed = landed + 1; cleared = ""; add radio "BRENDA: Landed. I am never leaving."; say "All four moths are on one lamp. The lamp is now mostly moth. Good night." if landed == 4
+do bumpB : bumps = bumps + 1; add radio "PANIC: Brenda has bumped the lamp without clearance."
+tile C bright white "D" wander 0.8 : do bumpC if lamp
+tile c black on yellow "D" chase 0.6 : do landC
+do clearC : add radio "TOWER: Negative, Dusty. You are already on it." if doneC; add radio "TOWER: Negative. The lamp is off. It is just a shape." if not lamp and not doneC; add radio "TOWER: Hold, Dusty. The lamp is taken." if lamp and cleared != "" and cleared != "C" and not doneC; do goC if lamp and cleared == "" and not doneC
+do goC : cleared = "C"; swap scope "C" "c"; add radio "TOWER: Dusty, cleared to bonk. Lamp, runway 40W."
+do holdC : add radio "DUSTY: Holding. Reluctantly. Around what, though." if cleared == "C"; swap scope "c" "C"; cleared = "" if cleared == "C"
+do landC : swap scope "c" ","; doneC = 1; landed = landed + 1; cleared = ""; add radio "DUSTY: Landed. I am never leaving."; say "All four moths are on one lamp. The lamp is now mostly moth. Good night." if landed == 4
+do bumpC : bumps = bumps + 1; add radio "PANIC: Dusty has bumped the lamp without clearance."
+tile D bright white "K" wander 0.8 : do bumpD if lamp
+tile d black on yellow "K" chase 0.6 : do landD
+do clearD : add radio "TOWER: Negative, Keith. You are already on it." if doneD; add radio "TOWER: Negative. The lamp is off. It is just a shape." if not lamp and not doneD; add radio "TOWER: Hold, Keith. The lamp is taken." if lamp and cleared != "" and cleared != "D" and not doneD; do goD if lamp and cleared == "" and not doneD
+do goD : cleared = "D"; swap scope "D" "d"; add radio "TOWER: Keith, cleared to bonk. Lamp, runway 40W."
+do holdD : add radio "KEITH: Holding. Reluctantly. Around what, though." if cleared)~~~"
+     R"~~~( == "D"; swap scope "d" "D"; cleared = "" if cleared == "D"
+do landD : swap scope "d" ","; doneD = 1; landed = landed + 1; cleared = ""; add radio "KEITH: Landed. I am never leaving."; say "All four moths are on one lamp. The lamp is now mostly moth. Good night." if landed == 4
+do bumpD : bumps = bumps + 1; add radio "PANIC: Keith has bumped the lamp without clearance."
+do flick : lamp = 1 - lamp; add radio "TOWER: Lamp on. Resume wanting it." if lamp; do dark if not lamp
+do dark : swap scope "a" "A"; swap scope "b" "B"; swap scope "c" "C"; swap scope "d" "D"; cleared = ""; add radio "TOWER: Lamp off. All moths, please forget what you were doing."
+)~~~"},
+    {"museum-of-buttons",
+     R"~~~(app museum-of-buttons
+about Six historic buttons under glass. You are asked, warmly, not to press any.
+size 104
+colours bright white on red
+let dark = 0
+let done = 0
+let guard = "Welcome. Please keep your hands to yourself. Thank you."
+let p1 = 0
+let p2 = 0
+let p3 = 0
+let p4 = 0
+let p5 = 0
+let p6 = 0
+ground {if(dark, "black", "red")}
+colour {if(dark, "grey on black", "black on bright yellow")}
+head ♦ THE NATIONAL MUSEUM OF BUTTONS ♦   please do not press the exhibits   ♦ incidents today: {done} ♦
+colour
+row
+colour {if(dark, "dark grey on black", "black on grey")}
+box No. 1
+centre THE BIG RED ONE
+if p1 == 0
+colour {if(dark, "dark grey on black", "bright red on grey")}
+art centre
+     ▄▄████████▄▄
+   ▄██████████████▄
+   ▀██████████████▀
+  ▐▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▌
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+end
+else
+colour {if(dark, "dark grey on black", "bright red on grey")}
+art centre
+ 
+      ▄▄▄▄▄▄▄▄
+   ▄██████████████▄
+  ▐▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▌
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+end
+end
+colour {if(dark, "dark grey on black", "black on brown")}
+text {if(p6 == 1 and 1 != 6, "(  muted  . . . . . . )", "Geneva, 1961. Purpose lost with the man.")}
+colour {if(dark, "dark grey on black", "bright white on red")}
+button {if(p1, "You did this", "Do not press")} #1 : do b1
+end
+colour {if(dark, "dark grey on black", "black on grey")}
+box No. 2
+centre A STRANGER'S DOORBELL
+if p2 == 0
+colour {if(dark, "dark grey on black", "brown on grey")}
+art centre
+      ┌────────┐
+      │  ▄██▄  │
+      │  ▀██▀  │
+      │  PUSH  │
+      └────────┘
+end
+else
+colour {if(dark, "dark grey on black", "brown on grey")}
+art centre
+    ╔═══════════╗
+    ║ ▓▓  ▄▄    ║
+    ║ ▓▓ (o o)  ║  YES?
+    ║ ▓▓ /|_|\  ║
+    ╚═══════════╝
+end
+end
+colour {if(dark, "dark grey on black", "black on brown")}
+text {if(p6 == 1 and 2 != 6, "(  muted  . . . . . . )", "Brass. Leeds, 1974. Still connected.")}
+colour {if(dark, "dark grey on black", "bright white on red")}
+button {if(p2, "You did this", "Do not press")} #2 : do b2
+end
+colour {if(dark, "dark grey on black", "black on grey")}
+box No. 3
+centre DO NOT PRESS
+if p3 == 0
+colour {if(dark, "dark grey on black", "blue on grey")}
+art centre
+    ┌──────────────┐
+    │ DO NOT PRESS │
+    └──────┬───────┘
+         ▄███▄
+        ▀▀▀▀▀▀▀
+end
+else
+colour {if(dark, "dark grey on black", "blue on grey")}
+art centre
+    ┌──────────────┐
+    │  NOT  AGAIN  │
+    └──────┬───────┘
+   ▄█▄ ▄███▄ ▄█▄ ▄█▄
+   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+end
+end
+colour {if(dark, "dark grey on black", "black on brown")}
+text {if(p6 == 1 and 3 != 6, "(  muted  . . . . . . )", "The one with the sign. Do not.")}
+colour {if(dark, "dark grey on black", "bright white on red")}
+button {if(p3, "You did this", "Do not press")} #3 : do b3
+end
+end
+row
+colour {if(dark, "dark grey on black", "black on grey")}
+box No. 4
+centre LIFT, FLOOR 13
+if p4 == 0
+colour {if(dark, "dark grey on black", "magenta on grey")}
+art centre
+        ▄▄████▄▄
+       ██      ██
+       ██  13  ██
+       ██      ██
+        ▀▀████▀▀
+end
+else
+colour {if(dark, "dark grey on black", "magenta on grey")}
+art centre
+    ┌──────┬──────┐
+    │      │      │
+    │  ▲ GOING ▲  │
+    │      │      │
+    └──────┴──────┘
+end
+end
+colour {if(dark, "dark grey on black", "black on brown")}
+text {if(p6 == 1 and 4 != 6, "(  muted  . . . . . . )", "From a building with twelve floors.")}
+colour {if(dark, "dark grey on black", "bright white on red")}
+button {if(p4, "You did this", "Do not press")} #4 : do b4
+end
+colour {if(dark, "dark grey on black", "black on grey")}
+box No. 5
+centre THE SNOOZE
+if p5 == 0
+colour {if(dark, "dark grey on black", "black on grey")}
+art centre
+ 
+     ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+    █    SNOOZE    █
+   ▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▄
+   █    07:00     █
+end
+else
+colour {if(dark, "dark grey on black", "black on grey")}
+art centre
+            z Z
+        z Z
+     ▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+   ▄▀    (-_-)     ▀▄
+   █    07:09     █
+end
+end
+colour {if(dark, "dark grey on black", "black on brown")}
+text {if(p6 == 1 and 5 != 6, "(  muted  . . . . . . )", "Worn pale by one thumb, 1998 to 2023.")}
+colour {if(dark, "dark grey on black", "bright white on red")}
+button {if(p5, "You did this", "Do not press")} #5 : do b5
+end
+colour {if(dark, "dark grey on black", "black on grey")}
+box No. 6
+centre MUTE
+if p6 == 0
+colour {if(dark, "dark grey on black", "green on grey")}
+art centre
+         ▄█
+     ▄▄▄███  ) )
+     ██████  ) ) )
+     ▀▀▀███  ) )
+         ▀█
+end
+else
+colour {if(dark, "dark grey on black", "green on grey")}
+art centre
+         ▄█
+     ▄▄▄███   \ /
+     ██████    X
+     ▀▀▀███   / \
+         ▀█
+end
+end
+colour {if(dark, "dark grey on black", "black on brown")}
+text {if(p6 == 1 and 6 != 6, "(  muted  . . . . . . )", "Recovered from a conference call.")}
+colour {if(dark, "dark grey on black", "bright white on red")}
+button {if(p6, "You did this", "Do not press")} #6 : do b6
+end
+end
+colour {if(dark, "bright yellow on black", "bright white on blue")}
+box THE ATTENDANT (Mrs. Dunmore, 31 years)
+text {guard}
+end
+colour {if(dark, "grey on black", "black on bright yellow")}
+foot Keys 1-6 also do not press.  ·  Gift shop: replica buttons, glued.  ·  e: leave
+do b1 : do again if p1 == 1; do first1 if p1 == 0
+do first1 : p1 = 1; done = done + 1; guard = "The lights. All of them. Possibly Geneva's."; dark = 1; after 5 dark = 0; after 6 do shut if done == 6
+key 1 : do b1
+do b2 : do again if p2 == 1; do first2 if p2 == 0
+do first2 : p2 = 1; done = done + 1; guard = "Somebody in Leeds has put their dressing gown on."; ring; after 6 do shut if done == 6
+key 2 : do b2
+do b3 : do again if p3 == 1; do first3 if p3 == 0
+do first3 : p3 = 1; done = done + 1; guard = "It has had babies. They are also not to be pressed."; after 6 do shut if done == 6
+key 3 : do b3
+do b4 : do again if p4 == 1; do first4 if p4 == 0
+do first4 : p4 = 1; done = done + 1; guard = "The building now has thirteen floors. We are the basement."; after 6 do shut if done == 6
+key 4 : do b4
+do b5 : do again if p5 == 1; do first5 if p5 == 0
+do first5 : p5 = 1; done = done + 1; guard = "Nine more minutes, for everyone, whether wanted or not."; after 6 do shut if done == 6
+key 5 : do b5
+do b6 : do again if p6 == 1; do first6 if p6 == 0
+do first6 : p6 = 1; done = done + 1; guard = "The placards have been muted. You are still on the call."; after 6 do shut if done == 6
+key 6 : do b6
+list sighs = "Again. You pressed it again.", "Mrs. Dunmore has written your shoes down.", "It is already pressed. That is the whole problem.", "I had a bad knee before you came in."
+do again : guard = pick(sighs)
+let shut = 0
+do shut : shut = 1
+key e : say "Mrs. Dunmore holds the door. She does not say goodbye."
+if shut
+at centre 58
+colour bright yellow on black
+box MUSEUM CLOSED
+big BANNED
+gap
+centre All six. In one visit. Nobody has ever.
+centre Your photograph has been hung in Room 7,
+centre beneath a button, so that people press you.
+gap
+colour black on bright yellow
+button Come back in a false moustache : restart
+end
+colour
+end
+)~~~"},
+    {"opinionated-lift",
+     R"~~~(app opinionated-lift
+about The Lift, with Wib and Wob in it.
+size 56
+colours white on black
+let f = 1
+let dest = 1
+colour black on white
+head THE LIFT
+colour
+colour black on cyan
+box
+row 13 7 *
+button Roof : dest = 1
+text {if(f == 1, "W&W", "")}
+art
+   *     .      *       .
+      .      )      *
+  _/\_____/\__[]______
+end
+end
+end
+colour
+colour white on magenta
+box
+row 13 7 *
+button Library : dest = 2
+text {if(f == 2, "W&W", "")}
+art
+▌█▐▌▌█▐▐█▌▌▐█▌▐▌█▐▌▌
+▌█▐▌▌█▐▐█▌▌▐█▌▐▌█▐▌▌
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+end
+end
+end
+colour
+colour black on brown
+box
+row 13 7 *
+button Kitchen : dest = 3
+text {if(f == 3, "W&W", "")}
+art
+   ( (        ¤   ¤
+  |===|__    (soup)
+──┴───┴──────────────
+end
+end
+end
+colour
+colour white on blue
+box
+row 13 7 *
+button Moat : dest = 4
+text {if(f == 4, "W&W", "")}
+art
+  ~      ~        ~
+~~≈≈~~~≈≈~~><>~≈≈~~~
+≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈
+end
+end
+end
+colour
+every 1 : f = f + if(f < dest, 1, if(f > dest, -1, 0))
+colour black on white
+foot {if(f == 4, "Wob: this floor is mostly water", "Press a floor")}
+)~~~"},
+    {"recipe-for-weather",
+     R"~~~(app recipe-for-weather
+about Recipe cards for making weather at home
+size 90
+colours white on red
+ground ░ red on bright red
+list pinned = "Do not make snow indoors again."
+let done = ""
+let cooking = 0
+let heat = 0
+let got = 0
+let serve = "A window box"
+let d0 = 0
+let d1 = 0
+let d2 = 0
+let d3 = 0
+let f0 = 0
+let f1 = 0
+let f2 = 0
+let f3 = 0
+let g0 = 0
+let g1 = 0
+let g2 = 0
+let g3 = 0
+let r0 = 0
+let r1 = 0
+let r2 = 0
+let r3 = 0
+calc have = if(dish == "Drizzle", d0+d1+d2+d3, if(dish == "Fog", f0+f1+f2+f3, if(dish == "Gale", g0+g1+g2+g3, r0+r1+r2+r3)))
+colour black on bright yellow
+head ☼  MRS. BAROMETER'S BOX OF HOME WEATHER  ☼   card no. {if(dish == "Drizzle", 7, if(dish == "Fog", 12, if(dish == "Gale", 23, 31)))}
+colour black on white
+tabs dish "Drizzle", "Fog", "Gale", "Rainbow"
+colour
+row 46 *
+colour black on white
+box {upper(dish)} (FROM SCRATCH)
+if dish == "Drizzle"
+colour red on white
+text PREP 4 min · COOKS all afternoon · 1 garden
+colour black on white
+line
+text You will need:
+check d0 1 cup of sky, lukewarm
+check d1 1 colander, held shoulder-high
+check d2 1 Tuesday, unremarkable
+check d3 Washing, freshly hung out
+gap
+text Pour the sky through the colander onto the Tuesday. Do not stir. The washing does the rest.
+end
+if dish == "Fog"
+colour red on white
+text PREP 10 min · COOKS till you lose the shed · 1 valley
+colour black on white
+line
+text You will need:
+check f0 2 kettles, boiled then ignored
+check f1 1 bath towel of cloud
+check f2 1 foghorn (or an uncle)
+check f3 All windows shut, then not
+gap
+text Boil both kettles at once. Fold the cloud in gently. Sound the uncle every two minutes.
+end
+if dish == "Gale"
+colour red on white
+text PREP 30 sec · COOKS immediately · next door
+colour black on white
+line
+text You will need:
+check g0 1 hair dryer, on HURRICANE
+check g1 Front and back doors, both open
+check g2 8 loose receipts
+check g3 A hat you are fond of
+gap
+text Stand in the hall. Release the receipts. Aim the dryer at the hat. Say goodbye to the hat.
+end
+if dish == "Rainbow"
+colour red on white
+text PREP 5 min · COOKS while unobserved · 2 pointers
+colour black on white
+line
+text You will need:
+check r0 Garden hose, thumb on end
+check r1 The sun, directly behind you
+check r2 7 colours (no beige)
+check r3 Nobody looking straight at it
+gap
+text Put the sun behind you. Thumb the hose. Count seven colours quickly, before it counts you.
+end
+gap
+colour black on white
+text Make enough for:
+choice serve "A window box", "The whole street", "Belgium"
+gap
+colour white on red
+button MAKE IT : do make
+button Bin it : do bin
+colour black on white
+end
+colour white on blue
+box THE KITCHEN WINDOW
+colour white on blue
+if done == "" and cooking == 0
+dye "☼" bright yellow
+dye "^" green
+dye "▓" bright red
+art centre
+▓▓▓ ╔═════════╤═════════╗ ▓▓▓
+▓▓▓ ║         │    ☼    ║ ▓▓▓
+▓▓▓ ║         │         ║ ▓▓▓
+ ▓▓ ╟─────────┼─────────╢ ▓▓ 
+  ▓ ║   ^     │         ║ ▓ 
+  ▓ ║  ^^^    │    ^    ║ ▓ 
+ ▓▓ ║ ^^^^^  ^│^  ^^^   ║ ▓▓ 
+    ╚═════════╧═════════╝
+    ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+end
+centre Outside: nothing in particular.
+end
+if cooking > 0
+gap
+gap
+centre Stirring the atmosphere...
+gap
+colour bright yellow on blue
+meter heat of 100
+colour white on blue
+centre {if(heat < 40, "warming the sky", if(heat < 75, "do not open the door", "it can hear you"))}
+gap
+end
+if done == "Drizzle" and cooking == 0
+colour bright blue on blue
+art centre
+  .--.       .---.
+ (    )__   (     )__
+(___(_____) (___(_____)
+ '  '  ' '   '  '  '
+   '  '  '  '   '  '
+ '   '   ' '  '    '
+  _|__|__|__|__|__|_
+  [shirt]  [sock]
+end
+colour white on blue
+gap
+text Drizzle. The washing is exactly as wet as before you washed it.
+text Made for: {serve}.
+end
+if done == "Fog" and cooking == 0
+colour white on dark grey
+art centre
+░░░░░▒▒▒▒░░░░░▒▒▒░░░░░
+▒▒▒░░░░░░▒▒▒▒░░░░░▒▒▒▒
+░░░░▒▒▒░░░░░░░▒▒▒▒░░░░
+▒▒░░░░ (uncle?)  ░░▒▒▒
+░░▒▒▒▒░░░░▒▒▒░░░░▒▒▒░░
+▒▒▒▒░░░▒▒▒▒░░░░▒▒░░░░▒
+░░░░▒▒▒▒░░░▒▒▒▒░░░▒▒▒▒
+end
+colour white on blue
+gap
+text Fog. The shed is gone. Possibly the uncle too. He is still sounding.
+text Made for: {serve}.
+end
+if done == "Gale" and cooking == 0
+colour bright white on cyan
+art centre
+  ≈≈≈≈≈≈≈>    .-"-.
+     ≈≈≈≈≈≈> _|___|_  →
+ ≈≈≈≈≈≈≈≈>
+    ▯    ≈≈≈≈≈≈>   ▯
+ ≈≈≈≈> ▯   ≈≈≈≈≈≈≈≈>
+      \\\\   ▯
+ _____//////_____////__
+   \\\\      \\\\
+end
+colour white on blue
+gap
+text Gale. Your hat now lives in Norway. The receipts were not needed.
+text Made for: {serve}.
+end
+if done == "Rainbow" and cooking == 0
+colour black on bright cyan
+dye "█" red
+dye "▓" bright yellow
+dye "▒" green
+dye "░" blue
+art centre
+       ▄▄█████████▄▄
+    ▄████▓▓▓▓▓▓▓▓▓████▄
+  ▄██▓▓▓▓▒▒▒▒▒▒▒▒▒▓▓▓▓██▄
+ ██▓▓▒▒▒▒░░░░░░░░░▒▒▒▒▓▓██
+██▓▒▒░░░░         ░░░░▒▒▓██
+██▓▒▒░░      o      ░░▒▒▓██
+██▓▒▒░░     /|\     ░░▒▒▓██
+^^^^^^^^^^^^^/^\^^^^^^^^^^^
+end
+colour white on blue
+gap
+text Rainbow. Gold not included. A small man says it is under review.
+text Made for: {serve}.
+end
+if done == "Flop" and cooking == 0
+art centre
+
+        .-~~~-.
+      .(  -_-  ).
+     (___________)
+
+
+end
+text A grey suggestion. You had {got} of 4 ingredients. Weather is not a soup: nothing can be left out.
+end
+line
+colour bright yellow on blue
+text Fridge magnet:
+colour white on blue
+feed pinned 3
+end
+end
+colour black on bright yellow
+foot Tick what you have. Then MAKE IT. Never double a gale.
+colour
+do make : heat = 0; got = have; cooking = 1; done = ""
+do bin : done = ""; cooking = 0; heat = 0; add pinned "Binned the " + lower(dish) + ". Bin is now damp."
+every 0.3 if cooking : heat = heat + 10
+when heat >= 100 : cooking = 0; done = if(got == 4, dish, "Flop"); add pinned date() + ": " + if(got == 4, "made " + lower(dish) + ". Neighbours informed.", "tried " + lower(dish) + ". Don't."); heat = 0
+)~~~"},
+    {"shy-ghosts",
+     R"~~~(app Shy ghosts
+about Five crumbs in a dark garden with two apologetic ghosts
+size 44
+colours grey on black
+let crumbs = 0
+head Crumbs {crumbs} of 5
+map yard
+########################################
+#............#.........................#
+#............#.....c...................#
+#...@cc......#...............G.........#
+#......................................#
+#........#######......########.........#
+#......................................#
+#......................#.......c.......#
+#................G.....#...............#
+#........c.............#...............#
+#......................................#
+########################################
+end
+tile # green on black "▓"
+tile . dark grey on black
+tile c bright yellow "•" take : crumbs = crumbs + 1
+tile G white "Ö" wander 0.6 : say "Sorry"
+when see(yard, x(yard) + 1, y(yard)) == "G" or see(yard, x(yard) - 1, y(yard)) == "G" or see(yard, x(yard), y(yard) + 1) == "G" or see(yard, x(yard), y(yard) - 1) == "G" : say "Sorry"
+foot Arrows walk
+)~~~"},
+    {"sleep-installer",
+     R"~~~(app sleep-installer
+about SLEEP 1.0 Setup. It takes ages. It has questions. Do not force it.
+size 90
+colours bright white on blue
+let p = 0
+let ask = 0
+let next = 1
+let sx = 0
+let sheep = 0
+let back = 0
+let done = 0
+let wake = 0
+let note = "Press nothing. Setup prefers it."
+list files = "EYELIDS.SYS", "YAWN.EXE", "DUVET.DLL", "MELATONIN.DAT", "SNORE.DRV", "PILLOW_COLD.OVL", "DREAM_TEETH.BAK", "WORRY.TSR (cannot remove)", "SOCKS.OFF", "HYPNIC_JERK.BAT"
+colour black on cyan
+head  SLEEP 1.0 SETUP   (C) 1991 Nodland Systems      sheep counted: {sheep}
+colour bright white on black
+art
+        .             *            .                     *                  ▄▄███
+   *            .                        .        *                 .     ▄███▀
+                          .                                  .            ███▌      .
+        .                                      *                          ▀███▄
+end
+art
+ 
+ 
+end
+colour bright green on green
+dye "╫─" bright yellow
+art
+                                       ╫──╫──╫──╫
+                                       ╫──╫──╫──╫
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▀▀▀▀▀▀▀▀▀▀▀▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+end
+colour bright white
+at {sx + 2} {if(abs(sx - 36) < 5, 2, if(abs(sx - 36) < 10, 3, 5))}
+art
+  ██████
+████████████
+████████  ██
+ █    █
+end
+colour black on grey
+row 26 *
+box Components
+colour black on grey
+text [{if(next > 1, "√", " ")}] Pillow
+text [{if(next > 2, "√", " ")}] Archive
+text [{if(next > 3, "√", " ")}] Left Arm
+text [{if(next > 4, "√", " ")}] One More
+text [{if(next > 5, "√", " ")}] Check
+text [{if(done, "√", " ")}] Unconsciousness
+end
+colour bright white on blue
+if ask == 0 and done == 0
+box Copying
+text {if(back == 1 and p < 80, "Going back to fetch something you forgot...", "Copying " + item(files, floor(p / 7) % 10 + 1) + " to C:\HEAD")}
+gap
+colour bright yellow on dark grey
+meter p of 100
+colour bright white on blue
+centre {floor(p)}%   ·   about {if(p < 40, "4 minutes", if(p < 70, "8 hours", if(p < 95, "3 more sheep", "any moment, forever")))} remaining
+gap
+text {note}
+end
+end
+if ask == 1
+colour black on bright yellow
+box SETUP NEEDS YOU: PILLOW
+colour black on bright yellow
+text Which side of the pillow should be the cold side?
+gap
+colour bright white on red
+button The other one : do a11
+button Both : do a12
+button This one, again : do a13
+colour black on bright yellow
+end
+end
+colour bright white on blue
+do a11 : ask = 0; note = "Installing the other one. It is now this one."; next = 2
+do a12 : ask = 0; note = "Thermodynamics has been notified."; next = 2
+do a13 : ask = 0; note = "It was never cold. You imagined it."; next = 2
+do q1 : ask = 1; ring
+if ask == 2
+colour black on bright yellow
+box SETUP NEEDS YOU: ARCHIVE
+colour black on bright yellow
+text Would you like to review something you said in 2011?
+gap
+colour bright white on red
+button Yes : do a21
+button Yes, in detail : do a22
+button Yes, with faces : do a23
+colour black on bright yellow
+end
+end
+colour bright white on blue
+do a21 : ask = 0; note = "Playing it now. And again."; next = 3
+do a22 : ask = 0; note = "Loading 14 alternative replies you could have made."; next = 3
+do a23 : ask = 0; note = "Restoring everyone's expressions from backup."; next = 3
+do q2 : ask = 2; ring
+if ask == 3
+colour black on bright yellow
+box SETUP NEEDS YOU: LEFT ARM
+colour black on bright yellow
+text Where shall we put your left arm?
+gap
+colour bright white on red
+button Under you : do a31
+button Over you : do a32
+button In the drawer : do a33
+colour black on bright yellow
+end
+end
+colour bright white on blue
+do a31 : ask = 0; note = "It will be dead by 03:00."; next = 4
+do a32 : ask = 0; note = "It will wander off by 03:00."; next = 4
+do a33 : ask = 0; note = "Sensible. Label it."; next = 4
+do q3 : ask = 3; ring
+if ask == 4
+colour black on bright yellow
+box SETUP NEEDS YOU: ONE MORE
+colour black on bright yellow
+text Install one more episode first?
+gap
+colour bright white on red
+button No : do a41
+button No (lying) : do a42
+button It's only 58 min : do a43
+colour black on bright yellow
+end
+end
+colour bright white on blue
+do a41 : ask = 0; note = "Honesty not detected. Installing anyway."; next = 5
+do a42 : ask = 0; note = "Thank you for your candour. Installing two."; next = 5
+do a43 : ask = 0; note = "It is 58 minutes and a cliffhanger."; next = 5
+do q4 : ask = 4; ring
+if ask == 5
+colour black on bright yellow
+box SETUP NEEDS YOU: CHECK
+colour black on bright yellow
+text Are you asleep yet?
+gap
+colour bright white on red
+button Yes : do a51
+button No : do a52
+button Shh : do a53
+colour black on bright yellow
+end
+end
+colour bright white on blue
+do a51 : ask = 0; note = "Liar. Sleepers cannot click. Rolling back."; p = 68; next = 5; back = 1
+do a52 : ask = 0; note = "Good. Keep not trying. Trying voids the warranty."; next = 6
+do a53 : ask = 0; note = "SHH accepted. Lowering the hum of the fridge."; next = 6
+do q5 : ask = 5; ring
+end
+colour black on cyan
+foot {if(ask, "Setup is waiting. The sheep is waiting.", "F3=Exit (greyed out)   F1=Lie still   F8=Flip pillow")}
+colour
+if done
+at centre 60
+colour bright white on black
+box
+colour bright blue on black
+big Z Z Z
+colour grey on black
+gap
+centre SLEEP has been installed successfully.
+centre You must restart your body for changes to take effect.
+gap
+if wake == 1
+colour bright yellow on black
+big 07:00
+centre Your free trial of sleep has expired.
+colour grey on black
+end
+colour black on grey
+button Install it again : restart
+end
+colour
+end
+every 0.12 : sx = sx + 2; do hop if sx > 74
+do hop : sx = 0; sheep = sheep + 1
+every 0.25 if ask == 0 and done == 0 : p = min(100, p + 1); do check
+do check : do q1 if next == 1 and p >= 12; do q2 if next == 2 and p >= 31; do q3 if next == 3 and p >= 53; do q4 if next == 4 and p >= 74; do q5 if next == 5 and p >= 90; do fin if p >= 100
+do fin : done = 1
+when done : after 6 wake = 1; after 6 ring
+key f1 : note = "Excellent lying. Very flat."
+key f3 : note = "Exit is greyed out. You are in this now."
+key f8 : note = "Pillow flipped. Cool side engaged for nine seconds."
+)~~~"},
+    {"sock-ledger",
+     R"~~~(app Sock ledger
+about A sock stock ledger like an old spreadsheet
+size 60
+colours grey on blue
+list socks = "Stripy | 3 | 2", "Grey | 1 | 1", "Walking | 0 | 4"
+let had = 0
+menu File
+item Burn everything : clear socks
+end
+menu Sort
+item By name : had = count(socks); clear socks; add socks "Grey | 1 | 1" if had > 0; add socks "Stripy | 3 | 2" if had > 0; add socks "Walking | 0 | 4" if had > 0
+item Stripy first : had = count(socks); clear socks; add socks "Stripy | 3 | 2" if had > 0; add socks "Grey | 1 | 1" if had > 0; add socks "Walking | 0 | 4" if had > 0
+end
+head SOCKS.WK1
+box A1: SOCK STOCK
+table socks 6 Sock, Left, Right
+line
+text Odd socks: {total(socks, abs(c2 - c3))}
+end
+foot READY
+)~~~"},
+    {"swamp-bank",
+     R"~~~(app swamp-bank
+about BOGNET 1989, online banking for people who live in a swamp
+size 80
+colours yellow on green
+let in = 0
+let pin = ""
+list accts = "Current (damp) | 212", "Savings (wet) | 1400", "Toad Bond | 60"
+list log = "Welcome. Please wipe your feet.", "23/11 Heron withdrew 40. Was not a customer."
+let amt = "10"
+let a = 0
+let b = 0
+let half = 0
+let sunk = 0
+menu Account
+item Log off : in = 0; clear pin
+item Close account : say "To close an account, visit the branch. The branch sank in March."
+end
+menu Help
+item What is a gulp : say "The swamp's currency. One gulp = one fly, or two smaller flies who agree."
+item Speak to a person : say "Deborah is a newt. Deborah will be with you after winter."
+end
+colour black on bright green
+head ▓▒░ BOGNET '89 ░▒▓  FIRST SWAMP MUTUAL  ░ 1200 BAUD ░
+colour
+if in == 0
+gap
+dye "█▀▄" bright yellow
+art centre
+▄▀▀▀▀ █     █ ▄▀▀▀▄ █▄   ▄█ █▀▀▀▄    █▀▀▀▄ ▄▀▀▀▄ █▄    █ █   ▄▀
+▀▄▄▄  █     █ █▄▄▄█ █ ▀▄▀ █ █▄▄▄▀    █▄▄▄▀ █▄▄▄█ █ ▀▄  █ █▄▄▀
+    █ █ ▄█▄ █ █   █ █  ▀  █ █        █   █ █   █ █   ▀▄█ █  ▀▄
+▀▀▀▀   ▀   ▀  ▀   ▀ ▀     ▀ ▀        ▀▀▀▀  ▀   ▀ ▀     ▀ ▀    ▀
+end
+gap
+dye "@" bright yellow
+dye "()_<>^" bright green
+dye "~" bright cyan
+dye "|#\/" brown
+art centre
+       | |                  @..@                  | |
+       |#|                 (----)                 |#|
+   \|  |#|  |/            ( >__< )            \|  |#|  |/
+    \| |#| |/             ^^ ~~ ^^             \| | | |/
+ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+end
+gap
+centre Your PIN is four of anything. Frogs: count legs.
+row 24 32 *
+text
+box 1200 BAUD MODEM
+field pin PIN : do dial
+button DIAL IN : do dial
+end
+text
+end
+gap
+else
+gap
+row 44 *
+box YOUR HOLDINGS (GULPS)
+table accts 4 Account, Gulps
+line
+colour bright yellow
+text NET WORTH: {sum(accts, 2)} gulps
+colour bright green
+text Swallowed by the bog so far: {sunk}
+colour
+meter sunk of 100
+end
+box TELLER
+text Pick an account at left.
+field amt Gulps
+colour black on bright green
+button PAY IN : put accts, at(accts), 2, cell(accts, at(accts), 2) + abs(floor(amt)); add log "26/12/89 Paid in " + abs(floor(amt)) + " to " + cell(accts, at(accts), 1) + ". Still damp."
+button TAKE OUT : do take
+colour white on brown
+button DREDGE : do dredge
+colour bright green on green
+art
+      _.-~~~-._     .--.
+ ~~~~(_o_____o_)~~~~\__/~~~~~~
+end
+colour
+end
+end
+box STATEMENT
+tint BOG black on bright green
+tint NO: white on red
+feed log 5
+end
+end
+colour black on bright green
+ticker ★ RATES: Savings -2% (it sinks) ★ NEW: Lily-pad mortgages, subject to frog ★ Do NOT bank by eel ★ Our vault is 4 feet down and getting lower ★
+foot F1 help   Interest is paid to the bog, not by it
+colour
+do dial : in = 1 if len(pin) == 4; say "Four. A heron could manage four." if len(pin) != 4
+do take : a = abs(floor(amt)); b = cell(accts, at(accts), 2); add log "NO: " + cell(accts, at(accts), 1) + " has " + b + ". You asked for " + a + "." if b < a; add log "26/12/89 Took " + a + " gulps. Handed over wet." if b >= a; put accts, at(accts), 2, b - a if b >= a
+do dredge : half = floor(sunk / 2); add log "NO: nothing to dredge. Only a boot." if sunk == 0; add log "Dredged up " + half + ". The other half is a turtle's now." if sunk > 0; put accts, 1, 2, cell(accts, 1, 2) + half if sunk > 0; sunk = 0
+every 6 if in and cell(accts, 1, 2) > 0 : put accts, 1, 2, cell(accts, 1, 2) - 1; sunk = sunk + 1; add log "BOG TAX: 1 gulp has gone under."
+key f1 : say "Choose an account, type Gulps, then PAY IN or TAKE OUT. DREDGE gets half of what sank."
+)~~~"},
+    {"tea-reactor",
+     R"~~~(app tea-reactor
+about The control room of a nuclear tea station. Brew a cup the staff will accept. Do not let the tea go critical.
+size 100
+colours black on grey
+let temp = 62
+let tan = 8
+let heat = 1
+let bags = 1
+let cups = 0
+let morale = 3
+let dead = 0
+let why = ""
+let tick = 0
+let list temps = "40", "48", "55", "62"
+let list log = "07:00  Shift begins. Somebody has already used your mug.", "07:00  A good cup is 80 to 100 degrees and 40 to 70 tannin."
+list faults = "INTERN has turned the heat up to 3. 'It was slow.'", "DEREK from accounts has added a teabag 'for luck'.", "Cold draught in Sector B. Somebody left the door.", "A custard cream has fallen into the core."
+tint revolt bright red
+tint INTERN bright yellow
+tint DEREK bright yellow
+tint Accepted bright green
+colour black on bright yellow
+head ☼ SIZEWELL TEA ☼  Unit 1 Brewing Reactor  ·  shift {clock()}  ·  cups accepted: {cups}  ·  morale {repeat("♥", morale)}{repeat("·", 3 - morale)}
+colour
+row 38 * 26
+colour white on black
+box CORE (teapot)
+colour grey on black
+art
+            _____▄▄_____
+         ▄▀▀            ▀▀▄
+end
+colour bright yellow on black
+art
+        ║  {if(bags > 0, "┃", "╹")}    {if(bags > 1, "┃", "╹")}    {if(bags > 2, "┃", "╹")}    {if(bags > 3, "┃", "╹")}  ║
+end
+colour {if(tan < 30, "bright cyan on black", if(tan <= 70, "brown on black", "red on black"))}
+art
+  ▄▄    ║{if(temp > 99, "°∘▒°∘▒°▒▒∘°▒°∘▒°∘▒°∘", if(temp > 80, "▒▒∘▒▒▒▒°▒▒▒∘▒▒▒▒°▒▒", "▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀"))}║▀▀▀▄
+   ▀▄   ║▒{if(bags > 0, "███", "▒▒▒")}▒▒{if(bags > 1, "███", "▒▒▒")}▒▒{if(bags > 2, "███", "▒▒▒")}▒▒{if(bags > 3, "███", "▒▒▒")}▒║   █
+    ▀▄  ║▒{if(bags > 0, "███", "▒▒▒")}▒▒{if(bags > 1, "███", "▒▒▒")}▒▒{if(bags > 2, "███", "▒▒▒")}▒▒{if(bags > 3, "███", "▒▒▒")}▒║   █
+     ▀▄▄║{if(temp > 99, "▒°∘▒°∘▒°∘▒▒°∘▒°∘▒°∘▒", if(temp > 80, "▒▒▒▒°▒▒▒▒∘▒▒▒▒°▒▒▒▒", "▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒"))}║▄▄▄▀
+end
+colour grey on black
+art
+        ╚════════════════════╝
+end
+colour {if(heat == 0, "dark grey on black", if(heat == 1, "bright blue on black", if(heat == 2, "bright yellow on black", "bright red on black")))}
+art
+         {if(heat == 0, "   element off      ", if(heat == 1, "▲     ▲     ▲     ▲ ", if(heat == 2, "▲▲▲ ▲▲▲ ▲▲▲ ▲▲▲ ▲▲", "▓▲▓▲▓▲▓▲▓▲▓▲▓▲▓▲▓▲▓▲")))}
+end
+end
+colour black on grey
+box INSTRUMENTS
+text WATER  {round(temp)}°C   {if(temp < 80, "too cold", if(temp <= 100, "JUST RIGHT", "TOO HOT"))}
+colour {if(temp < 80, "bright blue on dark grey", if(temp <= 100, "bright green on dark grey", "bright red on dark grey"))}
+meter temp of 120
+colour
+gap
+text TANNIN {round(tan)}%   {if(tan < 40, "weak", if(tan <= 70, "JUST RIGHT", "STEWING"))}
+colour {if(tan < 40, "bright blue on dark grey", if(tan <= 70, "bright green on dark grey", "bright red on dark grey"))}
+meter tan of 100
+colour
+gap
+text Heat {heat}/3   Teabags in {bags}/4
+gap
+text TEMPERATURE, RECENT
+colour bright green on black
+chart temps 4
+colour
+end
+colour white on black
+box ALARMS
+colour {if(temp >= 80 and temp <= 100 and tan >= 40 and tan <= 70, "black on bright green", "dark grey on black")}
+centre ◘ POUR NOW ◘
+gap
+colour {if(temp > 100, "bright yellow on red", "dark grey on black")}
+centre HIGH TEMP
+gap
+colour {if(tan > 70, "bright yellow on red", "dark grey on black")}
+centre STEW HAZARD
+gap
+colour {if(temp < 60, "white on blue", "dark grey on black")}
+centre TEPID
+gap
+colour {if(bags == 0, "black on bright yellow", "dark grey on black")}
+centre NO TEA IN TEA
+gap
+colour {if(morale < 2, "bright yellow on magenta", "dark grey on black")}
+centre STAFF UNREST
+end
+end
+colour white on blue
+button Heat − : heat = max(0, heat - 1)
+button Heat + : heat = min(3, heat + 1)
+button Bag in : bags = min(4, bags + 1)
+button Bag out : bags = max(0, bags - 1)
+button Milk coolant : do milk
+colour black on bright green
+button POUR : do pour
+colour bright yellow on red
+button SCRAM : do scram
+colour white on black
+box REACTOR LOG
+feed log 4
+end
+colour black on bright yellow
+foot h/H heat · b/B bags · m milk · p POUR · s SCRAM (drops a biscuit on everything)
+colour
+if dead
+at centre 60
+colour bright yellow on red
+box ☢ INCIDENT ☢
+colour bright yellow on red
+art centre
+      ▄▄▄███████▄▄▄
+   ▄███▓▓▒▒░░▒▒▓▓███▄
+    ▀▀██▓▓▓▓▓▓▓██▀▀
+          ▐███▌
+          ▐███▌
+    ▄▄▄▄███████▄▄▄▄
+end
+gap
+centre {why}
+centre Cups accepted before the incident: {cups}
+gap
+colour black on bright yellow
+button Mop up and start again : restart
+colour bright yellow on red
+end
+colour
+end
+do milk : temp = max(20, temp - 14); tan = max(0, tan - 6); add log clock() + "  Milk injected. The core goes beige and calm."
+do scram : heat = 0; bags = 0; temp = max(20, temp - 30); tan = max(0, tan - 25); add log clock() + "  SCRAM. A digestive has been dropped on the pile."
+do bin : tan = 6; temp = max(20, temp - 20); bags = 1
+do pour : do good if temp >= 80 and temp <= 100 and tan >= 40 and tan <= 70; do bad if not (temp >= 80 and temp <= 100 and tan >= 40 and tan <= 70)
+do good : cups = cups + 1; morale = min(3, morale + 1); add log clock() + "  Accepted. 'Oh, lovely,' says Shift B."; do bin
+do bad : morale = morale - 1; add log clock() + "  " + if(temp < 80, "Lukewarm cup. Open revolt in Turbine Hall.", if(temp > 100, "Cup is steam. Mug evacuated. Staff revolt.", if(tan < 40, "Hot milk with a rumour of tea. Staff revolt.", "You could tar a roof with that. Staff revolt."))); do bin; do quit if morale <= 0
+do quit : dead = 1; why = "The staff have ordered COFFEE."
+every 1 if dead == 0 : do physics
+do physics : tick = tick + 1; temp = max(20, min(125, temp + heat * 4 - 4)); tan = max(0, min(100, tan + bags * max(0, temp - 55) / 14)); add temps round(temp); limit temps 22; do fault if tick % 13 == 0; do boom if temp >= 118; do stew if tan >= 100
+do boom : dead = 1; why = "BOIL-OFF. The kettle has left the county."
+do stew : dead = 1; why = "TANNIN CRITICAL. The spoon dissolved."
+do fault : do f1 if tick % 52 == 13; do f2 if tick % 52 == 26; do f3 if tick % 52 == 39; do f4 if tick % 52 == 0
+do f1 : heat = 3; add log clock() + "  " + item(faults, 1); ring
+do f2 : bags = min(4, bags + 1); add log clock() + "  " + item(faults, 2); ring
+do f3 : temp = max(20, temp - 18); add log clock() + "  " + item(faults, 3)
+do f4 : tan = min(95, tan + 12); add log clock() + "  " + item(faults, 4)
+key h : heat = max(0, heat - 1) if dead == 0
+key H : heat = min(3, heat + 1) if dead == 0
+key b : bags = min(4, bags + 1) if dead == 0
+key B : bags = max(0, bags - 1) if dead == 0
+key m : do milk if dead == 0
+key p : do pour if dead == 0
+key s : do scram if dead == 0
+)~~~"},
+    {"the-lift",
+     R"~~~(app the-lift
+about Five floors, one lift, one Wib.
+size 34
+colours bright cyan on blue
+let f = 1
+let dest = 1
+let wait = 2
+let moving = 0
+colour black on bright magenta
+head WIB TOWERS
+colour
+art
+         _/\_
+   ┌──────────────────┐
+   │   {if(f == 5, "┌─◕‿◕─┐", if(f < 5, "   ╎   ", "       "))}   ☼    │
+   │ 5 {if(f == 5, "│ Wib │", if(f < 5, "   ╎   ", "       "))}        │
+   ╞═══{if(f == 5, "└─────┘", "═══════")}════════╡
+   │   {if(f == 4, "┌─◕‿◕─┐", if(f < 4, "   ╎   ", "       "))}     ▄▟ │
+   │ 4 {if(f == 4, "│ Wib │", if(f < 4, "   ╎   ", "       "))}   ▄▟██ │
+   ╞═══{if(f == 4, "└─────┘", "═══════")}════════╡
+   │   {if(f == 3, "┌─◕‿◕─┐", if(f < 3, "   ╎   ", "       "))}  ┌─┐   │
+   │ 3 {if(f == 3, "│ Wib │", if(f < 3, "   ╎   ", "       "))}  └─┘   │
+   ╞═══{if(f == 3, "└─────┘", "═══════")}════════╡
+   │   {if(f == 2, "┌─◕‿◕─┐", if(f < 2, "   ╎   ", "       "))}   ♣    │
+   │ 2 {if(f == 2, "│ Wib │", if(f < 2, "   ╎   ", "       "))}   ▀    │
+   ╞═══{if(f == 2, "└─────┘", "═══════")}════════╡
+   │   {if(f == 1, "┌─◕‿◕─┐", "       ")}  ╔═╗   │
+   │ 1 {if(f == 1, "│ Wib │", "       ")}  ║•║   │
+   ╧═══{if(f == 1, "└─────┘", "═══════")}════════╧
+end
+colour bright yellow
+centre Floor {f}
+if f == 4
+centre This one is all stairs
+end
+colour black on cyan
+button 1 : dest = 1; wait = 0
+button 2 : dest = 2; wait = 0
+button 3 : dest = 3; wait = 0
+button 4 : dest = 4; wait = 0
+button 5 : dest = 5; wait = 0
+colour
+every 1 : moving = wait == 0; f = f + 1 if moving and f < dest; f = f - 1 if moving and f > dest; wait = wait - 1 if wait > 0; dest = random(1, 5) if moving == 0 and wait == 0; wait = 3 if moving and f == dest
+)~~~"},
+    {"two-heads-one-form",
+     R"~~~(app two-heads-one-form
+about Self Assessment for one body with two heads. Both write at once. You decide whose ink counts.
+size 106
+colours black on brown
+let q = 1
+let t = 0
+let tax = 2000
+let pa = 0
+let ga = 0
+let ps = "I have brought the slips."
+let gs = "I have brought a flute."
+let f1 = ""
+let f2 = ""
+let f3 = ""
+let f4 = ""
+let f5 = ""
+let f6 = ""
+for n = 1 to 6
+let w$n = 0
+end
+part line n label a b
+text $n. $label
+if q == $n
+colour bright white on magenta
+text {pad(mid("$a", 1, t) + if(t < len("$a"), "█", ""), 52)}
+colour black on bright green
+text {pad(mid("$b", 1, t) + if(t < len("$b"), "█", ""), 52)}
+colour black on white
+end
+if q > $n
+colour {if(w$n == 1, "magenta on white", if(w$n == 2, "green on white", "red on white"))}
+text    {f$n}
+colour black on white
+gap
+end
+if q < $n
+colour grey on white
+text    . . . . . . . . . . . . . . . . . . . . . . . . .
+text    . . . . . . . . . . . . . . . . . . . . . . . . .
+colour black on white
+end
+end
+colour bright yellow on black
+head FORM 2H(B)  ·  SELF ASSESSMENT FOR PERSONS SHARING ONE NECK AND ONE NATIONAL INSURANCE NUMBER
+colour
+row 24 * 24
+colour bright white on magenta
+box PRUDENCE (left)
+if pa < 2
+art centre
+  ▄▄▄▄▄▄▄▄▄▄
+ █▀▀▀▀▀▀▀▀▀▀█
+ █ ┌─┐  ┌─┐ █
+ █ │•├──┤•│ █
+ █ └─┘  └─┘ █
+ █    ▐     █
+ █   ────   █
+ ▀▄▄▄▄▄▄▄▄▄▄▀
+     ████
+end
+else
+colour bright white on red
+art centre
+  ▄▄▄▄▄▄▄▄▄▄
+ █▀▀▀▀▀▀▀▀▀▀█
+ █ ┌─┐  ┌─┐ █
+ █ │ò├──┤ó│ █
+ █ └─┘  └─┘ █
+ █    ▐     █
+ █   ╱▔▔╲   █
+ ▀▄▄▄▄▄▄▄▄▄▄▀
+     ████
+end
+colour bright white on magenta
+end
+gap
+text "{ps}"
+gap
+text Temper
+meter pa of 3
+end
+colour black on white
+box HM REVENUE & CUSTOMS
+use line 1 "FULL NAME OF TAXPAYER" "Prudence Margaret Vail" "Gus (just Gus) (the Great)"
+use line 2 "OCCUPATION" "Actuary, grade II" "Harpist, resting since 2019"
+use line 3 "INCOME THIS YEAR" "41,300.00 pounds. See slips." "Some soup. A man gave me a coat."
+use line 4 "DEPENDANTS" "None whatsoever." "One moth, Alan. He is studying."
+use line 5 "ALLOWABLE EXPENSES" "Stationery, 14.20" "The harp. Its cart. Its feelings."
+use line 6 "DECLARATION" "True, complete and in black ink." "True in the way that songs are."
+end
+colour black on bright green
+box GUS (right)
+if ga < 2
+art centre
+   ≈≈≈≈≈≈≈≈
+ ≈≈▄▄▄▄▄▄▄▄≈≈
+ ≈█        █≈
+ ≈█  ◕  ◕  █≈
+ ≈█ ░    ░ █≈
+ ≈█    ▌   █≈
+  █  ╲▁▁╱  █
+  ▀▄▄▄▄▄▄▄▄▀
+     ████
+end
+else
+colour black on bright red
+art centre
+   ≈≈≈≈≈≈≈≈
+ ≈≈▄▄▄▄▄▄▄▄≈≈
+ ≈█  ╲  ╱  █≈
+ ≈█  ◉  ◉  █≈
+ ≈█ ░    ░ █≈
+ ≈█    ▌   █≈
+  █  ╱▔▔╲  █
+  ▀▄▄▄▄▄▄▄▄▀
+     ████
+end
+colour black on bright green
+end
+gap
+text "{gs}"
+gap
+text Temper
+meter ga of 3
+end
+end
+if q <= 6
+row
+colour bright white on magenta
+button Ink PRUDENCE (p) : do left
+colour black on bright green
+button Ink GUS (g) : do right
+colour bright yellow on red
+button Let them fight (f) : do fight
+end
+end
+colour bright white on black
+foot Box {min(q, 6)} of 6  ·  tax due so far: £{tax}  ·  penalties apply to the whole body
+colour
+if q > 6
+at centre 52
+colour bright white on red
+box ▓ ASSESSMENT ▓
+colour bright white on red
+centre TAX DUE, IN POUNDS
+big {max(0, tax)}
+gap
+centre {if(tax > 2600, "PAYABLE BY BOTH HEADS. Prudence has already set up the standing order.", if(tax < 1400, "Very small. HMRC would like a word about the moth.", "A compromise. Neither head will speak to the other until April."))}
+gap
+centre Signed: {f1}
+gap
+colour black on white
+button Amend the return : restart
+end
+colour
+end
+every 0.05 if q <= 6 and t < 40 : t = t + 1
+do left : do lf if t > 8
+do right : do rf if t > 8
+do fight : do ff if t > 8
+do lf : f1 = "Prudence Margaret Vail" if q == 1; w1 = 1 if q == 1; f2 = "Actuary, grade II" if q == 2; w2 = 1 if q == 2; f3 = "41,300.00 pounds. See slips." if q == 3; w3 = 1 if q == 3; f4 = "None whatsoever." if q == 4; w4 = 1 if q == 4; f5 = "Stationery, 14.20" if q == 5; w5 = 1 if q == 5; f6 = "True, complete and in black ink." if q == 6; w6 = 1 if q == 6; pa = max(0, pa - 1); ga = min(3, ga + 1); ps = pick(pyes); gs = pick(gno); tax = tax + item(pcost, q); do next
+do rf : f1 = "Gus (just Gus) (the Great)" if q == 1; w1 = 2 if q == 1; f2 = "Harpist, resting since 2019" if q == 2; w2 = 2 if q == 2; f3 = "Some soup. A man gave me a coat." if q == 3; w3 = 2 if q == 3; f4 = "One moth, Alan. He is studying." if q == 4; w4 = 2 if q == 4; f5 = "The harp. Its cart. Its feelings." if q == 5; w5 = 2 if q == 5; f6 = "True in the way that songs are." if q == 6; w6 = 2 if q == 6; ga = max(0, ga - 1); pa = min(3, pa + 1); gs = pick(gyes); ps = pick(pno); tax = tax + item(gcost, q); do next
+do ff : f1 = "~~~ torn, inky, illegible ~~~" if q == 1; w1 = 3 if q == 1; f2 = "~~~ torn, inky, illegible ~~~" if q == 2; w2 = 3 if q == 2; f3 = "~~~ torn, inky, illegible ~~~" if q == 3; w3 = 3 if q == 3; f4 = "~~~ torn, inky, illegible ~~~" if q == 4; w4 = 3 if q == 4; f5 = "~~~ torn, inky, illegible ~~~" if q == 5; w5 = 3 if q == 5; f6 = "~~~ torn, inky, illegible ~~~" if q == 6; w6 = 3 if q == 6; pa = 3; ga = 3; ps = "That was MY pen."; gs = "I bit the form."; tax = tax + 250; do next
+list pyes = "Obviously.", "Thank you. Noted.", "I shall file that.", "Correct. As usual."
+list pno = "That is not a number.", "They will audit us.", "I share a LIVER with this.", "Put it on record that I sighed."
+list gyes = "ha HA.", "You get me.", "Alan will be thrilled.", "A triumph for song."
+list gno = "You've killed it.", "So grey. So grey.", "I'm humming until April.", "Coward's ink."
+list pcost = "0", "0", "900", "0", "-20", "0"
+list gcost = "50", "-100", "-900", "-300", "-600", "400"
+do next : q = q + 1; t = 0; ring if q == 7
+key p : do left if q <= 6
+key g : do right if q <= 6
+key f : do fight if q <= 6
+)~~~"},
+    {"two-panes",
+     R"~~~(app two-panes
+about A file mover in the manner of 1990.
+size full
+colours cyan on blue
+let list pantry = "jam.txt", "eel.doc", "hope.bak"
+let list bin = "crumbs.txt"
+menu File
+item Move F6 : add bin chosen(pantry) if count(pantry) > 0; drop pantry if count(pantry) > 0
+end
+menu Help
+item Keys : say "F6 moves the chosen file of PANTRY to BIN"
+item About : say "Larder Commander 1.0 (1990). Eat at your own risk."
+end
+colour black on cyan
+head ≡ LARDER COMMANDER ≡
+colour
+row
+box PANTRY
+show pantry 14
+line
+text {plural(count(pantry), "file")}
+end
+box BIN
+show bin 14
+line
+text {plural(count(bin), "file")}
+end
+end
+colour yellow
+text C:\KITCHEN>_
+colour black on cyan
+foot F1 Help   F6 Move   ↑↓ Choose
+colour
+key f6 : add bin chosen(pantry) if count(pantry) > 0; drop pantry if count(pantry) > 0
+key f1 : say "F6 moves the chosen file of PANTRY to BIN"
+)~~~"},
+    {"whale-top",
+     R"~~~(app whale-top
+about A monitor for one whale.
+size full
+colours grey on black
+let paused = 0
+let air = 12
+let filling = 0
+let krill = 0
+let list beats = "8", "20", "9"
+let list songs = "Low Moan | 1200 | wistful", "Click Waltz | 40 | hungry", "The Long Oooo | 3000 | homesick", "Barnacle Blues | 7 | itchy"
+colour black on bright cyan
+head whale-top  ·  WHALE 01 "Doreen"  ·  {clock()}
+colour
+row
+colour bright red
+box Heart
+chart beats 8
+text ♥ thump
+end
+colour bright cyan
+box Lungs
+meter air of 12
+if filling
+colour black on bright yellow
+text BREATHE
+colour bright cyan
+else
+text holding
+end
+end
+colour
+end
+row 30 *
+colour bright magenta
+box Krill
+big {krill}
+text krill swallowed
+end
+colour bright green
+box Songs
+table songs 4 Song, Miles, Mood
+end
+colour
+end
+colour black on grey
+foot p pause
+colour
+if paused
+at centre 40
+colour black on bright yellow
+box
+big PAUSED
+centre PAUSED  ·  p to carry on
+end
+colour
+end
+every 1 if paused == 0 : add beats random(3, 30); limit beats 30
+every 1 if paused == 0 : air = min(12, air + 4) if filling == 1; air = max(0, air - 1) if filling == 0; filling = 1 if air == 0; filling = 0 if air == 12
+every 0.5 if paused == 0 : krill = krill + random(1, 9)
+key p : paused = 1 - paused
+)~~~"},
+    {"works-letter",
+     R"~~~(app works-letter
+about A word processor that teaches you to write a complaint.
+size 76 22
+colours white on blue
+let step = 1
+colour black on cyan
+menu File
+item New letter : clear body
+item Post : say "Post it in the sea"
+end
+menu Edit
+item Clear page : clear body
+end
+menu Help
+item Help : say "Be firm. Be brief. Be wet."
+end
+head COMPLAINT.LET
+colour white on blue
+box PAGE
+text Dear Sea,
+gap
+field body > : focus body
+gap
+gap
+gap
+gap
+gap
+end
+colour black on cyan
+box LESSON - Step {step} of 4
+if step == 1
+text Greet the offender by name. You have. Now breathe.
+end
+if step == 2
+text Say what happened. Which wave, which shoe, what hour.
+end
+if step == 3
+text Say what you want. A dry sock is not too much.
+end
+if step == 4
+text Post it in the sea.
+end
+button Back : step = max(1, step - 1)
+button Next : step = min(4, step + 1)
+end
+)~~~"},
+    };
+    return all;
+}
+}  // namespace deskapp

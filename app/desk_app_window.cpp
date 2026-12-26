@@ -9,8 +9,11 @@
 #define Uses_MsgBox
 #include "desk_clock.h"
 #include "art_view.h"
+#include "core/words.h"
 
 #include <chrono>
+#include <cmath>
+#include <functional>
 #include <fstream>
 #include <set>
 #include <sstream>
@@ -41,6 +44,10 @@ const int kRunBurst = 8;
 
 double nowS() { return std::chrono::duration<double>(ww::Clock::now().time_since_epoch()).count(); }
 int wide(const std::string& s) { return strwidth(TStringView(s)); }
+std::string trimmed(const std::string& s) {
+    const size_t a = s.find_first_not_of(" \t"), b = s.find_last_not_of(" \t");
+    return a == std::string::npos ? "" : s.substr(a, b - a + 1);
+}
 std::string mark(const std::string& text) {   // of the words a yes was given to
     unsigned h = 2166136261u;
     for (unsigned char c : text) h = (h ^ c) * 16777619u;
@@ -52,17 +59,20 @@ std::vector<Ask> g_asks;                      // commands of apps; they wait for
 std::set<std::string> g_changed;              // apps whose file was written again
 
 // Large letters, three cells by five half cells: a digit for each row.
-const char* large(char c) {
+const char* large(char c, bool roomy = true) {
     static const char* const digits[] = {"75557", "26227", "71747", "71717", "55711", "74717", "74757", "71222", "75757", "75717"};
     static const char* const letters[] = {"25755", "65656", "34443", "65556", "74647", "74644", "34553", "55755", "72227", "11152", "55655", "44447", "57755",
                                           "65555", "25552", "65644", "25563", "65655", "34216", "72222", "55557", "55552", "55775", "55255", "55222", "71247"};
     if (c >= '0' && c <= '9') return digits[c - '0'];
+    if (roomy) switch (std::toupper((unsigned char)c)) { case 'M': return "AKEAA"; case 'N': return "AIECA"; case 'W': return "AAEE:"; default: break; }      // five cells wide
     if (std::isalpha((unsigned char)c)) return letters[std::toupper((unsigned char)c) - 'A'];
     switch (c) {
         case ' ': return "00000"; case ':': return "02020"; case '.': return "00002"; case ',': return "00024"; case '-': return "00700"; case '+': return "02720";
-        case '/': return "11244"; case '!': return "22202"; case '?': return "71202"; case '%': return "51245"; case '$': return "36763"; default: return nullptr;
+        case '/': return "11244"; case '^': return "25200"; case '\'': return "22000"; case '!': return "22202"; case '?': return "71202"; case '%': return "51245"; case '$': return "36763"; default: return nullptr;
     }
 }
+
+int largeWide(char c) { c = (char)std::toupper((unsigned char)c); return c == 'M' || c == 'N' || c == 'W' ? 5 : 3; }
 
 class TAppView : public TArtView {
 public:
@@ -87,7 +97,10 @@ public:
         app.ring = [this] { if (may().has(ww::Scope::Sound)) ding(); };
         weigh();
         focus = -1;
-        step(1);
+        open = -1;
+        for (size_t i = 0; i < app.items.size(); ++i) if (focus < 0 && !quiet && app.items[i].kind == Item::Place && plays((int)i)) focus = (int)i;
+        if (focus < 0 && !quiet) step(1);
+        if (focus >= 0 && app.items[(size_t)focus].kind == Item::Menu) { const int was = focus; step(1); if (focus < 0) focus = was; }
         trouble.clear();
         app.begin(nowS());
         return "";
@@ -100,16 +113,123 @@ public:
         return ww::Scopes(s);
     }
 
-    std::string press(const std::string& what) {   // the button, field or list of that name
+    std::string press(const std::string& what, bool asked = false) {   // the button, tab, choice, menu item, line of a list, box to tick or key of that name
+        app.saying.clear();
+        std::string there;
         for (size_t i = 0; i < app.items.size(); ++i) {
-            const Item& it = app.items[i];
-            if (it.act.empty() || (it.name != what && app.fill(it.text) != what)) continue;
-            focus = (int)i;
-            return go(it.act);
+            const Item it = app.items[i];
+            if (!app.shown((int)i)) continue;
+            const auto same = [&](const std::string& t) { if (!t.empty() && it.kind != Item::Text) there += (there.empty() ? "" : ", ") + t; return t == what; };
+            if (it.kind == Item::Tabs || it.kind == Item::Choice) {
+                for (const auto& o : it.options) if (same(app.fill(o))) { focus = (int)i; return said(app.pressed((int)i, o)); }
+            } else if (it.kind == Item::Button || it.kind == Item::Entry) {
+                if (same(app.fill(it.text))) { if (it.kind == Item::Button) focus = (int)i; return go(it.act); }
+            } else if (it.kind == Item::Check) {
+                if (same(app.fill(it.text)) || it.name == what) { focus = (int)i; flip(it); return ""; }
+            } else if (it.kind == Item::Field) {
+                if ((it.name == what || app.fill(it.text) == what) && !it.act.empty()) { focus = (int)i; return go(it.act); }
+            } else if (it.kind == Item::Show || it.kind == Item::Table) {
+                auto& l = app.lists[it.name];
+                if (it.name == what && !it.act.empty()) { focus = (int)i; return go(it.act); }
+                for (size_t k = 0; k < l.items.size(); ++k) {
+                    const std::string first = trimmed(l.items[k].substr(0, l.items[k].find('|')));
+                    if (l.items[k] != what && !same(first)) continue;
+                    focus = (int)i;
+                    l.at = (int)k;
+                    return go(it.act.empty() ? "" : it.act);
+                }
+            }
         }
         for (const auto& k : app.keys) if (k.key == what) return go(k.act);
-        return "err the app has nothing to press called " + what;
+        if (!asked) {                                         // "7" means "Door 7" when only one has that word
+            std::string only;
+            int n = 0;
+            const auto part = [&](const std::string& t) {
+                const std::string a = " " + core::lower(t) + " ", b = core::lower(what);
+                for (size_t p = 0; !b.empty() && (p = a.find(b, p)) != std::string::npos; ++p)
+                    if (!std::isalnum((unsigned char)a[p - 1]) && !std::isalnum((unsigned char)a[p + b.size()])) { if (t != only) ++n; only = t; return; }
+            };
+            for (size_t i = 0; i < app.items.size(); ++i) {
+                const Item& it = app.items[i];
+                if (!app.shown((int)i)) continue;
+                if (it.kind == Item::Button || it.kind == Item::Entry || it.kind == Item::Check) part(app.fill(it.text));
+                if (it.kind == Item::Tabs || it.kind == Item::Choice) for (const auto& o : it.options) part(app.fill(o));
+            }
+            if (n == 1) return press(only, true);
+        }
+        return "err there is nothing to press called \"" + what + "\"" + (there.empty() ? "" : "; there is " + ww::clipText(there, 400));
     }
+    // A step in the map that is to be seen, and typing in the field with this label: for whoever has no keyboard.
+    std::string stepTo(const std::string& way) {
+        const TPoint d = way == "left" ? TPoint{-1, 0} : way == "right" ? TPoint{1, 0} : way == "up" ? TPoint{0, -1} : TPoint{0, 1};
+        for (size_t i = 0; i < app.items.size(); ++i) if (app.items[i].kind == Item::Place && plays((int)i)) { 
+            app.saying.clear();
+            const auto k = std::find_if(app.keys.begin(), app.keys.end(), [&](const auto& w) { return w.key == way; });
+            if (k != app.keys.end()) go(std::string(k->act)); else app.walk(app.items[i].name, d.x, d.y);
+            drawView();
+            return "";
+        }
+        return "err there is no map with a player in it";
+    }
+    std::string write(const std::string& label, const std::string& text) {
+        std::string there;
+        for (size_t i = 0; i < app.items.size(); ++i) {
+            const Item& it = app.items[i];
+            if ((it.kind != Item::Field && it.kind != Item::Page) || !app.shown((int)i)) continue;
+            const std::string t = it.kind == Item::Page ? it.name : app.fill(it.text);
+            there += (there.empty() ? "" : ", ") + t;
+            if (core::lower(t) != core::lower(label) && core::lower(it.name) != core::lower(label)) continue;
+            focus = (int)i;
+            app.values[it.name] = deskapp::Value(text);
+            app.changed = true;
+            typed.put(text);
+            return go("");
+        }
+        return "err no field is labelled \"" + label + "\"" + (there.empty() ? "" : "; there is " + there);
+    }
+    // A key by its name, for whoever has no keyboard: esc closes a box, the arrows walk or choose.
+    std::string key(const std::string& k) {
+        static const std::map<std::string, ushort> named = {{"enter", kbEnter}, {"esc", kbEsc}, {"tab", kbTab}, {"left", kbLeft}, {"right", kbRight}, {"up", kbUp}, {"down", kbDown}, {"space", 0x3920}};
+        KeyDownEvent e{};
+        const auto n = named.find(k);
+        if (n != named.end()) e.keyCode = n->second;
+        else if (k.size() == 1) e.keyCode = (uchar)k[0];
+        else if (k.size() > 1 && k[0] == 'f' && std::atoi(k.c_str() + 1) >= 1 && std::atoi(k.c_str() + 1) <= 10) e.keyCode = (ushort)(kbF1 + (std::atoi(k.c_str() + 1) - 1) * 0x100);
+        else return "err a key is a letter, or enter esc tab space left right up down f1 to f10";
+        const bool did = press(e);
+        drawView();
+        return did ? "" : "err nothing answers to " + k;
+    }
+    int hidden() { return std::max(0, layout(size.x, 0) - (size.y - (asks || !trouble.empty() ? 1 : 0))); }     // rows there is no room for
+    int empty() {                             // rows with nothing in them at the end of it
+        const int tall = layout(size.x, 0);
+        for (int i : within(-1)) if (grows(i) || boxed(i)) return 0;
+        return std::max(0, size.y - tall);
+    }
+    std::string cut() {                       // what is wider than its place
+        std::string out;
+        layout(size.x, size.y);
+        for (const auto& s : spots) {
+            const Item& it = app.items[(size_t)s.item];
+            const std::string t = app.fill(it.text);
+            const int w = it.kind == Item::Art ? artWide(s.item) : it.kind == Item::Head || it.kind == Item::Foot ? wide(t) + 1 : it.kind == Item::Button ? wide(t) + 2 : it.kind == Item::Place && !plays(s.item) ? app.maps[it.name].w : 0;
+            if (w > s.w) out += (out.empty() ? "" : "; ") + (it.kind == Item::Art ? "a drawing " + std::to_string(w) + " wide" : it.kind == Item::Place ? "map " + it.name : "\"" + ww::clipText(t, 40) + "\"") + " has " + std::to_string(s.w);
+        }
+        return out;
+    }
+    // How wide the window must be for its drawings and maps to be seen whole.
+    int wants(int width) {
+        int most = width;
+        layout(width, 0);
+        for (const auto& s : spots) {
+            const Item& it = app.items[(size_t)s.item];
+            const int w = it.kind == Item::Art ? artWide(s.item) : it.kind == Item::Place ? app.maps[it.name].w : 0;
+            if (w > s.w && !it.placed && (it.up < 0 || app.items[(size_t)it.up].kind != Item::Row)) most = std::max(most, width + w - s.w);
+        }
+        return std::min(160, most);
+    }
+    void pressKey(const std::string& act) { app.saying.clear(); go(std::string(act)); }
+    std::string said(const std::string& err) { trouble = err; drawView(); return err.empty() ? "" : "err " + err; }
     std::string go(const std::string& act) {
         trouble = app.act(act);
         drawView();
@@ -124,11 +244,22 @@ public:
         return s;
     }
     bool describeText(std::vector<std::string>& out) const override {
-        for (const auto& i : app.items) {
+        for (size_t at = 0; at < app.items.size(); ++at) {
+            const Item& i = app.items[at];
+            if (!app.shown((int)at)) continue;
             const std::string t = app.fill(i.text);
             switch (i.kind) {
-                case Item::Text: case Item::Big: out.push_back(t); break;
+                case Item::Text: case Item::Big: case Item::Head: case Item::Foot: case Item::Entry: case Item::Ticker: out.push_back(t); break;
+                case Item::Box: case Item::Menu: if (!t.empty()) out.push_back(t); break;
+                case Item::Tabs: case Item::Choice: for (const auto& o : i.options) out.push_back((app.values.at(i.name).text() == o ? "(*) " : "( ) ") + app.fill(o)); break;
+                case Item::Place: {
+                    const auto& m = app.maps.at(i.name);
+                    for (int y = 0; y < m.h; ++y) { std::string row; for (int x = 0; x < m.w; ++x) { std::string c = m.at(x, y); for (const auto& k : m.things) if (k.x == x && k.y == y) c = k.tile; row += c; } out.push_back(row); }
+                    break;
+                }
+                case Item::Table: case Item::Chart: case Item::Feed: for (const auto& l : app.lists.at(i.name).items) out.push_back(l); break;
                 case Item::Button: out.push_back("[" + t + "]"); break;
+                case Item::Page: { std::istringstream in(app.values.at(i.name).text()); for (std::string s; std::getline(in, s);) out.push_back(s); break; }
                 case Item::Field: out.push_back(t + ": " + app.values.at(i.name).text()); break;
                 case Item::Check: out.push_back(std::string(app.values.at(i.name).yes() ? "[x] " : "[ ] ") + t); break;
                 case Item::Meter: out.push_back(i.a + ": " + app.eval(i.a).text() + " of " + app.eval(i.b).text()); break;
@@ -137,11 +268,21 @@ public:
                 default: break;
             }
         }
+        if (!app.saying.empty()) out.push_back(app.saying);
         if (!trouble.empty()) out.push_back(trouble);
         return true;
     }
 
-    int needs(int width) { return place(width, 0) + (asks ? 2 : 0); }
+    int tallest() {                           // the rows it wants now; where things are is left as it was
+        std::vector<Spot> kept = spots;
+        const auto wanted = app.wanted;
+        app.wanted.clear();
+        const int h = needs(size.x);
+        app.wanted = wanted;
+        spots = kept;
+        return h;
+    }
+    int needs(int width) { return layout(width, 0) + (asks ? 2 : 0); }
     void keepNow() { if (app.changed && !name.empty()) { g_kept.write(name, app.kept()); app.changed = false; } }
 
     void draw() override {
@@ -155,16 +296,29 @@ public:
         // A button's shadow differs from the button and from the window: black, or dark grey where either is black.
         const auto black = [](TColor c) { return c.isBIOS() ? c.asBIOS() == 0 : c.isRGB() ? ((uint32_t)c.asRGB() & 0xFFFFFF) == 0 : c.isDefault(); };
         shade = a; shade.setForeground(black(a.getBackground()) || black(a.getForeground()) ? TColor(TColorRGB(85, 85, 85)) : TColor(TColorRGB(0, 0, 0)));
+        if (app.coloured) {
+            ink = both(app.scheme.page); lit = both(app.scheme.lit); dim = both(app.scheme.dim); face = both(app.scheme.button);
+            shade = both({app.scheme.page.paper == 0 ? 8 : 0, app.scheme.page.paper});
+        }
         for (auto& c : cells) c = TScreenCell(' ', ink);
+        if (!app.ground.empty()) {
+            const TColorAttr g = over(app.coloured ? both(app.scheme.dim) : dim, app.groundInk);
+            std::string line;
+            while (wide(line) < size.x) line += app.ground;
+            for (int y = 0; y < size.y; ++y) put(0, y, size.x, line, g);
+        }
+        if (focus >= 0 && (focus >= (int)app.items.size() || !app.shown(focus))) { focus = -1; step(1); }
         const int room = size.y - (asks || !trouble.empty() ? 1 : 0);
-        const int tall = place(size.x, room);
+        const int tall = layout(size.x, room);
         // The part with the focus in it, when the window is too small for all of it.
         top = 0;
-        if (tall > room) for (const auto& s : spots) if (s.item == focus) top = std::max(0, std::min(tall - room, s.y + s.h - room));
+        if (tall > room) for (const auto& s : spots) if (s.item == focus && app.items[(size_t)focus].kind != Item::Menu) top = std::max(0, std::min(tall - room, s.y + s.h - room));
         for (const auto& s : spots) paint(s);
+        if (open >= 0) dropped([this](int x, int y, int w, int, const std::string& t, bool on) { put(x, y, w, " " + t + std::string((size_t)w, ' '), on ? pickAttr() : barAttr()); });
+        if (!app.saying.empty()) pop(app.saying);
         if (asks) {
             put(0, size.y - 1, size.x, std::string(size.x, ' '), face);
-            put(1, size.y - 1, size.x - 2, "May it " + wants() + "? Y or N. From " + app.from, face);
+            put(1, size.y - 1, size.x - 2, "May it " + wish() + "? Y or N. From " + app.from, face);
         } else if (!trouble.empty()) put(1, size.y - 1, size.x - 2, trouble, lit);
         for (int y = 0; y < size.y; ++y) writeLine(0, y, size.x, 1, &cells[(size_t)y * size.x]);
     }
@@ -173,18 +327,29 @@ public:
         ww::normalisePaste(ev);
         if (ev.what == evMouseDown) {
             const TPoint at = makeLocal(ev.mouse.where);
-            for (const auto& s : spots) {
+            const bool popped = !app.saying.empty();
+            app.saying.clear();
+            int chosen = -1;
+            if (open >= 0) { int k = 0; dropped([&](int x, int y, int w, int item, const std::string&, bool) { if (at.y == y && at.x >= x && at.x < x + w) chosen = item; ++k; }); }
+            const bool wasOpen = open >= 0;
+            open = -1;
+            if (chosen >= 0) go(std::string(app.items[(size_t)chosen].act));
+            else if (!popped) for (size_t n = spots.size(); n-- > 0;) {        // the one on top first
+                const Spot s = spots[n];
                 if (!TRect(s.x, s.y - top, s.x + s.w, s.y + s.h - top).contains(at)) continue;
-                const Item& it = app.items[(size_t)s.item];
-                if (!holds(it)) continue;
+                const Item it = app.items[(size_t)s.item];
+                if (!it.holds()) { if (it.kind == Item::Box && it.placed) break; continue; }
                 focus = s.item;
                 if (it.kind == Item::Button) go(it.act);
                 else if (it.kind == Item::Check) flip(it);
-                else if (it.kind == Item::Field) typed.put(app.values[it.name].text());
-                else if (it.kind == Item::Show) {
+                else if (it.kind == Item::Field || it.kind == Item::Page) typed.put(app.values[it.name].text());
+                else if (it.kind == Item::Menu) { if (!wasOpen) { open = s.item; line = 0; } }
+                else if (it.kind == Item::Choice) { const int k = at.y - (s.y - top); if (k < (int)it.options.size()) said(app.pressed(s.item, it.options[(size_t)k])); }
+                else if (it.kind == Item::Tabs) { int x = s.x; for (const auto& o : it.options) { const int w = wide(app.fill(o)) + 2; if (at.x >= x && at.x < x + w) { said(app.pressed(s.item, o)); break; } x += w + 1; } }
+                else if (it.kind == Item::Show || it.kind == Item::Table) {
                     auto& l = app.lists[it.name];
-                    const int k = from(l, s.h) + at.y - (s.y - top);
-                    if (k < (int)l.items.size()) { if (l.at == k && at.x < s.x + 3) go("tick " + it.name); l.at = k; if ((ev.mouse.eventFlags & meDoubleClick) && !it.act.empty()) go(it.act); }
+                    const int head = it.kind == Item::Table ? 1 : 0, k = from(l, s.h - head) + at.y - (s.y - top) - head;
+                    if (k >= 0 && k < (int)l.items.size()) { if (!head && l.at == k && at.x < s.x + 3) go("tick " + it.name); l.at = k; if ((ev.mouse.eventFlags & meDoubleClick) && !it.act.empty()) go(it.act); }
                 }
                 break;
             }
@@ -209,26 +374,38 @@ protected:
         const bool person = resident::eventWho().source == resident::Source::Console;
         const char c = (char)std::tolower((unsigned char)k.charScan.charCode);
         if (asks && person && (c == 'y' || c == 'n') && !typing()) { allow(c == 'y'); return true; }
+        if (!app.saying.empty()) { app.saying.clear(); if (k.keyCode == kbEnter || k.keyCode == kbEsc || c == ' ') return true; }
+        if (open >= 0) return inMenu(k);
         if (k.keyCode == kbTab) { step(1); return true; }
         if (k.keyCode == kbShiftTab) { step(-1); return true; }
-        if (focus >= 0 && inside(app.items[(size_t)focus], k)) return true;
+        if (c == ' ' && !typing()) for (const auto& w : app.keys) if (w.key == "space") { go(w.act); return true; }
         std::string key(1, c);
-        switch (k.keyCode) {
+        if (k.keyCode >= kbF1 && k.keyCode <= kbF10) key = "f" + std::to_string((k.keyCode - kbF1) / 0x100 + 1);
+        else switch (k.keyCode) {
+            case kbEsc: key = "esc"; break;
             case kbLeft: key = "left"; break; case kbRight: key = "right"; break; case kbUp: key = "up"; break; case kbDown: key = "down"; break;
             case kbEnter: key = "enter"; break; default: if (c == ' ') key = "space"; break;
         }
+        // An arrow with something written for it does that, not a step in the map.
+        const bool arrow = key == "left" || key == "right" || key == "up" || key == "down";
+        if (arrow && focus >= 0 && app.items[(size_t)focus].kind == Item::Place) for (const auto& w : app.keys) if (w.key == key) { go(w.act); return true; }
+        if (focus >= 0 && inside(Item(app.items[(size_t)focus]), k)) return true;
         for (const auto& w : app.keys) if (w.key == key) { go(w.act); return true; }
+        if (k.keyCode == kbF10) for (size_t i = 0; i < app.items.size(); ++i) if (app.items[i].kind == Item::Menu) { focus = open = (int)i; line = 0; return true; }
         if (k.keyCode == kbUp || k.keyCode == kbLeft) { step(-1); return true; }
         if (k.keyCode == kbDown || k.keyCode == kbRight) { step(1); return true; }
         return c == ' ';                      // not the art windows' stop and start
     }
 
 private:
-    struct Spot { int item, x, y, w, h; };
+    struct Spot { int item, x, y, w, h; deskapp::Ink page; };        // page: what is behind it, -1 for the window's own
+    struct Frame { int x, y, w, h; };
+    int open = -1, line = 0;                  // the menu that hangs down, and the line of it
     std::vector<Spot> spots;
     std::vector<TScreenCell> cells;
     TColorAttr ink, face, lit, dim, shade;
     ww::LineEdit typed;                       // the field with the focus
+    bool quiet = false;                       // `focus none`: nothing has it until somebody chooses
     int focus = -1, top = 0, burst = 0;
     double lastRun = 0;
 
@@ -243,7 +420,7 @@ private:
         if (yes) g_let.write(name, mark(app.source));
         else { app.can = ww::Scopes(app.can.has(ww::Scope::Desk) ? "desk" : ""); }
     }
-    std::string wants() const {
+    std::string wish() const {
         const bool n = app.can.has(ww::Scope::Note), s = app.can.has(ww::Scope::Sound);
         return std::string(s ? "be heard" : "") + (n && s ? " and " : "") + (n ? "leave words" : "");
     }
@@ -266,13 +443,14 @@ private:
         for (int m : {76, 83}) { n.midi = m; n.vel = 60; n.durMs = 500; voice.at(at, n, app.title, "ring"); at += 260; }
     }
 
-    static bool holds(const Item& i) { return i.kind == Item::Button || i.kind == Item::Field || i.kind == Item::Check || i.kind == Item::Show; }
-    bool typing() const { return focus >= 0 && app.items[(size_t)focus].kind == Item::Field; }
+    bool plays(int i) const { return app.shown(i) && app.maps.at(app.items[(size_t)i].name).thing("@") >= 0; }
+    bool typing() const { return focus >= 0 && (app.items[(size_t)focus].kind == Item::Field || app.items[(size_t)focus].kind == Item::Page); }
     void step(int way) {
         const int n = (int)app.items.size();
         for (int k = 0, i = focus < 0 && way < 0 ? 0 : focus; k < n; ++k) {
             i = (i + way + n) % n;
-            if (holds(app.items[(size_t)i])) { focus = i; break; }
+            const Item& it = app.items[(size_t)i];
+            if (it.holds() && app.shown(i) && (it.kind != Item::Place || plays(i))) { focus = i; break; }
         }
         if (typing()) typed.put(app.values[app.items[(size_t)focus].name].text());
     }
@@ -286,7 +464,21 @@ private:
         const bool enter = k.keyCode == kbEnter, space = k.charScan.charCode == ' ';
         if (it.kind == Item::Button) { if (!enter && !space) return false; go(it.act); return true; }
         if (it.kind == Item::Check) { if (!enter && !space) return false; flip(it); return true; }
-        if (it.kind == Item::Show) {
+        if (it.kind == Item::Place) {
+            const int dx = k.keyCode == kbLeft ? -1 : k.keyCode == kbRight ? 1 : 0, dy = k.keyCode == kbUp ? -1 : k.keyCode == kbDown ? 1 : 0;
+            return (dx || dy) && app.walk(it.name, dx, dy);
+        }
+        if (it.kind == Item::Menu) { if (!enter && !space && k.keyCode != kbDown) return false; open = focus; line = 0; return true; }
+        if (it.kind == Item::Tabs || it.kind == Item::Choice) {
+            const bool tabs = it.kind == Item::Tabs;
+            const int way = k.keyCode == (tabs ? kbLeft : kbUp) ? -1 : k.keyCode == (tabs ? kbRight : kbDown) ? 1 : 0, n = (int)it.options.size();
+            if (!way) return false;
+            int at = 0;
+            for (int i = 0; i < n; ++i) if (it.options[(size_t)i] == app.values[it.name].text()) at = i;
+            said(app.pressed(focus, it.options[(size_t)((at + way + n) % n)]));
+            return true;
+        }
+        if (it.kind == Item::Show || it.kind == Item::Table) {
             auto& l = app.lists[it.name];
             const int n = (int)l.items.size();
             if (!n) return false;
@@ -298,6 +490,24 @@ private:
             else return false;
             return true;
         }
+        if (it.kind == Item::Page) {
+            typed.most = 1900;
+            const auto rows = pageRows(typed.text, std::max(1, pageWide));
+            if (k.keyCode == kbUp || k.keyCode == kbDown) {   // a row up or down, as far along as it was
+                int r = rowOf(rows, typed.caret);
+                const int along = typed.caret - rows[(size_t)r].first;
+                r = std::max(0, std::min((int)rows.size() - 1, r + (k.keyCode == kbUp ? -1 : 1)));
+                typed.caret = rows[(size_t)r].first + std::min(along, rows[(size_t)r].second);
+                while (typed.caret > 0 && typed.caret < (int)typed.text.size() && ((unsigned char)typed.text[(size_t)typed.caret] & 0xC0) == 0x80) --typed.caret;
+                return true;
+            }
+            if (enter) { typed.text.insert((size_t)typed.caret, "\n"); ++typed.caret; }
+            else if (!typed.key(k)) return false;
+            app.values[it.name] = deskapp::Value(typed.text);
+            app.changed = true;
+            return true;
+        }
+        typed.most = 500;
         if (enter) { if (it.act.empty()) step(1); else { go(it.act); typed.put(app.values[it.name].text()); } return true; }
         if (!typed.key(k)) return false;
         app.values[it.name] = deskapp::Value(typed.text);
@@ -305,38 +515,265 @@ private:
         return true;
     }
 
+    int pageWide = 40;
+    // The rows of a page: where each starts in the text and how many bytes it has.
+    static std::vector<std::pair<int, int>> pageRows(const std::string& t, int width) {
+        std::vector<std::pair<int, int>> out;
+        for (size_t p = 0;;) {
+            const size_t e = std::min(t.find('\n', p), t.size());
+            while (wide(t.substr(p, e - p)) > width) {        // the last blank that fits, or a cut word
+                size_t cut = p, blank = 0;
+                for (int w = 0; cut < e;) { size_t n = 1; while (cut + n < e && ((unsigned char)t[cut + n] & 0xC0) == 0x80) ++n; w += wide(t.substr(cut, n)); if (w > width) break; if (t[cut] == ' ') blank = cut + 1; cut += n; }
+                if (blank > p) cut = blank;
+                if (cut == p) break;
+                out.push_back({(int)p, (int)(cut - p)});
+                p = cut;
+            }
+            out.push_back({(int)p, (int)(e - p)});
+            if (e >= t.size()) return out;
+            p = e + 1;
+        }
+    }
+    static int rowOf(const std::vector<std::pair<int, int>>& rows, int caret) { int r = 0; for (size_t i = 0; i < rows.size(); ++i) if (rows[i].first <= caret) r = (int)i; return r; }
+
+    bool inMenu(const KeyDownEvent& k) {
+        std::vector<int> lines, menus;
+        for (size_t i = 0; i < app.items.size(); ++i) { if (app.items[i].up == open) lines.push_back((int)i); if (app.items[i].kind == Item::Menu) menus.push_back((int)i); }
+        const int n = (int)lines.size(), m = (int)menus.size();
+        if (k.keyCode == kbEsc || !n) open = -1;
+        else if (k.keyCode == kbUp) line = (line + n - 1) % n;
+        else if (k.keyCode == kbDown) line = (line + 1) % n;
+        else if (k.keyCode == kbLeft || k.keyCode == kbRight) { for (int i = 0; i < m; ++i) if (menus[(size_t)i] == open) { open = focus = menus[(size_t)((i + (k.keyCode == kbLeft ? m - 1 : 1)) % m)]; break; } line = 0; }
+        else if (k.keyCode == kbEnter || k.charScan.charCode == ' ') { const int i = lines[(size_t)std::min(line, n - 1)]; open = -1; go(std::string(app.items[(size_t)i].act)); }
+        return true;
+    }
+    // The lines of the open menu, one after the other.
+    void dropped(const std::function<void(int x, int y, int w, int item, const std::string& text, bool on)>& f) {
+        int x = 0, y = 0, w = 8, k = 0;
+        for (const auto& s : spots) if (s.item == open) { x = s.x; y = s.y - top + 1; }
+        for (const auto& i : app.items) if (i.up == open) w = std::max(w, wide(app.fill(i.text)) + 3);
+        x = std::max(0, std::min(x, size.x - w));
+        for (size_t i = 0; i < app.items.size(); ++i) if (app.items[i].up == open) { f(x, y + k, w, (int)i, app.fill(app.items[i].text), k == line); ++k; }
+    }
+
     // ---- where everything is, from the top down; returns how tall it is
-    int place(int width, int room) {
+    int layout(int width, int room) {
+        app.fresh();
+        if (!app.wanted.empty()) {
+            for (size_t i = 0; i < app.items.size(); ++i) if (app.items[i].name == app.wanted && app.items[i].holds() && app.shown((int)i)) focus = (int)i;
+            if ((quiet = app.wanted == "none")) focus = -1;
+            app.wanted.clear();
+        }
         spots.clear();
-        int x = 1, y = 0;
-        bool row = false;                     // buttons side by side
-        const int inner = std::max(1, width - 2);
+        later.clear();
+        int up = 0, down = 0;                 // rows the bars take
+        int x = 1;
         for (size_t i = 0; i < app.items.size(); ++i) {
             const Item& it = app.items[i];
+            if (it.up >= 0) continue;
+            if (it.kind == Item::Head) spots.push_back({(int)i, 0, up++, width, 1, {}});
+        }
+        for (size_t i = 0; i < app.items.size(); ++i) if (app.items[i].kind == Item::Menu) {
+            const int w = wide(app.fill(app.items[i].text)) + 2;
+            spots.push_back({(int)i, x, up, w, 1, {}});
+            x += w;
+        }
+        if (x > 1) ++up;
+        for (const auto& i : app.items) down += i.kind == Item::Foot && i.up < 0;
+        const std::vector<int> kids = within(-1);
+        const int pad = width > 20 ? 1 : 0;
+        const Frame all{pad, up, std::max(1, width - 2 * pad), std::max(0, room - up - down)};
+        int tall = up + flow(kids, all.x, all.y, all.w, all.h, all, {}) + down;
+        for (size_t n = 0; n < later.size(); ++n) {           // what is placed, over the rest; it may hold more of the kind
+            const auto [i, f, page] = later[n];
+            const Item& it = app.items[(size_t)i];
+            int w = it.pw ? it.pw : it.middle ? std::min(f.w, it.kind == Item::Text ? wide(app.fill(it.text)) : 44) : it.kind == Item::Text ? wide(app.fill(it.text)) : it.kind == Item::Button ? wide(app.fill(it.text)) + 4 : it.kind == Item::Place ? app.maps[it.name].w : it.kind == Item::Art ? artWide(i) : f.w - it.px;
+            w = std::max(1, std::min(w, f.w));
+            int h = it.ph ? it.ph : measure(i, w), px = it.px, py = it.py;
+            if (it.middle) { px = (f.w - w) / 2; py = std::max(0, ((room ? f.h : 14) - h) / 2); }
+            else { if (px < 0) px += f.w - w + 1; if (py < 0) py += f.h - h + 1; }
+            settleAt(i, f.x + px, f.y + py, w, h, f, page);
+            if (f.y == all.y) tall = std::max(tall, up + py + h + down);
+        }
+        int foot = std::max(tall, room) - down;
+        for (size_t i = 0; i < app.items.size(); ++i) if (app.items[i].kind == Item::Foot && app.items[i].up < 0) spots.push_back({(int)i, 0, foot++, width, 1, {}});
+        return tall;
+    }
+    struct Later { int item; Frame f; deskapp::Ink page; };
+    std::vector<Later> later;
+
+    std::vector<int> within(int block) {      // what is to be seen in it; an If gives its own things to the block it is in
+        std::vector<int> out;
+        for (int i = block + 1; i < (int)app.items.size(); ++i) {
+            const Item& it = app.items[(size_t)i];
+            if (it.up != block || it.kind == Item::Menu || ((it.kind == Item::Head || it.kind == Item::Foot) && block < 0)) continue;
+            if (it.kind != Item::If) { out.push_back(i); continue; }
+            if (!app.eval(it.a).yes()) continue;
+            for (int k : within(i)) out.push_back(k);
+        }
+        return out;
+    }
+    int artWide(int i) const { int w = 1; std::istringstream in(app.fill(app.items[(size_t)i].text)); for (std::string l; std::getline(in, l);) w = std::max(w, wide(l)); return w; }
+    static bool gives(const Item& it) { return it.kind == Item::Show || it.kind == Item::Table || it.kind == Item::Feed || it.kind == Item::Page; }
+    bool grows(int i) {                       // it can use more rows than it needs
+        const Item& it = app.items[(size_t)i];
+        if (gives(it)) return true;
+        if ((it.kind != Item::Row && it.kind != Item::Box) || it.snug) return false;
+        for (int k : within(i)) if (grows(k)) return true;
+        return false;
+    }
+    bool boxed(int i) { const Item& it = app.items[(size_t)i]; if (it.kind == Item::Box) return !it.snug; if (it.kind == Item::Row) for (int k : within(i)) if (boxed(k)) return true; return false; }
+
+    // Buttons in a row have equal shares while their words fit; then they stand as they do anywhere.
+    bool crowded(int i, const std::vector<int>& kids, int w) {
+        if (kids.empty() || !app.items[(size_t)i].widths.empty()) return false;
+        int most = 0;
+        for (int k : kids) { if (app.items[(size_t)k].kind != Item::Button) return false; most = std::max(most, wide(app.fill(app.items[(size_t)k].text))); }
+        return (w - (int)kids.size() + 1) / (int)kids.size() < most + 4;
+    }
+    std::vector<int> shares(int i, const std::vector<int>& kids, int w) {     // how wide each thing in a row is
+        const Item& row = app.items[(size_t)i];
+        std::vector<int> out(kids.size(), 0);
+        bool buttons = true;
+        for (int k : kids) buttons = buttons && app.items[(size_t)k].kind == Item::Button;
+        int left = w - (int)std::max((size_t)1, kids.size()) + 1, open = 0;
+        for (size_t k = 0; k < kids.size(); ++k) {
+            const Item& it = app.items[(size_t)kids[k]];
+            if (k < row.widths.size()) out[k] = row.widths[k];
+            else if (row.widths.empty() && !buttons && it.kind == Item::Button) out[k] = wide(app.fill(it.text)) + 5;
+            left -= out[k];
+            open += !out[k];
+        }
+        for (size_t k = 0; k < kids.size(); ++k) if (!out[k]) { out[k] = std::max(1, left / std::max(1, open)); left -= out[k]; --open; }
+        return out;
+    }
+    int measure(int i, int w) {
+        const Item& it = app.items[(size_t)i];
+        switch (it.kind) {
+            case Item::Text: { const std::string t = app.fill(it.text); return wide(t) <= w ? 1 : (int)wrap(t, w).size(); }
+            case Item::Button: return 2;
+            case Item::Head: case Item::Foot: return 1;
+            case Item::Row: { int h = 0; const auto kids = within(i); if (crowded(i, kids, w)) return tall(kids, w); const auto ws = shares(i, kids, w); for (size_t k = 0; k < kids.size(); ++k) if (!app.items[(size_t)kids[k]].placed) h = std::max(h, measure(kids[k], ws[k])); return h; }
+            case Item::Box: return 2 + tall(within(i), std::max(1, w - 4));
+            default: return it.rows;
+        }
+    }
+    int tall(const std::vector<int>& kids, int w) { std::vector<Spot> none; none.swap(spots); std::vector<Later> no; no.swap(later); const int h = flow(kids, 0, 0, w, 0, {}, {}); none.swap(spots); no.swap(later); return h; }
+
+    // One under the other; buttons stand side by side.
+    int flow(const std::vector<int>& kids, int x0, int y0, int w, int room, const Frame& f, deskapp::Ink page) {
+        const bool try_ = room > 0;
+        int extra = 0, taker = -1;
+        if (try_) {
+            extra = room - tall(kids, w);
+            if (extra > 0) {
+                for (int k : kids) if (taker < 0 && !app.items[(size_t)k].placed && grows(k)) taker = k;
+                for (int k : kids) if (!app.items[(size_t)k].placed && taker < 0 && boxed(k)) taker = k;
+            }
+        }
+        int x = 0, y = 0;
+        bool row = false;
+        for (int i : kids) {
+            const Item& it = app.items[(size_t)i];
+            if (it.placed) { later.push_back({i, f, page}); continue; }
             if (it.kind == Item::Button) {
-                const int w = std::min(inner, wide(app.fill(it.text)) + 4);
-                if (row && x + w > width - 1) { y += 2; x = 1; }
-                spots.push_back({(int)i, x, y, w, 2});
-                x += w + 2;
+                const int bw = std::min(w, wide(app.fill(it.text)) + 4);
+                if (row && x + bw > w) { y += 2; x = 0; }
+                spots.push_back({i, x0 + x, y0 + y, bw, 2, page});
+                x += bw + 2;
                 row = true;
                 continue;
             }
-            if (row) { y += 2; x = 1; row = false; }
-            int h = it.rows;
-            if (it.kind == Item::Text) h = (int)wrap(app.fill(it.text), inner).size();
-            spots.push_back({(int)i, 1, y, inner, h});
+            if (row) { y += 2; x = 0; row = false; }
+            const int h = measure(i, w) + (i == taker ? extra : 0);
+            settleAt(i, x0, y0 + y, w, h, f, page);
             y += h;
         }
-        if (row) y += 2;
-        // A window taller than the app gives the room to its first list.
-        if (room > y) for (size_t i = 0; i < spots.size(); ++i) if (app.items[(size_t)spots[i].item].kind == Item::Show) {
-            const int more = room - y;
-            spots[i].h += more;
-            for (size_t k = i + 1; k < spots.size(); ++k) spots[k].y += more;
-            y = room;
-            break;
+        return y + (row ? 2 : 0);
+    }
+    void settleAt(int i, int x, int y, int w, int h, const Frame& f, deskapp::Ink page) {
+        const Item& it = app.items[(size_t)i];
+        if (it.kind == Item::Row) {
+            const auto kids = within(i);
+            if (crowded(i, kids, w)) { flow(kids, x, y, w, 0, f, page); return; }
+            const auto ws = shares(i, kids, w);
+            for (size_t k = 0; k < kids.size(); ++k) {
+                if (app.items[(size_t)kids[k]].placed) { later.push_back({kids[k], f, page}); continue; }
+                const Item& kid = app.items[(size_t)kids[k]];
+                settleAt(kids[k], x, y, kid.kind == Item::Button ? std::max(1, ws[k] - 1) : ws[k], kid.kind == Item::Button ? 2 : kid.kind == Item::Box || grows(kids[k]) ? h : measure(kids[k], ws[k]), f, page);
+                x += ws[k] + 1;
+            }
+            return;
         }
-        return y;
+        spots.push_back({i, x, y, w, h, page});
+        if (it.kind != Item::Box) return;
+        const deskapp::Ink own = boxInk(it, page);
+        const Frame in{x + 2, y + 1, std::max(1, w - 4), std::max(0, h - 2)};
+        flow(within(i), in.x, in.y, in.w, in.h, in, own);
+    }
+    deskapp::Ink boxInk(const Item& it, deskapp::Ink page) const {
+        deskapp::Ink own = it.colour;
+        if (own.ink < 0 && own.paper < 0 && it.placed && app.coloured) return app.scheme.pop;
+        if (own.paper < 0) own.paper = page.paper;
+        if (own.ink < 0) own.ink = it.colour.paper >= 0 ? (it.colour.paper == 7 || it.colour.paper == 14 || it.colour.paper == 15 || (it.colour.paper >= 9 && it.colour.paper <= 11) || it.colour.paper == 3 ? 0 : 15) : page.ink;
+        return own;
+    }
+    static TColorBIOS readable(TColorAttr a) {               // an ink that shows on that paper
+        const auto p = a.getBackground();
+        const int n = p.isBIOS() ? (int)(uchar)p.asBIOS() : 0;
+        return TColorBIOS(n == 3 || n == 7 || n >= 9 ? 0 : 14);
+    }
+    static double bright(TColor c) {
+        static const double of[] = {0, .018, .29, .31, .072, .09, .15, .40, .09, .12, .75, .80, .26, .34, .93, 1};
+        return c.isBIOS() ? of[(uchar)c.asBIOS() & 15] : 0;
+    }
+    static TColorAttr shows(TColorAttr a) {                   // the same, unless its words would sink into their ground
+        const auto i = a.getForeground(), p = a.getBackground();
+        if (!i.isBIOS() || !p.isBIOS()) return a;
+        const double x = bright(i) + .05, y = bright(p) + .05;
+        if (std::max(x, y) / std::min(x, y) < 1.7) a.setForeground(readable(a));
+        return a;
+    }
+    static TColorAttr both(deskapp::Ink i) { return TColorAttr(TColorBIOS(i.ink & 15), TColorBIOS(i.paper & 15)); }
+    static TColorAttr over(TColorAttr a, deskapp::Ink i) {
+        if (i.ink >= 0) a.setForeground(TColorBIOS(i.ink & 15));
+        if (i.paper >= 0) a.setBackground(TColorBIOS(i.paper & 15));
+        return a;
+    }
+    TColorAttr tinted(TColorAttr a, const std::string& line) const { for (const auto& t : app.tints) if (line.find(t.first) != std::string::npos) return over(a, t.second); return a; }
+    TColorAttr behind(TColorAttr a, bool through, int x, int y) const {      // on what is there already
+        if (through && x >= 0 && y >= 0 && x < size.x && y < size.y) { const TColorAttr was = cells[(size_t)y * size.x + x].attribute; a.setBackground(was.getBackground()); }
+        return a;
+    }
+    TColorAttr barAttr() const { return app.coloured ? both(app.scheme.bar) : face; }
+    TColorAttr pickAttr() const { return app.coloured ? both(app.scheme.pick) : lit; }
+    void fillRect(int x, int y, int w, int h, TColorAttr a) { for (int r = 0; r < h; ++r) put(x, y + r, w, std::string((size_t)std::max(0, w), ' '), a); }
+    void frame(int x, int y, int w, int h, const std::string& title, TColorAttr edge, TColorAttr in, bool twice) {
+        static const char* const one[] = {"\xE2\x94\x8C", "\xE2\x94\x80", "\xE2\x94\x90", "\xE2\x94\x82", "\xE2\x94\x94", "\xE2\x94\x98"};
+        static const char* const two[] = {"\xE2\x95\x94", "\xE2\x95\x90", "\xE2\x95\x97", "\xE2\x95\x91", "\xE2\x95\x9A", "\xE2\x95\x9D"};
+        const char* const* c = twice ? two : one;
+        fillRect(x, y, w, h, in);
+        for (int k = 1; k < w - 1; ++k) { put(x + k, y, 1, c[1], edge); put(x + k, y + h - 1, 1, c[1], edge); }
+        for (int k = 1; k < h - 1; ++k) { put(x, y + k, 1, c[3], edge); put(x + w - 1, y + k, 1, c[3], edge); }
+        put(x, y, 1, c[0], edge); put(x + w - 1, y, 1, c[2], edge); put(x, y + h - 1, 1, c[4], edge); put(x + w - 1, y + h - 1, 1, c[5], edge);
+        if (!title.empty()) put(x + 2, y, w - 4, " " + title + " ", edge);
+    }
+    void shadow(int x, int y, int w, int h) {
+        for (int r = 1; r <= h; ++r) for (int k = r == h ? 2 : w; k < w + 2; ++k) {
+            const int cx = x + k, cy = y + r;
+            if (cx < 0 || cy < 0 || cx >= size.x || cy >= size.y) continue;
+            cells[(size_t)cy * size.x + cx].attribute = TColorAttr(TColorBIOS(8), TColorBIOS(0));
+        }
+    }
+    void pop(const std::string& words) {      // what `say` said, over everything
+        const int w = std::min(size.x - 2, std::max(18, std::min(46, wide(words) + 6)));
+        const auto lines = wrap(words, std::max(1, w - 4));
+        const int h = (int)lines.size() + 4, x = (size.x - w) / 2, y = std::max(0, (size.y - h) / 2);
+        const TColorAttr a = app.coloured ? both(app.scheme.pop) : face;
+        shadow(x, y, w, h);
+        frame(x, y, w, h, "", a, a, true);
+        int k = 0;
+        for (const auto& l : lines) put(x + (w - wide(l)) / 2, y + 2 + k++, w, l, a);
     }
     static std::vector<std::string> wrap(const std::string& text, int width) {
         std::vector<std::string> out(1);
@@ -347,9 +784,12 @@ private:
         }
         return out;
     }
+    // Its chosen line is used somewhere, so it stays marked when the window is busy elsewhere.
+    bool chosen(const Item& it) const { return !it.act.empty() || app.source.find("chosen(" + it.name) != std::string::npos || app.source.find("at(" + it.name) != std::string::npos; }
     static int from(const deskapp::List& l, int rows) { return std::max(0, std::min(l.at - rows + 1, (int)l.items.size() - rows)); }
 
-    void put(int x, int y, int most, const std::string& s, TColorAttr a) {
+    void put(int x, int y, int most, std::string s, TColorAttr a) {
+        for (char& c : s) if (c == '\x01') c = '"';           // it was \" in the text of the app
         if (y < 0 || y >= size.y || x < 0 || x >= size.x || most <= 0) return;
         TText::drawStr(TSpan<TScreenCell>(&cells[(size_t)y * size.x + x], (size_t)std::min(most, size.x - x)), 0, s, 0, a);
     }
@@ -359,15 +799,119 @@ private:
         const bool here = s.item == focus && (state & sfFocused);
         const int y = s.y - top;
         const std::string t = app.fill(it.text);
+        const bool field = it.kind == Item::Field;            // its colour is of the part that is typed in
+        const TColorAttr ink = field ? over(this->ink, s.page) : over(over(this->ink, s.page), it.colour), lit = over(over(this->lit, s.page), it.colour), dim = over(over(this->dim, s.page), it.colour);
+        const TColorAttr face = shows(it.colour.paper >= 0 || it.colour.ink >= 0 ? over(this->face, it.colour) : this->face);
+        const TColorAttr shade = over(this->shade, {s.page.paper == 0 ? 8 : -1, s.page.paper});
+        if (it.colour.paper >= 0 && !field && it.kind != Item::Gap && it.kind != Item::Page && it.kind != Item::Menu && it.kind != Item::Button && it.kind != Item::Box && it.kind != Item::Place) {
+            const int w = it.kind == Item::Art && it.centred ? std::min(s.w, artWide(s.item)) : s.w;
+            fillRect(s.x + (s.w - w) / 2, y, w, s.h, ink);
+        }
         switch (it.kind) {
-            case Item::Text: { int k = 0; for (const auto& l : wrap(t, s.w)) put(s.x, y + k++, s.w, l, ink); break; }
+            case Item::Text: {
+                int k = 0;
+                std::vector<std::string> lines{t};
+                if (wide(t) > s.w) lines = wrap(t, s.w);
+                for (const auto& l : lines) put(s.x + (it.centred ? std::max(0, (s.w - wide(l)) / 2) : 0), y + k++, s.w, l, ink);
+                break;
+            }
+            case Item::Row: case Item::If: case Item::Entry: break;
+            case Item::Head: case Item::Foot: {
+                const TColorAttr a = over(barAttr(), it.colour);
+                fillRect(s.x, y, s.w, 1, a);
+                put(s.x + (it.kind == Item::Head ? std::max(1, (s.w - wide(t)) / 2) : 1), y, s.w - 1, t, a);
+                break;
+            }
+            case Item::Menu: {
+                const TColorAttr a = over(barAttr(), it.colour);
+                if (s.x == 1) fillRect(0, y, size.x, 1, a);
+                put(s.x, y, s.w, " " + t + " ", s.item == open || here ? pickAttr() : a);
+                break;
+            }
+            case Item::Box: {
+                const deskapp::Ink own = boxInk(it, s.page);
+                const TColorAttr in = over(this->ink, own), edge = over(own.ink >= 0 ? in : over(this->lit, own), {it.edge, -1});
+                if (it.placed) shadow(s.x, y, s.w, s.h);
+                frame(s.x, y, s.w, s.h, t, edge, in, it.placed);
+                break;
+            }
+            case Item::Tabs: {
+                int x = s.x;
+                for (const auto& o : it.options) {
+                    const std::string w = " " + app.fill(o) + " ";
+                    const bool on = app.values[it.name].text() == o;
+                    put(x, y, s.x + s.w - x, w, on ? (here ? pickAttr() : this->face) : ink);
+                    x += wide(w) + 1;
+                }
+                break;
+            }
+            case Item::Choice: {
+                int k = 0;
+                for (const auto& o : it.options) { const bool on = app.values[it.name].text() == o; put(s.x, y + k++, s.w, std::string(on ? "(\xE2\x97\x8F) " : "( ) ") + app.fill(o), on && here ? lit : ink); }
+                break;
+            }
+            case Item::Table: table(s, it, y, here, ink, lit); break;
+            case Item::Feed: {                                // the last that was said, wrapped, at the foot of it
+                std::vector<std::string> lines;
+                std::vector<TColorAttr> inks;
+                for (const auto& l : app.lists[it.name].items) for (const auto& w : wrap(l, s.w)) { lines.push_back(w); inks.push_back(tinted(ink, l)); }
+                const int n = std::min(s.h, (int)lines.size());
+                for (int k = 0; k < n; ++k) put(s.x, y + k, s.w, lines[lines.size() - (size_t)n + (size_t)k], inks[lines.size() - (size_t)n + (size_t)k]);
+                break;
+            }
+            case Item::Chart: {
+                const auto& l = app.lists[it.name].items;
+                double most = 1e-9;
+                const int n = std::min((int)l.size(), s.w), first = (int)l.size() - n;
+                for (int k = 0; k < n; ++k) most = std::max(most, std::strtod(l[(size_t)(first + k)].c_str(), nullptr));
+                static const char* const eighth[] = {" ", "\xE2\x96\x81", "\xE2\x96\x82", "\xE2\x96\x83", "\xE2\x96\x84", "\xE2\x96\x85", "\xE2\x96\x86", "\xE2\x96\x87", "\xE2\x96\x88"};
+                for (int k = 0; k < n; ++k) {
+                    const int e = (int)(std::max(0.0, std::strtod(l[(size_t)(first + k)].c_str(), nullptr)) / most * s.h * 8 + 0.5);
+                    for (int r = 0; r < s.h; ++r) put(s.x + s.w - n + k, y + s.h - 1 - r, 1, eighth[std::max(0, std::min(8, e - r * 8))], lit);
+                }
+                break;
+            }
+            case Item::Place: place(s, it, y, ink); break;
             case Item::Line: for (int x = 0; x < s.w; ++x) put(s.x + x, y, 1, "\xE2\x94\x80", dim); break;
             case Item::Gap: break;
-            case Item::Art: { std::istringstream in(t); int k = 0; for (std::string l; std::getline(in, l);) put(s.x, y + k++, s.w, l, ink); break; }
-            case Item::Big: big(s, y, t); break;
+            case Item::Art: {
+                std::istringstream in(t);
+                int k = 0;
+                const int off = it.centred ? std::max(0, (s.w - artWide(s.item)) / 2) : 0;
+                for (std::string l; std::getline(in, l); ++k) {
+                    if (!it.placed) put(s.x + off, y + k, s.w - off, l, ink);
+                    if (it.dyes.empty() && !it.placed) continue;
+                    int x = off;
+                    for (size_t i = 0; i < l.size() && x < s.w;) {        // letter by letter: a placed drawing lets what is under its blanks show
+                        size_t n = 1;
+                        while (i + n < l.size() && ((unsigned char)l[i + n] & 0xC0) == 0x80) ++n;
+                        const std::string c = l.substr(i, n);
+                        const auto d = it.dyes.find(c);
+                        if (d != it.dyes.end() || (it.placed && (c != " " || it.colour.paper >= 0))) put(s.x + x, y + k, s.w - x, c, behind(d != it.dyes.end() ? over(ink, d->second) : ink, it.placed && it.colour.paper < 0 && (d == it.dyes.end() || d->second.paper < 0), s.x + x, y + k));
+                        x += std::max(0, wide(c));
+                        i += n;
+                    }
+                }
+                break;
+            }
+            case Item::Ticker: {                              // it goes by from right to left, for ever
+                fillRect(s.x, y, s.w, 1, ink);
+                const std::string line = t + "   \xC2\xB7   ";
+                const int w = std::max(1, wide(line)), off = (int)std::fmod(nowS() * 7, w);
+                int x = -off;
+                while (x < s.w) for (size_t i = 0; i < line.size() && x < s.w;) {
+                    size_t n = 1;
+                    while (i + n < line.size() && ((unsigned char)line[i + n] & 0xC0) == 0x80) ++n;
+                    if (x >= 0) put(s.x + x, y, s.w - x, line.substr(i, n), ink);
+                    x += std::max(0, wide(line.substr(i, n)));
+                    i += n;
+                }
+                break;
+            }
+            case Item::Big: big(s, y, t, lit); break;
             case Item::Button: {
                 put(s.x, y, s.w, (here ? "\xE2\x96\xBA " : "  ") + t + std::string(20, ' '), here ? lit : face);
-                if (here) { for (int x = 0; x < s.w; ++x) if (y >= 0 && y < size.y) { auto& c = cells[(size_t)y * size.x + s.x + x]; TColorAttr a = face; a.setForeground(ink.getBackground()); c.attribute = a; } }
+                if (here) { for (int x = 0; x < s.w; ++x) if (y >= 0 && y < size.y) { auto& c = cells[(size_t)y * size.x + s.x + x]; TColorAttr a = face; a.setForeground(app.coloured ? TColor(readable(face)) : ink.getBackground()); c.attribute = a; } }
                 put(s.x + s.w, y, 1, "\xE2\x96\x84", shade);
                 for (int x = 1; x <= s.w; ++x) put(s.x + x, y + 1, 1, "\xE2\x96\x80", shade);
                 break;
@@ -386,17 +930,36 @@ private:
                 ww::LineEdit line;
                 line.put(app.values[it.name].text());
                 if (here && typed.text == line.text) line.caret = typed.caret;
-                line.draw(&cells[(size_t)y * size.x + s.x + wide(label)], s.w - wide(label), face, lit, here);
+                const int fx = s.x + wide(label), fw = std::min(s.w - wide(label), size.x - fx);
+                const TColorAttr box = over(app.coloured ? both(app.scheme.field) : this->face, it.colour);
+                TColorAttr caret = box; caret.setForeground(box.getBackground()); caret.setBackground(box.getForeground());
+                if (fw > 1 && fx >= 0) line.draw(&cells[(size_t)y * size.x + fx], fw, box, app.coloured ? caret : this->lit, here);
+                break;
+            }
+            case Item::Page: {
+                const TColorAttr a = over(app.coloured ? both(app.scheme.field) : this->face, it.colour);
+                fillRect(s.x, y, s.w, s.h, a);
+                const std::string v = app.values[it.name].text();
+                const int w = std::max(1, s.w - 2);
+                const auto rows = pageRows(v, w);
+                if (here) pageWide = w;
+                const int caret = here && typed.text == v ? typed.caret : (int)v.size(), at = here ? rowOf(rows, caret) : 0, first = std::max(0, at - s.h + 1);
+                for (int k = 0; k < s.h && first + k < (int)rows.size(); ++k) put(s.x + 1, y + k, w, v.substr((size_t)rows[(size_t)(first + k)].first, (size_t)rows[(size_t)(first + k)].second), a);
+                if (here) {
+                    const int cx = s.x + 1 + wide(v.substr((size_t)rows[(size_t)at].first, (size_t)std::max(0, caret - rows[(size_t)at].first))), cy = y + at - first;
+                    if (cx >= 0 && cx < size.x && cy >= 0 && cy < size.y) { TColorAttr c = a; c.setForeground(a.getBackground()); c.setBackground(a.getForeground()); cells[(size_t)cy * size.x + cx].attribute = c; }
+                }
                 break;
             }
             case Item::Show: {
                 const auto& l = app.lists[it.name];
+                const TColorAttr face = app.coloured ? pickAttr() : this->face;
                 const int first = from(l, s.h);
                 for (int k = 0; k < s.h && first + k < (int)l.items.size(); ++k) {
                     const size_t n = (size_t)(first + k);
-                    const bool on = here && l.at == (int)n;
+                    const bool on = l.at == (int)n && (here || (app.coloured && chosen(it)));
                     if (on) put(s.x, y + k, s.w, std::string(s.w, ' '), face);
-                    put(s.x, y + k, s.w, std::string(l.ticked[n] ? " \xE2\x88\x9A " : " \xC2\xB7 ") + l.items[n], on ? face : l.ticked[n] ? dim : ink);
+                    put(s.x, y + k, s.w, std::string(l.ticked[n] ? " \xE2\x88\x9A " : " \xC2\xB7 ") + trimmed(l.items[n].substr(0, l.items[n].find(" | "))), on ? face : l.ticked[n] ? dim : tinted(ink, l.items[n]));
                 }
                 if (l.items.empty()) put(s.x, y, s.w, " nothing yet", dim);
                 break;
@@ -404,25 +967,108 @@ private:
         }
     }
 
-    void big(const Spot& s, int y, const std::string& t) {
-        bool known = (int)t.size() * 4 - 1 <= s.w;
+    void table(const Spot& s, const Item& it, int y, bool here, TColorAttr ink, TColorAttr lit) {
+        const auto& l = app.lists[it.name];
+        const size_t n = it.options.size();
+        std::vector<std::vector<std::string>> rows;
+        for (const auto& i : l.items) { std::vector<std::string> c; std::istringstream in(i); for (std::string p; std::getline(in, p, '|');) c.push_back(trimmed(p)); c.resize(n); rows.push_back(c); }
+        std::vector<int> w(n), number(n, 1);
+        int sum = 0;
+        for (size_t k = 0; k < n; ++k) {
+            w[k] = wide(it.options[k]);
+            for (const auto& r : rows) { w[k] = std::max(w[k], wide(r[k])); if (!r[k].empty() && !deskapp::Value(r[k]).numeric()) number[k] = 0; }
+            if (rows.empty()) number[k] = 0;
+            sum += w[k];
+        }
+        const int gap = n > 1 ? std::max(1, std::min(6, (s.w - sum - 2) / (int)(n - 1))) : 0;
+        const auto line = [&](int row, const std::vector<std::string>& c, TColorAttr a) {
+            int x = s.x + 1;
+            for (size_t k = 0; k < n; ++k) { const std::string t = app.fill(c[k]); put(x + (number[k] ? w[k] - wide(t) : 0), row, s.x + s.w - x, t, a); x += w[k] + gap; }
+        };
+        fillRect(s.x, y, s.w, 1, barAttr());
+        line(y, it.options, barAttr());
+        const int first = from(l, s.h - 1);
+        for (int k = 0; k < s.h - 1 && first + k < (int)rows.size(); ++k) {
+            const bool on = here && l.at == first + k;
+            if (on) fillRect(s.x, y + 1 + k, s.w, 1, pickAttr());
+            line(y + 1 + k, rows[(size_t)(first + k)], on ? pickAttr() : tinted(ink, l.items[(size_t)(first + k)]));
+        }
+        (void)lit;
+    }
+
+    void place(const Spot& s, const Item& it, int y, TColorAttr ink) {
+        const auto& m = app.maps[it.name];
+        const int me = m.thing("@");
+        const auto slide = [](int size, int room, int at) { return size <= room ? 0 : std::max(0, std::min(size - room, at - room / 2)); };
+        const int w = std::min(s.w, m.w), h = std::min(s.h, m.h), left = slide(m.w, w, me < 0 ? 0 : m.things[(size_t)me].x), over_ = slide(m.h, h, me < 0 ? 0 : m.things[(size_t)me].y), x0 = s.x + (s.w - w) / 2;
+        const auto one = [&](int x, int cy, const std::string& c, bool thing) {
+            if (x < left || x >= left + w || cy < over_ || cy >= over_ + h) return;
+            const auto& t = app.tile(c);
+            const TColorAttr ground = over(ink, app.tile(thing ? m.at(x, cy) : c).colour);
+            put(x0 + x - left, y + cy - over_, 1, t.glyph.empty() ? c : t.glyph, over(ground, t.colour));
+        };
+        for (int cy = 0; cy < m.h; ++cy) for (int x = 0; x < m.w; ++x) one(x, cy, m.at(x, cy), false);
+        for (const auto& g : m.signs) for (int k = 0; k < wide(g.words) && k < (int)g.words.size(); ++k) {
+            const int x = g.x + k;
+            if (!m.in(x, g.y) || x < left || x >= left + w || g.y < over_ || g.y >= over_ + h) continue;
+            put(x0 + x - left, y + g.y - over_, 1, g.words.substr((size_t)k, 1), over(ink, app.tile(m.at(x, g.y)).colour));
+        }
+        for (const auto& t : m.things) one(t.x, t.y, t.tile, true);
+        if (me >= 0) one(m.things[(size_t)me].x, m.things[(size_t)me].y, "@", true);
+    }
+
+    void big(const Spot& s, int y, std::string t, TColorAttr lit) {
+        const std::string plain = t;
+        for (size_t p; (p = t.find("\xC2\xB0")) != std::string::npos;) t.replace(p, 2, "^");        // degrees
+        int all = -1;
+        for (char c : t) all += largeWide(c) + 1;
+        const bool roomy = all <= s.w;                        // else M, N and W are as narrow as the others
+        if (!roomy) all = (int)t.size() * 4 - 1;
+        bool known = all <= s.w;
         for (char c : t) known = known && large(c);
-        if (!known) { put(s.x + std::max(0, (s.w - wide(t)) / 2), y + 1, s.w, t, lit); return; }
-        int x = s.x + (s.w - ((int)t.size() * 4 - 1)) / 2;
+        if (!known) { put(s.x + std::max(0, (s.w - wide(plain)) / 2), y + 1, s.w, plain, lit); return; }
+        int x = s.x + (s.w - all) / 2;
         for (char c : t) {
-            const char* g = large(c);
+            const char* g = large(c, roomy);
+            const int cells = roomy ? largeWide(c) : 3;
             for (int r = 0; r < 3; ++r)
-                for (int col = 0; col < 3; ++col) {
-                    const bool up = (g[r * 2] - '0') >> (2 - col) & 1, down = r < 2 && ((g[r * 2 + 1] - '0') >> (2 - col) & 1);
+                for (int col = 0, w = cells - 1; col <= w; ++col) {
+                    const bool up = (g[r * 2] - '0') >> (w - col) & 1, down = r < 2 && ((g[r * 2 + 1] - '0') >> (w - col) & 1);
                     if (up || down) put(x + col, y + r, 1, up && down ? "\xE2\x96\x88" : up ? "\xE2\x96\x80" : "\xE2\x96\x84", lit);
                 }
-            x += 4;
+            x += cells + 1;
         }
     }
 };
 
-class TAppWindow : public TTileWindow {
+class TAppWindow : public TTileWindow, public ww::AnyColour {
 public:
+    WW_COLOUR_PALETTE_OVERRIDE
+    // The frame is of the window's colours.
+    void dress() {
+        const auto& a = view->app;
+        if (a.coloured) ww::setWindowColour(this, {a.scheme.page.paper & 7, a.scheme.lit.ink});
+        else ww::forgetWindow(this);
+    }
+    void redress() {                          // when `colours {...}` came out different
+        const int now = view->app.coloured ? view->app.scheme.page.paper * 16 + view->app.scheme.lit.ink : -1;
+        if (grows) {                          // it has more to show than it had: the window follows, and stays so
+            const int need = std::min(TProgram::deskTop->size.y, view->tallest() + 2);
+            if (need > size.y) {
+                TRect b = getBounds();
+                b.b.y = b.a.y + need;
+                if (b.b.y > TProgram::deskTop->size.y) b.move(0, TProgram::deskTop->size.y - b.b.y);
+                changeBounds(b);
+                TProgram::deskTop->drawView();
+            }
+        }
+        if (now == worn) return;
+        worn = now;
+        dress();
+        ww::redrawDeep(this);
+    }
+    int worn = -1;
+    bool grows = false;                       // it has no HEIGHT of its own
     TAppWindow(const TRect& r, const std::string& name) : TWindowInit(&TWindow::initFrame), TTileWindow(r, "") { insert(view = new TAppView(inside(), name)); }
     void sizeLimits(TPoint& lo, TPoint& hi) override { TWindow::sizeLimits(lo, hi); lo = TPoint{16, 5}; }
     TAppView* view;
@@ -439,6 +1085,14 @@ std::string shelfApp() {                      // the shelf itself, as an app
            "field about Make : run new_app about=\"{about}\"; about = \"\"\n";
 }
 
+// The screens that come with the desk: the list of them, as an app, and one of them put on the shelf and opened. One
+// that is on the shelf already is opened as it is there, since somebody may have changed it.
+std::string screensApp() {
+    std::string names;
+    for (const auto& s : deskapp::screens()) names += (names.empty() ? " = \"" : ", \"") + std::string(s.first) + "\"";
+    return "app Screens\nabout The screens that come with this desk. Enter opens one.\nsize 34\ncolours yellow on brown\ncan desk\nlet list all" + names +
+           "\nhead {count(all)} SCREENS\nshow all 14 : run open_screen called=\"{chosen(all)}\"\nfoot Enter opens one\n";
+}
 std::string openText(TWwdosApp& app, const std::string& name, const std::string& text, const KV& kv) {
     const Params p(kv);
     TRect r;
@@ -446,11 +1100,14 @@ std::string openText(TWwdosApp& app, const std::string& name, const std::string&
     App look;
     const std::string err = look.parse(text);
     if (!err.empty()) return "err " + err;
+    if (look.whole) { look.width = std::min(160, TProgram::deskTop->size.x - 2); look.height = TProgram::deskTop->size.y; }
     auto* w = new TAppWindow(given ? r : TRect(0, 0, look.width + 2, 12), name);
     w->view->load(text);
+    w->dress();
     if (p.has("kept")) w->view->app.restore(p.str("kept"));
     w->setTitle(look.title);
     if (!given) {
+        if (const int more = w->view->wants(look.width); !look.whole && (!look.sized || more <= look.width + 8)) look.width = more;       // a drawing or map is seen whole
         const TPoint desk = TProgram::deskTop->size;
         const int h = std::min(desk.y, std::max(5, look.height ? look.height : w->view->needs(look.width) + 2));
         TRect box = ww::centred(TRect(0, 0, desk.x, desk.y), look.width + 2, h);
@@ -458,6 +1115,7 @@ std::string openText(TWwdosApp& app, const std::string& name, const std::string&
         box.move(std::min(k * 2, desk.x - box.b.x), std::min(k, desk.y - box.b.y));
         w->changeBounds(box);
     }
+    w->grows = !given && !look.height && !look.whole;
     w->view->id = ww::deskInsert(app, w);
     return "ok";
 }
@@ -470,6 +1128,23 @@ std::string open(TWwdosApp& app, const KV& kv) {
     std::string text;
     if (!g_apps.read(name, text)) return "err there is no app " + name + ": app_list has them, new_app about= makes one";
     return openText(app, name, text, kv);
+}
+std::string openScreen(TWwdosApp& app, KV kv) {
+    const std::string name = ww::slug(Params(kv).str("called"));
+    if (name.empty()) return openText(app, "", screensApp(), kv);
+    std::string text;
+    for (const auto& s : deskapp::screens()) if (name == s.first && !g_apps.read(name, text) && !g_apps.write(name, s.second)) return "err cannot write in " + g_apps.dir();
+    kv["called"] = name;
+    return open(app, kv);
+}
+std::string screenList() {
+    std::string out = "{\"screens\":[";
+    for (const auto& s : deskapp::screens()) {
+        App a;
+        a.parse(s.second);
+        out += (out.back() == '[' ? "" : ",") + ("{\"called\":" + json_quote(s.first)) + ",\"about\":" + json_quote(a.about) + "}";
+    }
+    return out + "]}";
 }
 const char* spawn(TWwdosApp& app, const KV& kv) {
     static std::string err;
@@ -542,12 +1217,13 @@ void look(Making& m) {
 void tick(TWwdosApp& app) {
     for (auto& m : g_making) if (mind::done(m.asked)) look(m);
     g_making.erase(std::remove_if(g_making.begin(), g_making.end(), [](const Making& m) { return !m.asked; }), g_making.end());
+    for (TWindow* w : ww::deskWindows()) if (auto* a = dynamic_cast<TAppWindow*>(w)) a->redress();
     if (!g_changed.empty()) {
         for (TWindow* w : ww::deskWindows())
             if (auto* a = dynamic_cast<TAppWindow*>(w)) if (g_changed.count(a->view->name)) {
                 std::string text;
                 a->view->keepNow();
-                if (g_apps.read(a->view->name, text) && a->view->load(text).empty()) { a->setTitle(a->view->app.title); a->view->drawView(); }
+                if (g_apps.read(a->view->name, text) && a->view->load(text).empty()) { a->dress(); a->setTitle(a->view->app.title); ww::redrawDeep(a); }
             }
         g_changed.clear();
     }
@@ -576,7 +1252,7 @@ void tick(TWwdosApp& app) {
 std::string stateOf(TAppWindow* w) {
     const App& a = w->view->app;
     std::string out = "{\"id\":" + json_quote(w->view->id) + ",\"called\":" + json_quote(w->view->name) + ",\"title\":" + json_quote(a.title) + ",\"from\":" + json_quote(a.from) + ",\"can\":" + json_quote(w->view->may().words()) +
-                      ",\"asks\":" + (w->view->asks ? "true" : "false") + ",\"trouble\":" + json_quote(w->view->trouble) + ",\"values\":{";
+                      ",\"asks\":" + (w->view->asks ? "true" : "false") + ",\"trouble\":" + json_quote(w->view->trouble) + ",\"hidden_rows\":" + std::to_string(w->view->hidden()) + ",\"empty_rows\":" + std::to_string(w->view->empty()) + ",\"cut\":" + json_quote(w->view->cut()) + ",\"values\":{";
     const char* comma = "";
     for (const auto& v : a.values) { out += comma + json_quote(v.first) + ":" + json_quote(v.second.text()); comma = ","; }
     out += "},\"lists\":{";
@@ -610,7 +1286,13 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
     const Params p(kv);
     if (name == "open_app") return open(app, kv);
     if (name == "new_app") return make(app, kv);
+    if (name == "open_screen") return openScreen(app, kv);
+    if (name == "screen_list") return screenList();
     if (name == "app_list") return listed();
+    if (name == "app_read" && !p.has("path")) {               // one that comes with the desk can be read before it is on the shelf
+        std::string t;
+        if (!g_apps.read(ww::slug(p.str("called")), t)) for (const auto& s : deskapp::screens()) if (ww::slug(p.str("called")) == s.first) return "{\"called\":" + json_quote(s.first) + ",\"text\":" + json_quote(s.second) + "}";
+    }
     if (name == "app_language") return deskapp::language();
     if (name == "app_read" || name == "app_export") {
         std::string text;
@@ -648,6 +1330,18 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
         const std::string err = w->view->press(p.str("what"));
         return err.empty() ? stateOf(w) : err;
     }
+    if (name == "app_key") {
+        const std::string err = w->view->key(p.str("key"));
+        return err.empty() ? stateOf(w) : err;
+    }
+    if (name == "app_fill" || name == "app_walk") {
+        const std::string way = p.str("way");
+        if (name == "app_walk" && way != "left" && way != "right" && way != "up" && way != "down") return "err way= is left, right, up or down";
+        std::string err;
+        if (name == "app_fill") err = w->view->write(p.str("what"), p.str("text"));
+        else for (int k = std::max(1, std::min(100, p.num("steps", 1))); k-- > 0 && err.empty();) err = w->view->stepTo(way);
+        return err.empty() ? stateOf(w) : err;
+    }
     if (name == "app_set") {
         const std::string v = p.str("what");
         if (!w->view->app.values.count(v) || v == "said") return "err the app has no value " + v;
@@ -669,16 +1363,34 @@ KV keep(TWindow* w) {
 
 bool deskapp::shelved(const std::string& name, std::string& text) { return !name.empty() && g_apps.read(name, text); }
 
+namespace deskapp {
+// The program in front has first call on the keys it named; the desk's own come after.
+bool takesKey(TEvent& ev) {
+    auto* w = ev.what == evKeyDown ? dynamic_cast<TAppWindow*>(TProgram::deskTop->current) : nullptr;
+    if (!w || TProgram::application->current != TProgram::deskTop) return false;
+    const int k = ev.keyDown.keyCode;
+    if (k < kbF1 || k > kbF10) return false;
+    const std::string name = "f" + std::to_string((k - kbF1) / 0x100 + 1);
+    for (const auto& key : w->view->app.keys) if (key.key == name) { w->view->pressKey(key.act); return true; }
+    return false;
+}
+}  // namespace deskapp
+
 WW_DESK_FEATURE(desk_app) {
     f.commands = {
         {"new_app", "Make an app from a sentence and open it: about=\"a timer for tea, 4 minutes\" [called= open=0 mind=1 to have a larger model write it] (docs/desk-apps.md)", false},
         {"open_app", "Open an app from the shelf: called= x= y= w= h=; without called=, the shelf itself", false},
+        {"open_screen", "Open one of the screens that come with the desk, or the list of them: called=whale-top", false},
+        {"screen_list", "The screens that come with the desk, and what each is", false},
         {"app_list", "The apps on the shelf, what each is for, who it is from and what it may do", false},
         {"app_language", "How an app is written, in one page, with an example", false},
         {"app_read", "An app's text: called=", false},
         {"app_write", "Put an app on the shelf, or change one of your own: text= [called=]. An open window of it changes at once. Mistakes come back with their line", false},
         {"app_state", "What an app holds now: id= (the front one without)", false},
         {"app_press", "Press something in an app by its words: id= what=Start", false},
+        {"app_fill", "Type in a field of an app by its label: id= what=\"Your name\" text=Moth", false},
+        {"app_key", "Press a key in an app: id= key=f6 (a letter, enter esc tab space left right up down f1 to f10)", false},
+        {"app_walk", "Walk in the map of an app: id= way=left|right|up|down [steps=]", false},
         {"app_set", "Give a value of an app: id= what=minutes to=5", false},
         {"app_import", "Take an app from a file: path= [from= called=]. It asks the person before it is heard or leaves words", false},
         {"app_export", "Write an app to a file to give away: called= path=", false},
@@ -687,5 +1399,5 @@ WW_DESK_FEATURE(desk_app) {
     f.tick = tick;
     f.keep = keep;
     f.windowTypes = {{"app", spawn, matches, nullptr, 42, 14}};
-    f.menu = {{"~M~ake an app...", "new_app"}, {"A~p~p shelf", "open_app"}};
+    f.menu = {{"~M~ake an app...", "new_app"}, {"A~p~p shelf", "open_app"}, {"Scr~e~ens", "open_screen"}};
 }
