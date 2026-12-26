@@ -81,6 +81,7 @@ struct Tile {
     Ink colour;
     bool solid = false, take = false, push = false;
     enum Course { Fly, Roll, Pace } course = Fly;             // at the end of its line: gone, in again at the other side, back
+    bool any = false;                                         // what walks by itself sets off its actions too
     bool sideways = false;                                    // the player walks left and right only
     enum Way { Still, Wander, Chase, Flee, Left, Right, Up, Down } way = Still;
     double seconds = 0.5;                                     // between steps
@@ -117,6 +118,7 @@ public:
     std::string source, title, about, by, from;               // from: the desk or visitor it came from, "" for one made here
     bool coloured = false;                                    // it has a scheme; without one it looks like the desk
     Scheme scheme;
+    std::vector<std::pair<std::string, Ink>> tints;           // `tint OOPS red`: lines of lists that have the word
     std::string schemeBy, groundBy;                           // expressions for the colours of the window and its ground
     std::string ground;                                       // what the window is filled with, "" is nothing
     Ink groundInk;
@@ -176,6 +178,8 @@ private:
     bool fly(const std::string& map, size_t thing, double now);   // one that goes on in a line; false when it is gone
     bool roll(const std::string& map, size_t thing);
     void touch(const std::string& map, int thing, const std::string& by);            // it met the player
+    struct { std::string map, tile; int x = 0, y = 0; } about_;        // the one thing or cell the ACTIONS of a tile are about: `become`
+    void meant(const std::string& map, const std::string& tile, int x, int y) { about_.map = map; about_.tile = tile; about_.x = x; about_.y = y; }
     struct Later { double at; std::string act; };
     std::vector<Later> later;                                 // `after 2 ...`
     double at = 0;                                            // when the last tick was

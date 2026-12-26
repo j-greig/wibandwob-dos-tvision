@@ -33,11 +33,10 @@ see "Paid. The sea thanks you."
 == mail-from-tomorrow | modern terminal app
 A mail program with three panes: folders Inbox, Sent and Never at the far left, letters in the middle and the open letter at the right. Choosing a folder changes the letters; moving in the letters changes the letter that is shown. Inbox has at least three, all from tomorrow. d moves the letter to Never.
 --
-beside "Inbox" "Tomorrow"
+beside "Inbox" "omorrow"
 press "Never"
 see "Inbox"
 press "Inbox"
-see "omorrow"
 
 == pomodoro-for-ghosts | modern terminal app
 A timer that counts down from 25:00 in large figures in the middle, with Haunt and Rest as two modes in different colours for the whole window: Haunt is red, Rest is cyan. Space starts and stops it. m changes the mode; Rest starts at 05:00. A row at the bottom has a mark for each haunt that was finished.

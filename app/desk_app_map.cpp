@@ -97,6 +97,18 @@ bool inkOf(const std::string& text, Ink& out) {
     return i == w.size();
 }
 
+namespace {
+// Two colours of nearly one brightness look well as grounds and cannot be read as words: there the letters are lighter
+// or darker, and the colours stay as the bars and buttons.
+void clear(Scheme& s) {
+    static const double of[] = {0, .018, .29, .31, .072, .09, .15, .40, .09, .12, .75, .80, .26, .34, .93, 1};
+    for (Ink* i : {&s.page, &s.lit, &s.dim, &s.bar, &s.button, &s.field, &s.pick, &s.pop}) {
+        const double x = of[i->ink & 15] + .05, y = of[i->paper & 15] + .05;
+        if (std::max(x, y) / std::min(x, y) < 1.7) i->ink = y > .3 ? 0 : i == &s.dim ? 7 : 14;
+    }
+}
+}  // namespace
+
 bool schemeOf(const std::string& text, Scheme& s) {
     // page, lit, dim, bar, button, field, pick (the chosen line), pop (a box over the rest)
     static const std::map<std::string, Scheme> named = {
@@ -122,6 +134,7 @@ bool schemeOf(const std::string& text, Scheme& s) {
     const int lit = p.ink == 15 ? 14 : d ? 15 : p.paper == 7 || p.paper == 14 || p.paper == 15 ? 4 : 15;
     const int faint = p.paper == 0 ? 8 : p.paper < 7 ? p.paper + 8 : d ? 7 : 8;
     s = {p, {lit, p.paper}, {faint == p.ink ? 0 : faint, p.paper}, {p.paper, p.ink}, {p.paper, p.ink}, {p.paper == 0 ? 15 : p.ink == 0 ? 15 : p.ink, p.paper == 0 ? 8 : 0}, {p.paper, lit}, {p.paper, p.ink}};
+    clear(s);
     return true;
 }
 
@@ -172,6 +185,7 @@ void App::touch(const std::string& name, int i, const std::string& who) {
     if (at - m.things[(size_t)i].spoke < 1 && m.things[(size_t)i].spoke > 0) return;     // it says so once, not at every step
     m.things[(size_t)i].spoke = std::max(at, 0.001);
     values["by"] = Value(who);
+    meant(name, t.take ? "" : m.things[(size_t)i].tile, m.things[(size_t)i].x, m.things[(size_t)i].y);
     if (t.take) m.things.erase(m.things.begin() + i);
     if (!t.act.empty()) act(t.act); else settle();
 }
@@ -195,6 +209,7 @@ bool App::walk(const std::string& name, int dx, int dy) {
             m.things[i].x = nx; m.things[i].y = ny;
             go();
             const std::string a = k.act;
+            meant(name, m.things[i].tile, nx, ny);
             if (!a.empty()) act(a); else settle();
             return true;
         }
@@ -204,6 +219,7 @@ bool App::walk(const std::string& name, int dx, int dy) {
     }
     const Tile k = tile(m.at(x, y));
     values["by"] = Value(std::string("@"));
+    meant(name, "", x, y);
     if (!k.solid) {
         if (k.take) m.at(x, y) = floorAt(m, x, y);
         go();
@@ -253,14 +269,18 @@ bool App::fly(const std::string& name, size_t i, double now) {
         const bool player = m.things[n].tile == "@";
         const Tile hit = player ? k : tile(m.things[n].tile);
         if (hit.take && !player) { m.things.erase(m.things.begin() + (long)n); if (n < i) --i; }
+        const std::string own = player ? tile("@").act : "";
+        meant(name, hit.take && !player ? "" : player ? me : m.things[n].tile, x, y);
         gone();
         values["by"] = Value(player ? std::string("@") : me);
         if (!hit.act.empty()) act(hit.act); else settle();
+        if (!own.empty()) { values["by"] = Value(me); act(own); }      // the player answers too: a bucket and a drop
         return false;
     }
     const Tile hit = tile(m.at(x, y));
     if (hit.solid || hit.take) {
         if (hit.take) m.at(x, y) = floorAt(m, x, y);
+        meant(name, "", x, y);
         gone();
         values["by"] = Value(me);
         if (!hit.act.empty()) act(hit.act); else settle();
@@ -300,8 +320,16 @@ bool App::creep(double now) {
             if (!free) continue;
             m.things[i].x = x; m.things[i].y = y;
             any = true;
+            const Tile under = tile(m.at(x, y));
+            if (!under.any) continue;                         // it came to a place that minds who comes
+            const std::string who = m.things[i].tile;
+            values["by"] = Value(who);
+            meant(name, who, x, y);
+            if (!under.act.empty()) act(under.act);
+            break;
         }
     }
+    if (any) settle();
     return any;
 }
 
@@ -309,6 +337,24 @@ bool App::creep(double now) {
 // swap MAP "D" "."     every D of the map becomes a .
 // place MAP "C" X Y    the C goes there; the first cell is 1 1
 std::string App::mapAct(const std::string& what, const std::string& rest, bool* handled) {
+    if (what == "become") {                                   // the one that came, or the cell itself
+        *handled = true;
+        std::string err;
+        const std::string to = eval(rest, &err).text();
+        if (!err.empty() || to.empty()) return err.empty() ? "become \"P\", in the ACTIONS of a tile" : err;
+        if (!maps.count(about_.map)) return "";
+        Map& m = maps[about_.map];
+        const Tile& k = tile(to);
+        const bool moves = k.push || k.way != Tile::Still;
+        for (size_t i = 0; i < m.things.size(); ++i) {
+            if (m.things[i].tile != about_.tile || m.things[i].x != about_.x || m.things[i].y != about_.y) continue;
+            if (moves) m.things[i].tile = to; else { m.at(about_.x, about_.y) = to; m.things.erase(m.things.begin() + (long)i); }
+            return "";
+        }
+        if (!about_.tile.empty() || !m.in(about_.x, about_.y)) return "";      // it is gone
+        if (moves) { m.at(about_.x, about_.y) = floorAt(m, about_.x, about_.y); m.things.push_back({to, about_.x, about_.y, 0, 0, 1}); } else m.at(about_.x, about_.y) = to;
+        return "";
+    }
     *handled = what == "swap" || what == "place" || what == "make" || what == "reset";
     if (!*handled) return "";
     std::istringstream in(rest);

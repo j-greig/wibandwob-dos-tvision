@@ -264,6 +264,15 @@ public:
         return true;
     }
 
+    int tallest() {                           // the rows it wants now; where things are is left as it was
+        std::vector<Spot> kept = spots;
+        const auto wanted = app.wanted;
+        app.wanted.clear();
+        const int h = needs(size.x);
+        app.wanted = wanted;
+        spots = kept;
+        return h;
+    }
     int needs(int width) { return layout(width, 0) + (asks ? 2 : 0); }
     void keepNow() { if (app.changed && !name.empty()) { g_kept.write(name, app.kept()); app.changed = false; } }
 
@@ -717,6 +726,7 @@ private:
         if (i.paper >= 0) a.setBackground(TColorBIOS(i.paper & 15));
         return a;
     }
+    TColorAttr tinted(TColorAttr a, const std::string& line) const { for (const auto& t : app.tints) if (line.find(t.first) != std::string::npos) return over(a, t.second); return a; }
     TColorAttr barAttr() const { return app.coloured ? both(app.scheme.bar) : face; }
     TColorAttr pickAttr() const { return app.coloured ? both(app.scheme.pick) : lit; }
     void fillRect(int x, int y, int w, int h, TColorAttr a) { for (int r = 0; r < h; ++r) put(x, y + r, w, std::string((size_t)std::max(0, w), ' '), a); }
@@ -822,9 +832,10 @@ private:
             case Item::Table: table(s, it, y, here, ink, lit); break;
             case Item::Feed: {                                // the last that was said, wrapped, at the foot of it
                 std::vector<std::string> lines;
-                for (const auto& l : app.lists[it.name].items) for (const auto& w : wrap(l, s.w)) lines.push_back(w);
+                std::vector<TColorAttr> inks;
+                for (const auto& l : app.lists[it.name].items) for (const auto& w : wrap(l, s.w)) { lines.push_back(w); inks.push_back(tinted(ink, l)); }
                 const int n = std::min(s.h, (int)lines.size());
-                for (int k = 0; k < n; ++k) put(s.x, y + k, s.w, lines[lines.size() - (size_t)n + (size_t)k], ink);
+                for (int k = 0; k < n; ++k) put(s.x, y + k, s.w, lines[lines.size() - (size_t)n + (size_t)k], inks[lines.size() - (size_t)n + (size_t)k]);
                 break;
             }
             case Item::Chart: {
@@ -845,10 +856,11 @@ private:
             case Item::Art: {
                 std::istringstream in(t);
                 int k = 0;
+                const int off = it.centred ? std::max(0, (s.w - artWide(s.item)) / 2) : 0;
                 for (std::string l; std::getline(in, l); ++k) {
-                    if (!it.placed) put(s.x, y + k, s.w, l, ink);
+                    if (!it.placed) put(s.x + off, y + k, s.w - off, l, ink);
                     if (it.dyes.empty() && !it.placed) continue;
-                    int x = 0;
+                    int x = off;
                     for (size_t i = 0; i < l.size() && x < s.w;) {        // letter by letter: a placed drawing lets what is under its blanks show
                         size_t n = 1;
                         while (i + n < l.size() && ((unsigned char)l[i + n] & 0xC0) == 0x80) ++n;
@@ -926,7 +938,7 @@ private:
                     const size_t n = (size_t)(first + k);
                     const bool on = l.at == (int)n && (here || (app.coloured && chosen(it)));
                     if (on) put(s.x, y + k, s.w, std::string(s.w, ' '), face);
-                    put(s.x, y + k, s.w, std::string(l.ticked[n] ? " \xE2\x88\x9A " : " \xC2\xB7 ") + trimmed(l.items[n].substr(0, l.items[n].find(" | "))), on ? face : l.ticked[n] ? dim : ink);
+                    put(s.x, y + k, s.w, std::string(l.ticked[n] ? " \xE2\x88\x9A " : " \xC2\xB7 ") + trimmed(l.items[n].substr(0, l.items[n].find(" | "))), on ? face : l.ticked[n] ? dim : tinted(ink, l.items[n]));
                 }
                 if (l.items.empty()) put(s.x, y, s.w, " nothing yet", dim);
                 break;
@@ -958,7 +970,7 @@ private:
         for (int k = 0; k < s.h - 1 && first + k < (int)rows.size(); ++k) {
             const bool on = here && l.at == first + k;
             if (on) fillRect(s.x, y + 1 + k, s.w, 1, pickAttr());
-            line(y + 1 + k, rows[(size_t)(first + k)], on ? pickAttr() : ink);
+            line(y + 1 + k, rows[(size_t)(first + k)], on ? pickAttr() : tinted(ink, l.items[(size_t)(first + k)]));
         }
         (void)lit;
     }
@@ -1014,12 +1026,23 @@ public:
     }
     void redress() {                          // when `colours {...}` came out different
         const int now = view->app.coloured ? view->app.scheme.page.paper * 16 + view->app.scheme.lit.ink : -1;
+        if (grows) {                          // it has more to show than it had: the window follows, and stays so
+            const int need = std::min(TProgram::deskTop->size.y, view->tallest() + 2);
+            if (need > size.y) {
+                TRect b = getBounds();
+                b.b.y = b.a.y + need;
+                if (b.b.y > TProgram::deskTop->size.y) b.move(0, TProgram::deskTop->size.y - b.b.y);
+                changeBounds(b);
+                TProgram::deskTop->drawView();
+            }
+        }
         if (now == worn) return;
         worn = now;
         dress();
         ww::redrawDeep(this);
     }
     int worn = -1;
+    bool grows = false;                       // it has no HEIGHT of its own
     TAppWindow(const TRect& r, const std::string& name) : TWindowInit(&TWindow::initFrame), TTileWindow(r, "") { insert(view = new TAppView(inside(), name)); }
     void sizeLimits(TPoint& lo, TPoint& hi) override { TWindow::sizeLimits(lo, hi); lo = TPoint{16, 5}; }
     TAppView* view;
@@ -1066,6 +1089,7 @@ std::string openText(TWwdosApp& app, const std::string& name, const std::string&
         box.move(std::min(k * 2, desk.x - box.b.x), std::min(k, desk.y - box.b.y));
         w->changeBounds(box);
     }
+    w->grows = !given && !look.height && !look.whole;
     w->view->id = ww::deskInsert(app, w);
     return "ok";
 }

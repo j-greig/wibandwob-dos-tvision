@@ -372,7 +372,7 @@ struct Reader {
         if (f == "mmss") {
             const long x = (long)std::max(0.0, std::min(359999.0, n(0)));
             char b[40];
-            if (x >= 3600) std::snprintf(b, sizeof b, "%ld:%02ld:%02ld", x / 3600, x / 60 % 60, x % 60); else std::snprintf(b, sizeof b, "%ld:%02ld", x / 60, x % 60);
+            if (x >= 3600) std::snprintf(b, sizeof b, "%ld:%02ld:%02ld", x / 3600, x / 60 % 60, x % 60); else std::snprintf(b, sizeof b, n(1) == 2 ? "%02ld:%02ld" : "%ld:%02ld", x / 60, x % 60);
             return Value(std::string(b));
         }
         fail("there is no " + f + "()");
@@ -394,7 +394,12 @@ std::string App::fill(const std::string& text) const {
     for (size_t p = 0; p < text.size();) {
         const size_t e = text[p] == '{' ? text.find('}', p) : std::string::npos;
         if (e == std::string::npos) { out += text[p++]; continue; }
-        out += eval(text.substr(p + 1, e - p - 1)).text();
+        std::string x = text.substr(p + 1, e - p - 1);
+        int wide = 0;                                         // {name:12} takes 12 cells, {n:-4} has its blanks before it
+        if (const size_t c = x.rfind(':'); c != std::string::npos && c + 1 < x.size() && x.find_first_not_of("-0123456789 ", c + 1) == std::string::npos) { wide = std::atoi(x.c_str() + c + 1); x.resize(c); }
+        std::string t = eval(x).text();
+        if (const int more = std::min(160, std::abs(wide)) - strwidth(TStringView(t)); more > 0) t.insert(wide < 0 ? 0 : t.size(), (size_t)more, ' ');
+        out += t;
         p = e + 1;
     }
     return out.substr(0, kMostText);
@@ -512,10 +517,29 @@ std::string App::parse(const std::string& text) {
         while (std::getline(in, raw)) {
             if (++k > (int)kMostLines) return said(k, "an app is at most 400 lines");
             while (!raw.empty() && raw.back() == '\r') raw.pop_back();
+            if (std::string t = raw; word(t) == "tile")       // a tile that is a \, or looks like one
+                for (const char* b : {"\"\\\\\"", "\"\\\""}) if (const size_t q = raw.find(b), z = q + std::string(b).size(); q != std::string::npos && q < raw.find(" : ") && (z >= raw.size() || raw[z] == ' ')) { raw.replace(q, std::string(b).size(), "\"\x02\""); break; }
             for (size_t q; (q = raw.find("\\\"")) != std::string::npos;) raw.replace(q, 2, "\x01");        // \" in words, until it is shown
             all.push_back({k, raw});
         }
         std::map<std::string, std::pair<std::vector<std::string>, std::vector<Row>>> parts;
+        {                                                     // the parts first, wherever they were written
+            std::vector<Row> first, then;
+            int deep = 0;
+            bool plain = false;                               // in a drawing or a map
+            for (const auto& l : all) {
+                std::string t = l.text;
+                const std::string w = word(t);
+                const bool top = !deep && !plain && w == "part";
+                if (deep || top) first.push_back(l); else then.push_back(l);
+                if (plain) { plain = trim(l.text) != "end"; continue; }
+                if (w == "art" || w == "map") { plain = true; continue; }
+                if (top || (deep && opens(w))) ++deep;
+                else if (deep && w == "end") --deep;
+            }
+            all = first;
+            all.insert(all.end(), then.begin(), then.end());
+        }
         const std::string err = spread(all, 0, all.size(), parts, rows, 0);
         if (!err.empty()) return err;
     }
@@ -583,6 +607,14 @@ std::string App::parse(const std::string& text) {
             nowBy.clear();
             if (rest.find('{') != std::string::npos) { nowBy = rest; now = Ink(); continue; }
             if (!inkOf(rest, now)) return bad("no colour \"" + rest + "\": black blue green cyan red magenta brown grey, dark grey, bright green and so on, yellow, white; as: yellow on red");
+        } else if (what == "tint") {                          // tint OOPS bright red: lines of a list that have the word
+            std::string words = rest;
+            const size_t e = !words.empty() && words[0] == '"' ? words.find('"', 1) : std::string::npos;
+            const std::string which = e == std::string::npos ? word(words) : words.substr(1, e - 1);
+            if (e != std::string::npos) words = trim(words.substr(e + 1));
+            Ink i;
+            if (which.empty() || words.empty() || !inkOf(words, i)) return bad("tint WORD COLOUR: lines of a list, table or feed that have the word are in that colour: tint OOPS bright red");
+            tints.push_back({which, i});
         } else if (what == "edge") {                          // edge yellow: the frames of the boxes after it
             Ink i;
             if (!inkOf(rest, i)) return bad("edge COLOUR, for the frames of the boxes after it: edge yellow");
@@ -764,6 +796,7 @@ std::string App::parse(const std::string& text) {
             if (what == "art") {
                 if (lines.size() > 48) return bad("a drawing is 48 rows at most");
                 item.kind = Item::Art;
+                item.centred = rest.rfind("cent", 0) == 0;
                 item.text.clear();
                 item.rows = (int)lines.size();
                 for (size_t k = 0; k < lines.size(); ++k) item.text += (k ? "\n" : "") + lines[k];
@@ -779,7 +812,9 @@ std::string App::parse(const std::string& text) {
             add(item);
         } else if (what == "tile") {                          // tile g white "&" wander 0.3 : say "Boo"
             std::string words = label;
-            const std::string name = bare(word(words));
+            if (words.compare(0, 3, "\" \"") == 0) words.replace(0, 3, "space");
+            std::string name = bare(word(words));
+            if (name == "space") name = " ";
             Tile t;
             t.act = act;
             t.line = n;
@@ -798,6 +833,7 @@ std::string App::parse(const std::string& text) {
                 const Tile::Way way = w == "wander" ? Tile::Wander : w == "chase" ? Tile::Chase : w == "flee" ? Tile::Flee : Tile::Still;
                 if (way != Tile::Still) { t.way = way; if (!words.empty() && (std::isdigit((unsigned char)words[0]) || words[0] == '.')) t.seconds = std::max(0.1, std::atof(word(words).c_str())); }
                 else if (w == "sideways") t.sideways = true;
+                else if (w == "any") t.any = true;
                 else if (w == "fly" || w == "roll" || w == "pace") {
                     const std::string to = word(words);
                     t.way = to == "left" ? Tile::Left : to == "right" ? Tile::Right : to == "up" ? Tile::Up : to == "down" ? Tile::Down : Tile::Still;
@@ -815,7 +851,8 @@ std::string App::parse(const std::string& text) {
             if (name.empty() || strwidth(TStringView(name)) != 1) return bad("tile LETTER, one letter of the map: tile k yellow take : has_key = 1");
             if (!inkOf(colours, t.colour)) return bad("a tile has a colour, a \"letter\" to show, and solid take push wander chase flee fly; not \"" + trim(colours) + "\"");
             if (name == "@" && t.colour.ink < 0) t.colour.ink = 15;
-            tiles[name] = t;
+            if (t.glyph == "\x02") t.glyph = "\\";
+            tiles[name == "\x02" ? "\\" : name] = t;
         } else if (what == "sign") {                          // sign yard 4 2 Kitchen
             std::string words = rest;
             const std::string name = word(words);
@@ -893,7 +930,8 @@ std::string App::check() {
         for (size_t p = 0; (p = t.find('{', p)) != std::string::npos && err.empty();) {
             const size_t e = t.find('}', p);
             if (e == std::string::npos) break;
-            const std::string x = t.substr(p + 1, e - p - 1);
+            std::string x = t.substr(p + 1, e - p - 1);
+            if (const size_t c = x.rfind(':'); c != std::string::npos && c + 1 < x.size() && x.find_first_not_of("-0123456789 ", c + 1) == std::string::npos) x.resize(c);
             eval(x, &err);
             for (const char* f : {"clock(", "second(", "minute(", "hour("}) if (x.find(f) != std::string::npos) clock = true;
             p = e;
@@ -992,6 +1030,12 @@ std::string App::act(const std::string& actions) {
             maps = firstMaps;
             later.clear();
             if (!atStart.empty() && deedsDeep < 5) { ++deedsDeep; err = act(std::string(atStart)); --deedsDeep; if (!err.empty()) return err; }
+            continue;
+        }
+        if (!sets && what == "walk") {                        // walk left: the player of the map that is seen
+            const int dx = rest == "left" ? -1 : rest == "right" ? 1 : 0, dy = rest == "up" ? -1 : rest == "down" ? 1 : 0;
+            if (!dx && !dy) return "walk left, right, up or down";
+            for (size_t i = 0; i < items.size() && deedsDeep < 5; ++i) if (items[i].kind == Item::Place && shown((int)i)) { ++deedsDeep; walk(items[i].name, dx, dy); --deedsDeep; break; }
             continue;
         }
         bool handled = false;
@@ -1260,9 +1304,10 @@ show LIST ROWS : ACTIONS    a list to choose from, showing the first cell of eac
                             moves; Enter does the actions
 feed LIST ROWS              what was said, wrapped, the newest at the bottom; not to choose from
 table LIST ROWS Sock, Left, Right : ACTIONS     the same with columns and headings
+tint OOPS bright red        lines of a list, table or feed that have the word OOPS are in that colour
 meter A of B                a bar
 chart LIST ROWS             upright bars of the last numbers in a list, ROWS tall, the largest as tall as it goes
-art ... end                 a drawing, every blank kept, with {expressions} in it
+art ... end                 a drawing, every blank kept; art centre puts it in the middle. {name:12} in any words takes 12 cells whatever name is
 dye "~≈" bright blue        above a drawing: those letters of it have that colour. One line for each colour
 menu TITLE ... end          in the bar at the top; in it: item LABEL : ACTIONS
 
@@ -1286,9 +1331,12 @@ tile G white "Ω" wander 0.3 : say "Sorry"                 the seconds a step ta
 tile ! yellow fly up 0.1                                   what is hit does its ACTIONS, and goes if it is take); roll left 0.3 (comes in
 tile o red roll left 0.3 : place yard "@" 2 3              again at the other side, for ever); pace left 0.3 (turns round at walls)
 tile @ white on red "☺" sideways                          sideways: the player walks left and right only
-In ACTIONS of a tile `by` is who came: "@" when the player walked into it, "G" when the G came to the player, "!" when a ! hit it.
+tile : brown any : become "P" if by == "G"                any: also when a wandering, chasing or fleeing one walks onto it
+In ACTIONS of a tile `by` is who came: "@" the player, "G" the G came to the player, "!" a ! hit it; the ACTIONS of tile @ are done when
+something flying hits the player. become "P" changes that one alone: the one that came by itself, or the thing the player walked into.
 What moves stands on whatever is round it, and a tile with no ground of its own has the floor's.
-sign yard 3 2 Kitchen       words on a map; the first cell is 1 1. Tiles are for every map. Arrows walk in the map that is seen.
+sign yard 3 2 Kitchen       words on a map; the first cell is 1 1. Tiles are for every map. The arrows walk in the map that is
+seen, with nothing written for it; `walk left` is the same as an action.
 In actions: swap yard "D" "." (every D becomes .)   place yard "C" X Y (moves it there)   make yard "!" X Y (one more)   reset yard
 In expressions: x(yard) y(yard) = where the player is, x(yard, "C") for others; left(yard, "k") = how many there are;
 on(yard, "C", "P") = how many C stand on a P (a thing hides what it stands on);
@@ -1308,7 +1356,7 @@ put LIST, LINE, COLUMN, X   limit LIST 40 (the oldest go)   sort LIST   sort LIS
 
 EXPRESSIONS  + - * / %  == != < <= > >=  and or not  ( )  "text"; + joins words; true is 1, false is 0
 if(c, a, b) random(1, 6) chance(20) pick(list) floor round(x, 2) abs min max sin len upper lower has(text, part)
-mid(text, 4, 3) = 3 letters from the 4th   pad(text, 8) pad(text, -8) (blanks after, before) repeat("*", n) plural(n, "sock") = "2 socks" money(x) = 1.50 mmss(seconds) = 1:05
+mid(text, 4, 3) = 3 letters from the 4th   pad(text, 8) pad(text, -8) (blanks after, before) repeat("*", n) plural(n, "sock") = "2 socks" money(x) = 1.50 mmss(65) = 1:05 mmss(65, 2) = 01:05
 clock() = 09:41 date() day() hour() minute() second()
 count(l) item(l, n) last(l) at(l) = the number of the chosen line, chosen(l) cell(l, LINE, COLUMN) sum(l) sum(l, COLUMN) find(l, text) ticked(l)
 total(l, abs(c2 - c3)) adds that up over the lines, c1 c2 ... their cells
