@@ -142,9 +142,9 @@ with a place in cells of 8 x 16, and `lines: [one, other, side]`.
 ## Two desks in portrait: `embed/portrait.html`
 
 Two desks of 80 x 25 above each other, for a phone; beside a list on a wide screen. A sentence goes to the desk's own model (`docs/ask.md`) and the page
-shows the program it wrote. Seven buttons show ask, apps, sending, find, tapes, the night shift and the house. A sentence the model is less than
+shows the program it wrote. Eight buttons show ask, apps, sending, find, tapes, the night shift, the house and the voices. The page speaks the lines itself (`docs/voices.md`). A sentence the model is less than
 60% sure of is done only when it is sent a second time. To add a button, add an entry to `SCENES`.
-`node embed/one-file.mjs OUT.html` makes it one file of 4 MB that opens without a server.
+`node embed/one-file.mjs OUT.html` makes it one file of 4 MB that opens without a server; `--voice FILE` puts the small voice in, and such a file is never committed.
 
 ## Limits by origin
 
