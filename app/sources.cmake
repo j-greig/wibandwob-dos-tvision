@@ -173,6 +173,7 @@ set(WWDOS_SOURCES
     removals/rooms.cpp
     pour.cpp
     glass.cpp
+    yarn.cpp
     desk_glide.cpp
     desk_ahead.cpp
 )

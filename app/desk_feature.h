@@ -66,6 +66,10 @@ struct DeskFeature {
     // The arguments of open_<type> that bring this window back as it is; nothing for a window that is not the feature's.
     // Workspaces and tapes save them.
     std::map<std::string, std::string> (*keep)(TWindow*) = nullptr;
+    // What a saved desk keeps besides its windows: a text, and that text again once the windows are open. ids gives the
+    // id a window has now for the one it was saved with. A desk without the text opens with "".
+    std::string (*keepDesk)() = nullptr;
+    void (*openDesk)(TWwdosApp&, const std::string& kept, const std::map<std::string, std::string>& ids) = nullptr;
     // A layer over the finished screen (docs/desk-weather.md). show writes its cells into the screen buffer just
     // before a flush; lift puts back the true ones just after it, and before idle work, so the socket and the
     // residents read the desk without the layer. Both may be called twice running.
@@ -91,6 +95,8 @@ void featuresAfterEvent(TWwdosApp& app, TEvent& event);
 void featuresStop(TWwdosApp& app);
 bool featuresGiveEvent(TEvent& event);
 std::map<std::string, std::string> featuresKeep(TWindow* w);
+std::map<std::string, std::string> featuresKeepDesk();   // by feature name; only those with something to keep
+void featuresOpenDesk(TWwdosApp& app, const std::map<std::string, std::string>& kept, const std::map<std::string, std::string>& ids);
 void featuresScreenShow();
 void featuresScreenLift();   // in reverse order, so stacked layers come off as they went on
 // Asked after the built-in table and before the open_<type> and mosh_ families (command_registry.cpp).

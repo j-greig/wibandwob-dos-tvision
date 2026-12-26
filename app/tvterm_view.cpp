@@ -142,6 +142,14 @@ void TWibWobTerminalWindow::sendText(const std::string &text)
     }
 }
 
+int TWibWobTerminalWindow::cursorRow() const
+{
+    int row = 0;
+    if (auto* v = terminalView(const_cast<TWibWobTerminalWindow&>(*this)))
+        v->termCtrl.lockState([&](tvterm::TerminalState& state) { row = state.cursorPos.y; });
+    return row;
+}
+
 std::string TWibWobTerminalWindow::getOutputText() const
 {
     tvterm::TerminalView *termView = terminalView(const_cast<TWibWobTerminalWindow&>(*this));

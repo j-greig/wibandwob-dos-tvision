@@ -46,6 +46,8 @@ public:
     virtual void draw() override;
     // Draws one row in place of the pattern when it answers true (sun.cpp).
     static bool (*floor)(int y, TScreenCell* row, int width);
+    // Then lays something over the finished row, whoever drew it (yarn.cpp).
+    static void (*over)(int y, TScreenCell* row, int width);
     virtual void handleEvent(TEvent& event) override;
 
     uchar getFg() const { return fgColor; }
