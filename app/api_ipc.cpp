@@ -637,10 +637,23 @@ static std::string runBatch(TWwdosApp& app, const std::string& lines) {
     return out + "]}";
 }
 
+// Somebody with a pass changes only the windows they opened (docs/agent-api.md).
+static std::string notTheirs(TWwdosApp& app, const std::string& cmd, const KV& kv) {
+    if (ww::scopeOf(cmd, kv) != ww::Scope::Desk) return "";
+    for (const char* k : {"id", "win", "window_id"}) {
+        TWindow* w = kv.count(k) ? ww::deskFind(app, kv.at(k)) : nullptr;
+        const std::string owner = w ? resident::ownerName(w) : "";
+        if (w && owner != resident::currentWho().actor) return "err may: " + kv.at(k) + " is " + (owner.empty() ? "the person's" : owner + "'s") + ", and a pass changes only its own windows";
+    }
+    return "";
+}
+
 std::string run_command_line(TWwdosApp& app, const std::string& line, std::string& cmd) {
     KV kv = parse_line(line, cmd);
     resident::ipcBegin(cmd, kv);
+    const bool pass = kv.count("may");
     std::string resp = ww::refusal(cmd, kv);
+    if (pass && resp.empty()) resp = notTheirs(app, cmd, kv);
     if (!resp.empty()) {
         // not on the caller's pass
     } else if (cmd == "batch") {

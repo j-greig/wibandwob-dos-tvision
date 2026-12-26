@@ -41,7 +41,7 @@ changes its meaning; that would be `/v2`. The commands themselves come from the 
 
 Which command is which is one list, `app/command_scope.cpp`, and the desk checks it (`may=` on a command line). The same list holds back apps
 from elsewhere, tapes and the agent in the desk. **What nobody put on the list is refused**: programs, files by path, the network, models, other
-desks, keys, the residents' and the person's own papers. The desk's manners still hold: a window somebody marked theirs stays theirs.
+desks, keys, the residents' and the person's own papers. **A pass changes only windows it opened itself**; everybody else's stay as they are.
 
 `look` shows whatever is in an open window. Before giving a pass away, mark what is private (`docs/resident-senses.md`), or close it.
 

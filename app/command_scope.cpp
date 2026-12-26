@@ -25,13 +25,13 @@ const Row kRows[] = {
     {Scope::Note, "board_post guestbook_sign leave"},
     {Scope::Sound, "say tr808 synth tracker event_score open_event_score"},
     {Scope::Desk, "open_* cascade tile close_window move_window resize_window move_many focus_window raise_window lower_window scroll_window "
-                  "window_title window_colour window_shadow create_window close_all new_paint_canvas send_text send_figlet paint_* figlet_set_* "
+                  "window_title window_colour window_shadow create_window new_paint_canvas send_text send_figlet paint_* figlet_set_* "
                   "pattern_mode set_theme_mode set_theme_variant reset_theme desktop_preset desktop_texture desktop_color desktop_gallery "
                   "pan pan_to pan_home sprite sprite_clear sun sun_* carry carry_* dive dive_* still still_* wild wild_* when_* weather garden "
                   "desk_undo desk_redo thing_make thing_open thing_mend thing_drop film_play scramble_pet scramble_call scramble_home new_app app_*"},
 };
-// What the rows above would let through and should not: they write or read a file by its path.
-const char* const kByPath = "paint_save paint_load paint_export wild_harvest app_send app_import app_export";
+// What the rows above would let through and should not: a file by its path, or everybody's windows at once.
+const char* const kNotSo = "paint_save paint_load paint_export wild_harvest app_send app_import app_export close_all";
 
 bool fits(const char* names, const std::string& command) {
     std::istringstream in(names);
@@ -57,7 +57,7 @@ Scope scopeOf(const std::string& command, const std::map<std::string, std::strin
     if (command == "exec_command") return str("name") == "exec_command" ? Scope::Out : scopeOf(str("name"), kv);
     if (command == "find") return str("where") == "open" ? Scope::Look : Scope::Out;   // the rest of it is the person's own papers
     if (command == "create_window") return str("type").empty() ? Scope::Desk : scopeOf("open_" + str("type"), kv);
-    if (fits(kByPath, command)) return Scope::Out;
+    if (fits(kNotSo, command)) return Scope::Out;
     // A file is named by its path in many commands; one that is only a name stays in the desk's own shelves.
     for (const char* k : {"path", "file"}) if (str(k).find('/') != std::string::npos || str(k).find("..") != std::string::npos) return Scope::Out;
     for (const Row& r : kRows) if (fits(r.names, command)) return r.scope;

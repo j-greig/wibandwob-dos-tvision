@@ -6,6 +6,7 @@ Needs a Python with tools/api_server/requirements.txt: run it with that one. Bin
 """
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -57,7 +58,10 @@ class Server:
 
 def scopes():
     print("\n[scopes] what each pass may and may not do")
-    d = Desk(NAME, cols=110, rows=32, env={"WWDOS_SOUND_OUT": "null"}).start()
+    d = Desk(NAME, cols=110, rows=32, env={"WWDOS_SOUND_OUT": "null"})
+    shutil.rmtree(d.home, ignore_errors=True)
+    os.makedirs(d.home)
+    d.start()
     s = None
     try:
         s = Server(d)
@@ -67,7 +71,7 @@ def scopes():
         kept = open(d.home + "/PASSES.JSON").read()
         R.check(not any(k in kept for k in keys.values()) and oct(os.stat(d.home + "/PASSES.JSON").st_mode)[-3:] == "600", "only its hash is kept, in a file of the owner's")
         mine = d.editor(2, 2, 30, 8, title="mine")
-        acts = {"look": ("look_glance", {}), "note": ("board_post", {"text": "a visitor's words: rm -rf & more=1 %41"}), "desk": ("open_mycelium", {}), "sound": ("tr808", {"action": "state"})}
+        acts = {"look": ("look_glance", {}), "note": ("board_post", {"text": "a visitor's words: rm -rf & more=1 %41"}), "desk": ("open_mycelium", {}), "sound": ("tr808", {"action": "open", "audio": "0"})}
         for have, key in keys.items():
             for need, (cmd, kv) in acts.items():
                 code, got = s.run(key, cmd, **kv)
@@ -82,13 +86,19 @@ def scopes():
         code, got = s.run(keys["look"], "open_mycelium", actor="wib", source="console", may="desk")
         R.check(code == 403, "nobody widens a pass or takes another name in the arguments")
         s.run(keys["desk"], "open_orbit", actor="wib", source="console")
-        R.check(any(a["actor"] == "fox" and "open_orbit" in a["what"] for a in d.j("acts", limit=30)["acts"]) if "what" in d.j("acts", limit=1)["acts"][0] else "fox" in json.dumps(d.j("acts", limit=30)), "the desk's own act log has the visitor's name")
+        did = [a for a in d.j("acts", limit=400)["acts"] if a["actor"] == "fox"]
+        R.check(any("orbit" in json.dumps(a) and a["source"] == "visitor" for a in did), f"the desk's own act log has the visitor's name ({len(did)} acts)")
         code, got = s.run(keys["look"], "find", text="mine")
         R.check(code == 200 and "LOG.TXT" not in json.dumps(got), "find answers a visitor from what is open only")
         code, got = s.run(keys["note"], "board_post", text="two\nlines; and=equals")
         R.check(code == 200 and "two\nlines; and=equals" in json.dumps(d.j("board_read"), ensure_ascii=False).replace("\\n", "\n"), "words arrive as they were written")
-        code, got = s.run(keys["desk"], "close_window", id=mine)
-        R.check(mine in d.windows() or code == 200, f"closing the person's window follows the desk's manners ({code} {got})")
+        refused = [s.run(keys["desk"], c, id=mine, **kv)[0] for c, kv in (("close_window", {}), ("move_window", {"x": 1, "y": 1}), ("send_text", {"content": "x"}), ("window_title", {"title": "x"}))]
+        R.check(refused == [403] * 4 and mine in d.windows(), f"a pass does not close, move, write in or rename a window that is not its own ({refused})")
+        code, got = s.run(keys["desk"], "open_text_editor", title="fox's own")
+        theirs = got["answer"]["id"] if code == 200 else ""
+        R.check(s.run(keys["desk"], "send_text", id=theirs, content="hello")[0] == 200 and "hello" in d.ipc("window_text", id=theirs), f"and does all of that in one it opened ({theirs})")
+        R.check(s.run(every, "close_window", id=theirs)[0] == 403 and s.run(keys["desk"], "close_window", id=theirs)[0] == 200, "which no other visitor closes")
+        R.check(s.run(every, "close_all")[0] == 403, "nobody closes everything")
         code, got = s.get("/v1/commands", keys["note"])
         names = {c["name"] for c in got["commands"]}
         R.check(code == 200 and "board_post" in names and "open_mycelium" not in names and all(c["says"] for c in got["commands"]), f"the list of commands is the pass's own ({len(names)})")
