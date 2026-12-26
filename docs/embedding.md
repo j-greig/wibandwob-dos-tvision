@@ -139,6 +139,12 @@ with a place in cells of 8 x 16, and `lines: [one, other, side]`.
   which desk, to which, and what. With reduced motion things do not walk, and nobody sends by rule (`?lives=1` lets them).
 - `mapText()` is the whole map as text. Tests: `node tests/gap/map.mjs`, `node tests/gap/page.mjs`.
 
+## Two desks in portrait: `embed/portrait.html`
+
+Two desks of 80 x 25 above each other, for a phone; beside a list on a wide screen. A sentence goes to the desk's own model (`docs/ask.md`) and the page
+shows the program it wrote. Seven buttons show ask, apps, sending, find, tapes, the night shift and the house. A sentence the model is less than
+60% sure of is done only when it is sent a second time. To add a button, add an entry to `SCENES`.
+
 ## Limits by origin
 
 The frame has `sandbox="allow-scripts"`: no origin, no cookies, no storage, and neither side can reach into the other.
