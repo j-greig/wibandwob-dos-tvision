@@ -135,22 +135,8 @@ std::string step(TWwdosApp& app, const KV& kv) {
     if (g_stepping) return "err the desk is already in a step";
     const double ms = std::atof(p.str("ms", "40").c_str());
     if (!(ms > 0 && ms <= 600000)) return "err ms goes from 1 to 600000";
-    const bool hands = p.num("hands", 0) != 0;
-    g_stepping = true;
-    for (double left = ms; left > 1e-6;) {
-        const double slice = std::min<double>(left, kSliceMs);
-        left -= slice;
-        {
-            std::lock_guard<std::mutex> g(state().lock);
-            state().settle();
-            const auto by = std::chrono::duration_cast<Real::duration>(std::chrono::duration<double, std::milli>(slice));
-            if (hands) state().handsAhead += slice;
-            else { state().desk += by; state().wallAt += slice / 1000; }
-        }
-        app.idle();
-    }
-    g_stepping = false;
-    TArtView::drawLate();
+    clockRun(app, ms, p.num("hands", 0) != 0);
+    if (afterStep) afterStep(app);
     const std::string file = p.str("file");
     if (!file.empty()) return deskRun(app, "desk_frame", {{"file", file}});
     return "ok";
@@ -167,6 +153,28 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
 }  // namespace
 
 template struct Timers<&TProgram::timerQueue>;
+
+void (*afterStep)(TWwdosApp& app) = nullptr;
+
+void clockRun(TWwdosApp& app, double ms, bool hands) {
+    g_stepping = true;
+    for (double left = ms; left > 1e-6;) {
+        const double slice = std::min<double>(left, kSliceMs);
+        left -= slice;
+        {
+            std::lock_guard<std::mutex> g(state().lock);
+            state().settle();
+            const auto by = std::chrono::duration_cast<Real::duration>(std::chrono::duration<double, std::milli>(slice));
+            if (hands) state().handsAhead += slice;
+            else { state().desk += by; state().wallAt += slice / 1000; }
+        }
+        app.idle();
+    }
+    g_stepping = false;
+    TArtView::drawLate();
+}
+void clockStop() { pace({{"rate", "0"}}); }
+void clockHold(bool on) { if (on) state().lock.lock(); else state().lock.unlock(); }
 
 Clock::time_point Clock::now() noexcept {
     std::lock_guard<std::mutex> g(state().lock);

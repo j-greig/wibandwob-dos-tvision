@@ -45,6 +45,7 @@ extern int api_pan_y();
 
 namespace sprites {
 
+bool (*covers)(TWindow* w) = nullptr;
 std::function<TWindow*(const std::string&)> findWindow;
 std::function<void(std::vector<LayerCell>&)> layer;
 
@@ -94,6 +95,7 @@ struct Sprite {
     int fps = 0;
     bool loop = false;                   // cycle frames when still too
     int fg = 7, bg = -1, air = 0;
+    bool front = false;
     std::vector<std::string> ink, paper; // a hex digit for each cell, over fg and bg; any other character is none
     bool shown = true;
     bool solid = false;                  // spaces are drawn, not see-through
@@ -293,6 +295,7 @@ std::vector<Cell> wanted(Clock::time_point now) {
     TDeskTop* desk = TProgram::deskTop;
     if (!desk) return out;
     auto wins = windowsFrontToBack();
+    const bool anyCovers = covers && std::any_of(wins.begin(), wins.end(), covers);
     g_layer.clear();
     if (layer) layer(g_layer);
     for (auto& c : g_layer)
@@ -324,6 +327,7 @@ std::vector<Cell> wanted(Clock::time_point now) {
                         show = in.contains(p) && (!s.win || s.win == top);
                     }
                 }
+                if (show && anyCovers && !s.front) for (auto* w : wins) if (w->getBounds().contains(p)) { show = !covers(w); break; }
                 if (show) out.push_back({p.x, p.y, &f[r][c], digit(s.ink, r, c, s.fg), bg});
             }
     }
@@ -523,6 +527,7 @@ std::string command(const std::string& name, const std::map<std::string, std::st
         s->t0 = now; s->moving = true;
     }
     if (has("front")) {   // front=1: draw over the other sprites
+        s->front = num("front", 0) != 0;
         Sprite copy = *s;
         std::string n = s->name;
         g_sprites.erase(std::remove_if(g_sprites.begin(), g_sprites.end(), [&](const Sprite& q) { return q.name == n; }), g_sprites.end());
