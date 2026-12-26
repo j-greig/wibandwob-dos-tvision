@@ -1,0 +1,207 @@
+<!-- Page template for a television (docs/removals.md): a fixed desk of 320 x 90 cells, letters drawn at the size of the screen. kernel/tools/make_telly.py fills the INLINE markers. -->
+<title>Pass the kitchen</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+<!--INLINE_FONTS-->
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body.still { cursor: none; }
+  #term { display: block; position: absolute; outline: none; }
+  #boot, #hint { position: absolute; color: #fff; background: #000; font: 700 max(16px, 1.25vw)/1.5 telly, monospace; }
+  #boot { left: 4vw; top: 4vw; }
+  #hint { left: 50%; bottom: 7vh; transform: translateX(-50%); padding: .6em 1.2em; border: 2px solid #fff; white-space: nowrap; }
+  #hint[hidden] { display: none; }
+</style>
+<canvas id="term" tabindex="0" aria-label="A house in cross-section. Every room is a window, and rooms are carried to whoever asks for them."></canvas>
+<div id="boot">fetching the house</div>
+<div id="hint" hidden>click for sound and the whole screen</div>
+<script>
+(function () {
+  var COLS = 320, ROWS = 90, q = new URLSearchParams(location.search), $ = function (id) { return document.getElementById(id); };
+  var canvas = $('term'), gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true });
+  if (!gl) { $('boot').textContent = 'this needs a newer browser (WebGL2).'; return; }
+
+  // ---- letters: drawn once at each of the two sizes the camera has, so nothing is ever stretched ----
+  var ACROSS = 64, DOWN = 32;
+  function Letters(w) {
+    var h = w * 2, c = document.createElement('canvas'), x, tex = gl.createTexture(), slot = new Map(), dirty = true;
+    c.width = ACROSS * w; c.height = DOWN * h;
+    x = c.getContext('2d', { willReadFrequently: true });
+    x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = x.strokeStyle = '#fff'; x.textBaseline = 'alphabetic';
+    x.font = '700 ' + (w / .602) + 'px telly, tellyfaces, monospace';
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER].forEach(function (k) { gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); });
+    [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(function (k) { gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); });
+    // Lines have to meet from cell to cell, so those are drawn here: which of left, right, up, down each has, and how many.
+    var LINES = { '─': 'lr', '│': 'ud', '┌': 'rd', '┐': 'ld', '└': 'ru', '┘': 'lu', '├': 'rud', '┤': 'lud', '┬': 'lrd', '┴': 'lru', '┼': 'lrud', '╭': 'rd', '╮': 'ld', '╰': 'ru', '╯': 'lu', '╵': 'u', '╷': 'd', '╴': 'l', '╶': 'r' };
+    var DOUBLE = { '═': 'lr', '║': 'ud', '╔': 'rd', '╗': 'ld', '╚': 'ru', '╝': 'lu', '╠': 'rud', '╣': 'lud', '╦': 'lrd', '╩': 'lru', '╬': 'lrud' };
+    function draw(ch, X, Y) {
+      var t = Math.max(1, Math.round(w / 7)), mx = Math.floor((w - t) / 2), my = Math.floor((h - t) / 2), s, i;
+      if ((s = LINES[ch])) {
+        if (s.indexOf('l') >= 0) x.fillRect(X, Y + my, mx + t, t);
+        if (s.indexOf('r') >= 0) x.fillRect(X + mx, Y + my, w - mx, t);
+        if (s.indexOf('u') >= 0) x.fillRect(X + mx, Y, t, my + t);
+        if (s.indexOf('d') >= 0) x.fillRect(X + mx, Y + my, t, h - my);
+      } else if ((s = DOUBLE[ch])) {
+        var g = t;                              // two lines, with a gap the size of one
+        for (i = -1; i <= 1; i += 2) {
+          var L = s.indexOf('l') >= 0, Rr = s.indexOf('r') >= 0, U = s.indexOf('u') >= 0, D = s.indexOf('d') >= 0, dx = mx + i * g, dy = my + i * g;
+          if (L || Rr) { var inner = (U && !D && i < 0) || (D && !U && i > 0), e = inner ? g : -g; if (!U && !D) e = 0; x.fillRect(X + (L ? 0 : mx + (inner ? g : -g)), Y + dy, L && Rr ? w : L ? mx + (inner ? -g : g) + t : w - mx - (inner ? g : -g), t); }
+          if (U || D) { var inn = (L && !Rr && i < 0) || (Rr && !L && i > 0); x.fillRect(X + dx, Y + (U ? 0 : my + (inn ? g : -g)), t, U && D ? h : U ? my + (inn ? -g : g) + t : h - my - (inn ? g : -g)); }
+        }
+      } else if (ch === '█') x.fillRect(X, Y, w, h);
+      else if (ch === '◤') { x.beginPath(); x.moveTo(X, Y); x.lineTo(X + w, Y); x.lineTo(X, Y + h); x.fill(); }
+      else { x.save(); x.beginPath(); x.rect(X, Y, w, h); x.clip(); x.fillText(ch, X, Y + Math.round(h * .77)); x.restore(); }
+    }
+    this.w = w; this.canvas = c;
+    this.of = function (cp) {
+      var s = slot.get(cp);
+      if (s !== undefined) return s;
+      s = slot.size;
+      if (s >= ACROSS * DOWN) return 0;
+      slot.set(cp, s);
+      if (cp > 32) draw(String.fromCodePoint(cp), (s % ACROSS) * w, Math.floor(s / ACROSS) * h);
+      dirty = true;
+      return s;
+    };
+    this.of(32);
+    this.use = function () {
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      if (dirty) { gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, c); dirty = false; }
+    };
+  }
+
+  function shader(type, src) { var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; }
+  var prog = gl.createProgram();
+  gl.attachShader(prog, shader(gl.VERTEX_SHADER, ['#version 300 es', 'precision highp float;',
+    'in uint a_glyph; in vec4 a_fg; in vec4 a_bg; uniform vec4 u_view; uniform vec2 u_atlas; out vec4 fg; out vec4 bg; out vec2 st;',      // u_view: first cell, cells across and down
+    'void main(){ vec2 c = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)), cell = vec2(float(gl_InstanceID % 320), float(gl_InstanceID / 320));',
+    '  vec2 p = (cell + c - u_view.xy) / u_view.zw; gl_Position = vec4(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0);',
+    '  uint n = uint(u_atlas.x); st = (c + vec2(float(a_glyph % n), float(a_glyph / n))) / u_atlas; fg = a_fg; bg = a_bg; }'].join('\n')));
+  gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, ['#version 300 es', 'precision highp float;', 'uniform sampler2D u_tex; in vec4 fg; in vec4 bg; in vec2 st; out vec4 o;',
+    'void main(){ o = vec4(mix(bg.rgb, fg.rgb, texture(u_tex, st).r), 1.0); }'].join('\n')));
+  gl.linkProgram(prog); gl.useProgram(prog);
+  var uView = gl.getUniformLocation(prog, 'u_view');
+  gl.uniform2f(gl.getUniformLocation(prog, 'u_atlas'), ACROSS, DOWN);
+  gl.bindVertexArray(gl.createVertexArray());
+  function attrib(name, size, type, norm) {
+    var b = gl.createBuffer(), at = gl.getAttribLocation(prog, name);
+    gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(at);
+    if (norm) gl.vertexAttribPointer(at, size, type, true, 0, 0); else gl.vertexAttribIPointer(at, size, type, 0, 0);
+    gl.vertexAttribDivisor(at, 1); return b;
+  }
+  var bGlyph = attrib('a_glyph', 1, gl.UNSIGNED_SHORT, false), bFg = attrib('a_fg', 4, gl.UNSIGNED_BYTE, true), bBg = attrib('a_bg', 4, gl.UNSIGNED_BYTE, true);
+
+  // ---- the screen: cells a whole number of its own pixels across, 12 on a 4K one ----
+  var wide = null, close = null, last = null, view = [0, 0, COLS], cw = 12, css = 1;
+  function measure() {
+    var d = window.devicePixelRatio || 1, W = Math.round(innerWidth * d), H = Math.round(innerHeight * d);
+    var n = Math.max(3, Math.floor(Math.min(W / COLS, H / (ROWS * 2)) + .01));
+    if (q.get('cell')) n = +q.get('cell');
+    if (!wide || n !== cw) { cw = n; wide = new Letters(cw); close = new Letters(cw * 2); }
+    canvas.width = COLS * cw; canvas.height = ROWS * cw * 2;
+    css = cw / d;
+    canvas.style.width = COLS * css + 'px'; canvas.style.height = ROWS * 2 * css + 'px';
+    canvas.style.left = Math.round((W - canvas.width) / 2) / d + 'px'; canvas.style.top = Math.round((H - canvas.height) / 2) / d + 'px';
+    gl.viewport(0, 0, canvas.width, canvas.height);
+  }
+  // The right of the status line tells whoever is working at a desk what is connected. Nobody is working at this one.
+  function quiet() { for (var x = COLS - 40; x < COLS; x++) last[((ROWS - 1) * COLS + x) * 3] = 32; }
+  var N = COLS * ROWS, glyphs = new Uint16Array(N), fgs = new Uint32Array(N), bgs = new Uint32Array(N);
+  function draw() {
+    if (!last || !wide) return;
+    var L = view[2] < COLS ? close : wide, down = ROWS * view[2] / COLS;
+    for (var i = 0; i < N; i++) {
+      var w = last[i * 3], f = last[i * 3 + 1], b = last[i * 3 + 2];
+      glyphs[i] = w & 0x40000000 ? 0 : L.of((w & 0x1FFFFF) || 32);
+      fgs[i] = 0xFF000000 | (f & 255) << 16 | (f & 0xFF00) | (f >> 16) & 255;
+      bgs[i] = 0xFF000000 | (b & 255) << 16 | (b & 0xFF00) | (b >> 16) & 255;
+    }
+    L.use();
+    gl.uniform4f(uView, view[0], view[1], view[2], down);
+    gl.bindBuffer(gl.ARRAY_BUFFER, bGlyph); gl.bufferData(gl.ARRAY_BUFFER, glyphs, gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, bFg); gl.bufferData(gl.ARRAY_BUFFER, fgs, gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, bBg); gl.bufferData(gl.ARRAY_BUFFER, bgs, gl.DYNAMIC_DRAW);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, N);
+    window.tellyFrames = (window.tellyFrames | 0) + 1;
+  }
+
+  // ---- the desk (the same contract as shell-webgl.html) ----
+  var enc = new TextEncoder(), commands = [], state = null, auto = q.get('camera') !== '0';
+  function send(name, args) { commands.push([name, args || {}]); wake(); }
+  function wake() { if (M.wwdosWake) M.wwdosWake(); }
+  function push(s) { var b = enc.encode(s); for (var i = 0; i < b.length; i++) M.wwdosQueue.push(b[i]); wake(); }
+  var KEEP = 'pass-the-kitchen', first = { on: 1 };
+  ['at', 'pace', 'seed'].forEach(function (k) { if (q.get(k)) first[k] = q.get(k); });
+  commands.push(['set_theme_variant', { variant: 'ega' }], ['removals', first]);
+  try { var was = !q.get('at') && localStorage.getItem(KEEP); if (was) commands.push(['removals_restore', { text: was }]); } catch (e) {}
+  if (q.get('low')) commands.push(['removals_pause', { low: q.get('low'), high: q.get('high') || q.get('low') }]);
+  commands.push(['removals_state', {}]);
+  var M = window.tellyModule = {
+    wwdosOpts: { empty: true }, wwdosFiles: {}, wwdosCommands: commands, wwdosQueue: [], wwdosResized: false, wwdosWake: null, wwdosWrite: function () {},
+    wwdosCols: function () { return COLS; }, wwdosRows: function () { return ROWS; },
+    wwdosGrid: function (cells, c, r) { if (c === COLS && r === ROWS) { last = new Uint32Array(cells); quiet(); draw(); } },
+    wwdosAnswer: function (name, text) {
+      if (window.tellyAnswers) window.tellyAnswers.push([name, text]);
+      if (name === 'removals_keep' && text.indexOf('|') > 0) { try { localStorage.setItem(KEEP, text); } catch (e) {} }
+      if (text[0] !== '{' || name.indexOf('removals') !== 0) return;
+      state = JSON.parse(text);
+      if (state.on && aim) { aim = false; look(); }
+    },
+    wwdosHeard: function (what) {
+      if (window.tellyHeard) window.tellyHeard.push(what);
+      if (what.indexOf('shot') === 0) { aim = true; commands.push(['removals_state', {}]); }
+      if (sound) sound.heard(what);
+    },
+    print: function (s) { console.log(s); }, printErr: function (s) { console.warn(s); },
+    onRuntimeInitialized: function () { var b = $('boot'); if (b) b.remove(); $('hint').hidden = !!q.get('quiet'); setTimeout(function () { $('hint').hidden = true; }, 9000); }
+  };
+  var aim = false, sound = null;
+  // A cut, never a move. Row 0 of the screen is the menu bar, one above the desk.
+  function look() {
+    var v = auto && state ? state.view : [0, -1, COLS];
+    view = [Math.round(v[0]), Math.round(v[1]) + 1, v[2]];
+    draw();
+  }
+  setInterval(function () { send('removals_state'); }, 400);
+  if (!q.get('at')) setInterval(function () { send('removals_keep'); }, 20000);
+
+  // ---- hands: a room can be dragged; a click starts the sound and fills the screen ----
+  function cellAt(e) { var r = canvas.getBoundingClientRect(), k = COLS / view[2] * css; return [Math.max(1, Math.min(COLS, Math.floor((e.clientX - r.left) / k + view[0]) + 1)), Math.max(1, Math.min(ROWS, Math.floor((e.clientY - r.top) / (2 * k) + view[1]) + 1))]; }
+  function report(b, e, up) { var p = cellAt(e); push('\x1b[<' + b + ';' + p[0] + ';' + p[1] + (up ? 'm' : 'M')); }
+  var down = false, rest = null;
+  function begin() {
+    $('hint').hidden = true;
+    if (!sound && window.TellySound) sound = window.TellySound(function () { return state; }, function () { return view[2] < COLS; });
+    if (sound) sound.on(true);
+    if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(function () {});
+  }
+  function whole() { if (!document.fullscreenElement && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(function () {}); else if (document.exitFullscreen) document.exitFullscreen(); }
+  canvas.addEventListener('pointerdown', function (e) {
+    if (e.button) return;
+    if (!sound) { begin(); if (!document.fullscreenElement) whole(); e.preventDefault(); return; }
+    down = true; canvas.setPointerCapture(e.pointerId); report(0, e, false); e.preventDefault();
+  });
+  canvas.addEventListener('pointermove', function (e) { document.body.classList.remove('still'); clearTimeout(rest); rest = setTimeout(function () { document.body.classList.add('still'); }, 2500); if (down) report(32, e, false); });
+  canvas.addEventListener('pointerup', function (e) { if (down) report(0, e, true); down = false; });
+  canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  // f the whole screen, s sound, c the camera stays wide, and a number asks for a room.
+  var ROOMS = ['kitchen', 'bath', 'studio', 'library', 'telly', 'garden', 'boiler', 'dining', 'clock', 'stairs'], who = 0;
+  addEventListener('keydown', function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    var k = e.key.toLowerCase();
+    if (k === 'f' || k === 'enter') { begin(); whole(); }
+    else if (k === 's') { if (!sound) begin(); else sound.on(!sound.playing()); }
+    else if (k === 'c') { auto = !auto; look(); }
+    else if (k >= '0' && k <= '9') { send('removals_ask', { room: ROOMS[(+k + 9) % 10], who: who++ % 2 ? 'wob' : 'wib' }); }
+    else return;
+    e.preventDefault();
+  });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && sound && sound.playing() && navigator.wakeLock) navigator.wakeLock.request('screen').catch(function () {}); });
+  addEventListener('resize', function () { measure(); draw(); });
+  window.telly = { send: send, state: function () { return state; }, view: function () { return view; }, draw: draw, cells: function () { return last; }, Letters: Letters };
+  Promise.all([new Promise(function (r) { addEventListener('load', r); }), document.fonts.load('700 24px telly', 'Wib'), document.fonts.load('700 24px tellyfaces', 'つ')]).catch(function () {}).then(function () { measure(); WWDOS(M); });
+})();
+</script>
+<!--INLINE_SOUND-->
+<!--INLINE_APP-->
