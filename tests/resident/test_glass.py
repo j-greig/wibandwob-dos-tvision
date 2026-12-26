@@ -80,6 +80,18 @@ def main():
         d.do("focus_window", id=d.ids["note"])
         assert row() == (plain, {15}), row()
         assert d.desk.ipc("glass").startswith("err"), "no pane is left"
+
+        pane(x=3, y=3, w=30, h=8, colour=11, hide="1,9", flip="y")     # a saved desk brings a pane back as it was
+        was, path = d.desk.j("glass"), f"/tmp/glass{os.getpid()}.json"
+        try:
+            assert d.desk.ipc("export_state", path=path) == "ok"
+            d.do("glass", colour=14, hide="", flip="")
+            assert d.desk.ipc("import_state", path=path) == "ok"
+        finally:
+            os.unlink(path)
+        now = d.desk.j("glass")
+        same = [k for k in was if k not in ("id", "window")]
+        assert same and all(now[k] == was[k] for k in same), (was, now)
     finally:
         d.close()
     print("glass: ok")
