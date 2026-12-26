@@ -21,7 +21,14 @@ A new verb: a line in `VERBS`, a generator in `gen.py`, a branch in `Doer::step`
 
 ## Results
 
-@@RESULTS@@
+| model | size | asked | reworded |
+|---|---|---|---|
+| this one, d 96 | 608 KB | 94 of 107, 88% | 68 of 76, 89% |
+| December, v5, d 64 | 288 KB | 88% | 86% |
+| December, nano-big, d 128 | 1.17 MB | 92% | 95% |
+
+Trained for 24,000 steps, then 3,500 more from that checkpoint (`--start-from nano.pt --steps 3500 --lr 6e-4 --seed 7`) after `g_place` was added:
+the data never had one new window put on one side, and "open a cube on the left" opened two. That cost one "asked" goal and gained one reworded.
 
 "Asked" is the 107 goals of `../eval/goals.jsonl` that are not about drawings; "reworded" is `paraphrases.jsonl`. Both are judged by what is on a live desk
 afterwards (`../eval/checks.py`). Earlier models knew 8 kinds of window and 18 verbs; this one knows 24 and 27.

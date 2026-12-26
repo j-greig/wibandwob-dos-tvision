@@ -60,7 +60,7 @@ or the app changed. `kernel/pages/pdf-host.js` is the host:
 
 Headless Chromium 1243 (Playwright), Linux container:
 
-- `pdf/wibwob-dos.pdf`: 2.75 MB (asm.js 9.8 MB before Flate), 2,856 fields.
+- `pdf/wibwob-dos.pdf`: 4.3 MB (asm.js 15 MB before Flate), 2,856 fields.
 - Script parse to first frame: 120-370 ms. A changed row costs a few ms to draw; a full repaint about 10-15 ms.
 - No-JIT V8 runs a tight loop at about 30 M iterations a second, so heavy animated views are slower than in
   the browser page.
@@ -91,6 +91,6 @@ physical arrow/Esc/F-keys (use the buttons), paste, glyphs outside DejaVu Sans M
 | viewer | result |
 |---|---|
 | Chrome, Edge, Brave (PDFium) | runs |
-| Firefox (PDF.js 4.10, tested as the generic viewer in Chromium) | draws layered fields and runs timers, but its QuickJS sandbox fails with "memory access out of bounds" while loading the 10 MB script, before the app starts |
+| Firefox (PDF.js 4.10, tested as the generic viewer in Chromium) | draws layered fields and runs timers, but its QuickJS sandbox fails with "memory access out of bounds" while loading the script (10 MB then), before the app starts |
 | Adobe Acrobat / Reader | not tested. Its JavaScript engine predates `async`/`await` and `??=`, which the Emscripten output uses; it would need the glue transpiled to ES5 |
 | macOS Preview, Apple Books, most mobile viewers | no PDF JavaScript: the page shows a static note saying to open it in Chrome |

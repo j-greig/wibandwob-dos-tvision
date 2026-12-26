@@ -67,6 +67,30 @@ def _softmax(x):
     return e / e.sum(-1, keepdims=True)
 
 
+class Quote:
+    """Words copied from inside quotation marks in the request are copied to the closing mark: the model may not stop at
+    "hello" when the request says "hello from the page". A line break or a change of words in between lifts the rule."""
+
+    def __init__(self, toks):
+        self.toks, self.open, self.first, self.mark = toks, False, False, ""
+        self.at = -1                                       # the word last copied, while the rule holds
+
+    def feed(self, w, src):
+        if w == '"':
+            self.open = self.first = not self.open
+            self.at = -1
+        elif self.open:
+            starts = self.first and src > 0 and self.toks[src - 1] in ('"', "'")
+            if starts:
+                self.mark = self.toks[src - 1]
+            self.at = src if src >= 0 and (starts or (self.at >= 0 and src == self.at + 1)) else -1
+            self.first = False
+
+    def unfinished(self):
+        rest = self.toks[self.at + 1:]
+        return self.open and self.at >= 0 and self.mark in rest and rest[0] != self.mark
+
+
 class NanoRuntime:
     def __init__(self, path: str):
         head, _, body = Path(path).read_bytes().partition(b"\nend\n")
@@ -131,6 +155,7 @@ class NanoRuntime:
         V = len(self.vout)
         out, embs = [], []
         prev_id, prev_cp, last_cp = self.sout["<s>"], -1, -1
+        quote = Quote(toks)
         for step in range(min(max_len, self.cfg["max_out"] - 1)):
             e = (mem[prev_cp] @ W["copy_in.weight"].T) if prev_cp >= 0 else W["out_emb.weight"][prev_id]
             embs.append(e + W["out_pos.weight"][step])
@@ -150,7 +175,7 @@ class NanoRuntime:
             scores = np.concatenate([gen, ptr])
             if con is not None:
                 cand = self.vout + toks
-                mask = np.array([con.ok(w) for w in cand])
+                mask = np.array([con.ok(w) and not (w == '"' and quote.unfinished()) for w in cand])
                 if mask.any():
                     scores = np.where(mask, scores, -1e9)
             k = int(np.argmax(scores))
@@ -172,6 +197,7 @@ class NanoRuntime:
                 prev_cp = src if src >= 0 else copy_pos(toks, w, last_cp)
             if prev_cp >= 0:
                 last_cp = prev_cp
+            quote.feed(w, prev_cp)
         return " ".join(out)
 
 

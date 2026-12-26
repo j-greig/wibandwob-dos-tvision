@@ -44,6 +44,24 @@ def jsonl(path):
         return [json.loads(line) for line in f if line.strip()]
 
 
+# What people try first. All of these must be right, not most of them.
+PLAIN = {
+    "open a cube": "open $a cube",
+    "open a cube on the left": "open $a cube ; fill $a left",
+    "open a cube on the right": "open $a cube ; fill $a right",
+    "open the garden on the right": "open $a garden ; fill $a right",
+    "open a text editor in the top left corner": "open $a text_editor ; put $a topleft",
+    "show me the game of life": "open $a life",
+    "make a new editor": "open $a text_editor",
+    "write hello in a new editor": 'open $a text_editor ; write $a " hello "',
+    'open a text editor titled Plan and write "hello from the page" in it': 'open $a text_editor title " Plan " ; write $a " hello from the page "',
+    "open two cubes side by side": "open $a cube ; open $b cube ; layout $a $b",
+    "open a cube on the left and a torus on the right": "open $a cube ; open $b torus ; fill $a left ; fill $b right",
+    "tile the windows": "tile",
+    "close everything": "close [ all ]",
+}
+
+
 def goals():
     by = {g["id"]: g for g in jsonl(f"{EVAL}/goals.jsonl") if g["category"] != "primer"}
     return [("asked", g["goal"], g) for g in by.values()] + [("reworded", p["goal"], by[p["base"]]) for p in jsonl(f"{NANO}/paraphrases.jsonl") if p["base"] in by]
@@ -116,6 +134,8 @@ def model():
         each = (time.time() - t0) * 1000 / len(asked)
         check(each < 100, f"a sentence takes {each:.0f} ms")
         check(len(run(odd[1:])) == len(odd) - 1, "nonsense does not upset it")
+        wrong = [(q, got) for (q, want), got in zip(PLAIN.items(), run(list(PLAIN))) if got.split("\t")[-1] != want]
+        check(not wrong, f"the {len(PLAIN)} things people try first are right", wrong)
         programs = [p for p in said if p]
         check(all(w == "good" for w in run(["=" + p for p in programs])), "every program it writes is one")
         no = ["", "open", "open $b life", "close $a", "open $a hat", "write $a \" x \"", "open $a life ; write $a \" x \"", "fill [ all ] up", "find $a [ all ] ; close $b", "tile tile"]

@@ -171,6 +171,31 @@ Model::Rows Model::encode(const Words& in) const {
     return x;
 }
 
+// Words copied from inside quotation marks in the request are copied to the closing mark: the model may not stop at
+// "hello" when the request says "hello from the page". A line break or a change of words in between lifts the rule.
+class Quote {
+public:
+    explicit Quote(const Words& in) : in(in) {}
+    void feed(const std::string& w, int from) {
+        if (w == "\"") { open = first = !open; at = -1; return; }
+        if (!open) return;
+        const bool starts = first && from > 0 && (in[from - 1] == "\"" || in[from - 1] == "'");
+        if (starts) mark = in[from - 1];
+        at = from >= 0 && (starts || (at >= 0 && from == at + 1)) ? from : -1;
+        first = false;
+    }
+    bool unfinished() const {
+        if (!open || at < 0 || at + 1 >= (int)in.size() || in[at + 1] == mark) return false;
+        return std::find(in.begin() + at + 1, in.end(), mark) != in.end();
+    }
+
+private:
+    const Words& in;
+    std::string mark;
+    bool open = false, first = false;
+    int at = -1;                                           // the word last copied, while the rule holds
+};
+
 Words Model::program(const std::string& sentence, double* sure) const {
     Words in = tokens(sentence), out;
     if (sure) *sure = 1;
@@ -184,6 +209,7 @@ Words Model::program(const std::string& sentence, double* sure) const {
     Constraint may(language);
     const Tensor &words = at("out_emb.weight"), &places = at("out_pos.weight");
     int before = outputs.at("<s>"), copied = -1, last = -1;
+    Quote quote(in);
     for (int step = 0; step < number("max_out") - 1; ++step) {
         std::vector<float> x = copied >= 0 ? times("copy_in.", seen[copied]) : std::vector<float>(words.row(before), words.row(before) + d);
         add(x, places.row(step));
@@ -202,7 +228,7 @@ Words Model::program(const std::string& sentence, double* sure) const {
         const auto word = [&](int i) -> const std::string& { return i < V ? says[i] : in[i - V]; };
         int best = -1;
         for (int i = 0; i < (int)score.size(); ++i) {
-            if (!may.ok(word(i))) score[i] = -1e9f;
+            if (!may.ok(word(i)) || (word(i) == "\"" && quote.unfinished())) score[i] = -1e9f;
             else if (best < 0 || score[i] > score[best]) best = i;
         }
         if (best < 0) return {};
@@ -221,6 +247,7 @@ Words Model::program(const std::string& sentence, double* sure) const {
         before = id == outputs.end() ? outputs.at("<unk>") : id->second;
         copied = own.count(w) ? -1 : best >= V ? best - V : place(in, w, last);
         if (copied >= 0) last = copied;
+        quote.feed(w, copied);
     }
     return {};                                             // it never came to an end
 }
