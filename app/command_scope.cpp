@@ -18,7 +18,7 @@ const Named kNamed[] = {
 struct Row { Scope scope; const char* names; };
 const Row kRows[] = {
     {Scope::Out, "open_terminal open_rex open_backrooms_tv open_browser open_cast open_paint_file open_wibwob open_room_chat open_workspace "
-                 "open_find open_text_view open_frame_player open_ascii_image open_colour_film open_apps open_midi"},
+                 "get_chat_history person_events get_note open_notebook open_find open_text_view open_frame_player open_ascii_image open_colour_film open_apps open_midi"},
     {Scope::Look, "get_* look_* list_* *_state describe help acts acts_history standing residents_about window_text window_types preview_figlet "
                   "gallery_list figlet_list_fonts desktop_get board_read things warm_spot hear sound voice layout_check came_back person_events "
                   "door_list terminal_status mosh_status ask_plan"},
@@ -31,7 +31,7 @@ const Row kRows[] = {
                   "desk_undo desk_redo thing_make thing_open thing_mend thing_drop film_play scramble_pet scramble_call scramble_home new_app app_*"},
 };
 // What the rows above would let through and should not: they write or read a file by its path.
-const char* const kByPath = "paint_save paint_load paint_export wild_harvest app_send app_import";
+const char* const kByPath = "paint_save paint_load paint_export wild_harvest app_send app_import app_export";
 
 bool fits(const char* names, const std::string& command) {
     std::istringstream in(names);
@@ -62,6 +62,17 @@ Scope scopeOf(const std::string& command, const std::map<std::string, std::strin
     for (const char* k : {"path", "file"}) if (str(k).find('/') != std::string::npos || str(k).find("..") != std::string::npos) return Scope::Out;
     for (const Row& r : kRows) if (fits(r.names, command)) return r.scope;
     return Scope::Out;
+}
+
+std::string refusal(const std::string& command, std::map<std::string, std::string>& kv) {
+    auto may = kv.find("may");
+    if (may == kv.end()) return "";
+    const Scopes scopes(may->second);
+    kv.erase(may);
+    if (command == "find") kv["where"] = "open";              // what anybody at the desk may read, whatever was asked for
+    const Scope s = command == "batch" ? Scope::Out : scopeOf(command, kv);
+    if (scopes.has(s)) return "";
+    return "err may: " + command + " is " + scopeName(s) + (s == Scope::Out ? ", which no pass allows" : ", and this pass allows " + scopes.words());
 }
 
 Scopes::Scopes(const std::string& words) {

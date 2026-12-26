@@ -33,4 +33,8 @@ private:
     unsigned bits = 0;
 };
 
+// may=<scopes> on a command line, put there by whoever runs it for somebody else (tools/api_server/visitors.py): takes it out of
+// kv and says why the command is not allowed, "" when it is. The one place that holds a caller to a pass.
+std::string refusal(const std::string& command, std::map<std::string, std::string>& kv);
+
 }  // namespace ww

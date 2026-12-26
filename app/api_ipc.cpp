@@ -5,6 +5,7 @@
 #include "app_api.h"
 #include "command_params.h"
 #include "command_registry.h"
+#include "command_scope.h"
 #include "core/base64_util.h"
 #include "core/json_utils.h"
 #include "generative_lab_view.h"
@@ -639,8 +640,10 @@ static std::string runBatch(TWwdosApp& app, const std::string& lines) {
 std::string run_command_line(TWwdosApp& app, const std::string& line, std::string& cmd) {
     KV kv = parse_line(line, cmd);
     resident::ipcBegin(cmd, kv);
-    std::string resp;
-    if (cmd == "batch") {
+    std::string resp = ww::refusal(cmd, kv);
+    if (!resp.empty()) {
+        // not on the caller's pass
+    } else if (cmd == "batch") {
         resp = runBatch(app, decode_if_base64(kv["lines"]));
     } else {
         // The Laws of Jam: a resident in WITNESS may not act; in FOLLOW it acts only after someone else.

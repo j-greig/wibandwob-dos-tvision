@@ -27,7 +27,7 @@ the live count. ~35 MB RAM per user.
 
 - `sprite` CLI installed and authed (`sprite org auth`)
 - Repo cloned locally (for running setup scripts)
-- PartyKit server deployed (`wibwob-rooms.j-greig.partykit.dev`)
+- the rooms worker deployed (`partykit/`; PartyKit hosting ended on 23 October 2026)
 
 ---
 
@@ -155,7 +155,7 @@ sprite exec -- sprite-env services start tui-host
 
 If you change `partykit/src/server.ts` (e.g. adding new message types):
 ```bash
-cd partykit && npx partykit deploy
+cd partykit && npx wrangler deploy
 ```
 
 ### modules-private (primer art files)

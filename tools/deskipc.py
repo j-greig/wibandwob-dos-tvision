@@ -95,7 +95,9 @@ def sockets():
 
 
 def find():
-    """The socket to use when nobody named one: WIBWOB_INSTANCE's, else the first live desk's, else /tmp/wwdos.sock."""
+    """The socket to use when nobody named one: WWDOS_SOCKET, else WIBWOB_INSTANCE's, else the first live desk's, else /tmp/wwdos.sock."""
+    if os.environ.get("WWDOS_SOCKET"):
+        return os.environ["WWDOS_SOCKET"]
     name = os.environ.get("WIBWOB_INSTANCE")
     if name:
         return f"/tmp/wibwob_{name}.sock"
