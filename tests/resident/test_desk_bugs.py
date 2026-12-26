@@ -372,8 +372,11 @@ def paint(d):
     R.check(any("edge" in row for row in painted(d, wid)), "what the small window hid is there when it grows again")
     R.check(where(d, "Palette") is not None, "the palette is drawn")
     x, y = where(d, "Palette")
-    rows = d.screen_with_colours().split("\n")
-    R.check(rows[y + 14] == rows[y + 16], "its row under the colours is drawn like the blank row below the hint")
+    for _ in range(20):         # the screen may be read half drawn
+        rows = d.screen_with_colours().split("\n")
+        if rows[y + 14] == rows[y + 16]: break
+        time.sleep(0.1)
+    R.check(rows[y + 14] == rows[y + 16], "its row under the colours is drawn like the blank row below the hint " + ("" if rows[y + 14] == rows[y + 16] else f"({rows[y + 14]!r} / {rows[y + 16]!r})"))
 
     # A block before a letter: the block has no letter of its own.
     mixed = write("mixed.wwp", '{ "version": 1, "cols": 40, "rows": 10, "cells": [\n'

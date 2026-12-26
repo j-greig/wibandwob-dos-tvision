@@ -305,5 +305,5 @@ WW_DESK_FEATURE(removals) {
     f.exec = removals::exec;
     f.tick = removals::tick;
     f.stop = [](TWwdosApp&) { removals::keepIt(); };
-    f.menu = {{"Pass the ~K~itchen", "removals open=1"}};
+    f.menu = {{"Pass the Kitchen", "removals open=1"}};
 }

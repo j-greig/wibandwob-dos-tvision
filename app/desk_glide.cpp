@@ -438,5 +438,5 @@ WW_DESK_FEATURE(desk_glide) {
     f.exec = exec;
     f.tick = tick;
     f.afterEvent = afterEvent;
-    f.menu = {{"~G~lide to a cascade", "glide line=cascade ms=600 stagger=40"}, {"Glide ~i~nto tiles", "glide line=tile ms=600 stagger=40"}, {"Roll up or ~d~own", "roll_front"}};
+    f.menu = {{"Glide to a cascade", "glide line=cascade ms=600 stagger=40"}, {"Glide into tiles", "glide line=tile ms=600 stagger=40"}, {"Roll up or down", "roll_front"}};
 }

@@ -149,6 +149,11 @@ Clock::time_point handsNow() noexcept {
     const auto r = Real::now();
     return state().now(r) + std::chrono::duration_cast<Real::duration>(std::chrono::duration<double, std::milli>(state().hands(r)));
 }
+double deskMillis() {
+    static const Clock::time_point open = Clock::now();
+    return std::chrono::duration<double, std::milli>(Clock::now() - open).count() + 1;      // never 0, which callers read as "not yet"
+}
+
 double wallSeconds() {
     std::lock_guard<std::mutex> g(state().lock);
     return state().wall(Real::now());

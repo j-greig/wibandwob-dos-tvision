@@ -23,6 +23,7 @@ struct Clock {
 };
 
 Clock::time_point handsNow() noexcept;   // what moves windows for somebody: goes on when the desk is stopped, if asked
+double deskMillis();         // ms that the desk has lived since it opened
 double wallSeconds();        // the time of day as the desk has it, seconds since 1970
 std::time_t wallTime();
 double clockRate();          // 1 is real time, 0 is stopped
