@@ -7,6 +7,7 @@
 // the residents keep on disk (life::earlierActs) says when the person was last here and when the desk closed.
 #define Uses_TEvent
 #define Uses_TWindow
+#include "core/json_utils.h"
 #include "desk_arrange.h"
 #include "desk_feature.h"
 #include "desk_status.h"
@@ -22,7 +23,6 @@ namespace {
 
 using arrange::Place;
 using arrange::named;
-using arrange::q;
 using KV = std::map<std::string, std::string>;
 
 struct Return {
@@ -237,9 +237,9 @@ std::string headline(const Return& r) {
 
 std::string json(const Return& r) {
     std::ostringstream os;
-    os << "{\"left\":" << q(r.left) << ",\"back\":" << q(r.back) << ",\"away_s\":" << r.away << ",\"closed_s\":" << r.closed
-       << ",\"how\":" << q(r.how) << ",\"text\":" << q(headline(r)) << ",\"changes\":[";
-    for (size_t i = 0; i < r.changes.size(); ++i) os << (i ? "," : "") << q(r.changes[i]);
+    os << "{\"left\":" << json_quote(r.left) << ",\"back\":" << json_quote(r.back) << ",\"away_s\":" << r.away << ",\"closed_s\":" << r.closed
+       << ",\"how\":" << json_quote(r.how) << ",\"text\":" << json_quote(headline(r)) << ",\"changes\":[";
+    for (size_t i = 0; i < r.changes.size(); ++i) os << (i ? "," : "") << json_quote(r.changes[i]);
     os << "]}";
     return os.str();
 }
@@ -363,9 +363,9 @@ std::string answer(std::vector<std::string>* linesOut) {
     if (linesOut) *linesOut = text;
     std::ostringstream os;
     auto strings = [&](const std::vector<std::string>& v) {
-        for (size_t i = 0; i < v.size(); ++i) os << (i ? "," : "") << q(v[i]);
+        for (size_t i = 0; i < v.size(); ++i) os << (i ? "," : "") << json_quote(v[i]);
     };
-    os << "{\"here\":" << (here ? "true" : "false") << ",\"last_seen\":" << q(lastSeen) << ",\"idle_ms\":" << idle
+    os << "{\"here\":" << (here ? "true" : "false") << ",\"last_seen\":" << json_quote(lastSeen) << ",\"idle_ms\":" << idle
        << ",\"away_after_ms\":" << g_awayMs << ",\"since\":[";
     strings(soFar);
     os << "],\"latest\":" << (g_returns.empty() ? "null" : json(g_returns.back())) << ",\"earlier\":[";
@@ -382,7 +382,7 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
     if (name == "came_back" && action != kv.end() && action->second == "show") {
         std::vector<std::string> lines;
         answer(&lines);
-        return "{\"ok\":true,\"id\":" + q(arrange::showText(app, "While you were away", lines)) + "}";
+        return "{\"ok\":true,\"id\":" + json_quote(arrange::showText(app, "While you were away", lines)) + "}";
     }
     return answer(nullptr);
 }

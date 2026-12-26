@@ -9,6 +9,7 @@
 #define Uses_TKeys
 #define Uses_TWindow
 #define Uses_TView
+#include "core/json_utils.h"
 #include "desk_undo.h"
 
 #include "desk_arrange.h"
@@ -25,7 +26,6 @@ namespace deskundo {
 namespace {
 
 using arrange::Place;
-using arrange::q;
 using KV = std::map<std::string, std::string>;
 
 const size_t kStepsMax = 64;
@@ -173,7 +173,7 @@ std::string closedWhy(const std::string& id) {
 
 std::string list(const std::vector<std::string>& items, bool quoted) {
     std::string s;
-    for (auto& i : items) s += (s.empty() ? "" : ",") + (quoted ? q(i) : i);
+    for (auto& i : items) s += (s.empty() ? "" : ",") + (quoted ? json_quote(i) : i);
     return "[" + s + "]";
 }
 
@@ -204,7 +204,7 @@ std::string turn(bool redo, const std::string& by) {
         for (auto& c : s.changes) {
             const Place& to = redo ? c.after : c.before;
             if (std::find(alive.begin(), alive.end(), to.id) == alive.end())
-                lost.push_back("{\"window\":" + q(to.id) + ",\"title\":" + q(c.after.title) + ",\"reason\":" + q(closedWhy(to.id)) + "}");
+                lost.push_back("{\"window\":" + json_quote(to.id) + ",\"title\":" + json_quote(c.after.title) + ",\"reason\":" + json_quote(closedWhy(to.id)) + "}");
             else restored.push_back(to.id);
         }
         bool stack = only(order, alive) != only(alive, order);
@@ -234,9 +234,9 @@ std::string turn(bool redo, const std::string& by) {
         std::vector<std::string> since;
         if (!redo) for (auto& c : g_closed)
             if (c.ms >= s.ms && !changeOf(s, c.id))
-                since.push_back("{\"window\":" + q(c.id) + ",\"title\":" + q(c.title) + ",\"reason\":" + q(closedWhy(c.id)) + "}");
+                since.push_back("{\"window\":" + json_quote(c.id) + ",\"title\":" + json_quote(c.title) + ",\"reason\":" + json_quote(closedWhy(c.id)) + "}");
         std::ostringstream os;
-        os << "{\"" << (redo ? "redone" : "undone") << "\":" << q(wordsOf(s)) << ",\"step\":" << s.n << ",\"by\":" << q(s.who.actor)
+        os << "{\"" << (redo ? "redone" : "undone") << "\":" << json_quote(wordsOf(s)) << ",\"step\":" << s.n << ",\"by\":" << json_quote(s.who.actor)
            << ",\"restored\":" << list(restored, true) << ",\"restacked\":" << (stack ? "true" : "false")
            << ",\"not_restored\":" << list(lost, false) << ",\"closed_since\":" << list(since, false)
            << ",\"out_of_view\":" << list(away, true) << ",\"passed_over\":" << list(passed, true)
@@ -249,8 +249,8 @@ std::string stepJson(Step& s) {
     std::vector<std::string> ids;
     for (auto& c : s.changes) ids.push_back(c.after.id);
     if (ids.empty() && !s.orderAfter.empty()) ids.push_back(s.orderAfter.front());
-    return "{\"step\":" + std::to_string(s.n) + ",\"by\":" + q(s.who.actor) + ",\"source\":" + q(resident::sourceName(s.who.source)) +
-           ",\"what\":" + q(wordsOf(s)) + ",\"windows\":" + list(ids, true) +
+    return "{\"step\":" + std::to_string(s.n) + ",\"by\":" + json_quote(s.who.actor) + ",\"source\":" + json_quote(resident::sourceName(s.who.source)) +
+           ",\"what\":" + json_quote(wordsOf(s)) + ",\"windows\":" + list(ids, true) +
            ",\"ago_ms\":" + std::to_string(resident::actsClockMs() - s.ms) + "}";
 }
 
@@ -260,7 +260,7 @@ std::string stateJson() {
     for (auto s = g_steps.rbegin(); s != g_steps.rend(); ++s) undo += (undo.empty() ? "" : ",") + stepJson(*s);
     for (auto s = g_undone.rbegin(); s != g_undone.rend(); ++s) redo += (redo.empty() ? "" : ",") + stepJson(*s);
     for (auto c = g_closed.rbegin(); c != g_closed.rend(); ++c)
-        closed += (closed.empty() ? "" : ",") + ("{\"window\":" + q(c->id) + ",\"title\":" + q(c->title) + ",\"by\":" + q(c->who.actor) + "}");
+        closed += (closed.empty() ? "" : ",") + ("{\"window\":" + json_quote(c->id) + ",\"title\":" + json_quote(c->title) + ",\"by\":" + json_quote(c->who.actor) + "}");
     return "{\"undo\":[" + undo + "],\"redo\":[" + redo + "],\"closed\":[" + closed + "],\"kept\":" + std::to_string(kStepsMax) + "}";
 }
 

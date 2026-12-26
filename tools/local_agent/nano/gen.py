@@ -318,6 +318,25 @@ def g_layout(r):
     return c(r, [f"{c(r, OPEN_VERBS)} {what} {how}", f"{what} {how}", f"make {what} {how}"]), p, vs
 
 
+def g_place(r):
+    """One new window put somewhere: the request people try first ("open a cube on the left")."""
+    p = Prog()
+    typ = c(r, list(TYPE_NAMES))
+    title = c(r, TITLE_WORDS) if r.random() < .15 else None
+    v = p.var(); p.add(f"open {v} {typ}" + (f' title " {title} "' if title else ""))
+    w = win_phrase(r, typ, title)
+    if r.random() < .7:
+        reg = c(r, ["left", "right", "top", "bottom"])
+        p.add(f"fill {v} {reg}")
+        where = f"{c(r, ['on', 'on', 'at', 'filling'])} {c(r, REGION_NAMES[reg])}"
+    else:
+        reg = c(r, ["topleft", "topright", "bottomleft", "bottomright", "center"])
+        p.add(f"put {v} {reg}")
+        where = f"in {c(r, REGION_NAMES[reg])}"
+    return c(r, [f"{c(r, OPEN_VERBS)} {w} {where}", f"{c(r, OPEN_VERBS)} {w} {where}", f"{w} {where}", f"put {w} {where}",
+                 f"{where}, {c(r, OPEN_VERBS).lower()} {w}"]), p, [v]
+
+
 def g_pair_place(r):
     """Two (or three) windows placed by halves or relation: left/right, top/bottom, beside, under, above."""
     p = Prog()
@@ -999,7 +1018,7 @@ def g_desk(r):
     return eng, p, vs
 
 
-GENS = [(g_open, 3), (g_text, 3), (g_figlet, 2), (g_layout, 3), (g_pair_place, 3), (g_size, 2), (g_existing, 4),
+GENS = [(g_open, 3), (g_place, 2), (g_text, 3), (g_figlet, 2), (g_layout, 3), (g_pair_place, 3), (g_size, 2), (g_existing, 4),
         (g_edit, 2), (g_combo, 2), (g_scene, 6), (g_each, 2), (g_existing_multi, 3), (g_sentence, 1), (g_misc, 2), (g_picture, 5), (g_desk, 9)]
 
 

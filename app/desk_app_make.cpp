@@ -9,13 +9,14 @@
 #include "desk_app.h"
 #include "shelf.h"
 #include "window_type_registry.h"
+#include "core/words.h"
 
 namespace deskapp {
 namespace {
 
 using Words = std::vector<std::string>;
 
-std::string lower(std::string s) { for (char& c : s) c = (char)std::tolower((unsigned char)c); return s; }
+using core::lower;
 std::string trim(const std::string& s) {
     const size_t a = s.find_first_not_of(" \t\n,.;:!?"), b = s.find_last_not_of(" \t\n,.;:!?");
     return a == std::string::npos ? "" : s.substr(a, b - a + 1);

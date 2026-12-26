@@ -10,6 +10,7 @@
 #include <sstream>
 
 #include "describe.h"
+#include "core/words.h"
 
 namespace deskapp {
 namespace {
@@ -60,7 +61,7 @@ double chance() {
     static std::mt19937 r{std::random_device{}()};
     return std::uniform_real_distribution<double>(0, 1)(r);
 }
-std::string lower(std::string s) { for (char& c : s) c = (char)std::tolower((unsigned char)c); return s; }
+using core::lower;
 std::string upper(std::string s) { for (char& c : s) c = (char)std::toupper((unsigned char)c); return s; }
 bool isTime(const std::string& f) { return f == "clock" || f == "date" || f == "day" || f == "hour" || f == "minute" || f == "second"; }
 

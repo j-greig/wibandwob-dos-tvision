@@ -72,7 +72,7 @@ def main():
 
         # Pictures: a room by itself, and what each of its bytes does.
         a.ipc("house_clock", at=START + 41000)
-        a.ipc("open_room", n=state(a)["cat"], x=0, y=0, w=40, h=14)
+        a.ipc("open_house_room", n=state(a)["cat"], x=0, y=0, w=40, h=14)
         time.sleep(.3)
         text = "\n".join(a.screen())
         check("ﻌ" in text and f"Room {state(a)['cat']}" in text, "she can be seen in the room she is in")

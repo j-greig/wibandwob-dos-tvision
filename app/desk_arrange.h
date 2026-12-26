@@ -41,7 +41,6 @@ resident::Who changerOf(const std::string& id, const std::vector<std::string>& w
 // A text window sized to its lines, opened by whoever is acting; returns its id.
 std::string showText(TWwdosApp& app, const std::string& title, const std::vector<std::string>& lines);
 
-std::string q(const std::string& s);             // a JSON string
 std::string named(const std::string& id, const std::string& title);   // w3 "Notes"
 std::string rectWords(const TRect& r);           // 4,3 40x10
 

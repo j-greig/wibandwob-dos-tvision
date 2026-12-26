@@ -18,7 +18,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from gen import sample  # noqa: E402
 from grammar import WORDS as DSL  # noqa: E402
-from model import BOS, EOS, PAD, UNK, Nano, Vocab, encode_src, generate, loss_fn, save  # noqa: E402
+from model import BOS, EOS, PAD, UNK, Nano, Vocab, encode_src, generate, load, loss_fn, save  # noqa: E402
 from tok import tokenize  # noqa: E402
 
 DSL_SET = set(DSL)
@@ -105,6 +105,7 @@ def main():
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     ap.add_argument("--out", default="/tmp/nano/nano.pt")
     ap.add_argument("--resume", action="store_true", help="go on from OUT.resume, written at every evaluation")
+    ap.add_argument("--start-from", help="a finished checkpoint to teach more: its sizes and words are kept, --lr and --steps are new")
     ap.add_argument("--threads", type=int, default=0)
     ap.add_argument("--extra", help="jsonl of {goal, program} pairs (e.g. training rewordings) mixed into the data")
     ap.add_argument("--extra-rep", type=int, default=20, help="times each --extra row is repeated")
@@ -124,12 +125,18 @@ def main():
         rows = [x for x in rows if x["goal"].strip().lower() not in drop]
         pairs += [(tokenize(x["goal"]), x["program"].split()) for x in rows] * a.extra_rep
         print(f"+ {len(rows)} extra rows x{a.extra_rep}", flush=True)
-    vin, vout = vocabs(pairs, a.in_vocab, 30)
-    max_in = max(len(s) for s, _ in pairs) + 8
-    max_out = max(len(p) for _, p in pairs) + 12
+    if a.start_from:
+        model, vin, vout = load(a.start_from)
+        max_in, max_out = model.cfg["max_in"], model.cfg["max_out"]
+        pairs = [(s, p) for s, p in pairs if len(s) + 8 <= max_in and len(p) + 12 <= max_out]
+    else:
+        vin, vout = vocabs(pairs, a.in_vocab, 30)
+        max_in = max(len(s) for s, _ in pairs) + 8
+        max_out = max(len(p) for _, p in pairs) + 12
+        model = Nano(len(vin), len(vout), d=a.d, heads=a.heads, ff=a.ff, enc_layers=a.enc, dec_layers=a.dec,
+                     max_in=max_in, max_out=max_out)
     print(f"{len(pairs)} pairs in {time.time() - t0:.0f}s; vin {len(vin)} vout {len(vout)} max_in {max_in} max_out {max_out}", flush=True)
-    model = Nano(len(vin), len(vout), d=a.d, heads=a.heads, ff=a.ff, enc_layers=a.enc, dec_layers=a.dec,
-                 max_in=max_in, max_out=max_out).to(a.device)
+    model = model.to(a.device)
     nparam = sum(p.numel() for p in model.parameters())
     print(f"{nparam} parameters ({nparam / 1024:.0f} KB at int8)", flush=True)
     opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=0.01)

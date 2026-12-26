@@ -25,7 +25,7 @@ Each needs more than one room to be there at all. That was the test; an attic di
 
     node tools/gap/source.mjs --house invented --once SOCKET     an invented house, lit an hour apart from a minute ago
     open_house                 all twelve; the grid suits the window (3 across at 80x50, 4 across on 16:9); across=12 is a street
-    open_room n=7              one room; or double click it in the house
+    open_house_room n=7              one room; or double click it in the house
     house_clock at=1766741000 pace=60        for films: that moment, sixty times as fast. now=1 goes back
     house_radio on=1           the tune, aloud. Off until asked
     house_state

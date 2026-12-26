@@ -9,6 +9,8 @@
 #include "resident_senses.h"
 #include "resident_hands.h"
 #include "llm/base/auth_config.h"
+#include "core/words.h"
+#include "core/json_utils.h"
 
 #include <algorithm>
 #include <cctype>
@@ -39,15 +41,6 @@ Clock::time_point g_lastNoticed{};
 int g_heard = 0, g_answered = 0, g_ignored = 0, g_noticed = 0;
 bool g_jamStarted = false;               // the listener started the synth jam (app/sound/jam.cpp)
 
-std::string q(const std::string& s) {
-    std::string o = "\"";
-    for (char c : s) {
-        if (c == '"' || c == '\\') o += '\\';
-        if (c == '\n') { o += "\\n"; continue; }
-        o += c;
-    }
-    return o + "\"";
-}
 std::string field(const std::string& j, const char* key) {
     std::string k = std::string("\"") + key + "\":";
     size_t p = j.find(k);
@@ -65,7 +58,7 @@ std::string field(const std::string& j, const char* key) {
     size_t e = j.find_first_of(",}]", p);
     return j.substr(p, e - p);
 }
-std::string lower(std::string s) { for (auto& c : s) c = (char)std::tolower((unsigned char)c); return s; }
+using core::lower;
 bool has(const std::string& s, const char* w) { return s.find(w) != std::string::npos; }
 bool hasWord(const std::string& s, const std::string& w) {
     size_t p = 0;
@@ -706,7 +699,7 @@ std::string cmdListen(const KV& kv) {
     }
     budgetLeft();
     std::ostringstream os;
-    os << "{\"on\":" << (g_on ? "true" : "false") << ",\"rate\":" << q(g_rate) << ",\"model\":" << (modelPresent() ? "true" : "false")
+    os << "{\"on\":" << (g_on ? "true" : "false") << ",\"rate\":" << json_quote(g_rate) << ",\"model\":" << (modelPresent() ? "true" : "false")
        << ",\"model_in_flight\":" << (g_pipe ? "true" : "false") << ",\"budget_per_hour\":" << g_budget
        << ",\"calls_this_hour\":" << g_calls.size() << ",\"pending\":" << g_plans.size() << ",\"heard\":" << g_heard
        << ",\"answered\":" << g_answered << ",\"ignored\":" << g_ignored << ",\"noticed\":" << g_noticed << "}";

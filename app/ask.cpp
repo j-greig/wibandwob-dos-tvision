@@ -18,6 +18,7 @@
 #include "finder.h"
 #include "nano/model.h"
 #include "window_type_registry.h"
+#include "core/words.h"
 
 namespace ask {
 namespace {
@@ -25,7 +26,7 @@ namespace {
 using KV = std::map<std::string, std::string>;
 using nano::Words;
 std::string num(int n) { return std::to_string(n); }
-std::string lower(std::string s) { for (char& c : s) c = (char)std::tolower((unsigned char)c); return s; }
+using core::lower;
 std::string join(const Words& w) { std::string out; for (const auto& s : w) out += (out.empty() ? "" : " ") + s; return out; }
 
 // The model writes words and marks apart: "hello , world ." reads "hello, world." again.

@@ -36,7 +36,8 @@ or the app changed. `kernel/pages/pdf-host.js` is the host:
 
 - **Globals.** PDFium gives ECMAScript, typed arrays, Promises, `app.setInterval`/`app.setTimeOut` and
   `Date`, and no WebAssembly, DOM, `setTimeout` or `performance`. The host defines `setTimeout`,
-  `clearTimeout`, `performance.now`, `crypto.getRandomValues` and `console.log`. All timeouts run from one
+  `clearTimeout`, `performance.now`, `crypto.getRandomValues`, `console.log`, and d8's `os.system`, which the
+  shell-environment output calls for random bytes. All timeouts run from one
   `app.setInterval` pump: chained `app.setTimeOut` calls stopped firing now and then in Chrome's viewer, which
   froze the app for good.
 - **Screen.** Per row, 33 transparent text fields on the same rectangle: `r<y>.b0`..`b15` hold U+2588 FULL
@@ -64,6 +65,10 @@ Headless Chromium 1243 (Playwright), Linux container:
 - No-JIT V8 runs a tight loop at about 30 M iterations a second, so heavy animated views are slower than in
   the browser page.
 
+An error thrown inside a promise (anything the app does after its first wait) shows nowhere in the viewer: the
+desk only stops answering. `node kernel/tools/pdf_dry_run.mjs dist-web/wwdos.pdf` runs the same script outside the
+viewer, prints such errors, and shows the screen after a list of keys.
+
 ## What works (checked in headless Chromium)
 
 - Boot to the desktop with the start-screen primers.
@@ -71,6 +76,7 @@ Headless Chromium 1243 (Playwright), Linux container:
 - Window menu > Text Editor; typing, Backspace, Enter into the editor.
 - Ctrl+N (sticky Ctrl) opens a Test Pattern window.
 - 16 colours, box drawing and shading.
+- F9, a sentence ("open a cube on the left"), Enter: the built-in model opens the window (`docs/ask.md`).
 
 Not checked yet: dialogs with many controls, the primer browser, animated views over minutes, window drag
 (not possible: clicks only).

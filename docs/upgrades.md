@@ -63,3 +63,32 @@ James, 26 Dec, on item 8: the wib&wob project made a set of twelve with Scramble
 built here might help if they become tokens. So the case it is tested with is twelve rooms in a row and one cat: she is
 in one room at a time, every room agrees which, and a room keeps a few bytes of its own. The rooms in the tests are
 invented; the set's own art and order are wib&wob's.
+
+## Done
+
+| | what there is now | show it with | tests that pass |
+|---|---|---|---|
+| 1 | a sentence in F9 is done by the desk, in the terminal, the page and the PDF, with a 600 KB model inside (`docs/ask.md`) | F9, *open a cube on the left and a torus on the right*, Enter | `tests/resident/test_ask.py`, `tests/web/ask.mjs` |
+| 2 | one message format for everything between desks; a link that brings friends' desks together, in browsers and terminals; notes, apps and hands cross (`docs/rooms-gap.md`) | two terminals: `node tools/gap/join.mjs new HOST` in one, the link it prints in the other, then carry a note over the edge | `tests/gap/room.test.mjs`, `join.py`, `live.py`, `room_browsers.mjs` |
+| 3 | an app from a sentence, kept as a small file that says what it may do (`docs/desk-apps.md`) | `new_app about="a timer for tea, 4 minutes"` | `tests/resident/test_desk_app.py` |
+| 4 | tapes: a desk recorded with who did what, watched on a scrubber, and gone on from at any second (`docs/tape.md`) | Tools > Desk things > Record, then Tapes; Space, arrows, F to go on from there | `tests/resident/test_tape.py` |
+| 5 | jobs at night, your own check among them, and a changelog when you come back (`docs/night-shift.md`) | `open_night`, A, *a game about a moth*; `night action=now` does the night at once | `tests/resident/test_night_shift.py` |
+| 6 | F9 finds anything in plain words; `tidy` puts old things away and never deletes (`docs/find.md`) | F9, *the list with the snail* | `tests/resident/test_find.py` |
+| 7 | a door for other people's agents: passes with leave to look, note, use the desk or make sound, limits, a log, HTTP and MCP (`docs/agent-api.md`) | `python tools/api_server/visitors.py pass new kim --may look,note`, then `serve` | `tests/api/test_visitors.py` |
+| 8 | a desk that hears of what happens elsewhere, and a house of twelve rooms with one cat in it (`docs/sources.md`, `docs/house.md`) | `node tools/gap/source.mjs --house invented --once SOCKET`, `open_house`, `house_clock pace=60` | `contracts/` `npm test`, `tests/gap/sources.test.mjs`, `house.py` |
+
+Along the way: one dispatcher for every command line; one table of what a command reaches; `send_text` now writes in the window it is told to (it wrote in
+the front one whatever `id=` said); no two items of Desk things have one letter.
+
+## Parked
+
+Tried another way first where there was one. None of these stops the rest from working.
+
+| | why | what it would take |
+|---|---|---|
+| rooms on the internet (2) | the port to Cloudflare's own library is written and runs here with `wrangler dev`; putting it up needs James's account | `npx wrangler deploy` in `partykit/`, and a rule for what strangers may send |
+| `tools/room`, the older shared desk, on the new message format (2) | it copies whole desks by polling, which is another job than carrying things; joining the two would break it for no gain | retire it when the Gap does all it is used for |
+| a contract on a real chain (8) | not audited, and a mint is James's to start | an audit, a testnet, the art and the order from Wib and Wob |
+| a model that holds a conversation (1) | 600 KB knows how to do things, not how to talk; a larger one would not fit in the page | the chat window, when there is a key |
+| training on a larger machine (1) | it would spend money | the command is in `tools/local_agent/nano/README.md`; twice the width took 33 minutes on a rented card in December |
+| a Mac build, sound by ear, a real phone, Safari | none of them is in this container | one pass by hand, `docs/upgrades.md` as the list |

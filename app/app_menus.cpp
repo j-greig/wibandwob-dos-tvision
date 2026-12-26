@@ -216,6 +216,7 @@ TStatusLine* TWwdosApp::initStatusLine(TRect r)
             *new TStatusItem("~F6~ Next", kbF6, cmNext) +
             *new TStatusItem("~Alt-F3~ Close", kbAltF3, cmClose) +
             *new TStatusItem("~F8~ Scramble", kbF8, cmScrambleCat) +
+            *new TStatusItem(0, kbF10, cmMenu) +
             *new TStatusItem(0, kbAltM, deskmosh::cmMoshToggle) +
         *new TStatusDef(0, 0xFFFF) +
             *new TStatusItem("~Alt-X~ Exit", kbAltX, cmQuit) +
@@ -224,6 +225,7 @@ TStatusLine* TWwdosApp::initStatusLine(TRect r)
             *new TStatusItem("~F6~ Next", kbF6, cmNext) +
             *new TStatusItem("~Alt-F3~ Close", kbAltF3, cmClose) +
             *new TStatusItem("~F8~ Scramble", kbF8, cmScrambleCat) +
+            *new TStatusItem(0, kbF10, cmMenu) +
             *new TStatusItem(0, kbAltM, deskmosh::cmMoshToggle) +
             *new TStatusItem(0, kbAltP, termtransport::cmTermToggle) +
             *new TStatusItem(0, kbAltQ, life::cmLifeStopAll) +

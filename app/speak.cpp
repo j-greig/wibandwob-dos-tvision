@@ -28,6 +28,7 @@
 #include "sound/sound_host.h"
 #include "sound/stream.h"
 #include "sound/voice.h"
+#include "core/json_utils.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -292,18 +293,17 @@ void tick(TWwdosApp& app) {
 
 // ---------------------------------------------------------------- command
 
-std::string q(const std::string& s) { return "\"" + sound::jsonEscape(s) + "\""; }
 
 std::string state() {
     size_t left = 0;
     for (const auto& l : g.waiting) left += l.words.size();
     std::ostringstream o;
-    o << "{\"ok\":true,\"standing\":\"data\",\"on\":" << (g.on ? "true" : "false") << ",\"engine\":" << q(sound::voice::engine())
-      << ",\"out\":" << q(sound::streamOut()) << ",\"talking\":" << (talking() ? "true" : "false");
-    if (g.sounding) o << ",\"now\":{\"who\":" << q(g.now.who) << ",\"window\":" << q(g.now.window) << ",\"words\":" << q(g.now.words)
+    o << "{\"ok\":true,\"standing\":\"data\",\"on\":" << (g.on ? "true" : "false") << ",\"engine\":" << json_quote(sound::voice::engine())
+      << ",\"out\":" << json_quote(sound::streamOut()) << ",\"talking\":" << (talking() ? "true" : "false");
+    if (g.sounding) o << ",\"now\":{\"who\":" << json_quote(g.now.who) << ",\"window\":" << json_quote(g.now.window) << ",\"words\":" << json_quote(g.now.words)
                       << ",\"left_ms\":" << (long)std::max(0.0, g.endMs - sound::clockMs()) << "}";
-    o << ",\"waiting\":" << g.waiting.size() << ",\"waiting_chars\":" << left << ",\"waiting_for\":" << q(g.waiting.empty() ? "" : holdingFor())
-      << ",\"said\":" << g.said << ",\"trouble\":" << q(g.trouble) << ",\"voices\":[\"wib\",\"wob\""
+    o << ",\"waiting\":" << g.waiting.size() << ",\"waiting_chars\":" << left << ",\"waiting_for\":" << json_quote(g.waiting.empty() ? "" : holdingFor())
+      << ",\"said\":" << g.said << ",\"trouble\":" << json_quote(g.trouble) << ",\"voices\":[\"wib\",\"wob\""
       << (sound::voice::engine() == "say" && sound::voice::canSpeak("scramble") ? ",\"scramble\"" : "") << "]}";
     return o.str();
 }
@@ -381,7 +381,7 @@ WW_DESK_FEATURE(speak) {
         const std::string text = get(kv, "text");
         return text.empty() ? line : line + " \"" + ww::clipText(text, 60) + "\"";
     };
-    f.menu = {{"~R~ead window as Wib", "say who=wib id=front"}, {"Read window as Wo~b~", "say who=wob id=front"}, {"Hu~s~h", "say action=stop"}};
+    f.menu = {{"Read window as Wib", "say who=wib id=front"}, {"Read window as Wob", "say who=wob id=front"}, {"Hu~s~h", "say action=stop"}};
     f.start = [](TWwdosApp&) {
         const char* e = std::getenv("WIBWOB_TTS");   // the chat's switch, and the desk's
         const std::string v = e ? e : "";

@@ -37,7 +37,6 @@
 namespace {
 
 using KV = std::map<std::string, std::string>;
-std::string q(const std::string& s) { return "\"" + json_escape(s) + "\""; }
 
 // ---------------------------------------------------------------- time
 
@@ -391,9 +390,9 @@ void tick(TWwdosApp& app) {
 
 std::string state() {
     std::string out = "{\"jobs\":[";
-    for (size_t i = 0; i < g_jobs.size(); ++i) out += (i ? "," : "") + ("{\"n\":" + std::to_string(i + 1)) + ",\"at\":" + q(g_jobs[i].clock()) + ",\"every\":" + (g_jobs[i].every ? "true" : "false") + ",\"what\":" + q(g_jobs[i].what) + ",\"due\":" + (g_jobs[i].due() ? "true" : "false") + "}";
+    for (size_t i = 0; i < g_jobs.size(); ++i) out += (i ? "," : "") + ("{\"n\":" + std::to_string(i + 1)) + ",\"at\":" + json_quote(g_jobs[i].clock()) + ",\"every\":" + (g_jobs[i].every ? "true" : "false") + ",\"what\":" + json_quote(g_jobs[i].what) + ",\"due\":" + (g_jobs[i].due() ? "true" : "false") + "}";
     out += "],\"done\":[";
-    for (size_t i = g_log.size() > 20 ? g_log.size() - 20 : 0, n = 0; i < g_log.size(); ++i, ++n) out += (n ? "," : "") + ("{\"when\":" + std::to_string(g_log[i].when)) + ",\"text\":" + q(g_log[i].text) + ",\"show\":" + q(g_log[i].line) + "}";
+    for (size_t i = g_log.size() > 20 ? g_log.size() - 20 : 0, n = 0; i < g_log.size(); ++i, ++n) out += (n ? "," : "") + ("{\"when\":" + std::to_string(g_log[i].when)) + ",\"text\":" + json_quote(g_log[i].text) + ",\"show\":" + json_quote(g_log[i].line) + "}";
     return out + "],\"unread\":" + std::to_string(TNightView::unread()) + ",\"checking\":" + (g_check ? "true" : "false") + "}";
 }
 
@@ -455,5 +454,5 @@ WW_DESK_FEATURE(night_shift) {
     f.tick = tick;
     f.afterEvent = afterEvent;
     f.windowTypes = {{"night", spawn, matches, nullptr, 72, 18}};
-    f.menu = {{"~N~ight shift", "open_night"}};
+    f.menu = {{"N~i~ght shift", "open_night"}};
 }

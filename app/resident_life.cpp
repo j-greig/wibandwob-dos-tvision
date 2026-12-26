@@ -56,7 +56,6 @@ long long nowMs() {
     return duration_cast<milliseconds>(steady_clock::now() - t0).count();
 }
 
-std::string q(const std::string& s) { return "\"" + json_escape(s) + "\""; }
 std::string str(const KV& kv, const char* k, const std::string& def = "") {
     auto it = kv.find(k);
     return it == kv.end() ? def : it->second;
@@ -370,9 +369,9 @@ std::string restoredJson() {
     os << "[";
     for (size_t i = 0; i < g_restored.size(); ++i) {
         auto& r = g_restored[i];
-        os << (i ? "," : "") << "{\"from\":" << q(r.from.id) << ",\"type\":" << q(r.from.type) << ",\"owner\":"
-           << q(r.from.owner) << ",\"title\":" << q(r.from.title) << ",\"to\":" << q(r.to)
-           << ",\"reason\":" << q(r.reason) << "}";
+        os << (i ? "," : "") << "{\"from\":" << json_quote(r.from.id) << ",\"type\":" << json_quote(r.from.type) << ",\"owner\":"
+           << json_quote(r.from.owner) << ",\"title\":" << json_quote(r.from.title) << ",\"to\":" << json_quote(r.to)
+           << ",\"reason\":" << json_quote(r.reason) << "}";
     }
     os << "]";
     return os.str();
@@ -554,7 +553,7 @@ std::string bootJson() {
     bool open = bootAlive();
     os << "{\"open\":" << (open ? "true" : "false");
     if (open) {
-        os << ",\"id\":" << q(resident::hooks().idOf(g_boot)) << ",\"shown\":" << g_boot->view->shown
+        os << ",\"id\":" << json_quote(resident::hooks().idOf(g_boot)) << ",\"shown\":" << g_boot->view->shown
            << ",\"lines\":" << g_boot->view->lines.size();
     }
     os << "}";
@@ -566,9 +565,9 @@ std::string deskJson(const std::vector<DeskLine>& desk) {
     os << "[";
     for (size_t i = 0; i < desk.size(); ++i) {
         auto& d = desk[i];
-        os << (i ? "," : "") << "{\"id\":" << q(d.id) << ",\"type\":" << q(d.type) << ",\"owner\":" << q(d.owner)
+        os << (i ? "," : "") << "{\"id\":" << json_quote(d.id) << ",\"type\":" << json_quote(d.type) << ",\"owner\":" << json_quote(d.owner)
            << ",\"x\":" << d.x << ",\"y\":" << d.y << ",\"w\":" << d.w << ",\"h\":" << d.h
-           << ",\"title\":" << q(d.title) << "}";
+           << ",\"title\":" << json_quote(d.title) << "}";
     }
     os << "]";
     return os.str();
@@ -576,9 +575,9 @@ std::string deskJson(const std::vector<DeskLine>& desk) {
 
 std::string cmdSelf(const KV&) {
     std::ostringstream os;
-    os << "{\"home\":" << q(home()) << ",\"waking\":" << g_self.boots << ",\"woke\":" << q(g_self.wakeStamp)
-       << ",\"found\":" << (g_self.found ? "true" : "false") << ",\"last_wake\":" << q(g_self.lastWake)
-       << ",\"last_close\":" << q(g_self.lastClose)
+    os << "{\"home\":" << json_quote(home()) << ",\"waking\":" << g_self.boots << ",\"woke\":" << json_quote(g_self.wakeStamp)
+       << ",\"found\":" << (g_self.found ? "true" : "false") << ",\"last_wake\":" << json_quote(g_self.lastWake)
+       << ",\"last_close\":" << json_quote(g_self.lastClose)
        << ",\"last_closed_cleanly\":" << (g_self.found ? (g_self.lastClean ? "true" : "false") : "null")
        << ",\"desk_at_last_close\":" << deskJson(g_self.lastDesk) << ",\"restored\":" << restoredJson() << ",\"notes\":" << notesJson() << ",\"boot\":" << bootJson() << "}";
     return os.str();
@@ -956,9 +955,9 @@ std::string noteJson(const Note& n) {
     std::ostringstream os;
     os << "{\"found\":" << (n.found ? "true" : "false");
     if (n.found) {
-        os << ",\"from\":" << q(n.from) << ",\"written\":" << q(n.written) << ",\"waking\":" << n.waking
+        os << ",\"from\":" << json_quote(n.from) << ",\"written\":" << json_quote(n.written) << ",\"waking\":" << n.waking
            << ",\"standing\":\"data\",\"lines\":[";
-        for (size_t i = 0; i < n.lines.size(); ++i) os << (i ? "," : "") << q(n.lines[i]);
+        for (size_t i = 0; i < n.lines.size(); ++i) os << (i ? "," : "") << json_quote(n.lines[i]);
         os << "]";
     }
     os << "}";
@@ -995,7 +994,7 @@ std::string notesJson() {
     os << "{";
     bool first = true;
     for (auto r : kResidents) {
-        os << (first ? "" : ",") << q(r) << ":" << noteJson(g_noteRead[r]);
+        os << (first ? "" : ",") << json_quote(r) << ":" << noteJson(g_noteRead[r]);
         first = false;
     }
     os << "}";
@@ -1009,9 +1008,9 @@ std::string cmdNote(const KV& kv) {
     if (!hasText) {
         if (!isResident(who)) return "err name a resident: actor=wib|wob|scramble";
         std::ostringstream os;
-        os << "{\"resident\":" << q(who) << ",\"read_at_waking\":" << noteJson(g_noteRead[who]) << ",\"own\":[";
+        os << "{\"resident\":" << json_quote(who) << ",\"read_at_waking\":" << noteJson(g_noteRead[who]) << ",\"own\":[";
         auto& own = g_noteOwn[who];
-        for (size_t i = 0; i < own.size(); ++i) os << (i ? "," : "") << q(own[i]);
+        for (size_t i = 0; i < own.size(); ++i) os << (i ? "," : "") << json_quote(own[i]);
         os << "]}";
         return os.str();
     }
@@ -1019,7 +1018,7 @@ std::string cmdNote(const KV& kv) {
         return "err refused: a resident writes its own note (actor=wib|wob|scramble source=resident); this came from " +
                std::string(resident::sourceName(w.source)) + " " + w.actor;
     g_noteOwn[w.actor] = cleanLines(str(kv, "text"), 20, 1200);
-    return "{\"ok\":true,\"resident\":" + q(w.actor) + ",\"lines\":" + std::to_string(g_noteOwn[w.actor].size()) +
+    return "{\"ok\":true,\"resident\":" + json_quote(w.actor) + ",\"lines\":" + std::to_string(g_noteOwn[w.actor].size()) +
            ",\"written_at\":\"close\"}";
 }
 
@@ -1155,7 +1154,7 @@ std::string signGuestbook(const Who& w, const std::string& name, const std::stri
     logAppend("scramble", "Read a note from " + n + " (" + g.source + "): \"" + first + "\"");
     flash("Scramble reads " + n + "'s note: \"" + first + "\"");
     resident::addAct(Who{"scramble", Source::Resident}, "read the guestbook note from " + n, "", "");
-    return "{\"ok\":true,\"name\":" + q(n) + ",\"source\":" + q(g.source) + ",\"lines\":" + std::to_string(lines.size()) + "}";
+    return "{\"ok\":true,\"name\":" + json_quote(n) + ",\"source\":" + json_quote(g.source) + ",\"lines\":" + std::to_string(lines.size()) + "}";
 }
 
 std::vector<std::string> noteExtras(const std::string& r) {
@@ -1296,20 +1295,20 @@ std::string cmdLog(const std::string& name, const KV& kv) {
         std::string text = oneLine(str(kv, "text"), 200);
         if (text.empty()) return "err missing text";
         logAppend(w.actor, text);
-        return "{\"ok\":true,\"author\":" + q(w.actor) + ",\"day\":" + q(g_logDay) + "}";
+        return "{\"ok\":true,\"author\":" + json_quote(w.actor) + ",\"day\":" + json_quote(g_logDay) + "}";
     }
     if (name == "logbook_open") {
         openBook("LOG.TXT", "LOG.TXT");
-        return "{\"ok\":true,\"file\":" + q(path("LOG.TXT")) + "}";
+        return "{\"ok\":true,\"file\":" + json_quote(path("LOG.TXT")) + "}";
     }
     auto log = readLog();
     int limit = std::max(1, std::atoi(str(kv, "limit", "50").c_str()));
     size_t from = log.size() > (size_t)limit ? log.size() - limit : 0;
     std::ostringstream os;
-    os << "{\"file\":" << q(path("LOG.TXT")) << ",\"count\":" << log.size() << ",\"standing\":\"data\",\"entries\":[";
+    os << "{\"file\":" << json_quote(path("LOG.TXT")) << ",\"count\":" << log.size() << ",\"standing\":\"data\",\"entries\":[";
     for (size_t i = from; i < log.size(); ++i)
-        os << (i > from ? "," : "") << "{\"day\":" << q(log[i].day) << ",\"time\":" << q(log[i].time)
-           << ",\"author\":" << q(log[i].author) << ",\"text\":" << q(log[i].text) << "}";
+        os << (i > from ? "," : "") << "{\"day\":" << json_quote(log[i].day) << ",\"time\":" << json_quote(log[i].time)
+           << ",\"author\":" << json_quote(log[i].author) << ",\"text\":" << json_quote(log[i].text) << "}";
     os << "]}";
     return os.str();
 }
@@ -1319,17 +1318,17 @@ std::string cmdGuests(const std::string& name, const KV& kv) {
     if (name == "guestbook_sign") return signGuestbook(w, str(kv, "name"), str(kv, "text"));
     if (name == "guestbook_open") {
         openBook("GUESTS.TXT", "GUESTS.TXT");
-        return "{\"ok\":true,\"file\":" + q(path("GUESTS.TXT")) + "}";
+        return "{\"ok\":true,\"file\":" + json_quote(path("GUESTS.TXT")) + "}";
     }
     auto g = readGuests();
     int limit = std::max(1, std::atoi(str(kv, "limit", "20").c_str()));
     size_t from = g.size() > (size_t)limit ? g.size() - limit : 0;
     std::ostringstream os;
-    os << "{\"file\":" << q(path("GUESTS.TXT")) << ",\"count\":" << g.size() << ",\"standing\":\"data\",\"notes\":[";
+    os << "{\"file\":" << json_quote(path("GUESTS.TXT")) << ",\"count\":" << g.size() << ",\"standing\":\"data\",\"notes\":[";
     for (size_t i = from; i < g.size(); ++i) {
-        os << (i > from ? "," : "") << "{\"when\":" << q(g[i].when) << ",\"name\":" << q(g[i].name)
-           << ",\"source\":" << q(g[i].source) << ",\"lines\":[";
-        for (size_t k = 0; k < g[i].lines.size(); ++k) os << (k ? "," : "") << q(g[i].lines[k]);
+        os << (i > from ? "," : "") << "{\"when\":" << json_quote(g[i].when) << ",\"name\":" << json_quote(g[i].name)
+           << ",\"source\":" << json_quote(g[i].source) << ",\"lines\":[";
+        for (size_t k = 0; k < g[i].lines.size(); ++k) os << (k ? "," : "") << json_quote(g[i].lines[k]);
         os << "]}";
     }
     os << "]}";
@@ -1724,16 +1723,16 @@ std::string cmdLife(const std::string& name, const KV&) {
     }
     long long t = nowMs();
     std::ostringstream os;
-    os << "{\"state\":" << q(g_asleep ? "asleep" : "awake") << ",\"sleep_ms\":" << g_sleepMs
+    os << "{\"state\":" << json_quote(g_asleep ? "asleep" : "awake") << ",\"sleep_ms\":" << g_sleepMs
        << ",\"person_idle_ms\":" << (t - g_lastPerson) << ",\"asleep_ms\":" << (g_asleep ? t - g_sleepAt : 0)
        << ",\"sleeps\":" << g_sleeps << ",\"dreaming\":" << (dreamAlive() ? "true" : "false")
-       << ",\"dream\":" << q(dreamAlive() ? resident::hooks().idOf(g_dream) : "")
-       << ",\"own\":" << ownJson() << ",\"dream_by\":" << q(g_dreamByMind ? "mind" : "rule") << ",\"mind\":" << (mind::on() ? "true" : "false") << ",\"dream_lines\":[";
-    for (size_t i = 0; i < g_dreamLines.size(); ++i) os << (i ? "," : "") << q(g_dreamLines[i]);
+       << ",\"dream\":" << json_quote(dreamAlive() ? resident::hooks().idOf(g_dream) : "")
+       << ",\"own\":" << ownJson() << ",\"dream_by\":" << json_quote(g_dreamByMind ? "mind" : "rule") << ",\"mind\":" << (mind::on() ? "true" : "false") << ",\"dream_lines\":[";
+    for (size_t i = 0; i < g_dreamLines.size(); ++i) os << (i ? "," : "") << json_quote(g_dreamLines[i]);
     os << "],\"tidied\":[";
-    for (size_t i = 0; i < g_tidyLog.size(); ++i) os << (i ? "," : "") << q(g_tidyLog[i]);
+    for (size_t i = 0; i < g_tidyLog.size(); ++i) os << (i ? "," : "") << json_quote(g_tidyLog[i]);
     const char* k = kaomoji();
-    os << "],\"kaomoji\":" << q(k ? k : "") << ",\"status\":" << q(statusWord()) << "}";
+    os << "],\"kaomoji\":" << json_quote(k ? k : "") << ",\"status\":" << json_quote(statusWord()) << "}";
     return os.str();
 }
 
@@ -1867,13 +1866,13 @@ std::string cmdActsHistory(const KV& kv) {
     flushActs();
     auto acts = earlierActsFromDisk(skip, limit, &total);
     std::ostringstream os;
-    os << "{\"file\":" << q(actsFile(0)) << ",\"waking\":" << g_self.boots << ",\"earlier\":" << total
+    os << "{\"file\":" << json_quote(actsFile(0)) << ",\"waking\":" << g_self.boots << ",\"earlier\":" << total
        << ",\"skip\":" << skip << ",\"acts\":[";
     for (size_t i = 0; i < acts.size(); ++i) {
         auto& a = acts[i];
-        os << (i ? "," : "") << "{\"waking\":" << a.waking << ",\"n\":" << a.n << ",\"when\":" << q(a.when)
-           << ",\"actor\":" << q(a.actor) << ",\"source\":" << q(a.source) << ",\"window\":" << q(a.window)
-           << ",\"what\":" << q(a.what) << ",\"result\":" << q(a.result) << "}";
+        os << (i ? "," : "") << "{\"waking\":" << a.waking << ",\"n\":" << a.n << ",\"when\":" << json_quote(a.when)
+           << ",\"actor\":" << json_quote(a.actor) << ",\"source\":" << json_quote(a.source) << ",\"window\":" << json_quote(a.window)
+           << ",\"what\":" << json_quote(a.what) << ",\"result\":" << json_quote(a.result) << "}";
     }
     os << "]}";
     return os.str();
@@ -1957,7 +1956,7 @@ std::string writeWill(const Who& by) {
 std::string cmdWill(const KV&) {
     std::string f = writeWill(resident::currentWho());
     if (f.empty()) return "err could not write the will";
-    return "{\"ok\":true,\"file\":" + q(f) + ",\"bytes\":" + std::to_string(fileSize(f)) + ",\"sections\":7}";
+    return "{\"ok\":true,\"file\":" + json_quote(f) + ",\"bytes\":" + std::to_string(fileSize(f)) + ",\"sections\":7}";
 }
 
 // ---------------------------------------------------------------- time of its own
@@ -2186,11 +2185,11 @@ void tickOwn() {
 
 std::string ownJson() {
     std::ostringstream os;
-    os << "{\"on\":" << (g_own.on ? "true" : "false") << ",\"resident\":" << q(g_own.r) << ",\"turns\":" << g_own.turns
+    os << "{\"on\":" << (g_own.on ? "true" : "false") << ",\"resident\":" << json_quote(g_own.r) << ",\"turns\":" << g_own.turns
        << ",\"turns_max\":" << g_own.turnsMax << ",\"thought\":" << g_own.thought << ",\"drew\":" << g_own.drew
        << ",\"logged\":" << g_own.logged << ",\"nothing\":" << g_own.nothing << ",\"from_sleep\":"
-       << (g_own.fromSleep ? "true" : "false") << ",\"ended\":" << q(g_own.ended) << ",\"window\":"
-       << q(ownWinAlive() ? resident::hooks().idOf(g_ownWin) : "") << "}";
+       << (g_own.fromSleep ? "true" : "false") << ",\"ended\":" << json_quote(g_own.ended) << ",\"window\":"
+       << json_quote(ownWinAlive() ? resident::hooks().idOf(g_ownWin) : "") << "}";
     return os.str();
 }
 
@@ -2686,7 +2685,7 @@ std::string cmdFilm(const std::string& name, const KV& kv) {
         std::string id;
         std::string err = openFilm(filmWaking(kv), std::atoi(str(kv, "speed", "1").c_str()), id);
         if (!err.empty()) return "err " + err;
-        return "{\"ok\":true,\"id\":" + q(id) + ",\"waking\":" + std::to_string(filmWaking(kv)) + "}";
+        return "{\"ok\":true,\"id\":" + json_quote(id) + ",\"waking\":" + std::to_string(filmWaking(kv)) + "}";
     }
     if (name == "film_seek") {
         for (auto* f : openFilms()) {
@@ -2712,11 +2711,11 @@ std::string cmdFilm(const std::string& name, const KV& kv) {
         std::ostringstream os;
         os << "{\"waking\":" << f.waking << ",\"length\":" << f.length << ",\"hands\":[";
         for (size_t i = 0; i < hands.size(); ++i)
-            os << (i ? "," : "") << "{\"actor\":" << q(hands[i].actor) << ",\"x\":" << hands[i].x << ",\"y\":" << hands[i].y << "}";
+            os << (i ? "," : "") << "{\"actor\":" << json_quote(hands[i].actor) << ",\"x\":" << hands[i].x << ",\"y\":" << hands[i].y << "}";
         os << "],\"times\":[";
         for (size_t i = 0; i < f.events.size(); ++i) os << (i ? "," : "") << f.events[i].t;
         os << "],\"rows\":[";
-        for (size_t i = 0; i < rows.size(); ++i) os << (i ? "," : "") << q(rows[i]);
+        for (size_t i = 0; i < rows.size(); ++i) os << (i ? "," : "") << json_quote(rows[i]);
         os << "]}";
         return os.str();
     }
@@ -2726,7 +2725,7 @@ std::string cmdFilm(const std::string& name, const KV& kv) {
     std::string file;
     std::string err = exportFilm(filmWaking(kv), W, H, file);
     if (!err.empty()) return "err " + err;
-    return "{\"ok\":true,\"file\":" + q(file) + ",\"bytes\":" + std::to_string(fileSize(file)) + "}";
+    return "{\"ok\":true,\"file\":" + json_quote(file) + ",\"bytes\":" + std::to_string(fileSize(file)) + "}";
 }
 
 // ---------------------------------------------------------------- house rules and the door
@@ -2809,12 +2808,12 @@ void visitorLeaves(const std::string& name, const std::string& why, const std::s
 std::string door_json(const Visitor& v) {
     long long left = std::max(0LL, (v.until - nowMs()) / 1000);
     std::ostringstream os;
-    os << "{\"name\":" << q(v.name) << ",\"desk\":" << q(v.deskId) << ",\"acts\":" << v.acts << ",\"acts_left\":"
+    os << "{\"name\":" << json_quote(v.name) << ",\"desk\":" << json_quote(v.deskId) << ",\"acts\":" << v.acts << ",\"acts_left\":"
        << std::max(0, v.actsMax - v.acts) << ",\"seconds_left\":" << left << ",\"invited\":[";
     bool first = true;
-    for (auto& i : v.invited) { os << (first ? "" : ",") << q(i); first = false; }
+    for (auto& i : v.invited) { os << (first ? "" : ",") << json_quote(i); first = false; }
     os << "],\"said\":[";
-    for (size_t i = 0; i < v.said.size(); ++i) os << (i ? "," : "") << q(v.said[i]);
+    for (size_t i = 0; i < v.said.size(); ++i) os << (i ? "," : "") << json_quote(v.said[i]);
     os << "],\"standing\":\"visitor\"}";
     return os.str();
 }
@@ -2853,11 +2852,11 @@ std::string cmdDoor(const std::string& name, const KV& kv) {
         logAppend("scramble", n + " came in by the door.");
         flash(n + " came in by the door.");
         std::ostringstream os;
-        os << "{\"ok\":true,\"welcome\":" << q("WIBWOB-DOS. You are " + n + ", a visitor. Read the house rules.")
-           << ",\"token\":" << q(v.token) << ",\"rules\":[";
+        os << "{\"ok\":true,\"welcome\":" << json_quote("WIBWOB-DOS. You are " + n + ", a visitor. Read the house rules.")
+           << ",\"token\":" << json_quote(v.token) << ",\"rules\":[";
         auto rules = houseRules();
-        for (size_t i = 0; i < rules.size(); ++i) os << (i ? "," : "") << q(rules[i]);
-        os << "],\"budget\":{\"acts\":" << v.actsMax << ",\"minutes\":" << g_doorMinutes << "},\"desk\":" << q(v.deskId)
+        for (size_t i = 0; i < rules.size(); ++i) os << (i ? "," : "") << json_quote(rules[i]);
+        os << "],\"budget\":{\"acts\":" << v.actsMax << ",\"minutes\":" << g_doorMinutes << "},\"desk\":" << json_quote(v.deskId)
            << ",\"commands\":\"door_act token= do=<send_text|move_window|resize_window|raise_window|paint_text|"
               "paint_cell|paint_line|paint_rect|look_read|look_study|look_glance> id= ...; door_say token= text=; "
               "door_leave token= text=\"}";
@@ -2900,7 +2899,7 @@ std::string cmdDoor(const std::string& name, const KV& kv) {
         std::string stamped = resident::stampInstruction(text, "the residents");
         v->said.push_back(text);
         flash(v->name + " says: \"" + frag(text, 50) + "\"");
-        std::string out = "{\"ok\":true,\"heard_as\":" + q(stamped) + ",\"visitor\":" + door_json(*v) + "}";
+        std::string out = "{\"ok\":true,\"heard_as\":" + json_quote(stamped) + ",\"visitor\":" + door_json(*v) + "}";
         if (v->acts >= v->actsMax) visitorLeaves(v->name, "its budget of acts ended", "");
         return out;
     }
@@ -2916,7 +2915,7 @@ std::string cmdDoor(const std::string& name, const KV& kv) {
     args["source"] = "visitor";
     if (!doorReadOnly(cmd)) ++v->acts;
     std::string r = resident::hooks().exec ? resident::hooks().exec(cmd, args) : "err no exec";
-    std::string out = "{\"ok\":" + std::string(r.rfind("err", 0) == 0 ? "false" : "true") + ",\"result\":" + q(r.substr(0, 4000)) +
+    std::string out = "{\"ok\":" + std::string(r.rfind("err", 0) == 0 ? "false" : "true") + ",\"result\":" + json_quote(r.substr(0, 4000)) +
                       ",\"visitor\":" + door_json(*v) + "}";
     if (v->acts >= v->actsMax) visitorLeaves(v->name, "its budget of acts ended", "");
     return out;
@@ -3069,9 +3068,9 @@ std::string panelJson() {
     std::ostringstream os;
     os << "{\"paused\":" << (g_paused ? "true" : "false") << ",\"muted\":" << (g_muted ? "true" : "false")
        << ",\"mosh\":" << (moshOn() ? "true" : "false") << ",\"safe\":" << (g_safe ? "true" : "false")
-       << ",\"house_desk\":" << q(fileSize(path("HOUSEDESK.TXT")) >= 0 ? (g_houseSaved.empty() ? "saved" : g_houseSaved) : "")
-       << ",\"house_rules\":" << q(path("HOUSE.TXT")) << ",\"visitors\":" << g_visitors.size() << ",\"modes\":"
-       << q(resident::modesLine()) << "}";
+       << ",\"house_desk\":" << json_quote(fileSize(path("HOUSEDESK.TXT")) >= 0 ? (g_houseSaved.empty() ? "saved" : g_houseSaved) : "")
+       << ",\"house_rules\":" << json_quote(path("HOUSE.TXT")) << ",\"visitors\":" << g_visitors.size() << ",\"modes\":"
+       << json_quote(resident::modesLine()) << "}";
     return os.str();
 }
 

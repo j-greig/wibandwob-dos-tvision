@@ -20,7 +20,6 @@ bool word(const std::string& s, size_t most) {
     for (unsigned char c : s) if (!std::isalnum(c) && c != '.' && c != '-' && c != '_') return false;
     return true;
 }
-std::string q(const std::string& s) { return "\"" + json_escape(s) + "\""; }
 
 std::string hear(TWwdosApp& app, const Params& p) {
     Event e;
@@ -49,10 +48,10 @@ std::string state() {
     std::string out = "{\"sources\":[";
     const char* comma = "";
     for (const auto& s : g_heard) {
-        out += comma + ("{\"from\":" + q(s.first)) + ",\"heard\":" + std::to_string(s.second.size()) + ",\"n\":" + std::to_string(s.second.empty() ? 0 : s.second.back().n) + ",\"last\":[";
+        out += comma + ("{\"from\":" + json_quote(s.first)) + ",\"heard\":" + std::to_string(s.second.size()) + ",\"n\":" + std::to_string(s.second.empty() ? 0 : s.second.back().n) + ",\"last\":[";
         for (size_t i = s.second.size() > 5 ? s.second.size() - 5 : 0, k = 0; i < s.second.size(); ++i, ++k) {
             const Event& e = s.second[i];
-            out += (k ? "," : "") + ("{\"what\":" + q(e.what)) + ",\"of\":" + q(e.of) + ",\"to\":" + q(e.to) + ",\"value\":" + q(e.value) + ",\"at\":" + std::to_string(e.at) + ",\"n\":" + std::to_string(e.n) + "}";
+            out += (k ? "," : "") + ("{\"what\":" + json_quote(e.what)) + ",\"of\":" + json_quote(e.of) + ",\"to\":" + json_quote(e.to) + ",\"value\":" + json_quote(e.value) + ",\"at\":" + std::to_string(e.at) + ",\"n\":" + std::to_string(e.n) + "}";
         }
         out += "]}";
         comma = ",";

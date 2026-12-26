@@ -4,6 +4,7 @@
 
 #include "core/files.h"
 #include "ui/tab_bar.h"
+#include "core/words.h"
 
 #include <cctype>
 #include <sys/stat.h>
@@ -23,10 +24,7 @@ bool underTab(int tab, char first) {
     return std::isdigit(c) ? tab == 0 : c >= kFirst[tab] && c <= kLast[tab];
 }
 
-std::string lower(std::string s) {
-    for (char& c : s) c = (char)std::tolower((unsigned char)c);
-    return s;
-}
+using core::lower;
 
 struct TGalleryTabs : TTabBar {
     using TTabBar::TTabBar;

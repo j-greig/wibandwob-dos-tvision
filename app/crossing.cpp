@@ -416,7 +416,6 @@ void tick(TWwdosApp& app) {
 
 // ---------------------------------------------------------------- commands
 
-std::string q(const std::string& s) { return "\"" + json_escape(s) + "\""; }
 
 std::string says(const Thing& t) {
     std::string s = "a " + t.name;
@@ -428,11 +427,11 @@ std::string says(const Thing& t) {
     return s + (t.on.empty() ? " on the bare desk" : (t.inside ? " in " : " on ") + t.on);
 }
 std::string json(const Thing& t, bool whole) {
-    std::string s = "{\"id\":" + q(t.id) + ",\"hop\":" + std::to_string(t.hop) + ",\"kind\":" + q(t.kind) + ",\"name\":" + q(t.name) +
-        ",\"by\":" + q(t.by) + ",\"mode\":" + q(t.spent ? "spent" : kModes[t.mode]) + ",\"on\":" + q(t.on) + ",\"soil\":" + q(t.soil) +
+    std::string s = "{\"id\":" + json_quote(t.id) + ",\"hop\":" + std::to_string(t.hop) + ",\"kind\":" + json_quote(t.kind) + ",\"name\":" + json_quote(t.name) +
+        ",\"by\":" + json_quote(t.by) + ",\"mode\":" + json_quote(t.spent ? "spent" : kModes[t.mode]) + ",\"on\":" + json_quote(t.on) + ",\"soil\":" + json_quote(t.soil) +
         ",\"x\":" + std::to_string(t.x) + ",\"y\":" + std::to_string(t.y) + ",\"travelled\":" + std::to_string(t.travelled) +
-        ",\"says\":" + q(says(t));
-    if (whole) s += ",\"text\":" + q(t.text) + ",\"fg\":" + std::to_string(t.fg) + ",\"ink\":" + q(t.ink) + ",\"paper\":" + q(t.paper) + ",\"key\":" + q(t.key) + ",\"value\":" + q(t.value) + (t.body.empty() ? "" : ",\"body\":" + q(t.body));
+        ",\"says\":" + json_quote(says(t));
+    if (whole) s += ",\"text\":" + json_quote(t.text) + ",\"fg\":" + std::to_string(t.fg) + ",\"ink\":" + json_quote(t.ink) + ",\"paper\":" + json_quote(t.paper) + ",\"key\":" + json_quote(t.key) + ",\"value\":" + json_quote(t.value) + (t.body.empty() ? "" : ",\"body\":" + json_quote(t.body));
     return s + "}";
 }
 std::string list(bool (*keep)(const Thing&), bool whole) {
@@ -444,7 +443,7 @@ std::string list(bool (*keep)(const Thing&), bool whole) {
 std::string sharedJson() {
     std::string s;
     for (const auto& v : g_shared)
-        s += (s.empty() ? "{" : ",{") + ("\"key\":" + q(v.first)) + ",\"value\":" + q(v.second.value) + ",\"by\":" + q(v.second.by) + ",\"n\":" + std::to_string(v.second.n) + "}";
+        s += (s.empty() ? "{" : ",{") + ("\"key\":" + json_quote(v.first)) + ",\"value\":" + json_quote(v.second.value) + ",\"by\":" + json_quote(v.second.by) + ",\"n\":" + std::to_string(v.second.n) + "}";
     return "[" + s + "]";
 }
 std::string number(double v) { char b[32]; std::snprintf(b, sizeof b, "%.1f", v); return b; }
@@ -453,9 +452,9 @@ std::string number(double v) { char b[32]; std::snprintf(b, sizeof b, "%.1f", v)
 std::string gapState() {
     std::string out;
     for (const auto& t : g_things)
-        if (t.mode == Held) out += (out.empty() ? "" : ",") + ("{\"id\":" + q(t.id)) + ",\"hop\":" + std::to_string(t.hop) + ",\"edge\":" + q(t.edge) + ",\"to\":" + q(t.to) + ",\"at\":" + std::to_string(t.share) + "}";
-    if (g.catOut) out += (out.empty() ? "" : ",") + ("{\"id\":\"scramble\",\"hop\":" + std::to_string(g.catHop)) + ",\"edge\":" + q(g.catEdge) + ",\"to\":" + q(g.catTo) + ",\"at\":" + std::to_string(g.catShare) + "}";
-    return "{\"ok\":true,\"desk\":" + q(g.desk) + ",\"joined\":" + (g.joined ? "true" : "false") + ",\"door\":" + q(g.door ? "open" : "shut") +
+        if (t.mode == Held) out += (out.empty() ? "" : ",") + ("{\"id\":" + json_quote(t.id)) + ",\"hop\":" + std::to_string(t.hop) + ",\"edge\":" + json_quote(t.edge) + ",\"to\":" + json_quote(t.to) + ",\"at\":" + std::to_string(t.share) + "}";
+    if (g.catOut) out += (out.empty() ? "" : ",") + ("{\"id\":\"scramble\",\"hop\":" + std::to_string(g.catHop)) + ",\"edge\":" + json_quote(g.catEdge) + ",\"to\":" + json_quote(g.catTo) + ",\"at\":" + std::to_string(g.catShare) + "}";
+    return "{\"ok\":true,\"desk\":" + json_quote(g.desk) + ",\"joined\":" + (g.joined ? "true" : "false") + ",\"door\":" + json_quote(g.door ? "open" : "shut") +
         ",\"warmth\":" + number(warm::warmest()) + ",\"cat\":" + (g.catHere ? "true" : "false") + ",\"desks\":" + std::to_string(g.row.size()) + ",\"cols\":" + std::to_string(deskW()) +
         ",\"rows\":" + std::to_string(deskH()) + ",\"things\":" + list([](const Thing& t) { return !t.sign && !t.spent && !t.fresh; }, false) +
         ",\"made\":" + list([](const Thing& t) { return !t.sign && t.fresh; }, true) +
@@ -532,7 +531,7 @@ std::string send(TWwdosApp& app, const Params& p, Thing* t = nullptr) {
     t->landed = 0;
     t->soil.clear();
     say(*t, "sets out for " + to);
-    return "{\"ok\":true,\"id\":" + q(t->id) + ",\"to\":" + q(to) + "}";
+    return "{\"ok\":true,\"id\":" + json_quote(t->id) + ",\"to\":" + json_quote(to) + "}";
 }
 
 std::string make(TWwdosApp& app, const Params& p) {
@@ -557,7 +556,7 @@ std::string make(TWwdosApp& app, const Params& p) {
     g_things.push_back(t);
     draw(g_things.back());
     if (!p.str("to").empty()) return send(app, p, &g_things.back());
-    return "{\"ok\":true,\"id\":" + q(t.id) + "}";
+    return "{\"ok\":true,\"id\":" + json_quote(t.id) + "}";
 }
 
 // Puts an app that crossed on this desk's shelf and opens it. It is from whoever sent it, so it asks before it is heard or
@@ -604,7 +603,7 @@ std::string hands(const Params& p) {
         const size_t next = g.here + (right ? 1 : -1);         // before the first there is a very large number
         if (next < g.row.size() && g.row[next].open) { on = g.row[next].desk; x = right ? 0 : 1000; }
     }
-    return "{\"ok\":true,\"hand\":{\"x\":" + std::to_string(x) + ",\"y\":" + std::to_string(y) + ",\"on\":" + q(on) + "}}";
+    return "{\"ok\":true,\"hand\":{\"x\":" + std::to_string(x) + ",\"y\":" + std::to_string(y) + ",\"on\":" + json_quote(on) + "}}";
 }
 void afterEvent(TWwdosApp& app, TEvent& e) {
     if (!(e.what & evMouse) || !TProgram::deskTop) return;
@@ -728,7 +727,7 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
     if (name == "wire") {
         if (!p.has("key")) {
             std::string s;
-            for (const auto& w : g_wires) s += (s.empty() ? "{" : ",{") + ("\"key\":" + q(w.key)) + ",\"to\":" + q(w.type) + ",\"run\":" + q(w.run) + "}";
+            for (const auto& w : g_wires) s += (s.empty() ? "{" : ",{") + ("\"key\":" + json_quote(w.key)) + ",\"to\":" + json_quote(w.type) + ",\"run\":" + json_quote(w.run) + "}";
             return "{\"ok\":true,\"wires\":[" + s + "]}";
         }
         const std::string key = p.str("key"), to = p.str("to"), run = p.str("run");
@@ -829,8 +828,8 @@ WW_DESK_FEATURE(crossing) {
     f.says = [](const std::string& name, const KV&) {
         return name == "things" || name.compare(0, 4, "gap_") == 0 ? std::string() : name;
     };
-    f.menu = {{"Drop a se~e~d", "thing_make kind=seed"}, {"~S~end it right", "thing_send to=right"},
-              {"Send it le~f~t", "thing_send to=left"}, {"Door to other des~k~s", "gap_door toggle=1"}};
+    f.menu = {{"Drop a se~e~d", "thing_make kind=seed"}, {"Send it right", "thing_send to=right"},
+              {"Send it left", "thing_send to=left"}, {"Door to other des~k~s", "gap_door toggle=1"}};
     f.start = [](TWwdosApp&) { if (const char* d = std::getenv("WWDOS_GAP_DOOR")) g.door = std::string(d) != "shut"; };
     f.tick = tick;
     f.afterEvent = afterEvent;

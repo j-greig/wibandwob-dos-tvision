@@ -190,6 +190,9 @@ static const TColorRGB* termPalette() {
 }  // namespace
 
 void readTermPalette() {
+#ifdef __EMSCRIPTEN__
+    return;   // no terminal to ask; the question would land in the page's console
+#endif
     if (std::getenv("WWDOS_TERM_PALETTE")) return;
     int fd = ::open("/dev/tty", O_RDWR | O_NOCTTY);
     if (fd < 0) return;

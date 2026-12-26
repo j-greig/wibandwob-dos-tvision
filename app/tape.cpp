@@ -33,7 +33,6 @@ const double kDeskAfterKey = 0.7;
 const long long kMostBytes = 256ll << 20;    // then the tape ends by itself
 const size_t kKeepEvery = 200;               // frames between kept pictures
 
-std::string q(const std::string& s) { return "\"" + json_escape(s) + "\""; }
 double since(Clock::time_point t) { return std::chrono::duration<double>(Clock::now() - t).count(); }
 
 // ---------------------------------------------------------------- recording
@@ -75,9 +74,9 @@ void onCommand(const std::string& name, const KV& kv, const resident::Who& who, 
     const bool hidden = ww::featuresSay(name, kv, line);   // it keeps its words to itself: the tape has only what the act log has
     if (!hidden)
         for (const auto& p : kv)
-            if (p.first != "actor" && p.first != "source" && p.first != "auth" && !(p.first == "name" && p.second == name)) args += (args.empty() ? "" : ",") + q(p.first) + ":" + q(p.second);
-    g_rec.film.note(now(), 'c', "{\"by\":" + q(who.actor) + ",\"source\":" + q(resident::sourceName(who.source)) + ",\"name\":" + q(hidden ? line : name) +
-                    ",\"id\":" + q(id) + ",\"ok\":" + (resp.rfind("err", 0) == 0 ? "false" : "true") + ",\"kv\":{" + args + "}}");
+            if (p.first != "actor" && p.first != "source" && p.first != "auth" && !(p.first == "name" && p.second == name)) args += (args.empty() ? "" : ",") + json_quote(p.first) + ":" + json_quote(p.second);
+    g_rec.film.note(now(), 'c', "{\"by\":" + json_quote(who.actor) + ",\"source\":" + json_quote(resident::sourceName(who.source)) + ",\"name\":" + json_quote(hidden ? line : name) +
+                    ",\"id\":" + json_quote(id) + ",\"ok\":" + (resp.rfind("err", 0) == 0 ? "false" : "true") + ",\"kv\":{" + args + "}}");
     ++g_rec.acts;
 }
 
@@ -128,11 +127,11 @@ void afterEvent(TWwdosApp&, TEvent& e) {
 }
 
 std::string state() {
-    std::string out = std::string("{\"recording\":") + (g_rec.film.on() ? "true" : "false") + ",\"name\":" + q(g_rec.name) + ",\"file\":" + q(g_rec.film.path) +
+    std::string out = std::string("{\"recording\":") + (g_rec.film.on() ? "true" : "false") + ",\"name\":" + json_quote(g_rec.name) + ",\"file\":" + json_quote(g_rec.film.path) +
         ",\"seconds\":" + std::to_string(g_rec.film.on() ? now() : 0.0) + ",\"frames\":" + std::to_string(g_rec.film.frames) + ",\"acts\":" + std::to_string(g_rec.acts) +
         ",\"inputs\":" + std::to_string(g_rec.inputs) + ",\"tapes\":[";
     const char* comma = "";
-    for (const auto& f : shelf().list()) { out += std::string(comma) + "{\"name\":" + q(f.name) + ",\"bytes\":" + std::to_string(f.bytes) + "}"; comma = ","; }
+    for (const auto& f : shelf().list()) { out += std::string(comma) + "{\"name\":" + json_quote(f.name) + ",\"bytes\":" + std::to_string(f.bytes) + "}"; comma = ","; }
     return out + "]}";
 }
 
@@ -281,20 +280,20 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
     if (name == "tape_export")
         return exportTo(t, p.str("as", "film"), std::atof(p.str("from", "0").c_str()), p.has("to") ? std::atof(p.str("to").c_str()) : t.length, p.num("fps", 10));
     if (name == "tape_read") {                 // what happened, as text
-        std::string out = "{\"name\":" + q(t.name) + ",\"width\":" + std::to_string(t.width) + ",\"height\":" + std::to_string(t.height) + ",\"seconds\":" +
+        std::string out = "{\"name\":" + json_quote(t.name) + ",\"width\":" + std::to_string(t.width) + ",\"height\":" + std::to_string(t.height) + ",\"seconds\":" +
                           std::to_string(t.length) + ",\"acts\":[";
         const char* comma = "";
-        for (const auto& a : t.acts) { out += std::string(comma) + "{\"at\":" + std::to_string(a.t) + ",\"what\":" + q(says(a)) + "}"; comma = ","; }
+        for (const auto& a : t.acts) { out += std::string(comma) + "{\"at\":" + std::to_string(a.t) + ",\"what\":" + json_quote(says(a)) + "}"; comma = ","; }
         out += "],\"marks\":[";
         comma = "";
-        for (const auto& m : t.marks) { out += std::string(comma) + "{\"at\":" + std::to_string(m.t) + ",\"text\":" + q(m.text) + "}"; comma = ","; }
+        for (const auto& m : t.marks) { out += std::string(comma) + "{\"at\":" + std::to_string(m.t) + ",\"text\":" + json_quote(m.text) + "}"; comma = ","; }
         out += "],\"screen\":[";
         comma = "";
         for (const auto& row : t.at(at)) {
             std::string line;
             for (const auto& c : row) line += c.glyph;
             while (!line.empty() && line.back() == ' ') line.pop_back();
-            out += std::string(comma) + q(line);
+            out += std::string(comma) + json_quote(line);
             comma = ",";
         }
         return out + "]}";
@@ -420,11 +419,11 @@ std::string fork(TWwdosApp& app, Tape& tape, double at) {
         const std::string no = again(a, ids, ww::Scopes("desk"));
         if (no.empty()) ++ran; else left.insert(no);
     }
-    std::string out = "{\"tape\":" + q(tape.name) + ",\"at\":" + std::to_string(at) + ",\"from\":" + std::to_string(from->t) + ",\"windows\":" + std::to_string(ids.size()) +
+    std::string out = "{\"tape\":" + json_quote(tape.name) + ",\"at\":" + std::to_string(at) + ",\"from\":" + std::to_string(from->t) + ",\"windows\":" + std::to_string(ids.size()) +
                       ",\"again\":" + std::to_string(ran) + ",\"left_out\":[";
     const char* comma = "";
-    for (const auto& l : left) { out += comma + q(l); comma = ","; }
-    return out + "],\"before\":" + q(present.path(before)) + "}";
+    for (const auto& l : left) { out += comma + json_quote(l); comma = ","; }
+    return out + "],\"before\":" + json_quote(present.path(before)) + "}";
 }
 
 std::string exportTo(Tape& tape, const std::string& as, double from, double to, int fps) {
@@ -459,7 +458,7 @@ std::string exportTo(Tape& tape, const std::string& as, double from, double to, 
     }
     const std::string path = shelf().dir() + "/" + tape.name + (as == "film" ? ".film.txt" : ".acts.txt");
     if (!ww::writeWhole(path, out)) return "err cannot write " + path;
-    return "{\"file\":" + q(path) + ",\"as\":" + q(as) + ",\"count\":" + std::to_string(count) + "}";
+    return "{\"file\":" + json_quote(path) + ",\"as\":" + json_quote(as) + ",\"count\":" + std::to_string(count) + "}";
 }
 
 }  // namespace tape

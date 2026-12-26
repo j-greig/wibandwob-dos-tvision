@@ -1,4 +1,4 @@
-// The house of twelve rooms in windows (docs/house.md): `room` is one of them, `house` is all twelve. What happens is worked out
+// The house of twelve rooms in windows (docs/house.md): `house_room` is one of them, `house` is all twelve. What happens is worked out
 // in house_life.cpp from what the source "house" told this desk; here it is drawn, and nothing here changes it.
 #define Uses_TKeys
 #define Uses_TProgram
@@ -208,7 +208,7 @@ std::string who(const House& h, double t) {
 
 class THouseView : public TArtView {
 public:
-    THouseView(const TRect& r, int one, int across) : TArtView(r, one ? "room" : "house", 100), one(one), across(across) { eventMask |= evMouseDown; }
+    THouseView(const TRect& r, int one, int across) : TArtView(r, one ? "house_room" : "house", 100), one(one), across(across) { eventMask |= evMouseDown; }
     void draw() override {
         const double t = time();
         const House& h = now(t);
@@ -302,7 +302,7 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
     *handled = true;
     const Params p(kv);
     if (name == "open_house") return open(app, kv, true);
-    if (name == "open_room") return open(app, kv, false);
+    if (name == "open_house_room") return open(app, kv, false);
     if (name == "house_state") return state();
     if (name == "house_clock") return clock(p);
     if (name == "house_radio") { g_clock.sound = p.on("on", true); return "ok"; }
@@ -327,12 +327,12 @@ KV keep(TWindow* w) {
 
 WW_DESK_FEATURE(house) {
     f.commands = {{"open_house", "The house of twelve rooms (optional across=1|2|3|4|6|12 rooms side by side, x, y, w, h). What is in it comes from outside: tools/gap/source.mjs", false},
-                  {"open_room", "One room of the house: n=1..12 (optional x, y, w, h)", false},
+                  {"open_house_room", "One room of the house: n=1..12 (optional x, y, w, h)", false},
                   {"house_state", "Which rooms are lit and how each is, where Scramble is, the marble, the telephone", false},
                   {"house_clock", "For tests and films: at=<seconds since 1970> pace=<how many times as fast>, or now=1 for the real time", false},
                   {"house_radio", "The tune the lit rooms play together, aloud: on=1|0. Off until somebody asks", false}};
     f.exec = house::exec;
     f.tick = house::tick;
     f.keep = house::keep;
-    f.windowTypes = {{"house", house::spawn<true>, house::matches<true>, nullptr, 78, 46}, {"room", house::spawn<false>, house::matches<false>, nullptr, 34, 13}};
+    f.windowTypes = {{"house", house::spawn<true>, house::matches<true>, nullptr, 78, 46}, {"house_room", house::spawn<false>, house::matches<false>, nullptr, 34, 13}};
 }

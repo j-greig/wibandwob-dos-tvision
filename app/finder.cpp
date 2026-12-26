@@ -33,7 +33,6 @@ const size_t kMostText = 200000;             // letters of one thing that are re
 const long long kBigTape = 40ll << 20;       // a longer tape is known by its name alone
 const char* const kAway = "ARCHIVE";
 
-std::string q(const std::string& s) { return "\"" + json_escape(s) + "\""; }
 
 // ---------------------------------------------------------------- reading files, once until they change
 
@@ -484,9 +483,9 @@ std::string tidy(const Params& p) {
             if (!moves.empty()) g_shelf.write("tidied", text);
         }
     } else return "err action is plan (what it would put away), do or back";
-    std::string out = "{\"action\":" + q(action) + ",\"days\":" + std::to_string(days) + ",\"files\":[";
+    std::string out = "{\"action\":" + json_quote(action) + ",\"days\":" + std::to_string(days) + ",\"files\":[";
     const char* comma = "";
-    for (const auto& m : moves) { out += comma + q(m.folder + "/" + m.file); comma = ","; }
+    for (const auto& m : moves) { out += comma + json_quote(m.folder + "/" + m.file); comma = ","; }
     return out + "]}";
 }
 
@@ -498,12 +497,12 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
     const std::string where = p.str("where", "all");
     if (where != "all" && where != "open") return "err where is all, or open (what anybody on the desk may read)";
     const auto hits = find(app, p.str("text"), (size_t)std::max(1, std::min(50, p.num("limit", 10))), where == "open");
-    std::string out = "{\"asked\":" + q(p.str("text")) + ",\"found\":[";
+    std::string out = "{\"asked\":" + json_quote(p.str("text")) + ",\"found\":[";
     const char* comma = "";
     for (const auto& h : hits) {
         char score[24];
         std::snprintf(score, sizeof score, "%.3f", h.score);
-        out += comma + ("{\"kind\":" + q(h.doc->kind)) + ",\"title\":" + q(h.doc->title) + ",\"line\":" + q(h.line) + ",\"when\":" + std::to_string(h.doc->when) + ",\"open\":" + q(h.doc->open) +
+        out += comma + ("{\"kind\":" + json_quote(h.doc->kind)) + ",\"title\":" + json_quote(h.doc->title) + ",\"line\":" + json_quote(h.line) + ",\"when\":" + std::to_string(h.doc->when) + ",\"open\":" + json_quote(h.doc->open) +
                (h.doc->away ? ",\"away\":true" : "") + ",\"score\":" + score + "}";
         comma = ",";
     }

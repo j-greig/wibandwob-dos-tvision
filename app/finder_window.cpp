@@ -19,6 +19,7 @@
 #include "finder.h"
 #include "line_edit.h"
 #include "paste_keys.h"
+#include "core/words.h"
 
 namespace {
 
@@ -112,12 +113,12 @@ public:
                 const unsigned char ch = k < r.line.size() ? (unsigned char)r.line[k] : ' ';
                 if (std::isalnum(ch) || ch >= 0x80) { word += (char)ch; continue; }
                 bool hit = false;
-                const std::string s = finder::stem(lower(word));
+                const std::string s = finder::stem(core::lower(word));
                 for (const auto& w : words) hit = hit || (!s.empty() && s.compare(0, w.size(), w) == 0);
                 put(x, y + 1, word, hit ? lit : dim, size.x - x - 1);
                 x += strwidth(TStringView(word));
                 word.clear();
-                if (k < r.line.size()) put(x++, y + 1, std::string(1, ch < ' ' ? ' ' : (char)ch), dim, size.x - x);
+                if (k < r.line.size()) { put(x, y + 1, std::string(1, ch < ' ' ? ' ' : (char)ch), dim, size.x - x); ++x; }
             }
         }
         if (!said.empty()) put(6, size.y - 1, said, lit);
@@ -155,7 +156,6 @@ protected:
 
 private:
     struct Row { finder::Doc doc; std::string line; };
-    static std::string lower(std::string s) { for (char& c : s) c = (char)std::tolower((unsigned char)c); return s; }
     void choose() { consider(true); if (at < (int)rows.size()) g_chosen.push_back({id, rows[(size_t)at].doc}); }
     std::vector<Row> rows;
     std::set<std::string> words;
