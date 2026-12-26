@@ -59,6 +59,8 @@ protected:
 
 private:
     TTimerId timer {0};
+    bool hidden {false};
+    TPoint shown {0, 0};        // its size when it was last started
 };
 
 // A tileable window that draws itself whole after a resize, and starts the timers of what is in it.

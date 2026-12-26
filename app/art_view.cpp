@@ -28,6 +28,7 @@ void TArtView::handleEvent(TEvent& ev) {
     TView::handleEvent(ev);
     if (ev.what == evBroadcast) {
         if (ev.message.command != cmTimerExpired || !timer || ev.message.infoPtr != timer) return;
+        if (hidden) return stop();
         step();
         if (ww::clockStepping()) {                  // several ticks in one step show only the last picture
             if (std::find(late().begin(), late().end(), this) == late().end()) late().push_back(this);
@@ -52,8 +53,12 @@ bool TArtView::press(const KeyDownEvent& k) {
 void TArtView::setState(ushort state, Boolean enable) {
     TView::setState(state, enable);
     if (!(state & sfExposed)) return;
-    if (enable) { restart(); start(); drawView(); }
-    else stop();
+    if (!enable) { hidden = true; return; }         // the timer ends at its next tick, unless the view is back by then
+    const bool same = hidden && timer && size == shown;
+    hidden = false;
+    shown = size;
+    if (!same) { restart(); start(); }              // a terminal that says its size again must not start every picture over
+    drawView();
 }
 
 void TArtView::changeBounds(const TRect& bounds) {

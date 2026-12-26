@@ -1,6 +1,6 @@
 # Many tries at once
 
-`tools/tries.py` runs many versions of an idea, each on a real desk of its own, and lays them side by side. 48 tries of five seconds take about 10 seconds on a cloud machine with 4 cores.
+`tools/tries.py` runs many versions of an idea, each on a real desk of its own, and lays them side by side. On a cloud machine with 4 cores, 48 tries of five seconds are on their sheets in about 7 seconds, and 48 of twenty seconds in about 13; the video takes 3 to 14 seconds more.
 
 ## Start
 
@@ -42,3 +42,5 @@ The desks step their own clock (`docs/desk-clock.md`), so a try runs as fast as 
 ## A fresh machine
 
 `tools/cloud_setup.sh` uses a kept build when HEAD's source matches one, else it compiles with the kept compiler cache. After merging a change to `app/`, run `tools/cloud_setup.sh --save` so the next machine is quick. Both are in `WWDOS_READY` (default `/mnt/project-files/wibwob/dos-ready`).
+
+Test: `tests/resident/test_tries.py` (about 5 s).
