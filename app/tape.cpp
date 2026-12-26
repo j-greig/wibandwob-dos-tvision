@@ -192,9 +192,9 @@ std::string again(const Act& a, KV& ids, const ww::Scopes& may) {
     KV kv = a.kv;
     for (const char* k : {"id", "win", "window_id"}) if (kv.count(k) && ids.count(kv[k])) kv[k] = ids[kv[k]];
     if (!may.has(ww::scopeOf(a.name, kv))) return a.name;
-    kv["actor"] = a.by;
-    kv["source"] = a.source;
-    const std::string resp = ww::deskRun(*g_app, a.name, kv);
+    resident::Source source;
+    if (!resident::parseSource(a.source, source)) source = resident::Source::Visitor;
+    const std::string resp = ww::deskRunAs(*g_app, a.name, kv, resident::Who{a.by, source});
     const std::string made = json_string_field(resp, "id");
     if (!made.empty() && !a.id.empty()) ids[a.id] = made;
     return resp.rfind("err", 0) == 0 ? a.name + " (" + resp + ")" : "";

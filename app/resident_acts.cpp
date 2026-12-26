@@ -719,7 +719,7 @@ std::string cmdUndo(const KV& kv) {
 namespace {
 
 bool readOnly(const std::string& name, const KV& kv) {
-    static const char* names[] = {"get_state", "wild_state", "sun_state", "carry_state", "dive_state", "still_state", "when_state", "get_canvas_size", "get_capabilities", "get_window_types", "window_text",
+    static const char* names[] = {"window_text", "tape_read", "app_list", "app_read", "app_language", "ask_plan", "find",
                                   "acts", "residents_about", "standing", "desktop_get", "terminal_read",
                                   "get_chat_history", "subscribe_events", "ping", "describe", "person_events", "person_wait", "resident_reflexes", "help", "resident_selftest", "resident_mode", "resident_listen", "room_say", "room_read", "room_wait", "figlet_list_fonts",
                                   "list_figlet_fonts", "preview_figlet", "gallery_list", "paint_export", "batch",
@@ -727,15 +727,16 @@ bool readOnly(const std::string& name, const KV& kv) {
                                   "resident_mouse", "resident_press", "resident_menu"};
     for (const char* n : names) if (name == n) return true;
     if (name.rfind("get_", 0) == 0 || name.rfind("list_", 0) == 0) return true;
+    if (name.size() > 6 && name.compare(name.size() - 6, 6, "_state") == 0 && name != "export_state" && name != "import_state") return true;   // sun_state, tape_state ...
     // Rule commands (look_mark, resident_hand, window_owner, resident_manners) log
     // themselves through ruleGate; only resident_manners clear=1 is an ordinary act.
     if (name.rfind("look_", 0) == 0 || name == "resident_hand" || name == "window_owner") return true;
     if (name == "hear" || name == "sound" || name == "warm_spot") return true;   // the ears, the stream's state and the warm spot change nothing
     // The terminal transport logs its own acts with what changed (terminal_transport.cpp).
-    if (name == "terminal_state" || name == "terminal_pause" || name == "terminal_resume" || name == "terminal_toggle" || name == "terminal_release") return true;
+    if (name == "terminal_pause" || name == "terminal_resume" || name == "terminal_toggle" || name == "terminal_release") return true;
     if (name == "terminal_status" || (name == "desk_status" && str(kv, "state").empty())) return true;   // OSC 7501 reads
     if (name == "rex_world" || name == "rex_event") return true;   // rex_event logs its own act, as actor rex (rex_sense.cpp)
-    if (name == "cast_state" || (name == "terminal_record" && (str(kv, "action").empty() || str(kv, "action") == "state"))) return true;
+    if (name == "terminal_record" && (str(kv, "action").empty() || str(kv, "action") == "state")) return true;
     if (name == "midi") { std::string a = str(kv, "action"); return a.empty() || a == "state" || a == "log"; }
     if (name == "resident_manners") return !has(kv, "clear");
     std::string line;
@@ -776,8 +777,17 @@ std::vector<IpcFrame> g_ipc;
 
 void (*commandRan)(const std::string&, const KV&, const Who&, const std::string&) = nullptr;
 
+namespace { std::vector<Who> g_ipcAs; }
+void ipcAs(const Who& who) { g_ipcAs.assign(1, who); }
+
 void ipcBegin(const std::string& cmd, const KV& kv) {
     std::string name = cmd == "exec_command" ? str(kv, "name") : cmd;
+    if (!g_ipcAs.empty()) {
+        g_stack.push_back(g_ipcAs.back());
+        g_ipcAs.clear();
+        g_ipc.push_back(IpcFrame{name, true});
+        return;
+    }
     Who w;
     w.actor = str(kv, "actor");
     bool resident = name.rfind("resident_", 0) == 0;

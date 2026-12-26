@@ -147,6 +147,10 @@ set(WWDOS_SOURCES
     shelf.cpp
     tape.cpp
     tape_window.cpp
+    mind.cpp
+    desk_app.cpp
+    desk_app_make.cpp
+    desk_app_window.cpp
 )
 
 # Left out of the browser build.

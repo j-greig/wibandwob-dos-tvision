@@ -752,4 +752,8 @@ static std::string commandLine(const std::string& name, const std::map<std::stri
     return line;
 }
 std::string deskRun(TWwdosApp& app, const std::string& name, const std::map<std::string, std::string>& kv) { return deskRun(app, commandLine(name, kv)); }
+std::string deskRunAs(TWwdosApp& app, const std::string& name, const std::map<std::string, std::string>& kv, const resident::Who& who) {
+    resident::ipcAs(who);
+    return deskRun(app, name, kv);
+}
 }  // namespace ww

@@ -111,6 +111,7 @@ TWindow* deskFind(TWwdosApp& app, const std::string& id);       // nullptr when 
 std::string deskIdOf(TWwdosApp& app, TWindow* w);               // "" for a window the app does not know
 std::string deskRun(TWwdosApp& app, const std::string& line);   // a socket line in process: "cmd:name key=value"
 std::string deskRun(TWwdosApp& app, const std::string& name, const std::map<std::string, std::string>& kv);
+std::string deskRunAs(TWwdosApp& app, const std::string& name, const std::map<std::string, std::string>& kv, const resident::Who& who);
 
 }  // namespace ww
 

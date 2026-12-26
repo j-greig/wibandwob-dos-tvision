@@ -2,6 +2,7 @@
 #include "resident_life.h"
 
 #include "core/json_utils.h"
+#include "mind.h"
 #include "resident_senses.h"
 #include "describe.h"
 #include "resident_tool.h"
@@ -794,47 +795,12 @@ std::string clock(long long ms) {
 
 // ---------------------------------------------------------------- a mind, when one is present
 
-// A model call made the way Scramble makes hers (scramble_engine.cpp): the claude CLI from /tmp with
-// no tools, no MCP servers, no user settings and a system prompt of the life's own, so the reply is
-// text and nothing else. Off when no CLI is found, with WWDOS_MIND=0, or when the call fails or is
-// late; the rule-made text is used then. WWDOS_MIND_CMD names another program to run in its place
-// (the tests' stand-in).
 struct GuestNote;
 std::vector<GuestNote> readGuests();
 struct GuestLine {
     std::string name, text;
 };
 std::vector<GuestLine> guestLines(size_t lastNotes);
-
-struct MindJob {
-    std::mutex m;
-    bool done = false;
-    int code = -1;
-    std::string out;
-};
-
-std::string g_mindCli;
-long g_mindWaitMs = 20000;
-
-void mindInit() {
-    const char* off = std::getenv("WWDOS_MIND");
-    if (off && std::string(off) == "0") return;
-    const char* cmd = std::getenv("WWDOS_MIND_CMD");
-    if (cmd && *cmd) g_mindCli = cmd;
-    else if (g_hooks.modelCli) g_mindCli = g_hooks.modelCli();
-    g_mindWaitMs = envMs("WWDOS_MIND_WAIT_MS", 20000);
-}
-bool safeModeOn();
-bool mindOn() { return !g_mindCli.empty() && !safeModeOn(); }
-
-void shellQuote(std::ostringstream& os, const std::string& s) {
-    os << '"';
-    for (char c : s) {
-        if (c == '"' || c == '\\' || c == '$' || c == '`') os << '\\';
-        os << c;
-    }
-    os << '"';
-}
 
 // Text written by others (guests, files) goes to the model inside a DATA block it cannot close.
 std::string dataSafe(const std::string& s) {
@@ -844,48 +810,6 @@ std::string dataSafe(const std::string& s) {
         else if (c == '>') c = ')';
     }
     return out;
-}
-
-std::shared_ptr<MindJob> askMind(const std::string& system, const std::string& prompt) {
-    auto job = std::make_shared<MindJob>();
-    std::ostringstream cmd;
-    cmd << "cd /tmp && ";
-    shellQuote(cmd, g_mindCli);
-    cmd << " -p --model haiku --output-format text --no-session-persistence"
-        << " --tools \"\" --strict-mcp-config --setting-sources \"\" --system-prompt ";
-    shellQuote(cmd, system);
-    cmd << " ";
-    shellQuote(cmd, prompt);
-    cmd << " </dev/null 2>/dev/null";
-    std::string line = cmd.str();
-    std::thread([job, line]() {
-        std::string out;
-        int code = -1;
-        if (FILE* p = popen(line.c_str(), "r")) {
-            char buf[4096];
-            while (fgets(buf, sizeof buf, p)) out += buf;
-            code = pclose(p);
-        }
-        std::lock_guard<std::mutex> lk(job->m);
-        job->out = out;
-        job->code = code;
-        job->done = true;
-    }).detach();
-    return job;
-}
-
-bool jobDone(const std::shared_ptr<MindJob>& job) {
-    if (!job) return true;
-    std::lock_guard<std::mutex> lk(job->m);
-    return job->done;
-}
-
-bool jobReply(const std::shared_ptr<MindJob>& job, std::string& out) {
-    if (!job) return false;
-    std::lock_guard<std::mutex> lk(job->m);
-    if (!job->done || job->code != 0) return false;
-    out = job->out;
-    return !cleanLines(out, 1, 200).empty();
 }
 
 std::string persona(const std::string& r) {
@@ -989,17 +913,17 @@ void writeNotes() {
     auto acts = allActs();
     // With a mind present, each resident without a note of its own writes one from its record; the
     // calls run side by side and the close waits at most WWDOS_MIND_WAIT_MS for them.
-    std::map<std::string, std::shared_ptr<MindJob>> jobs;
-    if (mindOn())
+    std::map<std::string, mind::Asked> jobs;
+    if (mind::on())
         for (auto r : kResidents)
             if (!g_noteOwn.count(r) || g_noteOwn[r].empty())
-                jobs[r] = askMind(mindSystem(r), "This waking is closing. Write a short note, at most 8 lines, to your "
+                jobs[r] = mind::ask(mindSystem(r), "This waking is closing. Write a short note, at most 8 lines, to your "
                                                  "next waking: what it should know, from the record below. Plain text, "
                                                  "no headings.\n\n" + mindRecord(r, acts));
-    long long until = nowMs() + g_mindWaitMs;
+    long long until = nowMs() + mind::waitMs();
     while (!jobs.empty() && nowMs() < until) {
         bool all = true;
-        for (auto& j : jobs) if (!jobDone(j.second)) all = false;
+        for (auto& j : jobs) if (!mind::done(j.second)) all = false;
         if (all) break;
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
@@ -1007,7 +931,7 @@ void writeNotes() {
         std::string res = r;
         bool own = g_noteOwn.count(res) && !g_noteOwn[res].empty();
         std::string reply;
-        bool mind = !own && jobs.count(res) && jobReply(jobs[res], reply);
+        bool mind = !own && jobs.count(res) && mind::reply(jobs[res], reply);
         std::vector<std::string> body;
         if (own) body = g_noteOwn[res];
         else if (mind) {
@@ -1495,7 +1419,7 @@ std::vector<std::string> g_tidyLog;
 TDreamWindow* g_dream = nullptr;
 long long g_dreamNext = 0;
 std::vector<std::string> g_dreamLines;   // every line dreamt this sleep
-std::shared_ptr<MindJob> g_dreamJob;      // Wib's mind dreaming, when one is present
+mind::Asked g_dreamJob;      // Wib's mind dreaming, when one is present
 std::vector<std::string> g_mindDream;     // its lines not yet shown
 bool g_dreamTaken = false, g_dreamByMind = false;
 long g_sleepMs = 300000, g_tidyMs = 3000, g_dreamMs = 8000, g_dreamLineMs = 2500;
@@ -1615,7 +1539,7 @@ void openDream() {
     resident::settle();
     resident::addAct(Who{"wib", Source::Resident}, "dreamt (by rule)", resident::hooks().idOf(dw), "");
     g_dreamNext = nowMs();
-    if (mindOn() && !g_dreamJob) {
+    if (mind::on() && !g_dreamJob) {
         std::ostringstream os;
         os << "You are asleep and dreaming. Write a dream of 6 to 10 short lines, each under 60 characters, made "
               "from the things below. Plain text, one image per line, no title.\n\nWindows on the desk:\n";
@@ -1630,14 +1554,14 @@ void openDream() {
             ++k;
         }
         os << guestData();
-        g_dreamJob = askMind(mindSystem("wib"), os.str());
+        g_dreamJob = mind::ask(mindSystem("wib"), os.str());
     }
 }
 
 void tickDream() {
     if (!dreamAlive() || nowMs() < g_dreamNext || g_dreamLines.size() >= kDreamMax) return;
     std::string reply;
-    if (!g_dreamTaken && jobReply(g_dreamJob, reply)) {   // the mind's dream replaces the rule's from here on
+    if (!g_dreamTaken && mind::reply(g_dreamJob, reply)) {   // the mind's dream replaces the rule's from here on
         g_dreamTaken = true;
         g_mindDream = cleanLines(reply, kDreamMax, 1200);
         for (auto& m : g_mindDream) m = frag(m, 60);
@@ -1804,7 +1728,7 @@ std::string cmdLife(const std::string& name, const KV&) {
        << ",\"person_idle_ms\":" << (t - g_lastPerson) << ",\"asleep_ms\":" << (g_asleep ? t - g_sleepAt : 0)
        << ",\"sleeps\":" << g_sleeps << ",\"dreaming\":" << (dreamAlive() ? "true" : "false")
        << ",\"dream\":" << q(dreamAlive() ? resident::hooks().idOf(g_dream) : "")
-       << ",\"own\":" << ownJson() << ",\"dream_by\":" << q(g_dreamByMind ? "mind" : "rule") << ",\"mind\":" << (mindOn() ? "true" : "false") << ",\"dream_lines\":[";
+       << ",\"own\":" << ownJson() << ",\"dream_by\":" << q(g_dreamByMind ? "mind" : "rule") << ",\"mind\":" << (mind::on() ? "true" : "false") << ",\"dream_lines\":[";
     for (size_t i = 0; i < g_dreamLines.size(); ++i) os << (i ? "," : "") << q(g_dreamLines[i]);
     os << "],\"tidied\":[";
     for (size_t i = 0; i < g_tidyLog.size(); ++i) os << (i ? "," : "") << q(g_tidyLog[i]);
@@ -2068,7 +1992,7 @@ struct OwnTime {
     long long start = 0, until = 0, next = 0, jobAt = 0;
     int turns = 0, turnsMax = 6;
     int thought = 0, drew = 0, logged = 0, nothing = 0;
-    std::shared_ptr<MindJob> job;
+    mind::Asked job;
     std::string ended;
 };
 OwnTime g_own;
@@ -2227,7 +2151,7 @@ std::string startOwn(const std::string& r, int minutes, int turns, const Who& by
     std::string giver = fromSleep ? "the sleep clock" : by.actor + " (" + resident::sourceName(by.source) + ")";
     ownLine("Given time of my own by " + giver + ": " + std::to_string(minutes) + " min, " + std::to_string(turns) + " turns.");
     logAppend(r, "Given time of my own by " + giver + " (" + std::to_string(minutes) + " min, " + std::to_string(turns) + " turns).");
-    ownAct("began, given by " + giver + (mindOn() ? "; a mind chooses" : "; a rule chooses"));
+    ownAct("began, given by " + giver + (mind::on() ? "; a mind chooses" : "; a rule chooses"));
     return "";
 }
 
@@ -2236,8 +2160,8 @@ void tickOwn() {
     long long t = nowMs();
     if (g_own.job) {
         std::string reply;
-        if (jobReply(g_own.job, reply)) { g_own.job = nullptr; ownMindReply(reply); }
-        else if (jobDone(g_own.job) || t - g_own.jobAt > g_mindWaitMs) { g_own.job = nullptr; ownRuleTurn(); }
+        if (mind::reply(g_own.job, reply)) { g_own.job = nullptr; ownMindReply(reply); }
+        else if (mind::done(g_own.job) || t - g_own.jobAt > mind::waitMs()) { g_own.job = nullptr; ownRuleTurn(); }
         return;
     }
     if (t >= g_own.until) { endOwn("the time is up"); return; }
@@ -2245,7 +2169,7 @@ void tickOwn() {
     if (t < g_own.next) return;
     ++g_own.turns;
     g_own.next = t + g_ownStepMs;
-    if (mindOn()) {
+    if (mind::on()) {
         g_own.jobAt = t;
         std::string prompt =
             "You have time of your own: no one has asked you for anything. You may think, draw, write one line "
@@ -2254,7 +2178,7 @@ void tickOwn() {
             "the logbook>\nNOTHING\n\nWhat you have done so far in this time: " + std::to_string(g_own.thought) +
             " thoughts, " + std::to_string(g_own.drew) + " drawings, " + std::to_string(g_own.logged) +
             " log lines.\n\n" + mindRecord(g_own.r, allActs());
-        g_own.job = askMind(mindSystem(g_own.r), prompt);
+        g_own.job = mind::ask(mindSystem(g_own.r), prompt);
     } else {
         ownRuleTurn();
     }
@@ -3265,6 +3189,7 @@ void wake() {
     }
     tools::seed();
 
+    mind::start(g_hooks.modelCli ? g_hooks.modelCli() : "");
     g_actsMax = envMs("WWDOS_ACTS_MAX", 1048576);
     g_doorActs = (int)envMs("WWDOS_DOOR_ACTS", 40);
     g_doorMinutes = (int)envMs("WWDOS_DOOR_MINUTES", 15);
@@ -3272,7 +3197,6 @@ void wake() {
     g_scenesMax = envMs("WWDOS_SCENES_MAX", 4194304);
     g_ownStepMs = envMs("WWDOS_OWN_STEP_MS", 60000);
     g_ownAfterMs = envMs("WWDOS_OWN_AFTER_MS", 600000);
-    mindInit();
     g_bootLineMs = envMs("WWDOS_BOOT_MS", 120);
     g_bootHoldMs = envMs("WWDOS_BOOT_HOLD_MS", 20000);
     for (auto r : kResidents)
@@ -3316,7 +3240,6 @@ void insertLifeWindow(TWindow* w) {
 bool isDoorWindow(TWindow* w) { return w && dynamic_cast<TDoorWindow*>(w) != nullptr; }
 bool isPanelWindow(TWindow* w) { return w && dynamic_cast<TPanelWindow*>(w) != nullptr; }
 namespace { bool isPanelWindowP(TWindow* w) { return isPanelWindow(w); } }
-namespace { bool safeModeOn() { return g_safe; } }
 
 void tick() {
     if (g_woken && !g_closed) tickScenes();

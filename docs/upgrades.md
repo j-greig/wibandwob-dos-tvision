@@ -59,3 +59,7 @@ Item 8 is not a chain feature. A desk reads small events from a *source*, in the
 learns what a blockchain is: a neighbour desk, a node, a clock and a tape are all sources. The contract holds a few
 bytes a token and says one event; what the bytes mean is one table that the contract's tests and the desk both read.
 
+James, 26 Dec, on item 8: the wib&wob project made a set of twelve with Scramble in the rooms of a house, and what is
+built here might help if they become tokens. So the case it is tested with is twelve rooms in a row and one cat: she is
+in one room at a time, every room agrees which, and a room keeps a few bytes of its own. The rooms in the tests are
+invented; the set's own art and order are wib&wob's.

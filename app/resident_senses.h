@@ -70,6 +70,9 @@ void updateAct(uint64_t rseq, const std::string& result);
 // Who opened a window ("" when not known).
 std::string ownerName(TView* v);
 
+// The next command line runs as who, whatever it says itself: for the app's own callers, never for what came in.
+void ipcAs(const Who& who);
+
 // IPC: every command runs as the caller it names (actor=, source=).
 void ipcBegin(const std::string& cmd, const KV& kv);
 void ipcEnd(const std::string& cmd, const KV& kv, const std::string& resp);
