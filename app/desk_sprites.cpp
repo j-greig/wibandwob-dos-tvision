@@ -464,6 +464,8 @@ const std::vector<TScreenCell>& underneath() {
 
 void layout() { if (!g_sprites.empty() || !g_sig.empty() || layer) place(false); }
 
+void again() { if (!g_sig.empty()) place(true); }
+
 void tick() { ++g_ticks; layout(); }
 
 std::string command(const std::string& name, const std::map<std::string, std::string>& kv) {

@@ -167,6 +167,7 @@ set(WWDOS_SOURCES
     removals/house.cpp
     removals/draw.cpp
     removals/rooms.cpp
+    glass.cpp
 )
 
 # Left out of the browser build.

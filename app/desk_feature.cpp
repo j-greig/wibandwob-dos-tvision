@@ -4,6 +4,7 @@
 #include <tvision/tv.h>
 
 #include "desk_feature.h"
+#include "glass.h"
 
 #include "api_ipc.h"
 
@@ -55,6 +56,7 @@ std::map<std::string, std::string> featuresKeep(TWindow* w) {
     return {};
 }
 void featuresScreenShow() {
+    glass::look();      // a film asks for the screen between two flushes; just after one this finds nothing changed
     for (auto& f : deskFeatures()) if (f.screenShow) f.screenShow();
 }
 void featuresScreenLift() {

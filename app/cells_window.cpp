@@ -64,24 +64,6 @@ uint32_t codepoint(const std::string& s) {
     return c;
 }
 
-const uint32_t kEga[16] = {0x000000, 0x0000aa, 0x00aa00, 0x00aaaa, 0xaa0000, 0xaa00aa, 0xaa5500, 0xaaaaaa,
-                           0x555555, 0x5555ff, 0x55ff55, 0x55ffff, 0xff5555, 0xff55ff, 0xffff55, 0xffffff};
-
-// The nearest of the sixteen; a colour that is one of them is itself.
-uint8_t ega(TColor c, bool ink) {
-    if (c.isBIOS()) return (uint8_t)(c.asBIOS() & 15);
-    if (c.isDefault()) return ink ? 7 : 0;
-    const uint32_t v = c.isRGB() ? c.asRGB() : TColorConversion::XTerm256toRGB(c.asXTerm());
-    int best = 0;
-    long least = 1L << 30;
-    for (int i = 0; i < 16; ++i) {
-        const long r = (long)(kEga[i] >> 16) - (long)(v >> 16 & 255), g = (long)(kEga[i] >> 8 & 255) - (long)(v >> 8 & 255), b = (long)(kEga[i] & 255) - (long)(v & 255);
-        const long d = r * r + g * g + b * b;
-        if (d < least) { least = d; best = i; }
-    }
-    return (uint8_t)best;
-}
-
 class TCellsView : public TArtView {
 public:
     TCellsView(const TRect& r, const std::string& p) : TArtView(r, "cells", 1000), path(p) { load(); }
@@ -138,7 +120,7 @@ std::string frame(const std::string& path) {
     ww::featuresScreenShow();
     for (size_t i = 0; i < out.size(); ++i) {
         const TScreenCell& c = TScreen::screenBuffer[i];
-        out[i] = {c.character.isWideCharTrail() ? 0 : codepoint(ww::cellText(c)), ega(c.attribute.getForeground(), true), ega(c.attribute.getBackground(), false), 0};
+        out[i] = {c.character.isWideCharTrail() ? 0 : codepoint(ww::cellText(c)), ww::ega(c.attribute.getForeground(), true), ww::ega(c.attribute.getBackground(), false), 0};
         if (c.attribute.getStyle() & slReverse) std::swap(out[i].ink, out[i].paper);
     }
     ww::featuresScreenLift();
