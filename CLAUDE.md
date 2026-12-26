@@ -98,3 +98,4 @@ When a session touches both, SAY SO explicitly at each switch: name the repo and
 - State from outside (`docs/sources.md`): a desk hears events by `outside`, never of a chain. `embed/gap/sources.js` `node(logs)` stands in for a real node, so both go through one adapter. `app/house_life.cpp` must stay a function of what was told and the time, or desks disagree about where the cat is.
 - `contracts/` has its own `package.json` (`npm ci && npm test`, a local anvil chain). `app/house_table.h` is written by `node contracts/table.mjs`.
 - `wrangler dev` twice on one machine needs `--inspector-port 0` for each.
+- Pass the kitchen (`app/removals.cpp`, `app/removals/`, `docs/removals.md`): a house whose rooms are windows, with a page for a television (`kernel/tools/make_telly.py`). Rooms are drawn in `rooms.txt`; run `python3 app/removals/embed.py` after an edit. Off by default.

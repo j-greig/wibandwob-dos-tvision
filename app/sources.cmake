@@ -161,6 +161,10 @@ set(WWDOS_SOURCES
     finder.cpp
     finder_window.cpp
     night_shift.cpp
+    removals.cpp
+    removals/house.cpp
+    removals/draw.cpp
+    removals/rooms.cpp
 )
 
 # Left out of the browser build.

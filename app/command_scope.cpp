@@ -27,7 +27,7 @@ const Row kRows[] = {
     {Scope::Desk, "open_* cascade tile close_window move_window resize_window move_many focus_window raise_window lower_window scroll_window "
                   "window_title window_colour window_shadow create_window new_paint_canvas send_text send_figlet paint_* figlet_set_* "
                   "pattern_mode set_theme_mode set_theme_variant reset_theme desktop_preset desktop_texture desktop_color desktop_gallery "
-                  "pan pan_to pan_home sprite sprite_clear sun sun_* carry carry_* dive dive_* still still_* wild wild_* when_* weather garden "
+                  "pan pan_to pan_home sprite sprite_clear sun sun_* carry carry_* dive dive_* still still_* removals removals_* wild wild_* when_* weather garden "
                   "desk_undo desk_redo thing_make thing_open thing_mend thing_drop film_play scramble_pet scramble_call scramble_home new_app app_*"},
 };
 // What the rows above would let through and should not: a file by its path, or everybody's windows at once.

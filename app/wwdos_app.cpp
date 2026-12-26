@@ -61,6 +61,7 @@
 #include "carry.h"
 #include "dive.h"
 #include "still.h"
+#include "removals.h"
 #include "when_window.h"
 #ifdef __EMSCRIPTEN__
 #include "app_api.h"
@@ -164,7 +165,7 @@ TWwdosApp::TWwdosApp() :
     wild::openText = openHerbarium;
     wild::heard = page::heard;
     when::heard = page::heard;
-    sun::heard = carry::heard = dive::heard = still::heard = page::heard;
+    sun::heard = carry::heard = dive::heard = still::heard = removals::heardOutside = page::heard;
     wild::wake();
     return;
 #endif
@@ -204,7 +205,7 @@ TDeskTop* TWwdosApp::initDeskTop(TRect r)
     TDeskTop* desktop = new TDeskTop(r);
     if (TView* plain = desktop->background) {   // Turbo Vision's own wallpaper has one colour
         TWibWobBackground::floor = [](int y, TScreenCell* row, int width) {
-            return still::paint(y, row, width) || dive::paint(y, row, width) || carry::paint(y, row, width) || sun::paint(y, row, width);
+            return removals::paint(y, row, width) || still::paint(y, row, width) || dive::paint(y, row, width) || carry::paint(y, row, width) || sun::paint(y, row, width);
         };
         auto* bg = new TWibWobBackground(plain->getBounds(), '\xB1', 7, 1);
         desktop->remove(plain);
