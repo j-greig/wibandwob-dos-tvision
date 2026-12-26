@@ -22,6 +22,7 @@
 #include "desk_feature.h"
 #include "desk_mosh.h"
 #include "glass.h"
+#include "solid.h"
 #include "desk_sprites.h"
 #include "desk_status.h"
 #include "ega_theme.h"
@@ -339,6 +340,7 @@ void TWwdosApp::idle()
     resident::tickListen();
     resident::tickRoom();
     TFeedView::tickAll();   // feeds follow the act log
+    solid::settle();           // before desk undo looks, so a push and what it pushed are one step
     ww::featuresTick(*this);   // desk_feature.h
 
 

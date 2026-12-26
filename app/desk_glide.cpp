@@ -19,6 +19,7 @@
 #include "desk_feature.h"
 #include "desk_sprites.h"
 #include "desk_undo.h"
+#include "solid.h"
 #include "core/json_utils.h"
 
 #include <algorithm>
@@ -108,6 +109,7 @@ void setOut(TWindow* w, const TRect& to, double ms, double delay, double arc, co
     y.roll = roll;
     y.at[0] = y.from.a.x; y.at[1] = y.from.a.y; y.at[2] = y.from.b.x - y.from.a.x; y.at[3] = y.from.b.y - y.from.a.y;
     g_ways[w] = y;
+    solid::gaveWay(w);               // a push from before does not count
 }
 
 void arrive(TWindow* w, const Way& y) {
@@ -125,6 +127,7 @@ void arrive(TWindow* w, const Way& y) {
 void travel() {
     if (g_ways.empty()) return;
     forgetClosed();
+    for (auto i = g_ways.begin(); i != g_ways.end();) i = !i->second.roll && solid::gaveWay(i->first) ? g_ways.erase(i) : std::next(i);
     std::vector<TWindow*> there;
     for (auto& k : g_ways) {
         TWindow* w = k.first;
@@ -146,6 +149,8 @@ void travel() {
         g_ways.erase(w);
         arrive(w, y);
     }
+    solid::settle();
+    { resident::WhoScope desk(resident::Who{"app", resident::Source::App}); resident::settle(); }   // one author from start to end, so one step to undo
     if (g_ways.empty()) deskundo::capture();
 }
 
@@ -217,6 +222,7 @@ void point(TWwdosApp& app) {
         }
         drawPointer(k.first, p);
         if (!p.moving) act(app, p);
+        solid::settle();
     }
 }
 

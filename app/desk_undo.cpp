@@ -11,6 +11,7 @@
 #define Uses_TView
 #include "core/json_utils.h"
 #include "desk_undo.h"
+#include "solid.h"
 
 #include "desk_arrange.h"
 #include "desk_feature.h"
@@ -94,7 +95,7 @@ void file(Step s) {
         Step& top = g_steps.back();
         bool stackOnly = top.changes.empty() && s.changes.empty();
         bool run = s.ms - top.ms <= kRunMs;
-        for (auto& c : s.changes) if (!top.changes.empty() && !changeOf(top, c.after.id)) run = false;
+        for (auto& c : s.changes) if (!top.changes.empty() && !changeOf(top, c.after.id) && !solid::pushedLately(c.after.id)) run = false;
         if (run || stackOnly) {   // walking through the windows is one step however long it takes
             for (auto& c : s.changes) {
                 if (Change* had = changeOf(top, c.after.id)) had->after = c.after;
