@@ -168,6 +168,7 @@ set(WWDOS_SOURCES
     removals/house.cpp
     removals/draw.cpp
     removals/rooms.cpp
+    pour.cpp
     glass.cpp
     desk_glide.cpp
     desk_ahead.cpp
