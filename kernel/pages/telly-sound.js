@@ -91,6 +91,12 @@ window.TellySound = function (state, close, given) {
     if (!playing) return;
     var a = what.split(' '), t = ac.currentTime + .01, k;
     if (a[0] === 'lift') { hush(out, t, 1.4, .07, 260 + 200 / +a[2], 5, 'bandpass', 420); tone(out, t, 92, .5, .12, 'triangle', .02, 130); }
+    else if (a[0] === 'click') { hush(out, t, .02, .2, 3000, 3); hush(out, t + .07, .02, .1, 2200, 3); }
+    else if (a[0] === 'open') { tone(out, t, deg(4 + Math.floor(rnd() * 8)), .22, .09, 'triangle'); hush(out, t, .04, .06, 1800, 2); }
+    else if (a[0] === 'shut') { tone(out, t, 330, .16, .12, 'triangle', .004, 160); }
+    else if (a[0] === 'flick') hush(out, t, .16, .07, 900, 2, 'bandpass', 2400);
+    else if (a[0] === 'snap') { tone(out, t, 120, .16, .2, 'triangle', .003, 60); hush(out, t, .03, .07, 1400, 2); }
+    else if (a[0] === 'roll') for (k = 0; k < 14; k++) hush(out, t + k * .03, .025, .07, 1200 + k * 90, 4);
     else if (a[0] === 'dock') { tone(out, t, 110 - 12 * Math.min(4, +a[2]), .32, .34, 'triangle', .004, 48); hush(out, t, .12, .09, 700, 1); }
     else if (a[0] === 'pass') [0, 2, 4].forEach(function (d, i) { tone(out, t + i * .09, deg(d + 10), .3, .06); });
     else if (a[0] === 'munch') for (k = 0; k < 7; k++) { hush(out, t + k * .55, .16, .16, 900, 1.5, 'bandpass', 380); hush(out, t + k * .55 + .2, .1, .08, 500, 1); }

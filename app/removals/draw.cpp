@@ -149,7 +149,22 @@ Picture House::draw(int me) {
             p.put(x, y, c, ink, 0);
         }
     }
-    inside(p, r, me);
+    if (r.plugged) {                             // a calculator that fits. It counts the steps nobody took.
+        const std::string moved = std::to_string(count.count("moved") ? count.at("moved") : 0), sum = "4x" + moved + "=";
+        const size_t at = (size_t) std::fmod(clock * 1.6, sum.size() + 9);
+        const std::string shown = at == 0 ? "4" : at == 1 ? "4" : at < sum.size() - 1 ? moved.substr(0, at - 1) : std::to_string(4 * std::atoi(moved.c_str()));
+        const char now = at < sum.size() ? sum[at] : ' ';
+        for (int y = 1; y < h - 1; ++y) for (int x = 1; x < w - 1; ++x) p.put(x, y, U' ', 0, 7);
+        for (int x = 2; x < w - 2; ++x) p.put(x, 2, U' ', 10, 0);
+        p.text(w - 4 - (int) shown.size(), 2, wide(shown), 10, 0, true);
+        static const char* const keys[] = {"789/", "456x", "123-", "0.=+"};
+        for (int y = 0; y < 4; ++y) for (int x = 0; x < 4; ++x) {
+            const char c = keys[y][x]; const bool down = c == now && std::fmod(clock * 1.6, 1) < .6;
+            const int kx = 2 + x * 5, ky = 4 + y * 2;
+            for (int i = 0; i < 4; ++i) p.put(kx + i + down, ky, i == 1 ? (char32_t) c : U' ', 15, down ? 10 : 2);
+            if (!down) { p.put(kx + 4, ky, U'▄', 0, 7); for (int i = 1; i < 5; ++i) p.put(kx + i, ky + 1, U'▀', 0, 7); }
+        }
+    } else inside(p, r, me);
     if (table && r.floor == 0 && !r.hand) {      // one table through every open door on the ground floor
         const int top = h - 5;
         for (int x = 1; x < w - 1; ++x) {
@@ -163,7 +178,7 @@ Picture House::draw(int me) {
             else if (x > 0 && x + 3 < w) p.text(x, top, U"(__)", 15, 0, true);
         }
     }
-    for (const Lamp& l : r.lamps) if (l.kind == 'l') {
+    for (const Lamp& l : r.lamps) if (l.kind == 'l' && !r.plugged) {
         const double cord = 1 + l.drop;
         int lx = l.x + 1, ly = 1;
         for (int k = 1; k <= l.drop; ++k) { const int x = l.x + 1 + (int) std::lround(std::sin(l.swing) * k * 2), y = (int) std::lround(std::cos(l.swing) * k); p.put(x, std::max(1, y), l.swing > .25 ? U'\\' : l.swing < -.25 ? U'/' : U'|', 7); }
@@ -177,7 +192,7 @@ Picture House::draw(int me) {
         drawBeing(p, k, (int) std::lround(who[k].x) + 1, h - 2 - (inBed ? 3 : 0) - (r.kind->name == "garden" ? 1 : 0), r, 0, 0);
     }
     // The frame.
-    const bool held = r.hand;
+    const bool held = (r.hand && r.hand != 4) || active == me;
     double most = 0;
     for (size_t i = 0; i < r.warm.size(); i += 7) most += r.warm[i] + r.cool[i];
     most = most * 7 / r.warm.size();
@@ -189,7 +204,7 @@ Picture House::draw(int me) {
     for (const Thing& t : things) p.text((int) (t.x - r.x), (int) (t.y - r.y), wide(t.art), 15, 0, true);
     if (r.hand == 1 || r.hand == 2) p.text(w - 8, 0, r.hand == 1 ? U"◤ wib " : U"◤ wob ", 0, r.hand == 1 ? 13 : 14, true);
     p.text(2, 0, held ? U"[■]" : U"[ ]", held ? 10 : ink, 0, true);
-    const std::u32string t = U" " + wide(r.kind->title) + U" ";
+    const std::u32string t = U" " + wide(r.plugged ? "Calculator" : r.kind->title) + U" ";
     p.text((w - (int) t.size()) / 2, 0, t, held ? 15 : most > .12 ? 15 : 7, 0, true);
     for (int s = 0; s < 2; ++s) {
         const int x = s ? w - 1 : 0, d = (int) std::lround(r.door[s]);
@@ -205,6 +220,9 @@ Picture House::draw(int me) {
         static const int bite[] = {5, 9, 12, 15, 14, 17, 16, 13, 14, 11, 6};
         for (int y = 2; y < 13; ++y) for (int x = w - bite[y - 2]; x < w; ++x) p.put(x, y, x == w - bite[y - 2] ? (y < 7 ? U'(' : U'{') : U' ', 2, 0);
     }
+    if (held) p.text(w - (r.hand == 1 || r.hand == 2 ? 12 : 5), 0, U"[↑]", 10, 0, true);
+    const int rows = std::max(1, (int) std::lround(h * r.down));
+    if (rows < h) { p.H = rows; p.c.resize((size_t) w * rows); }        // rolled up
     return p;
 }
 
@@ -277,7 +295,7 @@ void House::outside(Picture& p) {
     // On top of a room with nothing above it.
     for (int c = 0; c < cols; ++c) for (int f = 0; f < floors; ++f) {
         const int i = g[(size_t) f * cols + c];
-        if (i < 0 || rooms[i].hand || (f + 1 < floors && g[(size_t) (f + 1) * cols + c] >= 0)) continue;
+        if (i < 0 || rooms[i].hand || rooms[i].shut || (f + 1 < floors && g[(size_t) (f + 1) * cols + c] >= 0)) continue;
         const int y = ground - (f + 1) * kTall - 1, x0 = left + c * kWide;
         if (rooms[i].kind->name == "garden") continue;
         for (int x = 0; x < kWide; x += 6) { p.text(x0 + x, y - 1, U" ___  ", 7, 0, true); p.text(x0 + x, y, U"|   |_", 7, 0, true); }
@@ -337,6 +355,63 @@ void House::bubblePlace(const Speech& s, int& x, int& y) const {
     y = std::max(0, (int) (r.y + r.H() - 2 - tall - p.H + 1));
 }
 
+std::vector<Over> House::overs() const {
+    std::vector<Over> out;
+    auto box = [](Picture& p, int fg, int bg, bool twice) {
+        const char32_t* f = twice ? U"╔═╗║╚╝" : U"┌─┐│└┘";
+        for (Cell& c : p.c) c = {U' ', (uint8_t) fg, (uint8_t) bg};
+        for (int x = 1; x < p.W - 1; ++x) { p.put(x, 0, f[1], fg); p.put(x, p.H - 1, f[1], fg); }
+        for (int y = 1; y < p.H - 1; ++y) { p.put(0, y, f[3], fg); p.put(p.W - 1, y, f[3], fg); }
+        p.put(0, 0, f[0], fg); p.put(p.W - 1, 0, f[2], fg); p.put(0, p.H - 1, f[4], fg); p.put(p.W - 1, p.H - 1, f[5], fg);
+    };
+    if (about) {
+        // A window for every letter: PASS THE over KITCHEN.
+        static const char32_t* const letters[2][7][4] = {{{U" ___", U"| _ \\", U"|  _/", U"|_|"}, {U"   _", U"  /_\\", U" / _ \\", U"/_/ \\_\\"}, {U" ___", U"/ __|", U"\\__ \\", U"|___/"}, {U" ___", U"/ __|", U"\\__ \\", U"|___/"}, {U" _____", U"|_   _|", U"  | |", U"  |_|"}, {U" _  _", U"| || |", U"| __ |", U"|_||_|"}, {U" ___", U"| __|", U"| _|", U"|___|"}},
+            {{U" _  __", U"| |/ /", U"| ' <", U"|_|\\_\\"}, {U" ___", U"|_ _|", U" | |", U"|___|"}, {U" _____", U"|_   _|", U"  | |", U"  |_|"}, {U"  ___", U" / __|", U"| (__", U" \\___|"}, {U" _  _", U"| || |", U"| __ |", U"|_||_|"}, {U" ___", U"| __|", U"| _|", U"|___|"}, {U" _  _", U"| \\| |", U"| .` |", U"|_|\\_|"}}};
+        const int w = 90, h = 24;
+        Picture p(w, h);
+        box(p, 15, 7, true);
+        p.text(2, 0, U"[■]", 10, 7, true); p.text(w / 2 - 4, 0, U" About ", 15, 7, true);
+        for (int row = 0; row < 2; ++row) for (int i = 0; i < 7; ++i) {
+            const int x = 5 + i * 11 + (row ? 2 : i > 3 ? 4 : 0), y = 2 + row * 7;
+            const bool front = row == 1 && i == 0;
+            Picture q(10, 6);
+            box(q, front ? 15 : 7, 0, front);
+            q.text(1, 0, front ? U"[■]" : U"[ ]", front ? 10 : 7, 0, true);
+            size_t across = 0;
+            for (const char32_t* r : letters[row][i]) across = std::max(across, std::u32string(r).size());
+            for (int k = 0; k < 4; ++k) q.text((11 - (int) across) / 2, 1 + k, letters[row][i][k], row ? 14 : 13, 0);
+            for (int yy = 0; yy < q.H; ++yy) for (int xx = 0; xx < q.W; ++xx) if (Cell* c = p.at(x + xx, y + yy)) *c = q.c[(size_t) yy * q.W + xx];
+        }
+        auto mid = [&](int y, const std::string& s, int ink) { const auto t = wide(s); p.text((w - (int) t.size()) / 2, y, t, ink, 7, true); };
+        mid(16, std::to_string(rooms.size()) + " windows. nobody gets up.", 0);
+        mid(17, "wib&wob", 0);
+        p.text(w / 2 - 5, 19, U"    OK    ", 15, 2, true); p.put(w / 2 + 5, 19, U'▄', 0, 7);
+        for (int x = 0; x < 10; ++x) p.put(w / 2 - 4 + x, 20, U'▀', 0, 7);
+        out.push_back({p, (W - w) / 2, H / 2 - 12});
+    }
+    if (menuAt > -2) {
+        const auto m = menu();
+        Picture p(44, (int) m.size() + 2);
+        box(p, 0, 7, false);
+        for (int i = 0; i < (int) m.size(); ++i) {
+            if (m[i] == "-") { p.put(0, i + 1, U'├', 0); for (int x = 1; x < p.W - 1; ++x) p.put(x, i + 1, U'─', 0); p.put(p.W - 1, i + 1, U'┤', 0); continue; }
+            const int bg = i == menuAt ? 2 : 7;
+            const size_t bar = m[i].find('|');
+            const std::string key = bar == std::string::npos ? "" : m[i].substr(bar + 1);
+            for (int x = 1; x < p.W - 1; ++x) p.put(x, i + 1, U' ', 0, bg);
+            p.text(3, i + 1, wide(m[i].substr(0, bar)), 0, bg, true);
+            p.text(p.W - 3 - (int) key.size(), i + 1, wide(key), 0, bg, true);
+        }
+        out.push_back({p, 20, 0});
+    }
+    if (pointing) {                                 // three rows, so that what is beside it shows
+        static const char32_t* const rows[] = {U"|\\", U"|`\\", U"|``\\", U"|/\\|"};
+        for (int i = 0; i < 4; ++i) { Picture p((int) std::u32string(rows[i]).size(), 1); p.text(0, 0, rows[i], 0, 15, true); out.push_back({p, (int) std::lround(px), (int) std::lround(py) + i}); }
+    }
+    return out;
+}
+
 Picture House::whole() {
     Picture p(W, H);
     outside(p);
@@ -344,8 +419,19 @@ Picture House::whole() {
     for (size_t i = 0; i < order.size(); ++i) order[i] = (int) i;
     std::sort(order.begin(), order.end(), [&](int a, int b) { return (rooms[a].hand ? 1000000 : 0) + rooms[a].z < (rooms[b].hand ? 1000000 : 0) + rooms[b].z; });
     auto paste = [&](const Picture& q, int x, int y) { for (int j = 0; j < q.H; ++j) for (int i = 0; i < q.W; ++i) if (Cell* c = p.at(x + i, y + j)) *c = q.c[(size_t) j * q.W + i]; };
-    for (int i : order) { Room& r = rooms[i]; paste(draw(i), (int) std::lround(r.x), (int) std::lround(r.y)); }
+    auto shade = [&](int x, int y, int w, int h) {
+        for (int j = 1; j <= h; ++j) for (int i = 2; i < w + 2; ++i) if (j == h || i >= w) if (Cell* c = p.at(x + i, y + j)) { c->fg = 8; c->bg = 0; }
+    };
+    for (int i : order) {
+        Room& r = rooms[i];
+        if (r.shut) continue;
+        const Picture q = draw(i);
+        const int x = (int) std::lround(r.x), y = (int) std::lround(r.y);
+        if (r.hand && q.H > 1) shade(x, y, q.W, q.H);
+        paste(q, x, y);
+    }
     for (const Speech& s : said) if (s.who == kDonkey || who[s.who].room >= 0) { int x, y; bubblePlace(s, x, y); paste(bubble(s), x, y); }
+    for (const Over& o : overs()) { if (o.p.H > 1) shade(o.x, o.y, o.p.W, o.p.H); paste(o.p, o.x, o.y); }
     return p;
 }
 

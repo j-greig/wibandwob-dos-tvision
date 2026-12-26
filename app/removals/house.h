@@ -43,8 +43,11 @@ struct Room {
     int col {0}, floor {0};                     // the module its left bottom is in; floor 0 is on the ground
     double x {0}, y {0};                        // where its left top is, in cells of the desk
     double push {0};                            // how fast it is being carried sideways, for what hangs and slops in it
-    int hand {0};                               // who carries it: 0 nobody, 1 Wib, 2 Wob, 3 the person at the desk
+    int hand {0};                               // who carries it: 0 nobody, 1 Wib, 2 Wob, 3 the person at the desk, 4 nobody and it is not in the house either
     int z {0};
+    bool shut {false};                          // closed: there is no window
+    bool plugged {false};                       // a calculator is where it was
+    double down {1}, downTo {1};                // rolled up to its title bar at 0
     double door[2] {0, 0};                      // rows open to the next room, left and right
     bool outer[2] {true, true};                 // nothing there but weather
     std::vector<Lamp> lamps;
@@ -68,6 +71,9 @@ struct Speech { int who; std::string text, title; double left {0}, shown {0}; bo
 struct Thing { std::string art; double x, y; int to; double t {0}; bool on {false}; };
 
 struct Move { int room, col, floor; };
+struct Glide { int room; double x1, y1, wait, takes; int col {-1}, floor {-1}; double t {0}, x0 {0}, y0 {0}; bool going {false}; };
+struct Over { Picture p; int x, y; };           // a menu, a dialog or the pointer: above every window
+
 struct Carry { Move m; int hand; double t {0}, takes {1}, x0, y0, x1, y1; };
 
 class House {
@@ -91,6 +97,7 @@ public:
 
     Picture draw(int room);                             // with its frame
     void outside(Picture& p);                           // all that is behind the windows
+    std::vector<Over> overs() const;
     Picture whole();                                    // everything, as the desk shows it
     Picture bubble(const Speech& s) const;
     void bubblePlace(const Speech& s, int& x, int& y) const;
@@ -106,12 +113,15 @@ public:
     std::function<std::pair<std::string, std::string>(const std::string&)> understand;    // a sentence, to the two rooms in it
     bool alone {true};                                  // it finds things to do by itself
     double pauseLow {20}, pauseHigh {75};
+    bool loose() const { for (const Room& r : rooms) if (r.hand == 4) return true; return false; }
+    bool shutBy(int room);                              // the person clicked its close button
+    int active {-1};                                    // the window in front, while they are loose
     std::string shotNow {"wide"};
 
 private:
     using Step = std::function<bool(double)>;
     std::deque<Step> plan;
-    double base {0}, since {0}, rate {1}, clock {0}, wait {4}, lightDue {0}, nextShape {1500};
+    double base {0}, since {0}, rate {1}, clock {0}, wait {4}, lightDue {0}, nextShape {240};
     std::mt19937 dice;
     int top {1}, asked {-1}, shape {-1}, dayOf {-1}, oddly {0};
     std::deque<int> recent;
@@ -144,6 +154,21 @@ private:
     void arrange(const std::string& kind);
     std::vector<Move> into(int room, int col, int floor);   // there, whatever is there now
     void gary();
+    // The desk's own moves, with a pointer to see them by.
+    std::vector<Glide> glides;
+    double px {0}, py {0}, pw {0};                      // the pointer, and how long it stays
+    bool pointing {false}, about {false};
+    int menuAt {-2};                                    // the row that is lit in the Window menu; -2: it is not open
+    void point(double x, double y, double secs);
+    void click();
+    void choose(const std::string& item);               // from the Window menu
+    void cascade(bool opening);
+    void tile(const std::string& shape);
+    void flat();
+    void closing(int room, bool plug = false);
+    std::vector<std::string> menu() const;
+    void settle(const std::vector<Move>& all);
+    void start(const std::string& name);
     std::string aside(int who);                         // what somebody says who was not asked
     void later(double secs);
     void then(std::function<void()> f);

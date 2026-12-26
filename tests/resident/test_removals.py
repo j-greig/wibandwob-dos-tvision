@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Pass the kitchen (docs/removals.md): rooms are windows, and one that is asked for ends up beside whoever asked.
 
-Starts its own desktops (tmux -L <name>) and stops them after. Binary: WWDOS_BIN. About 40 s.
+Starts its own desktops (tmux -L <name>) and stops them after. Binary: WWDOS_BIN. About 4 min.
 """
 
 import os
@@ -66,6 +66,22 @@ def main():
         s = wait(settled, 20)
         now = next(r for r in s["rooms"] if r["name"] == top["name"])
         R.check((now["x"], now["y"]) != (top["x"], top["y"]) and not overlaps(s["rooms"]), f"{top['name']} went from {top['x']} to {now['x']}")
+
+        print("\n[they are windows] shut, plugged with a calculator, all over the desk, rolled up, and a house again after")
+        whole = lambda: (lambda s: s if not s["busy"] and not any(r["hand"] or r["shut"] for r in s["rooms"]) and not overlaps(s["rooms"]) else None)(state())
+        for shape, half in (("close", lambda s: any(r["shut"] for r in s["rooms"])),
+                            ("plug", lambda s: any(r["plugged"] for r in s["rooms"])),
+                            ("unplug", lambda s: not any(r["plugged"] for r in s["rooms"])),
+                            ("cascade", lambda s: all(r["hand"] == 4 for r in s["rooms"])),
+                            ("flat", lambda s: all(r["down"] == 0 for r in s["rooms"]))):
+            wait(settled, 30)
+            desk.ipc("removals_shape", shape=shape)
+            R.check(bool(wait(lambda: half(state()), 40)), f"{shape}: half way through it is one")
+            R.check(bool(wait(whole, 60)), f"{shape}: and then it is a whole house")
+        desk.ipc("removals", on=0)
+        desk.ipc("removals", on=1, at=NOON, seed=3, open=1)
+        R.check(all(r["shut"] for r in state()["rooms"]), "open: it starts as an empty desk")
+        R.check(bool(wait(whole, 60)), "open: and then it is a whole house")
 
         print("\n[off] nothing is left")
         desk.ipc("removals", on=0)

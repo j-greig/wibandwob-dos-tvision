@@ -2,6 +2,7 @@
 #include "script.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <ctime>
@@ -87,7 +88,8 @@ void House::begin(int width, int height, unsigned seed) {
     ground = H - (H >= 80 ? 4 : 2);
     floors = std::max(2, ground / kTall);
     left = gary ? 3 : (W - cols * kWide) / 2;
-    rooms.clear(); said.clear(); things.clear(); carried.clear(); plan.clear(); recent.clear(); past.clear();
+    rooms.clear(); said.clear(); things.clear(); carried.clear(); plan.clear(); recent.clear(); past.clear(); glides.clear();
+    pointing = about = false; menuAt = -2; active = -1; shotNow = "wide";
     top = 1; shape = -1; wait = 5; table = false;
     // The ones a small desk has too come first.
     static const char* const order[] = {"kitchen", "study", "studio", "boiler", "bath", "bedroom", "library", "door", "stairs", "telly", "garden", "dining", "clock", "pantry", "weather", "wibblers", "flat", "laundry", "loo", "spare"};
@@ -195,16 +197,16 @@ void House::doors() {
     for (size_t i = 0; i < rooms.size(); ++i) for (int side = 0; side < 2; ++side) {
         const Room& r = rooms[i];
         const int c = side ? r.col + r.kind->w : r.col - 1;
-        if (c >= 0 && c < cols && g[(size_t) r.floor * cols + c] >= 0) rooms[i].outer[side] = false;
+        if (c >= 0 && c < cols && g[(size_t) r.floor * cols + c] >= 0 && !rooms[g[(size_t) r.floor * cols + c]].shut) rooms[i].outer[side] = false;
     }
 }
 
 static int nextTo(const House& h, int i, int side) {           // the room through that door, or -1
     const Room& r = h.rooms[i];
-    if (r.hand) return -1;
+    if (r.hand || r.shut) return -1;
     for (size_t o = 0; o < h.rooms.size(); ++o) {
         const Room& n = h.rooms[o];
-        if (!n.hand && (int) o != i && n.floor == r.floor && (side ? n.col == r.col + r.kind->w : n.col + n.kind->w == r.col)) return (int) o;
+        if (!n.hand && !n.shut && (int) o != i && n.floor == r.floor && (side ? n.col == r.col + r.kind->w : n.col + n.kind->w == r.col)) return (int) o;
     }
     return -1;
 }
@@ -212,6 +214,7 @@ static int nextTo(const House& h, int i, int side) {           // the room throu
 // ---------------------------------------------------------------- carrying
 
 void House::carry(const std::vector<Move>& moves, int first) {
+    if (loose()) { settle(moves); return; }
     // Two hands, one Wib's and one Wob's, and each takes the next one when it has put the last one down.
     auto todo = std::make_shared<std::deque<Move>>(moves.begin(), moves.end());
     auto next = std::make_shared<int>(first == kWob ? 2 : 1);
@@ -248,6 +251,8 @@ void House::say(int w, const std::string& text, double secs) {
     who[w].talk = w == kCat || w == kNiff ? 0 : text.size() * .05;
     heard("say " + std::string(names[w]) + " " + text);
 }
+
+static std::string hourShape(double h);
 
 // ---------------------------------------------------------------- the director
 
@@ -392,16 +397,25 @@ void House::act(int n) {
 
 void House::choose() {
     const double h = hour();
+    // A hand can stop anything half way. What is still out goes home first.
+    if (loose()) { tile(hourShape(h)); return; }
+    for (size_t i = 0; i < rooms.size(); ++i) if (rooms[i].shut) {
+        choose("Open " + rooms[i].kind->title);
+        then([this, i] { rooms[i].shut = false; heard("open " + rooms[i].kind->name); doors(); });
+        return;
+    }
     // The big ones have their hours; the odd ones come when it has been quiet.
     const double set = sunset(), rise = sunrise();
     const struct { const char* name; double from, to; } day[] = {
         {"dawn", rise - .3, rise + .5}, {"work", std::max(9., rise + .8), 11}, {"lunch", 12.4, 13.5}, {"sunset", set - .7, set + .1}, {"supper", 19, 20}, {"night", 22.6, 23.9}, {"mirror", 3.5, 3.9}};
     for (int i = 0; i < 7; ++i) if (h >= day[i].from && h < day[i].to && shape != i) { shape = i; formation(day[i].name); return; }
     if (h >= 14 && h < 15 && !count.count("garden eaten")) { gary(); return; }
-    if (clock > nextShape) {
-        nextShape = clock + 1500 + roll() * 1500;
-        static const char* const odd[] = {"us", "tall", "long", "gap"};
-        formation(odd[oddly++ ? dice() % 4 : 0]);
+    if (clock > nextShape && h > 6.6 && h < 23) {
+        nextShape = clock + 600 + roll() * 600;
+        static const char* const odd[] = {"close", "us", "cascade", "plug", "flat", "tall", "long", "gap"};
+        for (const Room& r : rooms) if (r.plugged) { formation("unplug"); return; }
+        formation(odd[oddly < 5 ? oddly : dice() % 8]);
+        ++oddly;
         return;
     }
     const bool night = h < 6.4 || h > 23.4;
@@ -428,14 +442,227 @@ void House::choose() {
 
 bool House::ask(int w, const std::string& name) {
     const int room = find(name);
-    if (room < 0 || who[w].room < 0 || who[w].room == room) return false;
+    if (room < 0 || who[w].room < 0 || who[w].room == room || loose()) return false;
+    pointing = false; menuAt = -2;
     plan.clear(); said.clear();
     plan.push_back([this](double) { return carried.empty(); });
     then([this, w, room] { std::deque<Step> t; t.swap(plan); bring(w, room, "", "that's it. thank you.", false); });
     return true;
 }
 
+// ---------------------------------------------------------------- the desk's own moves
+
+// Turbo Vision's Window menu as the desk has it, and under it the rooms that are shut.
+std::vector<std::string> House::menu() const {
+    std::vector<std::string> m {"Text Editor", "Browser|Ctrl-B", "Terminal", "Pause or Play Terminal|Alt-P", "Grab Keyboard (Terminal)", "Open Text File (Transparent)...", "-", "Cascade", "Tile", "Send to Back", "-", "Next|F6", "Previous|Shift-F6", "-", "Close|Alt-F3", "Close All"};
+    bool line = false;
+    for (const Room& r : rooms) if (r.shut && !about) for (int k = 0; k < 2; ++k) { if (k && r.kind->w * r.kind->h > 1) break; if (!line) m.push_back("-"); line = true; m.push_back(k ? "Calculator" : "Open " + r.kind->title); }
+    for (const Room& r : rooms) if (r.plugged && !r.shut) { if (!line) m.push_back("-"); line = true; m.push_back("Open " + r.kind->title); }
+    return m;
+}
+
+void House::point(double x, double y, double secs) {
+    auto from = std::make_shared<std::array<double, 3>>(std::array<double, 3> {{-1, 0, 0}});
+    plan.push_back([this, x, y, secs, from](double dt) {
+        auto& f = *from;
+        if (f[0] < 0) { if (!pointing) { px = std::min(W - 8., x + 34); py = std::min(H - 6., y + 16); pointing = true; } f = {{0, px, py}}; }
+        f[0] += dt / secs;
+        const double k = std::min(1., f[0]), e = k * k * (3 - 2 * k);
+        px = f[1] + (x - f[1]) * e; py = f[2] + (y - f[2]) * e;
+        return k >= 1;
+    });
+}
+void House::click() { later(.25); then([this] { heard("click"); }); later(.12); }
+
+void House::choose(const std::string& item) {
+    then([this] { shot("menu"); });
+    later(.5);
+    point(23, 0, .9);
+    click();
+    then([this] { menuAt = -1; });
+    later(.5);
+    plan.push_back([this, item, at = std::make_shared<double>(-.6)](double dt) {        // down the rows to the one that is wanted
+        const auto m = menu();
+        const int to = (int) (std::find(m.begin(), m.end(), item) - m.begin());
+        *at = std::min((double) to, *at + dt * 11);
+        menuAt = std::max(0, (int) *at);
+        if (menuAt < (int) m.size() && m[menuAt] == "-") ++menuAt;
+        px = 30; py = 2 + *at;
+        return *at >= to;
+    });
+    later(.45);
+    click();
+    then([this] { menuAt = -2; shot("wide"); });
+    later(.35);
+    then([this] { pointing = false; });
+}
+
+// Every window in a row down the desk, the big ones underneath, each with its title showing.
+void House::cascade(bool opening) {
+    then([this, opening] {
+        std::vector<int> order;
+        for (size_t i = 0; i < rooms.size(); ++i) order.push_back((int) i);
+        std::shuffle(order.begin(), order.end(), dice);
+        std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return rooms[a].kind->w * rooms[a].kind->h > rooms[b].kind->w * rooms[b].kind->h; });
+        const double n = order.size(), dx = std::min(12., (W - 60.) / n), dy = std::min(3., (H - 26.) / n);
+        for (size_t k = 0; k < order.size(); ++k) {
+            Room& r = rooms[order[k]];
+            Glide q;
+            q.room = order[k]; q.x1 = 3 + std::floor(k * dx); q.y1 = 1 + std::floor(k * dy);
+            q.wait = k * (opening ? .24 : .17); q.takes = opening ? .01 : .75;
+            if (opening) { r.x = q.x1; r.y = q.y1; }
+            r.downTo = 1;
+            glides.push_back(q);
+        }
+    });
+    plan.push_back([this](double) { return glides.empty(); });
+}
+
+// From wherever they are to a place of their own.
+void House::settle(const std::vector<Move>& all) {
+    double wait = 0;
+    std::vector<char> in(rooms.size(), 0);
+    std::vector<Move> moves = all;
+    for (const Move& m : all) in[m.room] = 1;
+    for (size_t i = 0; i < rooms.size(); ++i) if (!in[i]) moves.push_back({(int) i, rooms[i].col, rooms[i].floor});
+    std::stable_sort(moves.begin(), moves.end(), [](const Move& a, const Move& b) { return a.floor < b.floor; });
+    for (const Move& m : moves) {
+        Glide q;
+        q.room = m.room; q.col = m.col; q.floor = m.floor;
+        q.x1 = left + m.col * kWide; q.y1 = ground - (m.floor + rooms[m.room].kind->h) * kTall;
+        q.wait = wait; q.takes = .8;
+        wait += .15;
+        glides.push_back(q);
+    }
+}
+
+void House::tile(const std::string& shape) {
+    then([this, shape] {
+        std::deque<Step> tail;
+        tail.swap(plan);
+        arrange(shape);
+        for (auto& k : tail) plan.push_back(k);
+    });
+    plan.push_back([this](double) { return glides.empty(); });
+    then([this] { active = -1; });
+}
+
+void House::flat() {
+    then([this] { heard("roll"); for (Room& r : rooms) { r.hand = 4; r.downTo = 0; } });
+    later(1.6);
+    then([this] {
+        std::vector<int> order;
+        for (size_t i = 0; i < rooms.size(); ++i) order.push_back((int) i);
+        std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return rooms[a].y > rooms[b].y; });
+        for (size_t k = 0; k < order.size(); ++k) { const Room& r = rooms[order[k]]; Glide q; q.room = order[k]; q.x1 = std::floor((cols * kWide - r.W()) / 2.) + left; q.y1 = ground - 1. - k; q.wait = k * .16; q.takes = .7; glides.push_back(q); }
+    });
+    plan.push_back([this](double) { return glides.empty(); });
+}
+
+static std::string hourShape(double h) { return h < 6 || h > 22.5 ? "night" : h < 9 ? "dawn" : h < 12 ? "work" : h < 14 ? "lunch" : "work"; }
+
+// It is shut, there is a hole, and it has to be opened again.
+void House::closing(int room, bool plug) {
+    const struct { const char* a; const char* b; const char* cat; } k = [&] {
+        const auto& s = kShut[dice() % (sizeof kShut / sizeof kShut[0])]; const auto& c = kPlug[dice() % (sizeof kPlug / sizeof kPlug[0])];
+        return plug ? decltype(k) {c.a, c.b, c.cat} : decltype(k) {s.a, s.b, s.cat};
+    }();
+    then([this] { shot("wide"); });
+    later(3.5);
+    then([this, k] { shot("room " + rooms[who[kWob].room].kind->name); say(kWob, k.a); });
+    later(4);
+    then([this, k] { shot("room " + rooms[who[kWib].room].kind->name); say(kWib, k.b); });
+    later(4);
+    choose(plug ? "Calculator" : "Open " + rooms[room].kind->title);
+    then([this, room, plug] { rooms[room].shut = false; rooms[room].plugged = plug; rooms[room].z = ++top; heard("open " + rooms[room].kind->name); doors(); if (plug) { who[kCat].asleep = false; who[kCat].way = {room}; } });
+    later(plug ? 4 : 2);
+    then([this] { shot("room " + rooms[who[kCat].room].kind->name); });
+    later(1);
+    then([this, k] { say(kCat, k.cat); });
+    later(4.5);
+    then([this] { shot("wide"); });
+}
+
+bool House::shutBy(int room) {
+    if (room < 0 || room >= (int) rooms.size() || !plan.empty() || rooms[room].hand || rooms[room].shut || W < 300) return false;
+    for (int w : {kWib, kWob, kCat}) if (who[w].room == room) { say(w, w == kCat ? "no." : "excuse us. we're in."); return false; }
+    rooms[room].shut = true;
+    heard("shut " + rooms[room].kind->name);
+    closing(room);
+    return true;
+}
+
+void House::start(const std::string& name) {
+    plan.clear(); said.clear();
+    table = false;
+    if (name == "open") {                           // an empty desk, and what it is called
+        for (Room& r : rooms) { r.shut = true; r.hand = 4; }
+        shotNow = "about"; heard("shot about");
+        later(1.6);
+        then([this] { about = true; heard("open about"); });
+        later(4.2);
+        point(W / 2. + 1, H / 2. + 8, 1.1);
+        click();
+        then([this] { about = pointing = false; heard("shut about"); shot("wide"); });
+        later(.9);
+        cascade(true);
+        later(2.2);
+        choose("Tile");
+        tile(hourShape(hour()));
+        later(3);
+        return;
+    }
+    if (name == "unplug") {                         // the calculator goes and the room comes back
+        for (size_t i = 0; i < rooms.size(); ++i) if (rooms[i].plugged) {
+            choose("Open " + rooms[i].kind->title);
+            then([this, i] { rooms[i].plugged = false; heard("open " + rooms[i].kind->name); });
+            later(3);
+        }
+        return;
+    }
+    if (name == "close" || name == "plug") {
+        std::vector<int> can;
+        for (const char* n : {"loo", "spare", "pantry", "door"}) { const int i = find(n); bool in = i < 0; for (const Being& b : who) in = in || b.room == i; if (!in) can.push_back(i); }
+        if (can.empty()) return;
+        const int room = can[dice() % can.size()];
+        then([this, room] { shot("room " + rooms[room].kind->name); });
+        later(1.6);
+        point(rooms[room].x + 3, rooms[room].y, 1.5);
+        then([this, room] { active = room; });
+        later(.5);
+        click();
+        then([this, room] { rooms[room].shut = true; active = -1; pointing = false; heard("shut " + rooms[room].kind->name); });
+        later(1.8);
+        closing(room, name == "plug");
+        return;
+    }
+    const Trick* t = nullptr;
+    int of = 0;
+    for (const Trick& k : kTricks) if (name == k.name && roll() * ++of < 1) t = &k;
+    if (!t) return;
+    then([this, t] { shot("room " + rooms[who[t->who1].room].kind->name); });
+    later(1.5);
+    then([this, t] { say(t->who1, t->a); });
+    later(4);
+    then([this, t] { shot("room " + rooms[who[t->who2].room].kind->name); say(t->who2, t->b); });
+    later(4.4);
+    if (name == "cascade") { choose("Cascade"); cascade(false); } else { then([this] { shot("wide"); }); later(.8); flat(); }
+    later(name == "flat" ? 1.2 : 2.5);
+    if (name == "flat") { then([this] { shot("stack"); }); later(2.5); }
+    then([this, t] { say(kCat, t->cat); });
+    later(5.5);
+    choose("Tile");
+    tile(hourShape(hour()));
+    later(3);
+}
+
 bool House::formation(const std::string& name) {
+    if (W >= 300 && (name == "open" || name == "cascade" || name == "flat" || name == "close" || name == "plug" || name == "unplug")) {
+        if (!carried.empty() || loose()) return false;
+        start(name);
+        return true;
+    }
+    if (loose()) return false;
     const Shape* s = nullptr;
     int of = 0;
     for (const Shape& k : kShapes) if (name == k.name && roll() * ++of < 1) s = &k;
@@ -536,7 +763,7 @@ void House::hold(int room, bool on, double x, double y) {
     if (room < 0 || room >= (int) rooms.size()) return;
     Room& r = rooms[room];
     if (r.hand == 1 || r.hand == 2) return;
-    if (on && !r.hand) { r.hand = 3; r.z = ++top; }
+    if (on && r.hand != 3) { r.hand = 3; r.z = ++top; if (loose()) active = room; }
     r.push = std::max(-60., std::min(60., (x - r.x) * 12));
     r.x = x; r.y = y;
 }
@@ -563,12 +790,13 @@ std::vector<Move> House::into(int room, int col, int floor) {
 bool House::drop(int room, double x, double y) {
     if (room < 0 || room >= (int) rooms.size()) return false;
     Room& r = rooms[room];
+    if (loose()) { r.hand = 4; r.push = 0; r.x = x; r.y = y; return true; }        // everything is out: leave it where it is put
     const double c0 = (x - left) / kWide, f0 = (ground - y) / kTall - r.kind->h;
     r.hand = 0;
     // To the nearest place there is, and what was there makes room.
     const std::vector<Move> moves = into(room, std::max(0, std::min(cols - r.kind->w, (int) std::lround(c0))), std::max(0, std::min(floors - r.kind->h, (int) std::lround(f0))));
     ++count["by hand"];
-    plan.clear(); said.clear();
+    plan.clear(); said.clear(); pointing = false; menuAt = -2;
     carry(moves, kWib);
     wait = 6;
     return true;
@@ -754,11 +982,32 @@ void House::step(double dt) {
             doors();
         } else ++i;
     }
+    for (size_t i = 0; i < glides.size();) {
+        Glide& q = glides[i];
+        Room& r = rooms[q.room];
+        if ((q.wait -= dt) > 0) { ++i; continue; }
+        if (!q.going) {
+            q.going = true; q.x0 = r.x; q.y0 = r.y;
+            if (r.shut) { r.shut = false; heard("open " + r.kind->name); } else heard("flick " + r.kind->name);
+            r.hand = 4; r.z = ++top; active = q.room;
+            if (q.col >= 0) r.downTo = 1;
+        }
+        q.t += dt / q.takes;
+        const double k = std::min(1., q.t), e = 1 - (1 - k) * (1 - k) * (1 - k), x = std::round(q.x0 + (q.x1 - q.x0) * e);
+        r.push = std::max(-60., std::min(60., (x - r.x) / dt));
+        r.x = x; r.y = std::round(q.y0 + (q.y1 - q.y0) * e);
+        if (k < 1) { ++i; continue; }
+        r.push = 0;
+        if (q.col >= 0) { r.col = q.col; r.floor = q.floor; r.hand = 0; place(r); heard("snap " + r.kind->name); }
+        glides.erase(glides.begin() + (long) i);
+        if (glides.empty()) doors();
+    }
+    for (Room& r : rooms) r.down += std::max(-3 * dt, std::min(3 * dt, r.downTo - r.down));
     const bool evening = hr > sunset() - .4 && hr < 22.7;
     for (size_t i = 0; i < rooms.size(); ++i) {
         Room& r = rooms[i];
         for (int s = 0; s < 2; ++s) {
-            const double want = nextTo(*this, (int) i, s) >= 0 && carried.empty() ? 9 : 0;
+            const double want = nextTo(*this, (int) i, s) >= 0 && carried.empty() && glides.empty() ? 9 : 0;
             r.door[s] += std::max(-26 * dt, std::min(9 * dt, want - r.door[s]));
         }
         bool in = false;
@@ -819,6 +1068,9 @@ void House::step(double dt) {
 void House::view(double& x, double& y, double& w) const {
     x = 0; y = -1; w = W;
     if (shotNow == "wide" || W < 300) return;
+    if (shotNow == "menu") { w = W / 2; return; }
+    if (shotNow == "about") { x = W / 4; y = H / 2 - 22; w = W / 2; return; }
+    if (shotNow == "stack") { x = std::max(0., left + cols * kWide / 2. - W / 4.); y = H + 1 - 45; w = W / 2; return; }
     if (shotNow == "gary") { x = W / 2; y = H + 1 - 45; w = W / 2; return; }
     std::istringstream in(shotNow);
     std::string word;
@@ -857,7 +1109,8 @@ bool House::restore(const std::string& s) {
         to.push_back({i, c, f});
     }
     if (to.size() != rooms.size()) return false;
-    for (const Move& m : to) { rooms[m.room].col = m.col; rooms[m.room].floor = m.floor; place(rooms[m.room]); }
+    glides.clear(); pointing = about = false; menuAt = -2; active = -1;
+    for (const Move& m : to) { rooms[m.room].hand = 0; rooms[m.room].shut = false; rooms[m.room].down = rooms[m.room].downTo = 1; rooms[m.room].col = m.col; rooms[m.room].floor = m.floor; place(rooms[m.room]); }
     int a, b;
     if (std::sscanf(part[1].c_str(), "%d,%d", &a, &b) == 2 && a >= 0 && b >= 0 && a < (int) rooms.size() && b < (int) rooms.size()) {
         who[kWib].room = a; who[kWib].x = who[kWib].to = seatFor(kWib, a);
@@ -879,7 +1132,7 @@ std::string House::json() const {
     o << "{\"hour\":" << hour() << ",\"sun\":" << sunHeight() << ",\"shot\":\"" << shotNow << "\",\"view\":[" << vx << "," << vy << "," << vw << "],\"busy\":" << (plan.empty() ? "false" : "true") << ",\"carried\":" << carried.size() << ",\"left\":" << left << ",\"ground\":" << ground << ",\"rain\":" << rain << ",\"rooms\":[";
     for (size_t i = 0; i < rooms.size(); ++i) {
         const Room& r = rooms[i];
-        o << (i ? "," : "") << "{\"name\":\"" << r.kind->name << "\",\"col\":" << r.col << ",\"floor\":" << r.floor << ",\"x\":" << (int) r.x << ",\"y\":" << (int) r.y << ",\"w\":" << r.W() << ",\"h\":" << r.H() << ",\"hand\":" << r.hand << ",\"lit\":" << (r.lamps.empty() ? 0 : r.lamps[0].on) << "}";
+        o << (i ? "," : "") << "{\"name\":\"" << r.kind->name << "\",\"shut\":" << (r.shut ? "true" : "false") << ",\"plugged\":" << (r.plugged ? "true" : "false") << ",\"down\":" << r.down << ",\"col\":" << r.col << ",\"floor\":" << r.floor << ",\"x\":" << (int) r.x << ",\"y\":" << (int) r.y << ",\"w\":" << r.W() << ",\"h\":" << r.H() << ",\"hand\":" << r.hand << ",\"lit\":" << (r.lamps.empty() ? 0 : r.lamps[0].on) << "}";
     }
     o << "],\"wib\":\"" << (who[kWib].room < 0 ? "" : rooms[who[kWib].room].kind->name) << "\",\"wob\":\"" << (who[kWob].room < 0 ? "" : rooms[who[kWob].room].kind->name) << "\",\"cat\":\"" << (who[kCat].room < 0 ? "" : rooms[who[kCat].room].kind->name) << "\",\"count\":{";
     bool first = true;

@@ -135,6 +135,7 @@
   ['at', 'pace', 'seed'].forEach(function (k) { if (q.get(k)) first[k] = q.get(k); });
   commands.push(['set_theme_variant', { variant: 'ega' }], ['removals', first]);
   try { var was = !q.get('at') && localStorage.getItem(KEEP); if (was) commands.push(['removals_restore', { text: was }]); } catch (e) {}
+  if (q.get('open') !== '0') commands.push(['removals_shape', { shape: 'open' }]);
   if (q.get('low')) commands.push(['removals_pause', { low: q.get('low'), high: q.get('high') || q.get('low') }]);
   commands.push(['removals_state', {}]);
   var M = window.tellyModule = {

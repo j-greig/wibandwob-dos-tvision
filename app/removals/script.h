@@ -126,6 +126,24 @@ const struct { const char* wib; const char* wob; const char* cat; } kGarys[] = {
     {"does he want to come in?", "no. he would like some of it to come out.", "sensible."},
     {"he's never asked for anything.", "he has now.", "mm."}};
 
+// The desk's own moves: what is said before, and by Scramble after.
+struct Trick { const char* name; int who1; const char* a; int who2; const char* b; const char* cat; };
+const Trick kTricks[] = {
+    {"cascade", kWib, "where did we put the bath?", kWob, "one moment. we will get everything out.", "i'm under nine of these."},
+    {"cascade", kWob, "we would like to see all of it at once.", kWib, "like cards?", "that's a lot of front doors."},
+    {"cascade", kWib, "is it bigger than it was?", kWob, "we will count it.", "twenty. and me."},
+    {"flat", kWob, "could everybody roll up? it is only for a minute.", kWib, "mind your heads.", "it's very low in here."},
+    {"flat", kWib, "it's a bit much today, all this inside.", kWob, "then titles only.", "i've read it. it's a list."}};
+// After somebody has shut a room.
+const struct { const char* a; const char* b; const char* cat; } kShut[] = {
+    {"who closed the room?", "we were nearly in that.", "it's in the menu. everything's in the menu."},
+    {"there is a hole where that was.", "it's got weather in it.", "leave it. i like the view."},
+    {"somebody pressed the green square.", "it said to.", "it did not say to."}};
+
+const struct { const char* a; const char* b; const char* cat; } kPlug[] = {
+    {"anything about that size will do.", "that's a calculator.", "it's warm. it hums. it's mine."},
+    {"we could put something in the hole.", "what's the right size and not busy?", "four times anything is four steps."}};
+
 struct Shape { const char* name; int who1; const char* a; int who2; const char* b; int who3; const char* c; };
 const Shape kShapes[] = {
     {"dawn", kWib, "it's coming up the other side.", kWob, "everybody to the other side, then.", kCat, "it does this every day."},

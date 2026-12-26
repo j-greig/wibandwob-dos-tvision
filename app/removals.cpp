@@ -38,7 +38,7 @@ class TSaysWindow;
 struct State {
     std::unique_ptr<House> house;
     std::vector<TRoomWindow*> windows;          // one for each room, in the house's order
-    std::vector<TSaysWindow*> says;
+    std::vector<TSaysWindow*> says, overs;
     std::vector<TScreenCell> floor;
     std::vector<int> z;
     int W {0}, H {0}, beat {0};
@@ -66,6 +66,8 @@ void copy(const Cell* from, TScreenCell* to, int n) {
     }
 }
 
+void shutRoom(TWindow* w);
+
 // The whole of a window is one picture, frame and all, and it can be picked up anywhere.
 class TPictureFrame : public TFrame {
 public:
@@ -80,6 +82,8 @@ public:
     }
     void handleEvent(TEvent& event) override {
         if (event.what == evMouseDown && ((TWindow*) owner)->flags & wfMove) {
+            const TPoint at = makeLocal(event.mouse.where);
+            if (at.y == 0 && at.x >= 2 && at.x <= 4) { shutRoom((TWindow*) owner); clearEvent(event); return; }
             TRect limits = owner->owner->getExtent();
             owner->dragView(event, dmDragMove, limits, owner->size, owner->size);
             clearEvent(event);
@@ -120,12 +124,14 @@ public:
 class TSaysWindow : public TPlainWindow, public ww::Describable {
 public:
     TSaysWindow(const TRect& r, const Speech& s) : TWindowInit(&pictureFrame), TPlainWindow(r, s.title), who(s.who), text(s.text) {}
-    ~TSaysWindow() override { for (auto*& w : g.says) if (w == this) w = nullptr; }
+    ~TSaysWindow() override { for (auto* list : {&g.says, &g.overs}) for (auto*& w : *list) if (w == this) w = nullptr; }
     const int who;
     const std::string text;
-    std::string describeState() const override { return "what somebody in the house is saying"; }
+    std::string describeState() const override { return who < 0 ? "a menu, a box or the pointer of the house" : "what somebody in the house is saying"; }
     bool describeText(std::vector<std::string>& out) const override { out.push_back(text); return true; }
 };
+
+void shutRoom(TWindow* w) { for (size_t i = 0; i < g.windows.size(); ++i) if (g.windows[i] == w) g.house->shutBy((int) i); }
 
 // ---------------------------------------------------------------- the desk
 
@@ -145,11 +151,17 @@ void show() {
     for (size_t i = 0; i < g.windows.size(); ++i) {
         TRoomWindow* w = g.windows[i];
         Room& r = h.rooms[i];
+        if (r.shut == !!(w->state & sfVisible)) { if (r.shut) w->hide(); else w->TView::show(); }
+        if (r.shut) continue;
+        const int tall = std::max(1, (int) std::lround(r.H() * r.down));
+        const bool sized = w->size.y != tall;
+        if (sized) { TRect b = w->getBounds(); b.b.y = b.a.y + tall; w->locate(b); }
+        if ((r.hand && tall > 1) != !!(w->state & sfShadow)) w->setState(sfShadow, r.hand && tall > 1);
         if (g.z[i] != r.z) { g.z[i] = r.z; if (w != desk->first()) w->makeFirst(); }
         const int x = (int) std::lround(r.x), y = (int) std::lround(r.y);
         if (!(w->state & sfDragging) && (w->origin.x != x || w->origin.y != y)) w->moveTo(x, y);
         // The dark, empty and still ones are drawn less often.
-        if (r.hand || (g.beat + i) % (h.who[kWib].room == (int) i || h.who[kWob].room == (int) i ? 2 : 4) == 0) w->show(h.draw((int) i));
+        if (sized || r.hand || (int) i == h.active || (g.beat + i) % (h.who[kWib].room == (int) i || h.who[kWob].room == (int) i ? 2 : 4) == 0) w->show(h.draw((int) i));
     }
     for (size_t k = 0; k < g.says.size(); ++k) {
         bool still = false;
@@ -166,6 +178,19 @@ void show() {
         if (w->origin.x != x || w->origin.y != y) w->moveTo(x, y);
         w->show(std::move(p));
     }
+    // The menu, the dialog and the pointer, above all of it.
+    const auto overs = h.overs();
+    while (g.overs.size() > overs.size()) { TSaysWindow* w = g.overs.back(); g.overs.pop_back(); if (w) { desk->remove(w); TObject::destroy(w); } }
+    if (!overs.empty() && !(g.overs.size() == overs.size() && desk->first() == g.overs.back())) g.overs.resize(overs.size(), nullptr);
+    for (size_t k = 0; k < overs.size(); ++k) {
+        const Over& o = overs[k];
+        TSaysWindow*& w = g.overs[k];
+        TRect b(o.x, o.y, o.x + o.p.W, o.y + o.p.H);
+        if (!w) { w = new TSaysWindow(b, {-1, "", "pointer", 0, 0, false}); desk->insert(w); if (o.p.H > 1) w->setState(sfShadow, True); }
+        else if (desk->first() != g.overs.back() && w != desk->first()) w->makeFirst();
+        if (w->getBounds() != b) w->locate(b);
+        w->show(Picture(o.p));
+    }
     desk->unlock();
 }
 
@@ -178,6 +203,8 @@ void turn(TWwdosApp& app, bool to, unsigned seed, double at, double pace) {
         g.closing = true;
         for (auto* w : g.says) if (w) { desk->remove(w); TObject::destroy(w); }
         g.says.clear();
+        for (auto* w : g.overs) if (w) { desk->remove(w); TObject::destroy(w); }
+        g.overs.clear();
         for (auto* w : std::vector<TRoomWindow*>(g.windows)) if (w) w->close();
         g.windows.clear();
         g.house.reset();
@@ -244,10 +271,11 @@ std::string exec(TWwdosApp& app, const std::string& name, const std::map<std::st
     if (name == "removals") turn(app, kv.count("on") ? num("on", 1) != 0 : !g.house, (unsigned) num("seed", (double) (std::time(nullptr) % 100000)), num("at", 0), num("pace", 1));
     if (!g.house) return name == "removals" || name == "removals_state" ? "{\"on\":false}" : "err the house is off: removals on=1";
     House& h = *g.house;
+    if (name == "removals" && num("open", 0)) h.formation("open");
     if (name == "removals_ask") {
         const std::string who = str("who");
         if (!h.ask(who == "wob" ? kWob : who == "scramble" ? kCat : kWib, str("room"))) return "err no such room, or they are in it";
-    } else if (name == "removals_shape") { if (!h.formation(str("shape"))) return "err shape is dawn work lunch sunset supper night mirror us tall long gap, and nothing may be in the air"; }
+    } else if (name == "removals_shape") { if (!h.formation(str("shape"))) return "err shape is dawn work lunch sunset supper night mirror us tall long gap, or open cascade flat close plug unplug on a wide desk, and nothing may be in the air"; }
     else if (name == "removals_keep") return h.state();
     else if (name == "removals_restore") { if (!h.restore(str("text"))) return "err not a house of this size"; }
     else if (name == "removals_pause") { h.pauseLow = num("low", h.pauseLow); h.pauseHigh = std::max(h.pauseLow, num("high", h.pauseHigh)); }
@@ -266,15 +294,15 @@ bool paint(int y, TScreenCell* row, int width) {
 }  // namespace removals
 
 WW_DESK_FEATURE(removals) {
-    f.commands = {{"removals", "Pass the kitchen (docs/removals.md): a house where every room is a window and rooms are carried to whoever asks. on=1|0, seed=, at=<seconds since 1970> pace= for tests and films", false},
+    f.commands = {{"removals", "Pass the kitchen (docs/removals.md): a house where every room is a window and rooms are carried to whoever asks. on=1|0, open=1 to start from an empty desk, seed=, at=<seconds since 1970> pace= for tests and films", false},
                   {"removals_state", "Where every room is, who is where, what the camera should look at, and the day's count", false},
                   {"removals_ask", "Have a room brought: room=kitchen who=wib|wob|scramble", true},
-                  {"removals_shape", "The whole house into a shape: shape=dawn|work|lunch|sunset|supper|night|mirror|us|tall|long|gap", true},
+                  {"removals_shape", "The whole house into a shape: shape=dawn|work|lunch|sunset|supper|night|mirror|us|tall|long|gap, or the desk's own moves: open|cascade|flat|close|plug|unplug", true},
                   {"removals_keep", "The plan of the house in one line, for removals_restore", false},
                   {"removals_restore", "Put every room where text= says", true},
                   {"removals_pause", "How long they sit still between asks: low= high= seconds", false}};
     f.exec = removals::exec;
     f.tick = removals::tick;
     f.stop = [](TWwdosApp&) { removals::keepIt(); };
-    f.menu = {{"Pass the ~K~itchen", "removals"}};
+    f.menu = {{"Pass the ~K~itchen", "removals open=1"}};
 }
