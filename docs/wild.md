@@ -20,7 +20,7 @@ A desktop left alone goes back to nature. Words come loose from the open windows
 - Two clocks: flights, rain and creatures run on real seconds, growth on wild minutes.
 - Kind depends on how long the desk has been alone: grass in minutes, flowers in days, trees in months.
 - `WILD.TXT` in `WWDOS_HOME` keeps it. Time while the program was closed is worked out 1.5 s after the start, when the windows are back.
-- Drawing: `sprites::layer` puts cells behind the sprites and in front of the windows; `sprites::underneath()` reads the screen without them. The `expect` character in a cell keeps a gap from covering text that has since moved.
+- Drawing: `sprites::layerOn("wild", draw)` puts cells behind the sprites and in front of the windows; `sprites::underneath()` reads the screen without them. The `expect` character in a cell keeps a gap from covering text that has since moved.
 - `wild::heard` gets each event as words ("sow kettle flower 24 13"); a film made with `desk_record` holds the same words as marks, for making its sound.
 
 ## The page

@@ -47,7 +47,7 @@ namespace sprites {
 
 bool (*covers)(TWindow* w) = nullptr;
 std::function<TWindow*(const std::string&)> findWindow;
-std::function<void(std::vector<LayerCell>&)> layer;
+static std::map<std::string, Layer> g_layers;
 
 namespace {
 
@@ -297,7 +297,7 @@ std::vector<Cell> wanted(Clock::time_point now) {
     auto wins = windowsFrontToBack();
     const bool anyCovers = covers && std::any_of(wins.begin(), wins.end(), covers);
     g_layer.clear();
-    if (layer) layer(g_layer);
+    for (auto& l : g_layers) l.second(g_layer);
     for (auto& c : g_layer)
         if (c.x >= 0 && c.y >= 0 && c.x < desk->size.x && c.y < desk->size.y)
             out.push_back({c.x, c.y, &c.ch, c.fg, c.bg, c.expect.empty() ? nullptr : &c.expect});
@@ -362,7 +362,7 @@ void place(bool force) {
     // underneath, which give each sprite cell its background colour.
     for (auto* v : g_pool) if (v->state & sfVisible) v->hide();
 
-    if (layer && TScreen::screenBuffer)
+    if (!g_layers.empty() && TScreen::screenBuffer)
         g_under.assign(TScreen::screenBuffer, TScreen::screenBuffer + (size_t)TScreen::screenWidth * TScreen::screenHeight);
 
     int ox = desk->origin.x, oy = desk->origin.y;
@@ -466,7 +466,16 @@ const std::vector<TScreenCell>& underneath() {
     return g_under;
 }
 
-void layout() { if (!g_sprites.empty() || !g_sig.empty() || layer) place(false); }
+void layout() { if (!g_sprites.empty() || !g_sig.empty() || !g_layers.empty()) place(false); }
+void layerOn(const std::string& name, Layer draw) { g_layers[name] = std::move(draw); }
+void layerOff(const std::string& name) { if (g_layers.erase(name)) layout(); }
+bool size(const std::string& name, int& w, int& h) {
+    Sprite* s = find(name);
+    if (!s || s->frames.empty()) return false;
+    w = 0; h = (int)s->frames[0].size();
+    for (auto& r : s->frames[0]) w = std::max(w, (int)r.size());
+    return true;
+}
 
 void again() { if (!g_sig.empty()) place(true); }
 

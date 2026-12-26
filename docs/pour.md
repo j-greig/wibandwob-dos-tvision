@@ -15,7 +15,6 @@ Words that have no room in one window go on in the next. Make a window wider, ta
 - Typing works in any of the windows. The cursor goes on into the next one.
 - Closing a window hands its words to the others. Closing the last one ends the text.
 - Words fly for 340 ms on the desk's clock (`docs/desk-clock.md`), also when a text first opens: on a stopped clock, `desk_step` before looking. `glide` on a size makes the text flow while the window changes.
-- While another feature draws over the desk (the wild), words are in their places at once.
 - A workspace keeps the text and the order of its windows.
 - Menu: Tools > Desk things > Pour text.
 

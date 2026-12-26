@@ -1041,7 +1041,7 @@ void load() {
 
 void turn(bool on) {
     g.on = on;
-    sprites::layer = on ? draw : std::function<void(Cells&)>();
+    if (on) sprites::layerOn("wild", draw); else sprites::layerOff("wild");
     if (on && TProgram::deskTop) readDesk();
     sprites::layout();
 }

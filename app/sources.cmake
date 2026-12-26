@@ -172,6 +172,7 @@ set(WWDOS_SOURCES
     glass.cpp
     desk_glide.cpp
     desk_ahead.cpp
+    desk_string.cpp
 )
 
 # Left out of the browser build.

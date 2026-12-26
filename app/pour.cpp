@@ -418,22 +418,21 @@ void onTheirWay(std::vector<sprites::LayerCell>& out) {
             for (int i = w->from; i < w->to; ++i) out.push_back({x + i - w->from, y, s.text[i], ink, -1, ""});
         }
 }
-using LayerFn = void (*)(std::vector<sprites::LayerCell>&);
-bool layerIsOurs() { auto* p = sprites::layer.target<LayerFn>(); return p && *p == onTheirWay; }
+bool g_flying = false;
 
 void tick(TWwdosApp&) {
     const auto now = Clock::now();
     bool any = false;
     for (auto& s : g_streams) {
         const size_t n = s.flights.size();
-        const bool alone = !sprites::layer || layerIsOurs();          // another layer is on: the words are there at once
         s.flights.erase(std::remove_if(s.flights.begin(), s.flights.end(), [&](const Flight& f) {
-            return !alone || now >= f.leaves + std::chrono::milliseconds(kFlyMs); }), s.flights.end());
+            return now >= f.leaves + std::chrono::milliseconds(kFlyMs); }), s.flights.end());
         if (s.flights.size() != n) s.draw();
         any = any || !s.flights.empty();
     }
-    if (any && !sprites::layer) sprites::layer = LayerFn(onTheirWay);
-    else if (!any && layerIsOurs()) { sprites::layer = nullptr; sprites::layout(); }
+    if (any == g_flying) return;
+    g_flying = any;
+    if (any) sprites::layerOn("pour", onTheirWay); else sprites::layerOff("pour");
 }
 
 // ---------------------------------------------------------------- commands

@@ -37,15 +37,18 @@ const char* paletteSource();
 // (░ ▒ ▓ █) the mix of its two colours. false when the colour has no RGB value.
 bool backgroundUnder(const TScreenCell& cell, TColorRGB& out);
 
-// A layer of loose cells drawn behind the sprites, in front of every window (app/wild.cpp uses it). The provider
-// fills the cells in desk coordinates each time the desk is laid out; it decides itself what is hidden.
+// Layers of loose cells drawn behind the sprites, in front of every window (wild.cpp, pour.cpp, desk_string.cpp). A
+// provider adds its cells, in desk coordinates, each time the desk is laid out; it decides itself what is hidden.
 struct LayerCell {
     int x, y;
     std::string ch;
     int fg = 7, bg = -1;        // as for a sprite; bg -1 takes what is under the cell
     std::string expect;         // when set: draw ch only while the cell underneath still shows this character
 };
-extern std::function<void(std::vector<LayerCell>&)> layer;
+using Layer = std::function<void(std::vector<LayerCell>&)>;
+void layerOn(const std::string& name, Layer draw);     // one for each name; on again replaces it
+void layerOff(const std::string& name);
+bool size(const std::string& name, int& w, int& h);    // of a sprite's first frame; false when there is none
 // The screen as it is without sprites and layer (screen rows and columns). It copies the screen: call it once and
 // keep the reference while reading.
 const std::vector<TScreenCell>& underneath();
