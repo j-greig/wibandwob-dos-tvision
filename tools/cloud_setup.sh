@@ -32,7 +32,7 @@ get_submodules() {      # the pinned commits only, all at once; a failure names 
 
 packages() {
   python3 -c 'import numpy, numba, PIL, pyfiglet' 2>/dev/null ||
-    python3 -m pip install -q --break-system-packages --root-user-action=ignore numpy numba pillow pyfiglet
+    PIP_BREAK_SYSTEM_PACKAGES=1 PIP_ROOT_USER_ACTION=ignore python3 -m pip install -q numpy numba pillow pyfiglet
   local want=() p
   for p in tmux:tmux ccache:ccache ninja:ninja-build cmake:cmake; do command -v "${p%%:*}" >/dev/null || want+=("${p##*:}"); done
   [ -e /usr/share/fonts/truetype/noto/NotoSerifTibetan-Regular.ttf ] || want+=(fonts-noto-core)      # ༼ and ༽
