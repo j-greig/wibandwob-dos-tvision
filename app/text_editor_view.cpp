@@ -68,6 +68,10 @@ void TTextEditorView::draw() {
 
 void TTextEditorView::handleEvent(TEvent& ev) {
     TView::handleEvent(ev);
+    if (bar && ev.what == evBroadcast && ev.message.command == cmScrollBarChanged && ev.message.infoPtr == bar) {
+        if ((int)scrollTop != bar->value) { scrollTop = (size_t)std::max(0, bar->value); drawView(); }
+        return;
+    }
     ww::normalisePaste(ev);
     if (ev.what != evKeyDown) return;
 
