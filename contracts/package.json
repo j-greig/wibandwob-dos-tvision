@@ -1,0 +1,9 @@
+{
+  "name": "wibwob-house",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The house of twelve rooms on a local chain: docs/house.md. Nothing here is deployed.",
+  "scripts": { "test": "node --test house.test.mjs" },
+  "devDependencies": { "@foundry-rs/anvil": "^1.7.1", "solc": "^0.8.30" }
+}

@@ -141,6 +141,9 @@ set(WWDOS_SOURCES
     garden.cpp
     door_window.cpp
     crossing.cpp
+    outside.cpp
+    house.cpp
+    house_life.cpp
     colour_film.cpp
     board.cpp
     command_scope.cpp
