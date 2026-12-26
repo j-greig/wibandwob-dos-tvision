@@ -5,7 +5,8 @@
   :root { color-scheme: dark; }
   body { background: #000 !important; }
   #term { image-rendering: auto !important; }
-  #boot { display: none; }
+  #boot { left: 0 !important; right: 0; top: 40% !important; text-align: center; color: #aaa; font: 16px/1.5 ui-monospace, Menlo, Consolas, monospace !important; }
+  #term { touch-action: none; }
   #bar { position: fixed; left: 0; right: 0; bottom: 0; height: 64px; display: flex; gap: 1px; background: #000; z-index: 3; user-select: none; -webkit-user-select: none; }
   #bar button { flex: 1 1 0; min-width: 0; border: 0; border-radius: 0; margin: 0; background: #aaa; color: #000; font: 14px/1.1 ui-monospace, Menlo, Consolas, monospace; padding: 0 3px; cursor: pointer; touch-action: manipulation; }
   #bar .walk { background: #0000aa; color: #fff; font-size: 20px; }
@@ -27,14 +28,44 @@
   var BAR = 64, $ = function (id) { return document.getElementById(id); };
   var w = Math.max(320, innerWidth), h = Math.max(400, innerHeight - BAR), tall = h > w;
   var across = tall ? 84 : Math.min(190, Math.max(120, Math.round(w / 9))), down = Math.floor(h / (w / across * 2)) - 2;
-  var state = null, night = false, opened = 0;
+  var state = null, windows = [], night = false, opened = 0;
 
   function send(name, args) { var m = window.wwdosModule; if (m) { m.wwdosCommands.push([name, args || {}]); if (m.wwdosWake) m.wwdosWake(); } }
   function answer(name, text) {
+    if (name === 'get_state' && text[0] === '{') try { windows = JSON.parse(text).windows || []; } catch (e) {}
     if (name === 'downstairs_state' && text[0] === '{') try { var was = state; state = JSON.parse(text); listen(was); } catch (e) {}
     if (window.downstairsAnswers) window.downstairsAnswers.push([name, text]);
   }
-  setInterval(function () { send('downstairs_state'); }, 250);
+  setInterval(function () { send('downstairs_state'); send('get_state'); }, 250);
+
+  // A finger anywhere on a window carries it: a title bar is too thin to hit. A tap on its corner closes it.
+  // The menu bar, an open menu and the bare floor keep the desktop's own handling.
+  var hold = null, menu = false;
+  function cell(t) { var r = $('term').getBoundingClientRect(), cw = r.width / across; return [(t.clientX - r.left) / cw, (t.clientY - r.top) / (cw * 2) - 1]; }
+  addEventListener('touchstart', function (e) {
+    if (e.target.id !== 'term' || e.touches.length !== 1) return;
+    var c = cell(e.touches[0]);
+    if (c[1] < 0) { menu = true; return; }
+    if (menu) { menu = false; return; }
+    var hit = windows.filter(function (w) { return c[0] >= w.x && c[0] < w.x + w.w && c[1] >= w.y && c[1] < w.y + w.h; }).sort(function (a, b) { return a.z - b.z; })[0];
+    if (!hit) return;
+    hold = { w: hit, from: c, x: hit.x, y: hit.y, moved: false };
+    send('focus_window', { id: hit.id });
+    e.preventDefault(); e.stopPropagation();
+  }, { capture: true, passive: false });
+  addEventListener('touchmove', function (e) {
+    if (!hold) return;
+    var c = cell(e.touches[0]), x = Math.round(hold.w.x + c[0] - hold.from[0]), y = Math.max(0, Math.round(hold.w.y + c[1] - hold.from[1]));
+    if (x !== hold.x || y !== hold.y) { hold.x = x; hold.y = y; hold.moved = true; send('move_window', { id: hold.w.id, x: x, y: y }); }
+    e.preventDefault(); e.stopPropagation();
+  }, { capture: true, passive: false });
+  function letGo(e) {
+    if (!hold) return;
+    if (!hold.moved && hold.from[0] - hold.w.x < 6 && hold.from[1] - hold.w.y < 2) send('close_window', { id: hold.w.id });
+    hold = null; e.preventDefault(); e.stopPropagation();
+  }
+  addEventListener('touchend', letGo, { capture: true, passive: false });
+  addEventListener('touchcancel', letGo, { capture: true, passive: false });
 
   // Held down, a walking button goes on.
   function held(id, args) {
