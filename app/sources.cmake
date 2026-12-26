@@ -120,6 +120,11 @@ set(WWDOS_SOURCES
     paint/paint_panels.cpp
     chat_speech.cpp
     wild.cpp
+    sun.cpp
+    carry.cpp
+    carry_country.cpp
+    dive.cpp
+    still.cpp
     when_place.cpp
     when_window.cpp
     warm_spot.cpp
@@ -132,11 +137,29 @@ set(WWDOS_SOURCES
     came_back.cpp
     layout_check.cpp
     sound/soft.cpp
+    speak.cpp
     garden.cpp
     door_window.cpp
     crossing.cpp
+    outside.cpp
+    ask.cpp
+    nano/grammar.cpp
+    nano/model.cpp
+    house.cpp
+    house_life.cpp
     colour_film.cpp
     board.cpp
+    command_scope.cpp
+    shelf.cpp
+    tape.cpp
+    tape_window.cpp
+    mind.cpp
+    desk_app.cpp
+    desk_app_make.cpp
+    desk_app_window.cpp
+    finder.cpp
+    finder_window.cpp
+    night_shift.cpp
 )
 
 # Left out of the browser build.

@@ -2,6 +2,7 @@
 // takes a struct of functions once, at start, so none of them needs to know the class.
 
 #define Uses_TView
+#include "desk_feature.h"
 #include "wwdos_app.h"
 
 #include "command_registry.h"
@@ -52,22 +53,6 @@ static std::string frameWindowState(TWindow* w)
     return "frame window with nothing loaded";
 }
 
-// A command and its parameters as the socket writes them.
-static std::string commandLine(const std::string& name, const resident::KV& kv)
-{
-    std::string line = "cmd:" + name;
-    for (const auto& p : kv) {
-        line += " " + p.first + "=";
-        for (unsigned char c : p.second) {
-            if (std::isalnum(c) || (c && std::strchr("-_.~", c))) { line += (char) c; continue; }
-            char hex[4];
-            std::snprintf(hex, sizeof hex, "%%%02X", c);
-            line += hex;
-        }
-    }
-    return line;
-}
-
 void TWwdosApp::wireResidents()
 {
     sprites::findWindow = [this](const std::string& id) { return findWindowById(id); };
@@ -91,13 +76,7 @@ void TWwdosApp::wireResidents()
         bool model = false;
         return ww::describeWindow(w, state, text, model, cls) ? state : std::string();
     };
-    hooks.exec = [this](const std::string& name, const resident::KV& kv) {
-        // The socket's own dispatcher, in process: every command a socket caller can send, with the
-        // same authorship (actor=, source=) and the same act log.
-        std::string r = ipcServer ? ipcServer->runLine(commandLine(name, kv)) : exec_registry_command(*this, name, kv);
-        while (!r.empty() && (r.back() == '\n' || r.back() == '\r')) r.pop_back();
-        return r;
-    };
+    hooks.exec = [this](const std::string& name, const resident::KV& kv) { return ww::deskRun(*this, name, kv); };
     resident::setHooks(hooks);
     ww::addExternalDescriber({"TFrameAnimationWindow", isFrameWindow, frameWindowState, nullptr});
     resident::listenStart();

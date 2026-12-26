@@ -18,7 +18,7 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path.insert(0, os.path.join(REPO, "tools"))
 import deskipc  # noqa: E402
 
-DEFAULT_BIN = os.path.join(REPO, "build-resident", "app", "wwdos")
+DEFAULT_BIN = next((p for b in ("build-resident", "build") if os.path.exists(p := os.path.join(REPO, b, "app", "wwdos"))), "build/app/wwdos")
 SYS_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
 # A desktop that cannot reach a model: no claude CLI on PATH and no key.
 NO_LLM = {"PATH": SYS_PATH, "ANTHROPIC_API_KEY": ""}
@@ -210,8 +210,8 @@ class Desk:
         subprocess.run(["tmux", "-L", self.name, "send-keys", "-t", self.name, *keys], check=True)
 
     def person_mouse(self, kind, x, y, button=0):
-        """kind: down | up | drag. x, y are screen cells (0-based); sent as xterm SGR (1006)."""
-        code = {"down": button, "up": button, "drag": 32 + button}[kind]
+        """kind: down | up | drag | move. x, y are screen cells (0-based); sent as xterm SGR (1006)."""
+        code = {"down": button, "up": button, "drag": 32 + button, "move": 35}[kind]
         end = "m" if kind == "up" else "M"
         self.person_text(f"\x1b[<{code};{x + 1};{y + 1}{end}")
 

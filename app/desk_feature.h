@@ -60,6 +60,11 @@ struct DeskFeature {
     void (*tick)(TWwdosApp&) = nullptr;                  // every idle()
     void (*afterEvent)(TWwdosApp&, TEvent&) = nullptr;   // every event
     void (*stop)(TWwdosApp&) = nullptr;                  // once, as the app closes cleanly
+    // An event of the feature's own, taken in place of one from the terminal: true when it filled event.
+    bool (*giveEvent)(TEvent&) = nullptr;
+    // The arguments of open_<type> that bring this window back as it is; nothing for a window that is not the feature's.
+    // Workspaces and tapes save them.
+    std::map<std::string, std::string> (*keep)(TWindow*) = nullptr;
     // A layer over the finished screen (docs/desk-weather.md). show writes its cells into the screen buffer just
     // before a flush; lift puts back the true ones just after it, and before idle work, so the socket and the
     // residents read the desk without the layer. Both may be called twice running.
@@ -83,6 +88,8 @@ void featuresStart(TWwdosApp& app);
 void featuresTick(TWwdosApp& app);
 void featuresAfterEvent(TWwdosApp& app, TEvent& event);
 void featuresStop(TWwdosApp& app);
+bool featuresGiveEvent(TEvent& event);
+std::map<std::string, std::string> featuresKeep(TWindow* w);
 void featuresScreenShow();
 void featuresScreenLift();   // in reverse order, so stacked layers come off as they went on
 // Asked after the built-in table and before the open_<type> and mosh_ families (command_registry.cpp).
@@ -90,7 +97,10 @@ std::string featuresExec(TWwdosApp& app, const std::string& name,
                          const std::map<std::string, std::string>& kv, bool* handled);
 // True when a feature writes this command's act line itself (DeskFeature::says); line receives it.
 bool featuresSay(const std::string& name, const std::map<std::string, std::string>& kv, std::string& line);
-// Runs a command line ("name key=value ...", no spaces in a value) as who, logged as their act. For keys and menus.
+// A command line, "name key=value ..." with its values percent-encoded, taken apart and put together.
+std::map<std::string, std::string> commandWords(const std::string& line, std::string& name);
+std::string commandLine(const std::string& name, const std::map<std::string, std::string>& kv);
+// Runs a command line as who, logged as their act. For keys and menus.
 std::string featureRunAs(TWwdosApp& app, const std::string& line, const resident::Who& who);
 void featuresAppendCommands(std::vector<CommandCapability>& out);
 void featuresAppendWindowTypes(std::vector<WindowTypeSpec>& out);
@@ -103,6 +113,8 @@ std::string deskInsert(TWwdosApp& app, TWindow* w);             // onto the desk
 TWindow* deskFind(TWwdosApp& app, const std::string& id);       // nullptr when there is none
 std::string deskIdOf(TWwdosApp& app, TWindow* w);               // "" for a window the app does not know
 std::string deskRun(TWwdosApp& app, const std::string& line);   // a socket line in process: "cmd:name key=value"
+std::string deskRun(TWwdosApp& app, const std::string& name, const std::map<std::string, std::string>& kv);
+std::string deskRunAs(TWwdosApp& app, const std::string& name, const std::map<std::string, std::string>& kv, const resident::Who& who);
 
 }  // namespace ww
 

@@ -1,0 +1,18 @@
+# Compiles a file into the program: nano_embed(<target>) for app/ and app/web, or, as a script, IN= OUT= NAME=.
+if(CMAKE_SCRIPT_MODE_FILE)
+    file(READ ${IN} hex HEX)
+    string(LENGTH "${hex}" n)
+    math(EXPR n "${n} / 2")
+    string(REGEX REPLACE "(..)" "0x\\1," hex "${hex}")
+    string(REGEX REPLACE "(................................................................................)" "\\1\n" hex "${hex}")
+    file(WRITE ${OUT} "extern const unsigned char ${NAME}[] = {\n${hex}};\nextern const unsigned ${NAME}Size;\nconst unsigned ${NAME}Size = ${n};\n")
+    return()
+endif()
+set(NANO_DIR ${CMAKE_CURRENT_LIST_DIR})
+function(nano_embed target)
+    set(out ${CMAKE_CURRENT_BINARY_DIR}/nano_model.cpp)
+    set(in ${NANO_DIR}/../../tools/local_agent/nano/nano.bin)
+    add_custom_command(OUTPUT ${out} DEPENDS ${in} ${NANO_DIR}/embed.cmake VERBATIM
+        COMMAND ${CMAKE_COMMAND} -DIN=${in} -DOUT=${out} -DNAME=kNanoModel -P ${NANO_DIR}/embed.cmake)
+    target_sources(${target} PRIVATE ${out})
+endfunction()

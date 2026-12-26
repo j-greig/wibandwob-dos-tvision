@@ -2,6 +2,7 @@
 #include "resident_life.h"
 
 #include "core/json_utils.h"
+#include "mind.h"
 #include "resident_senses.h"
 #include "describe.h"
 #include "resident_tool.h"
@@ -55,7 +56,6 @@ long long nowMs() {
     return duration_cast<milliseconds>(steady_clock::now() - t0).count();
 }
 
-std::string q(const std::string& s) { return "\"" + json_escape(s) + "\""; }
 std::string str(const KV& kv, const char* k, const std::string& def = "") {
     auto it = kv.find(k);
     return it == kv.end() ? def : it->second;
@@ -369,9 +369,9 @@ std::string restoredJson() {
     os << "[";
     for (size_t i = 0; i < g_restored.size(); ++i) {
         auto& r = g_restored[i];
-        os << (i ? "," : "") << "{\"from\":" << q(r.from.id) << ",\"type\":" << q(r.from.type) << ",\"owner\":"
-           << q(r.from.owner) << ",\"title\":" << q(r.from.title) << ",\"to\":" << q(r.to)
-           << ",\"reason\":" << q(r.reason) << "}";
+        os << (i ? "," : "") << "{\"from\":" << json_quote(r.from.id) << ",\"type\":" << json_quote(r.from.type) << ",\"owner\":"
+           << json_quote(r.from.owner) << ",\"title\":" << json_quote(r.from.title) << ",\"to\":" << json_quote(r.to)
+           << ",\"reason\":" << json_quote(r.reason) << "}";
     }
     os << "]";
     return os.str();
@@ -553,7 +553,7 @@ std::string bootJson() {
     bool open = bootAlive();
     os << "{\"open\":" << (open ? "true" : "false");
     if (open) {
-        os << ",\"id\":" << q(resident::hooks().idOf(g_boot)) << ",\"shown\":" << g_boot->view->shown
+        os << ",\"id\":" << json_quote(resident::hooks().idOf(g_boot)) << ",\"shown\":" << g_boot->view->shown
            << ",\"lines\":" << g_boot->view->lines.size();
     }
     os << "}";
@@ -565,9 +565,9 @@ std::string deskJson(const std::vector<DeskLine>& desk) {
     os << "[";
     for (size_t i = 0; i < desk.size(); ++i) {
         auto& d = desk[i];
-        os << (i ? "," : "") << "{\"id\":" << q(d.id) << ",\"type\":" << q(d.type) << ",\"owner\":" << q(d.owner)
+        os << (i ? "," : "") << "{\"id\":" << json_quote(d.id) << ",\"type\":" << json_quote(d.type) << ",\"owner\":" << json_quote(d.owner)
            << ",\"x\":" << d.x << ",\"y\":" << d.y << ",\"w\":" << d.w << ",\"h\":" << d.h
-           << ",\"title\":" << q(d.title) << "}";
+           << ",\"title\":" << json_quote(d.title) << "}";
     }
     os << "]";
     return os.str();
@@ -575,9 +575,9 @@ std::string deskJson(const std::vector<DeskLine>& desk) {
 
 std::string cmdSelf(const KV&) {
     std::ostringstream os;
-    os << "{\"home\":" << q(home()) << ",\"waking\":" << g_self.boots << ",\"woke\":" << q(g_self.wakeStamp)
-       << ",\"found\":" << (g_self.found ? "true" : "false") << ",\"last_wake\":" << q(g_self.lastWake)
-       << ",\"last_close\":" << q(g_self.lastClose)
+    os << "{\"home\":" << json_quote(home()) << ",\"waking\":" << g_self.boots << ",\"woke\":" << json_quote(g_self.wakeStamp)
+       << ",\"found\":" << (g_self.found ? "true" : "false") << ",\"last_wake\":" << json_quote(g_self.lastWake)
+       << ",\"last_close\":" << json_quote(g_self.lastClose)
        << ",\"last_closed_cleanly\":" << (g_self.found ? (g_self.lastClean ? "true" : "false") : "null")
        << ",\"desk_at_last_close\":" << deskJson(g_self.lastDesk) << ",\"restored\":" << restoredJson() << ",\"notes\":" << notesJson() << ",\"boot\":" << bootJson() << "}";
     return os.str();
@@ -794,47 +794,12 @@ std::string clock(long long ms) {
 
 // ---------------------------------------------------------------- a mind, when one is present
 
-// A model call made the way Scramble makes hers (scramble_engine.cpp): the claude CLI from /tmp with
-// no tools, no MCP servers, no user settings and a system prompt of the life's own, so the reply is
-// text and nothing else. Off when no CLI is found, with WWDOS_MIND=0, or when the call fails or is
-// late; the rule-made text is used then. WWDOS_MIND_CMD names another program to run in its place
-// (the tests' stand-in).
 struct GuestNote;
 std::vector<GuestNote> readGuests();
 struct GuestLine {
     std::string name, text;
 };
 std::vector<GuestLine> guestLines(size_t lastNotes);
-
-struct MindJob {
-    std::mutex m;
-    bool done = false;
-    int code = -1;
-    std::string out;
-};
-
-std::string g_mindCli;
-long g_mindWaitMs = 20000;
-
-void mindInit() {
-    const char* off = std::getenv("WWDOS_MIND");
-    if (off && std::string(off) == "0") return;
-    const char* cmd = std::getenv("WWDOS_MIND_CMD");
-    if (cmd && *cmd) g_mindCli = cmd;
-    else if (g_hooks.modelCli) g_mindCli = g_hooks.modelCli();
-    g_mindWaitMs = envMs("WWDOS_MIND_WAIT_MS", 20000);
-}
-bool safeModeOn();
-bool mindOn() { return !g_mindCli.empty() && !safeModeOn(); }
-
-void shellQuote(std::ostringstream& os, const std::string& s) {
-    os << '"';
-    for (char c : s) {
-        if (c == '"' || c == '\\' || c == '$' || c == '`') os << '\\';
-        os << c;
-    }
-    os << '"';
-}
 
 // Text written by others (guests, files) goes to the model inside a DATA block it cannot close.
 std::string dataSafe(const std::string& s) {
@@ -844,48 +809,6 @@ std::string dataSafe(const std::string& s) {
         else if (c == '>') c = ')';
     }
     return out;
-}
-
-std::shared_ptr<MindJob> askMind(const std::string& system, const std::string& prompt) {
-    auto job = std::make_shared<MindJob>();
-    std::ostringstream cmd;
-    cmd << "cd /tmp && ";
-    shellQuote(cmd, g_mindCli);
-    cmd << " -p --model haiku --output-format text --no-session-persistence"
-        << " --tools \"\" --strict-mcp-config --setting-sources \"\" --system-prompt ";
-    shellQuote(cmd, system);
-    cmd << " ";
-    shellQuote(cmd, prompt);
-    cmd << " </dev/null 2>/dev/null";
-    std::string line = cmd.str();
-    std::thread([job, line]() {
-        std::string out;
-        int code = -1;
-        if (FILE* p = popen(line.c_str(), "r")) {
-            char buf[4096];
-            while (fgets(buf, sizeof buf, p)) out += buf;
-            code = pclose(p);
-        }
-        std::lock_guard<std::mutex> lk(job->m);
-        job->out = out;
-        job->code = code;
-        job->done = true;
-    }).detach();
-    return job;
-}
-
-bool jobDone(const std::shared_ptr<MindJob>& job) {
-    if (!job) return true;
-    std::lock_guard<std::mutex> lk(job->m);
-    return job->done;
-}
-
-bool jobReply(const std::shared_ptr<MindJob>& job, std::string& out) {
-    if (!job) return false;
-    std::lock_guard<std::mutex> lk(job->m);
-    if (!job->done || job->code != 0) return false;
-    out = job->out;
-    return !cleanLines(out, 1, 200).empty();
 }
 
 std::string persona(const std::string& r) {
@@ -989,17 +912,17 @@ void writeNotes() {
     auto acts = allActs();
     // With a mind present, each resident without a note of its own writes one from its record; the
     // calls run side by side and the close waits at most WWDOS_MIND_WAIT_MS for them.
-    std::map<std::string, std::shared_ptr<MindJob>> jobs;
-    if (mindOn())
+    std::map<std::string, mind::Asked> jobs;
+    if (mind::on())
         for (auto r : kResidents)
             if (!g_noteOwn.count(r) || g_noteOwn[r].empty())
-                jobs[r] = askMind(mindSystem(r), "This waking is closing. Write a short note, at most 8 lines, to your "
+                jobs[r] = mind::ask(mindSystem(r), "This waking is closing. Write a short note, at most 8 lines, to your "
                                                  "next waking: what it should know, from the record below. Plain text, "
                                                  "no headings.\n\n" + mindRecord(r, acts));
-    long long until = nowMs() + g_mindWaitMs;
+    long long until = nowMs() + mind::waitMs();
     while (!jobs.empty() && nowMs() < until) {
         bool all = true;
-        for (auto& j : jobs) if (!jobDone(j.second)) all = false;
+        for (auto& j : jobs) if (!mind::done(j.second)) all = false;
         if (all) break;
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
@@ -1007,7 +930,7 @@ void writeNotes() {
         std::string res = r;
         bool own = g_noteOwn.count(res) && !g_noteOwn[res].empty();
         std::string reply;
-        bool mind = !own && jobs.count(res) && jobReply(jobs[res], reply);
+        bool mind = !own && jobs.count(res) && mind::reply(jobs[res], reply);
         std::vector<std::string> body;
         if (own) body = g_noteOwn[res];
         else if (mind) {
@@ -1032,9 +955,9 @@ std::string noteJson(const Note& n) {
     std::ostringstream os;
     os << "{\"found\":" << (n.found ? "true" : "false");
     if (n.found) {
-        os << ",\"from\":" << q(n.from) << ",\"written\":" << q(n.written) << ",\"waking\":" << n.waking
+        os << ",\"from\":" << json_quote(n.from) << ",\"written\":" << json_quote(n.written) << ",\"waking\":" << n.waking
            << ",\"standing\":\"data\",\"lines\":[";
-        for (size_t i = 0; i < n.lines.size(); ++i) os << (i ? "," : "") << q(n.lines[i]);
+        for (size_t i = 0; i < n.lines.size(); ++i) os << (i ? "," : "") << json_quote(n.lines[i]);
         os << "]";
     }
     os << "}";
@@ -1071,7 +994,7 @@ std::string notesJson() {
     os << "{";
     bool first = true;
     for (auto r : kResidents) {
-        os << (first ? "" : ",") << q(r) << ":" << noteJson(g_noteRead[r]);
+        os << (first ? "" : ",") << json_quote(r) << ":" << noteJson(g_noteRead[r]);
         first = false;
     }
     os << "}";
@@ -1085,9 +1008,9 @@ std::string cmdNote(const KV& kv) {
     if (!hasText) {
         if (!isResident(who)) return "err name a resident: actor=wib|wob|scramble";
         std::ostringstream os;
-        os << "{\"resident\":" << q(who) << ",\"read_at_waking\":" << noteJson(g_noteRead[who]) << ",\"own\":[";
+        os << "{\"resident\":" << json_quote(who) << ",\"read_at_waking\":" << noteJson(g_noteRead[who]) << ",\"own\":[";
         auto& own = g_noteOwn[who];
-        for (size_t i = 0; i < own.size(); ++i) os << (i ? "," : "") << q(own[i]);
+        for (size_t i = 0; i < own.size(); ++i) os << (i ? "," : "") << json_quote(own[i]);
         os << "]}";
         return os.str();
     }
@@ -1095,7 +1018,7 @@ std::string cmdNote(const KV& kv) {
         return "err refused: a resident writes its own note (actor=wib|wob|scramble source=resident); this came from " +
                std::string(resident::sourceName(w.source)) + " " + w.actor;
     g_noteOwn[w.actor] = cleanLines(str(kv, "text"), 20, 1200);
-    return "{\"ok\":true,\"resident\":" + q(w.actor) + ",\"lines\":" + std::to_string(g_noteOwn[w.actor].size()) +
+    return "{\"ok\":true,\"resident\":" + json_quote(w.actor) + ",\"lines\":" + std::to_string(g_noteOwn[w.actor].size()) +
            ",\"written_at\":\"close\"}";
 }
 
@@ -1231,7 +1154,7 @@ std::string signGuestbook(const Who& w, const std::string& name, const std::stri
     logAppend("scramble", "Read a note from " + n + " (" + g.source + "): \"" + first + "\"");
     flash("Scramble reads " + n + "'s note: \"" + first + "\"");
     resident::addAct(Who{"scramble", Source::Resident}, "read the guestbook note from " + n, "", "");
-    return "{\"ok\":true,\"name\":" + q(n) + ",\"source\":" + q(g.source) + ",\"lines\":" + std::to_string(lines.size()) + "}";
+    return "{\"ok\":true,\"name\":" + json_quote(n) + ",\"source\":" + json_quote(g.source) + ",\"lines\":" + std::to_string(lines.size()) + "}";
 }
 
 std::vector<std::string> noteExtras(const std::string& r) {
@@ -1372,20 +1295,20 @@ std::string cmdLog(const std::string& name, const KV& kv) {
         std::string text = oneLine(str(kv, "text"), 200);
         if (text.empty()) return "err missing text";
         logAppend(w.actor, text);
-        return "{\"ok\":true,\"author\":" + q(w.actor) + ",\"day\":" + q(g_logDay) + "}";
+        return "{\"ok\":true,\"author\":" + json_quote(w.actor) + ",\"day\":" + json_quote(g_logDay) + "}";
     }
     if (name == "logbook_open") {
         openBook("LOG.TXT", "LOG.TXT");
-        return "{\"ok\":true,\"file\":" + q(path("LOG.TXT")) + "}";
+        return "{\"ok\":true,\"file\":" + json_quote(path("LOG.TXT")) + "}";
     }
     auto log = readLog();
     int limit = std::max(1, std::atoi(str(kv, "limit", "50").c_str()));
     size_t from = log.size() > (size_t)limit ? log.size() - limit : 0;
     std::ostringstream os;
-    os << "{\"file\":" << q(path("LOG.TXT")) << ",\"count\":" << log.size() << ",\"standing\":\"data\",\"entries\":[";
+    os << "{\"file\":" << json_quote(path("LOG.TXT")) << ",\"count\":" << log.size() << ",\"standing\":\"data\",\"entries\":[";
     for (size_t i = from; i < log.size(); ++i)
-        os << (i > from ? "," : "") << "{\"day\":" << q(log[i].day) << ",\"time\":" << q(log[i].time)
-           << ",\"author\":" << q(log[i].author) << ",\"text\":" << q(log[i].text) << "}";
+        os << (i > from ? "," : "") << "{\"day\":" << json_quote(log[i].day) << ",\"time\":" << json_quote(log[i].time)
+           << ",\"author\":" << json_quote(log[i].author) << ",\"text\":" << json_quote(log[i].text) << "}";
     os << "]}";
     return os.str();
 }
@@ -1395,17 +1318,17 @@ std::string cmdGuests(const std::string& name, const KV& kv) {
     if (name == "guestbook_sign") return signGuestbook(w, str(kv, "name"), str(kv, "text"));
     if (name == "guestbook_open") {
         openBook("GUESTS.TXT", "GUESTS.TXT");
-        return "{\"ok\":true,\"file\":" + q(path("GUESTS.TXT")) + "}";
+        return "{\"ok\":true,\"file\":" + json_quote(path("GUESTS.TXT")) + "}";
     }
     auto g = readGuests();
     int limit = std::max(1, std::atoi(str(kv, "limit", "20").c_str()));
     size_t from = g.size() > (size_t)limit ? g.size() - limit : 0;
     std::ostringstream os;
-    os << "{\"file\":" << q(path("GUESTS.TXT")) << ",\"count\":" << g.size() << ",\"standing\":\"data\",\"notes\":[";
+    os << "{\"file\":" << json_quote(path("GUESTS.TXT")) << ",\"count\":" << g.size() << ",\"standing\":\"data\",\"notes\":[";
     for (size_t i = from; i < g.size(); ++i) {
-        os << (i > from ? "," : "") << "{\"when\":" << q(g[i].when) << ",\"name\":" << q(g[i].name)
-           << ",\"source\":" << q(g[i].source) << ",\"lines\":[";
-        for (size_t k = 0; k < g[i].lines.size(); ++k) os << (k ? "," : "") << q(g[i].lines[k]);
+        os << (i > from ? "," : "") << "{\"when\":" << json_quote(g[i].when) << ",\"name\":" << json_quote(g[i].name)
+           << ",\"source\":" << json_quote(g[i].source) << ",\"lines\":[";
+        for (size_t k = 0; k < g[i].lines.size(); ++k) os << (k ? "," : "") << json_quote(g[i].lines[k]);
         os << "]}";
     }
     os << "]}";
@@ -1495,7 +1418,7 @@ std::vector<std::string> g_tidyLog;
 TDreamWindow* g_dream = nullptr;
 long long g_dreamNext = 0;
 std::vector<std::string> g_dreamLines;   // every line dreamt this sleep
-std::shared_ptr<MindJob> g_dreamJob;      // Wib's mind dreaming, when one is present
+mind::Asked g_dreamJob;      // Wib's mind dreaming, when one is present
 std::vector<std::string> g_mindDream;     // its lines not yet shown
 bool g_dreamTaken = false, g_dreamByMind = false;
 long g_sleepMs = 300000, g_tidyMs = 3000, g_dreamMs = 8000, g_dreamLineMs = 2500;
@@ -1615,7 +1538,7 @@ void openDream() {
     resident::settle();
     resident::addAct(Who{"wib", Source::Resident}, "dreamt (by rule)", resident::hooks().idOf(dw), "");
     g_dreamNext = nowMs();
-    if (mindOn() && !g_dreamJob) {
+    if (mind::on() && !g_dreamJob) {
         std::ostringstream os;
         os << "You are asleep and dreaming. Write a dream of 6 to 10 short lines, each under 60 characters, made "
               "from the things below. Plain text, one image per line, no title.\n\nWindows on the desk:\n";
@@ -1630,14 +1553,14 @@ void openDream() {
             ++k;
         }
         os << guestData();
-        g_dreamJob = askMind(mindSystem("wib"), os.str());
+        g_dreamJob = mind::ask(mindSystem("wib"), os.str());
     }
 }
 
 void tickDream() {
     if (!dreamAlive() || nowMs() < g_dreamNext || g_dreamLines.size() >= kDreamMax) return;
     std::string reply;
-    if (!g_dreamTaken && jobReply(g_dreamJob, reply)) {   // the mind's dream replaces the rule's from here on
+    if (!g_dreamTaken && mind::reply(g_dreamJob, reply)) {   // the mind's dream replaces the rule's from here on
         g_dreamTaken = true;
         g_mindDream = cleanLines(reply, kDreamMax, 1200);
         for (auto& m : g_mindDream) m = frag(m, 60);
@@ -1800,16 +1723,16 @@ std::string cmdLife(const std::string& name, const KV&) {
     }
     long long t = nowMs();
     std::ostringstream os;
-    os << "{\"state\":" << q(g_asleep ? "asleep" : "awake") << ",\"sleep_ms\":" << g_sleepMs
+    os << "{\"state\":" << json_quote(g_asleep ? "asleep" : "awake") << ",\"sleep_ms\":" << g_sleepMs
        << ",\"person_idle_ms\":" << (t - g_lastPerson) << ",\"asleep_ms\":" << (g_asleep ? t - g_sleepAt : 0)
        << ",\"sleeps\":" << g_sleeps << ",\"dreaming\":" << (dreamAlive() ? "true" : "false")
-       << ",\"dream\":" << q(dreamAlive() ? resident::hooks().idOf(g_dream) : "")
-       << ",\"own\":" << ownJson() << ",\"dream_by\":" << q(g_dreamByMind ? "mind" : "rule") << ",\"mind\":" << (mindOn() ? "true" : "false") << ",\"dream_lines\":[";
-    for (size_t i = 0; i < g_dreamLines.size(); ++i) os << (i ? "," : "") << q(g_dreamLines[i]);
+       << ",\"dream\":" << json_quote(dreamAlive() ? resident::hooks().idOf(g_dream) : "")
+       << ",\"own\":" << ownJson() << ",\"dream_by\":" << json_quote(g_dreamByMind ? "mind" : "rule") << ",\"mind\":" << (mind::on() ? "true" : "false") << ",\"dream_lines\":[";
+    for (size_t i = 0; i < g_dreamLines.size(); ++i) os << (i ? "," : "") << json_quote(g_dreamLines[i]);
     os << "],\"tidied\":[";
-    for (size_t i = 0; i < g_tidyLog.size(); ++i) os << (i ? "," : "") << q(g_tidyLog[i]);
+    for (size_t i = 0; i < g_tidyLog.size(); ++i) os << (i ? "," : "") << json_quote(g_tidyLog[i]);
     const char* k = kaomoji();
-    os << "],\"kaomoji\":" << q(k ? k : "") << ",\"status\":" << q(statusWord()) << "}";
+    os << "],\"kaomoji\":" << json_quote(k ? k : "") << ",\"status\":" << json_quote(statusWord()) << "}";
     return os.str();
 }
 
@@ -1943,13 +1866,13 @@ std::string cmdActsHistory(const KV& kv) {
     flushActs();
     auto acts = earlierActsFromDisk(skip, limit, &total);
     std::ostringstream os;
-    os << "{\"file\":" << q(actsFile(0)) << ",\"waking\":" << g_self.boots << ",\"earlier\":" << total
+    os << "{\"file\":" << json_quote(actsFile(0)) << ",\"waking\":" << g_self.boots << ",\"earlier\":" << total
        << ",\"skip\":" << skip << ",\"acts\":[";
     for (size_t i = 0; i < acts.size(); ++i) {
         auto& a = acts[i];
-        os << (i ? "," : "") << "{\"waking\":" << a.waking << ",\"n\":" << a.n << ",\"when\":" << q(a.when)
-           << ",\"actor\":" << q(a.actor) << ",\"source\":" << q(a.source) << ",\"window\":" << q(a.window)
-           << ",\"what\":" << q(a.what) << ",\"result\":" << q(a.result) << "}";
+        os << (i ? "," : "") << "{\"waking\":" << a.waking << ",\"n\":" << a.n << ",\"when\":" << json_quote(a.when)
+           << ",\"actor\":" << json_quote(a.actor) << ",\"source\":" << json_quote(a.source) << ",\"window\":" << json_quote(a.window)
+           << ",\"what\":" << json_quote(a.what) << ",\"result\":" << json_quote(a.result) << "}";
     }
     os << "]}";
     return os.str();
@@ -2033,7 +1956,7 @@ std::string writeWill(const Who& by) {
 std::string cmdWill(const KV&) {
     std::string f = writeWill(resident::currentWho());
     if (f.empty()) return "err could not write the will";
-    return "{\"ok\":true,\"file\":" + q(f) + ",\"bytes\":" + std::to_string(fileSize(f)) + ",\"sections\":7}";
+    return "{\"ok\":true,\"file\":" + json_quote(f) + ",\"bytes\":" + std::to_string(fileSize(f)) + ",\"sections\":7}";
 }
 
 // ---------------------------------------------------------------- time of its own
@@ -2068,7 +1991,7 @@ struct OwnTime {
     long long start = 0, until = 0, next = 0, jobAt = 0;
     int turns = 0, turnsMax = 6;
     int thought = 0, drew = 0, logged = 0, nothing = 0;
-    std::shared_ptr<MindJob> job;
+    mind::Asked job;
     std::string ended;
 };
 OwnTime g_own;
@@ -2227,7 +2150,7 @@ std::string startOwn(const std::string& r, int minutes, int turns, const Who& by
     std::string giver = fromSleep ? "the sleep clock" : by.actor + " (" + resident::sourceName(by.source) + ")";
     ownLine("Given time of my own by " + giver + ": " + std::to_string(minutes) + " min, " + std::to_string(turns) + " turns.");
     logAppend(r, "Given time of my own by " + giver + " (" + std::to_string(minutes) + " min, " + std::to_string(turns) + " turns).");
-    ownAct("began, given by " + giver + (mindOn() ? "; a mind chooses" : "; a rule chooses"));
+    ownAct("began, given by " + giver + (mind::on() ? "; a mind chooses" : "; a rule chooses"));
     return "";
 }
 
@@ -2236,8 +2159,8 @@ void tickOwn() {
     long long t = nowMs();
     if (g_own.job) {
         std::string reply;
-        if (jobReply(g_own.job, reply)) { g_own.job = nullptr; ownMindReply(reply); }
-        else if (jobDone(g_own.job) || t - g_own.jobAt > g_mindWaitMs) { g_own.job = nullptr; ownRuleTurn(); }
+        if (mind::reply(g_own.job, reply)) { g_own.job = nullptr; ownMindReply(reply); }
+        else if (mind::done(g_own.job) || t - g_own.jobAt > mind::waitMs()) { g_own.job = nullptr; ownRuleTurn(); }
         return;
     }
     if (t >= g_own.until) { endOwn("the time is up"); return; }
@@ -2245,7 +2168,7 @@ void tickOwn() {
     if (t < g_own.next) return;
     ++g_own.turns;
     g_own.next = t + g_ownStepMs;
-    if (mindOn()) {
+    if (mind::on()) {
         g_own.jobAt = t;
         std::string prompt =
             "You have time of your own: no one has asked you for anything. You may think, draw, write one line "
@@ -2254,7 +2177,7 @@ void tickOwn() {
             "the logbook>\nNOTHING\n\nWhat you have done so far in this time: " + std::to_string(g_own.thought) +
             " thoughts, " + std::to_string(g_own.drew) + " drawings, " + std::to_string(g_own.logged) +
             " log lines.\n\n" + mindRecord(g_own.r, allActs());
-        g_own.job = askMind(mindSystem(g_own.r), prompt);
+        g_own.job = mind::ask(mindSystem(g_own.r), prompt);
     } else {
         ownRuleTurn();
     }
@@ -2262,11 +2185,11 @@ void tickOwn() {
 
 std::string ownJson() {
     std::ostringstream os;
-    os << "{\"on\":" << (g_own.on ? "true" : "false") << ",\"resident\":" << q(g_own.r) << ",\"turns\":" << g_own.turns
+    os << "{\"on\":" << (g_own.on ? "true" : "false") << ",\"resident\":" << json_quote(g_own.r) << ",\"turns\":" << g_own.turns
        << ",\"turns_max\":" << g_own.turnsMax << ",\"thought\":" << g_own.thought << ",\"drew\":" << g_own.drew
        << ",\"logged\":" << g_own.logged << ",\"nothing\":" << g_own.nothing << ",\"from_sleep\":"
-       << (g_own.fromSleep ? "true" : "false") << ",\"ended\":" << q(g_own.ended) << ",\"window\":"
-       << q(ownWinAlive() ? resident::hooks().idOf(g_ownWin) : "") << "}";
+       << (g_own.fromSleep ? "true" : "false") << ",\"ended\":" << json_quote(g_own.ended) << ",\"window\":"
+       << json_quote(ownWinAlive() ? resident::hooks().idOf(g_ownWin) : "") << "}";
     return os.str();
 }
 
@@ -2762,7 +2685,7 @@ std::string cmdFilm(const std::string& name, const KV& kv) {
         std::string id;
         std::string err = openFilm(filmWaking(kv), std::atoi(str(kv, "speed", "1").c_str()), id);
         if (!err.empty()) return "err " + err;
-        return "{\"ok\":true,\"id\":" + q(id) + ",\"waking\":" + std::to_string(filmWaking(kv)) + "}";
+        return "{\"ok\":true,\"id\":" + json_quote(id) + ",\"waking\":" + std::to_string(filmWaking(kv)) + "}";
     }
     if (name == "film_seek") {
         for (auto* f : openFilms()) {
@@ -2788,11 +2711,11 @@ std::string cmdFilm(const std::string& name, const KV& kv) {
         std::ostringstream os;
         os << "{\"waking\":" << f.waking << ",\"length\":" << f.length << ",\"hands\":[";
         for (size_t i = 0; i < hands.size(); ++i)
-            os << (i ? "," : "") << "{\"actor\":" << q(hands[i].actor) << ",\"x\":" << hands[i].x << ",\"y\":" << hands[i].y << "}";
+            os << (i ? "," : "") << "{\"actor\":" << json_quote(hands[i].actor) << ",\"x\":" << hands[i].x << ",\"y\":" << hands[i].y << "}";
         os << "],\"times\":[";
         for (size_t i = 0; i < f.events.size(); ++i) os << (i ? "," : "") << f.events[i].t;
         os << "],\"rows\":[";
-        for (size_t i = 0; i < rows.size(); ++i) os << (i ? "," : "") << q(rows[i]);
+        for (size_t i = 0; i < rows.size(); ++i) os << (i ? "," : "") << json_quote(rows[i]);
         os << "]}";
         return os.str();
     }
@@ -2802,7 +2725,7 @@ std::string cmdFilm(const std::string& name, const KV& kv) {
     std::string file;
     std::string err = exportFilm(filmWaking(kv), W, H, file);
     if (!err.empty()) return "err " + err;
-    return "{\"ok\":true,\"file\":" + q(file) + ",\"bytes\":" + std::to_string(fileSize(file)) + "}";
+    return "{\"ok\":true,\"file\":" + json_quote(file) + ",\"bytes\":" + std::to_string(fileSize(file)) + "}";
 }
 
 // ---------------------------------------------------------------- house rules and the door
@@ -2885,12 +2808,12 @@ void visitorLeaves(const std::string& name, const std::string& why, const std::s
 std::string door_json(const Visitor& v) {
     long long left = std::max(0LL, (v.until - nowMs()) / 1000);
     std::ostringstream os;
-    os << "{\"name\":" << q(v.name) << ",\"desk\":" << q(v.deskId) << ",\"acts\":" << v.acts << ",\"acts_left\":"
+    os << "{\"name\":" << json_quote(v.name) << ",\"desk\":" << json_quote(v.deskId) << ",\"acts\":" << v.acts << ",\"acts_left\":"
        << std::max(0, v.actsMax - v.acts) << ",\"seconds_left\":" << left << ",\"invited\":[";
     bool first = true;
-    for (auto& i : v.invited) { os << (first ? "" : ",") << q(i); first = false; }
+    for (auto& i : v.invited) { os << (first ? "" : ",") << json_quote(i); first = false; }
     os << "],\"said\":[";
-    for (size_t i = 0; i < v.said.size(); ++i) os << (i ? "," : "") << q(v.said[i]);
+    for (size_t i = 0; i < v.said.size(); ++i) os << (i ? "," : "") << json_quote(v.said[i]);
     os << "],\"standing\":\"visitor\"}";
     return os.str();
 }
@@ -2929,11 +2852,11 @@ std::string cmdDoor(const std::string& name, const KV& kv) {
         logAppend("scramble", n + " came in by the door.");
         flash(n + " came in by the door.");
         std::ostringstream os;
-        os << "{\"ok\":true,\"welcome\":" << q("WIBWOB-DOS. You are " + n + ", a visitor. Read the house rules.")
-           << ",\"token\":" << q(v.token) << ",\"rules\":[";
+        os << "{\"ok\":true,\"welcome\":" << json_quote("WIBWOB-DOS. You are " + n + ", a visitor. Read the house rules.")
+           << ",\"token\":" << json_quote(v.token) << ",\"rules\":[";
         auto rules = houseRules();
-        for (size_t i = 0; i < rules.size(); ++i) os << (i ? "," : "") << q(rules[i]);
-        os << "],\"budget\":{\"acts\":" << v.actsMax << ",\"minutes\":" << g_doorMinutes << "},\"desk\":" << q(v.deskId)
+        for (size_t i = 0; i < rules.size(); ++i) os << (i ? "," : "") << json_quote(rules[i]);
+        os << "],\"budget\":{\"acts\":" << v.actsMax << ",\"minutes\":" << g_doorMinutes << "},\"desk\":" << json_quote(v.deskId)
            << ",\"commands\":\"door_act token= do=<send_text|move_window|resize_window|raise_window|paint_text|"
               "paint_cell|paint_line|paint_rect|look_read|look_study|look_glance> id= ...; door_say token= text=; "
               "door_leave token= text=\"}";
@@ -2976,7 +2899,7 @@ std::string cmdDoor(const std::string& name, const KV& kv) {
         std::string stamped = resident::stampInstruction(text, "the residents");
         v->said.push_back(text);
         flash(v->name + " says: \"" + frag(text, 50) + "\"");
-        std::string out = "{\"ok\":true,\"heard_as\":" + q(stamped) + ",\"visitor\":" + door_json(*v) + "}";
+        std::string out = "{\"ok\":true,\"heard_as\":" + json_quote(stamped) + ",\"visitor\":" + door_json(*v) + "}";
         if (v->acts >= v->actsMax) visitorLeaves(v->name, "its budget of acts ended", "");
         return out;
     }
@@ -2992,7 +2915,7 @@ std::string cmdDoor(const std::string& name, const KV& kv) {
     args["source"] = "visitor";
     if (!doorReadOnly(cmd)) ++v->acts;
     std::string r = resident::hooks().exec ? resident::hooks().exec(cmd, args) : "err no exec";
-    std::string out = "{\"ok\":" + std::string(r.rfind("err", 0) == 0 ? "false" : "true") + ",\"result\":" + q(r.substr(0, 4000)) +
+    std::string out = "{\"ok\":" + std::string(r.rfind("err", 0) == 0 ? "false" : "true") + ",\"result\":" + json_quote(r.substr(0, 4000)) +
                       ",\"visitor\":" + door_json(*v) + "}";
     if (v->acts >= v->actsMax) visitorLeaves(v->name, "its budget of acts ended", "");
     return out;
@@ -3145,9 +3068,9 @@ std::string panelJson() {
     std::ostringstream os;
     os << "{\"paused\":" << (g_paused ? "true" : "false") << ",\"muted\":" << (g_muted ? "true" : "false")
        << ",\"mosh\":" << (moshOn() ? "true" : "false") << ",\"safe\":" << (g_safe ? "true" : "false")
-       << ",\"house_desk\":" << q(fileSize(path("HOUSEDESK.TXT")) >= 0 ? (g_houseSaved.empty() ? "saved" : g_houseSaved) : "")
-       << ",\"house_rules\":" << q(path("HOUSE.TXT")) << ",\"visitors\":" << g_visitors.size() << ",\"modes\":"
-       << q(resident::modesLine()) << "}";
+       << ",\"house_desk\":" << json_quote(fileSize(path("HOUSEDESK.TXT")) >= 0 ? (g_houseSaved.empty() ? "saved" : g_houseSaved) : "")
+       << ",\"house_rules\":" << json_quote(path("HOUSE.TXT")) << ",\"visitors\":" << g_visitors.size() << ",\"modes\":"
+       << json_quote(resident::modesLine()) << "}";
     return os.str();
 }
 
@@ -3265,6 +3188,7 @@ void wake() {
     }
     tools::seed();
 
+    mind::start(g_hooks.modelCli ? g_hooks.modelCli() : "");
     g_actsMax = envMs("WWDOS_ACTS_MAX", 1048576);
     g_doorActs = (int)envMs("WWDOS_DOOR_ACTS", 40);
     g_doorMinutes = (int)envMs("WWDOS_DOOR_MINUTES", 15);
@@ -3272,7 +3196,6 @@ void wake() {
     g_scenesMax = envMs("WWDOS_SCENES_MAX", 4194304);
     g_ownStepMs = envMs("WWDOS_OWN_STEP_MS", 60000);
     g_ownAfterMs = envMs("WWDOS_OWN_AFTER_MS", 600000);
-    mindInit();
     g_bootLineMs = envMs("WWDOS_BOOT_MS", 120);
     g_bootHoldMs = envMs("WWDOS_BOOT_HOLD_MS", 20000);
     for (auto r : kResidents)
@@ -3316,7 +3239,6 @@ void insertLifeWindow(TWindow* w) {
 bool isDoorWindow(TWindow* w) { return w && dynamic_cast<TDoorWindow*>(w) != nullptr; }
 bool isPanelWindow(TWindow* w) { return w && dynamic_cast<TPanelWindow*>(w) != nullptr; }
 namespace { bool isPanelWindowP(TWindow* w) { return isPanelWindow(w); } }
-namespace { bool safeModeOn() { return g_safe; } }
 
 void tick() {
     if (g_woken && !g_closed) tickScenes();

@@ -77,11 +77,16 @@ def test_describe(desk):
 
     # Every window type the app can open: open it, ask it what it is, close it.
     types = [t["type"] for t in desk.j("get_window_types")["window_types"] if t.get("spawnable")]
+    # A tape to open, and a film made of it.
+    desk.ipc("tape", action="start", called="world")
+    time.sleep(0.5)
+    desk.ipc("tape", action="stop")
+    args = {**OPEN_ARGS, "colour_film": {"path": desk.j("tape_export", called="world", **{"as": "film"}).get("file", "")}}
     ok, bad = [], []
     for kind in types:
         if kind in NOT_OPENED:
             continue
-        wid, reply = new_window(desk, kind, **OPEN_ARGS.get(kind, {}))
+        wid, reply = new_window(desk, kind, **args.get(kind, {}))
         if not wid:
             bad.append(f"{kind}: did not open ({reply[:50]})")
             continue

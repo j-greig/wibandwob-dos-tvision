@@ -33,7 +33,6 @@ void close();                       // writes WILD.TXT
 void personSeen();                  // the person's own key, click or wheel
 bool handleCommand(unsigned short cmd);
 
-bool isCommand(const std::string& name);
 std::string command(const std::string& name, const KV& kv);
 
 }  // namespace wild

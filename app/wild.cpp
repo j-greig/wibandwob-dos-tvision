@@ -20,6 +20,7 @@
 #include "desk_sprites.h"
 #include "resident_life.h"
 #include "screen_text.h"
+#include "core/json_utils.h"
 
 #include <algorithm>
 #include <chrono>
@@ -1046,33 +1047,28 @@ void turn(bool on) {
 
 // ---------------------------------------------------------------- answers
 
-std::string q(const std::string& s) {
-    std::string o = "\"";
-    for (unsigned char c : s) { if (c == '"' || c == '\\') { o += '\\'; o += (char)c; } else if (c < 32) o += ' '; else o += (char)c; }
-    return o + "\"";
-}
 
 std::string stateJson() {
     std::ostringstream o;
     if (g.on && TProgram::deskTop) readDesk();
-    o << "{\"on\":" << (g.on ? "true" : "false") << ",\"days_alone\":" << g.alone / kDay << ",\"date\":" << q(dateText()) << ",\"sky\":" << q(sky())
+    o << "{\"on\":" << (g.on ? "true" : "false") << ",\"days_alone\":" << g.alone / kDay << ",\"date\":" << json_quote(dateText()) << ",\"sky\":" << json_quote(sky())
       << ",\"speed\":" << g.speed << ",\"here\":" << (present() ? "true" : "false") << ",\"in_the_air\":" << g_air.size() << ",\"flood\":" << g_flood
       << ",\"crossed\":" << g.crossed << ",\"gone_home\":" << g.home << ",\"pressed\":" << g_herbarium.size() << ",\"creatures\":[";
     static const char* const names[] = {"bird", "bee", "snail", "deer"};
-    for (size_t i = 0; i < g_creatures.size(); ++i) o << (i ? "," : "") << q(names[g_creatures[i].what]);
+    for (size_t i = 0; i < g_creatures.size(); ++i) o << (i ? "," : "") << json_quote(names[g_creatures[i].what]);
     o << "],\"plants\":[";
     for (size_t i = 0; i < g_plants.size(); ++i) {
         const Plant& p = g_plants[i];
         int x = -1, y = -1, d;
         bool shows = foot(p.host, p.at, x, y, d);
-        o << (i ? "," : "") << "{\"word\":" << q(p.word) << ",\"kind\":" << q(kKindNames[p.kind]) << ",\"from\":" << q(p.from) << ",\"on\":" << q(p.host.empty() ? "floor" : p.host)
+        o << (i ? "," : "") << "{\"word\":" << json_quote(p.word) << ",\"kind\":" << json_quote(kKindNames[p.kind]) << ",\"from\":" << json_quote(p.from) << ",\"on\":" << json_quote(p.host.empty() ? "floor" : p.host)
           << ",\"row\":" << p.holeY << ",\"col\":" << p.holeX << ",\"at\":" << p.at << ",\"x\":" << x << ",\"y\":" << y << ",\"shows\":" << (shows ? "true" : "false") << ",\"grown\":" << std::lround(grown(p) * 100) / 100.0
-          << ",\"flower\":" << (blooming(p) ? "true" : "false") << (p.parents.empty() ? "" : ",\"parents\":" + q(p.parents)) << "}";
+          << ",\"flower\":" << (blooming(p) ? "true" : "false") << (p.parents.empty() ? "" : ",\"parents\":" + json_quote(p.parents)) << "}";
     }
     o << "],\"flying\":[";
     for (size_t i = 0; i < g_air.size(); ++i) {
         const Plant& p = g_air[i].plant;
-        o << (i ? "," : "") << "{\"word\":" << q(p.word) << ",\"from\":" << q(p.from) << ",\"row\":" << p.holeY << ",\"col\":" << p.holeX << "}";
+        o << (i ? "," : "") << "{\"word\":" << json_quote(p.word) << ",\"from\":" << json_quote(p.from) << ",\"row\":" << p.holeY << ",\"col\":" << p.holeX << "}";
     }
     o << "]}";
     return o.str();
@@ -1091,7 +1087,7 @@ std::string harvest() {
     std::string path = file("HERBARIUM.TXT");
     { std::ofstream f(path, std::ios::trunc); f << o.str(); if (!f) return "err cannot write " + path; }
     if (openText) openText(path, "HERBARIUM.TXT");
-    return "{\"path\":" + q(path) + ",\"pressed\":" + std::to_string(g_herbarium.size()) + "}";
+    return "{\"path\":" + json_quote(path) + ",\"pressed\":" + std::to_string(g_herbarium.size()) + "}";
 }
 
 }  // namespace
@@ -1178,7 +1174,6 @@ bool handleCommand(unsigned short cmd) {
     return true;
 }
 
-bool isCommand(const std::string& name) { return name == "wild" || name.rfind("wild_", 0) == 0; }
 
 std::string command(const std::string& name, const KV& kv) {
     auto has = [&](const char* k) { return kv.find(k) != kv.end(); };

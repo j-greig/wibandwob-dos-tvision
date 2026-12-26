@@ -113,8 +113,8 @@ void ScreenCast::frame(double seconds) {
     ++frames;
 }
 
-void ScreenCast::mark(double seconds, const std::string& what) {
-    if (file) std::fprintf(file, "[%.6f, \"m\", \"%s\"]\n", seconds, json_escape(what).c_str());
+void ScreenCast::note(double seconds, char kind, const std::string& what) {
+    if (file) std::fprintf(file, "[%.6f, \"%c\", \"%s\"]\n", seconds, kind, json_escape(what).c_str());
 }
 
 void ScreenCast::close() {
@@ -153,6 +153,6 @@ void deskRecordTick() {
     while (g_deskNext <= now) g_deskNext += g_deskPeriod;
 }
 
-void deskRecordMark(const std::string& what) { g_desk.mark(deskSeconds(), what); }
+void deskRecordMark(const std::string& what) { g_desk.note(deskSeconds(), 'm', what); }
 
 }  // namespace ww

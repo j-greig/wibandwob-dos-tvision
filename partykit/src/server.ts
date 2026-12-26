@@ -1,5 +1,6 @@
 /**
- * WibWob Rooms — PartyKit Server (E008 F01)
+ * WibWob Rooms (E008 F01): the older rooms, where several terminals show one layout (tools/room/partykit_bridge.py).
+ * Desks that send each other things meet in gap.ts, with the messages of embed/gap/wire.js.
  *
  * One Durable Object instance per room (keyed by room_id).
  * Coordinates multiplayer state for WibWob-DOS instances.
@@ -29,7 +30,7 @@
  *   }
  */
 
-import type * as Party from "partykit/server";
+import { Server, type Connection } from "partyserver";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -63,21 +64,15 @@ interface StateDelta {
 
 // ── Server ─────────────────────────────────────────────────────────────────
 
-export default class WibWobRoom implements Party.Server {
-  readonly room: Party.Room;
-
+export class WibWobRoom extends Server {
   // Canonical window state, persisted in Durable Object storage.
   private state: CanonicalState = { windows: {}, version: 0 };
   private stateLoaded = false;
 
-  constructor(room: Party.Room) {
-    this.room = room;
-  }
-
   /** Load persisted state from Durable Object storage on first access. */
   private async ensureState(): Promise<void> {
     if (this.stateLoaded) return;
-    const stored = await this.room.storage.get<CanonicalState>("state");
+    const stored = await this.ctx.storage.get<CanonicalState>("state");
     if (stored) {
       this.state = stored;
     }
@@ -85,7 +80,7 @@ export default class WibWobRoom implements Party.Server {
   }
 
   private async saveState(): Promise<void> {
-    await this.room.storage.put("state", this.state);
+    await this.ctx.storage.put("state", this.state);
   }
 
   /** Apply a state delta to canonical state and bump version. */
@@ -108,7 +103,7 @@ export default class WibWobRoom implements Party.Server {
 
   // ── Connection lifecycle ─────────────────────────────────────────────────
 
-  async onConnect(conn: Party.Connection, ctx: Party.ConnectionContext): Promise<void> {
+  async onConnect(conn: Connection): Promise<void> {
     await this.ensureState();
 
     // Send canonical state to the new joiner.
@@ -116,24 +111,24 @@ export default class WibWobRoom implements Party.Server {
       JSON.stringify({
         type: "state_sync",
         state: this.state,
-        room: this.room.id,
+        room: this.name,
       })
     );
 
     // Announce presence to all others.
-    this.room.broadcast(
+    this.broadcast(
       JSON.stringify({
         type: "presence",
         event: "join",
         id: conn.id,
-        count: [...this.room.getConnections()].length,
+        count: [...this.getConnections()].length,
       }),
       [conn.id]
     );
 
     // Send the joiner a full presence snapshot so it can populate participants
     // immediately without waiting for a later join/leave event.
-    const ids = [...this.room.getConnections()].map((c) => c.id);
+    const ids = [...this.getConnections()].map((c) => c.id);
     conn.send(
       JSON.stringify({
         type: "presence",
@@ -144,15 +139,15 @@ export default class WibWobRoom implements Party.Server {
       })
     );
 
-    console.log(`[${this.room.id}] connect: ${conn.id} (total: ${[...this.room.getConnections()].length})`);
+    console.log(`[${this.name}] connect: ${conn.id} (total: ${[...this.getConnections()].length})`);
   }
 
-  async onMessage(message: string, sender: Party.Connection): Promise<void> {
+  async onMessage(sender: Connection, message: string): Promise<void> {
     let msg: IncomingMessage;
     try {
       msg = JSON.parse(message) as IncomingMessage;
     } catch {
-      console.warn(`[${this.room.id}] bad JSON from ${sender.id}`);
+      console.warn(`[${this.name}] bad JSON from ${sender.id}`);
       return;
     }
 
@@ -162,7 +157,7 @@ export default class WibWobRoom implements Party.Server {
         this.applyDelta(msg.delta);
         await this.saveState();
         // Broadcast enriched delta (with server version) to all except sender.
-        this.room.broadcast(
+        this.broadcast(
           JSON.stringify({
             type: "state_delta",
             delta: msg.delta,
@@ -183,7 +178,7 @@ export default class WibWobRoom implements Party.Server {
           ts: msg.ts ?? Date.now(),
           from: sender.id,
         };
-        this.room.broadcast(JSON.stringify(relay), [sender.id]);
+        this.broadcast(JSON.stringify(relay), [sender.id]);
         break;
       }
 
@@ -196,14 +191,14 @@ export default class WibWobRoom implements Party.Server {
           y: msg.y,
           from: sender.id,
         };
-        this.room.broadcast(JSON.stringify(relay), [sender.id]);
+        this.broadcast(JSON.stringify(relay), [sender.id]);
         break;
       }
 
       case "rename": {
         // Relay display-name change to all except sender.
         const renameMsg = msg as { type: "rename"; conn_id: string; name: string };
-        this.room.broadcast(
+        this.broadcast(
           JSON.stringify({
             type: "rename",
             conn_id: renameMsg.conn_id,
@@ -221,13 +216,13 @@ export default class WibWobRoom implements Party.Server {
       }
 
       default:
-        console.warn(`[${this.room.id}] unknown message type from ${sender.id}`);
+        console.warn(`[${this.name}] unknown message type from ${sender.id}`);
     }
   }
 
-  onClose(conn: Party.Connection): void {
-    const remaining = [...this.room.getConnections()].length - 1;
-    this.room.broadcast(
+  onClose(conn: Connection): void {
+    const remaining = [...this.getConnections()].length - 1;
+    this.broadcast(
       JSON.stringify({
         type: "presence",
         event: "leave",
@@ -236,12 +231,10 @@ export default class WibWobRoom implements Party.Server {
       }),
       [conn.id]
     );
-    console.log(`[${this.room.id}] disconnect: ${conn.id} (remaining: ${remaining})`);
+    console.log(`[${this.name}] disconnect: ${conn.id} (remaining: ${remaining})`);
   }
 
-  onError(conn: Party.Connection, error: Error): void {
-    console.error(`[${this.room.id}] error from ${conn.id}:`, error.message);
+  onError(conn: Connection, error: unknown): void {
+    console.error(`[${this.name}] error from ${conn.id}:`, error);
   }
 }
-
-export { WibWobRoom };

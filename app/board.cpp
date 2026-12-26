@@ -16,6 +16,7 @@
 #include "resident_life.h"
 #include "resident_senses.h"
 #include "row_view.h"
+#include "core/words.h"
 
 #define Uses_TDeskTop
 #define Uses_TDrawBuffer
@@ -68,8 +69,7 @@ std::deque<std::pair<long long, std::string>> g_lately;  // who posted in the la
 long long wallMs() {
     return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
 }
-std::string q(const std::string& s) { return "\"" + json_escape(s) + "\""; }
-std::string lower(std::string s) { for (auto& c : s) c = (char)std::tolower((unsigned char)c); return s; }
+using core::lower;
 std::string newId() {
     static std::mt19937_64 rng{((uint64_t)std::random_device{}() << 32) ^ std::random_device{}() ^ (uint64_t)wallMs()};
     char b[20];
@@ -135,8 +135,8 @@ std::string fits(std::string& text) {
 // ---------------------------------------------------------------- the list, and its file
 
 std::string jsonLine(const Post& p) {
-    return "{\"id\":" + q(p.id) + ",\"at\":" + std::to_string(p.at) + ",\"topic\":" + q(p.topic) + ",\"by\":" + q(p.by) + ",\"source\":" + q(p.source) +
-           ",\"desk\":" + q(p.desk) + ",\"re\":" + q(p.re) + ",\"text\":" + q(p.text) + "}";
+    return "{\"id\":" + json_quote(p.id) + ",\"at\":" + std::to_string(p.at) + ",\"topic\":" + json_quote(p.topic) + ",\"by\":" + json_quote(p.by) + ",\"source\":" + json_quote(p.source) +
+           ",\"desk\":" + json_quote(p.desk) + ",\"re\":" + json_quote(p.re) + ",\"text\":" + json_quote(p.text) + "}";
 }
 void add(const Post& p) {
     if (g_posts.size() >= kMostPosts || !g_byId.emplace(p.id, g_posts.size()).second) return;
@@ -198,7 +198,7 @@ void keep(const Post& p) {
     struct stat st;
     const bool there = stat(file().c_str(), &st) == 0 && st.st_size > 0;
     std::string out;
-    if (!there) out = "{\"board\":" + q(g_board) + ",\"about\":" + q(kNote) + "}\n";
+    if (!there) out = "{\"board\":" + json_quote(g_board) + ",\"about\":" + json_quote(kNote) + "}\n";
     else if (st.st_size > g_read) out = "\n";            // a line that was cut off stays a line of its own
     out += jsonLine(p) + "\n";
     const int fd = ::open(file().c_str(), O_WRONLY | O_APPEND | O_CREAT, 0600);
@@ -614,7 +614,7 @@ std::string json(size_t i) {
     const Post& p = g_posts[i];
     std::string s = jsonLine(p);
     auto it = p.re.empty() ? g_byId.end() : g_byId.find(p.re);
-    return "{\"n\":" + std::to_string(i + 1) + ",\"when\":" + q(whenSaid(p.at)) + ",\"re_n\":" + std::to_string(it == g_byId.end() ? 0 : it->second + 1) + "," + s.substr(1);
+    return "{\"n\":" + std::to_string(i + 1) + ",\"when\":" + json_quote(whenSaid(p.at)) + ",\"re_n\":" + std::to_string(it == g_byId.end() ? 0 : it->second + 1) + "," + s.substr(1);
 }
 
 std::string read(const Params& p) {
@@ -633,7 +633,7 @@ std::string read(const Params& p) {
         if (!topic.empty() && g_posts[i].topic != topic) continue;
         posts += (n++ ? "," : "") + json(i);
     }
-    return "{\"ok\":true,\"note\":" + q(kNote) + ",\"board\":" + q(g_board) + ",\"started_again\":" + (again ? "true" : "false") + ",\"next\":" + std::to_string(i) +
+    return "{\"ok\":true,\"note\":" + json_quote(kNote) + ",\"board\":" + json_quote(g_board) + ",\"started_again\":" + (again ? "true" : "false") + ",\"next\":" + std::to_string(i) +
            ",\"more\":" + (i < g_posts.size() ? "true" : "false") + ",\"posts\":[" + posts + "]}";
 }
 
@@ -644,13 +644,13 @@ std::string stateJson(TWwdosApp& app) {
     int n = 0;
     for (const auto& t : topics) {
         if (n++ >= 200) break;
-        s += (s.empty() ? "{" : ",{") + ("\"topic\":" + q(t.first)) + ",\"posts\":" + std::to_string(t.second.first) + ",\"newest\":" + std::to_string(t.second.second) + "}";
+        s += (s.empty() ? "{" : ",{") + ("\"topic\":" + json_quote(t.first)) + ",\"posts\":" + std::to_string(t.second.first) + ",\"newest\":" + std::to_string(t.second.second) + "}";
     }
     const auto w = boards();
-    return "{\"ok\":true,\"note\":" + q(kNote) + ",\"board\":" + q(g_board) + ",\"posts\":" + std::to_string(g_posts.size()) + ",\"next\":" + std::to_string(g_posts.size()) +
+    return "{\"ok\":true,\"note\":" + json_quote(kNote) + ",\"board\":" + json_quote(g_board) + ",\"posts\":" + std::to_string(g_posts.size()) + ",\"next\":" + std::to_string(g_posts.size()) +
            ",\"topics\":[" + s + "],\"limits\":{\"text\":" + std::to_string(kMostText) + ",\"lines\":" + std::to_string(kMostLines) + ",\"a_minute_each\":" + std::to_string(kPerAuthor) +
            ",\"a_minute_all\":" + std::to_string(kPerBoard) + ",\"posts\":" + std::to_string(kMostPosts) + "},\"saved\":" + (g_saved ? "true" : "false") + ",\"lines_lost\":" + std::to_string(g_lost) +
-           ",\"window\":" + q(w.empty() ? "" : ww::deskIdOf(app, w.front())) + "}";
+           ",\"window\":" + json_quote(w.empty() ? "" : ww::deskIdOf(app, w.front())) + "}";
 }
 
 // A post that another desk has, given by the program that joins the boards.
@@ -684,14 +684,14 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
     *handled = true;
     const Params p(kv);
     sync();
-    if (name == "open_board") return "{\"ok\":true,\"id\":" + q(ww::deskIdOf(app, openWindow(app, kv))) + "}";
+    if (name == "open_board") return "{\"ok\":true,\"id\":" + json_quote(ww::deskIdOf(app, openWindow(app, kv))) + "}";
     if (name == "board_read") return read(p);
     if (name == "board_state") return stateJson(app);
     if (name == "board_take") return take(app, p);
     Post made;
     const std::string err = post(resident::currentWho(), p.str("by", p.str("actor").c_str()), p.str("text"), p.str("topic"), p.str("re"), &made);
     if (!err.empty()) return err;
-    return "{\"ok\":true,\"n\":" + std::to_string(g_byId[made.id] + 1) + ",\"post\":" + q(made.id) + ",\"topic\":" + q(made.topic) + ",\"by\":" + q(made.by) +
+    return "{\"ok\":true,\"n\":" + std::to_string(g_byId[made.id] + 1) + ",\"post\":" + json_quote(made.id) + ",\"topic\":" + json_quote(made.topic) + ",\"by\":" + json_quote(made.by) +
            ",\"saved\":" + (g_saved ? "true" : "false") + "}";
 }
 

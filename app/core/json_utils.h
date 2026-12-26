@@ -30,6 +30,8 @@ inline std::string json_escape(const std::string& s)
     return out;
 }
 
+inline std::string json_quote(const std::string& s) { return "\"" + json_escape(s) + "\""; }
+
 // ---- reading: enough JSON to take named strings out of an answer whose shape is known.
 
 inline void utf8_append(std::string& out, uint32_t cp)

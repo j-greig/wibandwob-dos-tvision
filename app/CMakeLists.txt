@@ -8,10 +8,12 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 include(sources.cmake)
 add_executable(wwdos ${WWDOS_SOURCES})
 target_include_directories(wwdos PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+include(nano/embed.cmake)
+nano_embed(wwdos)
 # The TR-808 finds modules/tr808/samples in the source tree when run from elsewhere.
 set_source_files_properties(tr808_audio.cpp PROPERTIES COMPILE_DEFINITIONS "WWDOS_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
-# Scores and places are found in scores/ and places/ of the source tree when run from elsewhere.
-set_source_files_properties(sound/sound_host.cpp door_window.cpp PROPERTIES COMPILE_DEFINITIONS "WWDOS_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
+# Scores, places and the small voice are found in scores/, places/, tools/voice and voice/ of the source tree when run from elsewhere.
+set_source_files_properties(sound/sound_host.cpp sound/voice.cpp door_window.cpp PROPERTIES COMPILE_DEFINITIONS "WWDOS_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
 target_link_libraries(wwdos PRIVATE tvision tvterm-core)
 include(build_number.cmake)
 # The machine's sound stream (app/sound/stream.cpp) plays through an AudioQueue.

@@ -1,0 +1,37 @@
+# Goal ids never used for training (rollouts.py select --holdout). Report trained models on these.
+# The first 30 are the set every model A/B and baseline so far ran on; primer-01..05 were written as held out.
+open-01
+open-02
+open-03
+open-04
+open-05
+open-06
+open-07
+open-08
+open-09
+open-10
+open-11
+open-12
+open-13
+open-14
+text-01
+text-02
+text-03
+text-04
+text-05
+text-06
+text-07
+text-08
+text-09
+text-10
+text-11
+text-12
+figlet-01
+figlet-02
+figlet-03
+figlet-04
+primer-01
+primer-02
+primer-03
+primer-04
+primer-05

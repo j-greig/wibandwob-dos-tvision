@@ -4,6 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { serialize } from 'node:v8';
 import { Room, BACK_MS } from '../../embed/gap/room.js';
+import { address, isFriends, link, MESSAGES, nameOf, newRoom, overPort, read } from '../../embed/gap/wire.js';
+import { Visitor } from '../../embed/gap/visitor.js';
+import { Hands } from '../../embed/gap/hands.js';
 
 // An honest desk behind a socket, as page.js and app/crossing.cpp behave together.
 class Desk {
@@ -337,4 +340,84 @@ test('the server starts with nothing: what the desks have is written down again,
   b2.desk.send('s1', a2.name, 'left');
   await h.pass(9000);
   assert.ok(a2.desk.has('s1') && !b2.desk.things.has('s1'));
+});
+
+test('a message is one of those that are written down, with fields of the right kind and no others', () => {
+  assert.deepEqual(read('{"t":"cursor","x":0.5,"y":1,"on":"wib","rm":"-rf"}', 'visitor'), { t: 'cursor', x: 0.5, y: 1, on: 'wib' });
+  for (const bad of ['{"t":"cursor","x":2,"y":0}', '{"t":"cursor","y":0}', '{"t":"toString"}', '{"t":"view"}', '{"t":"call","name":"constructor"}', '{"t":"cursor","x":0,"y":0,"on":"a b"}']) assert.equal(read(bad, 'visitor'), null, bad);
+  assert.equal(read('{"t":"hello","desk":1}', 'room'), null);        // what only a visitor says does not come from a room
+  for (const [t, m] of Object.entries(MESSAGES)) assert.ok(m.says && ['visitor', 'room', 'both'].includes(m.from), t);
+});
+
+test('the address of a room, however it was given', () => {
+  const name = newRoom(), at = `wss://rooms.example/parties/gap/${name}`;
+  assert.ok(isFriends(name) && newRoom() !== name && !isFriends('friends-of-mine') && !isFriends('lobby'));
+  const page = link('https://desk.example/embed/gap.html?desks=1', at);
+  for (const given of [at, `${name}@rooms.example`, page, ` ${page}\n`]) assert.equal(address(given), at);
+  assert.equal(address('lobby@127.0.0.1:1999'), 'ws://127.0.0.1:1999/parties/gap/lobby');
+  for (const none of ['', 'lobby', 'https://desk.example/', 'javascript:alert(1)', 'ftp://a/b', null]) assert.equal(address(none), '');
+  assert.equal(nameOf(at), name);
+});
+
+test('among friends a desk may send words and apps, and has the name it asked for', async () => {
+  const f = hall({ friends: true }), a = f.desk(), b = f.desk();
+  assert.equal(a.of('you')[0].friends, 1);
+  const c = f.come((n, x) => new Desk().answer(n, x));
+  c.go();
+  const d = f.come(null);
+  d.say({ t: 'call', name: 'niff' });
+  assert.equal(d.name, 'niff');
+  const e = f.come(null);
+  e.say({ t: 'call', name: 'niff' });
+  assert.notEqual(e.name, 'niff');                             // there is one of each name
+  await f.pass(1000);
+  Object.assign(a.desk.things, {}); a.desk.make('app1', 'app'); a.desk.things.get('app1').body = 'app Tea\ntext hello\u0007';
+  a.desk.make('n1', 'note'); a.desk.things.get('n1').text = 'come over';
+  await f.pass(1000);
+  a.desk.send('app1', b.name); a.desk.send('n1', b.name);
+  await f.pass(12000);
+  assert.ok(b.desk.has('app1') && b.desk.has('n1'));
+  assert.equal(b.desk.things.get('app1').body, 'app Tea\ntext hello');
+  assert.equal(b.desk.things.get('n1').text, 'come over');
+  const s = hall(), x = s.desk();                              // a stranger's app is not written down
+  x.desk.make('app2', 'app'); x.desk.things.get('app2').body = 'app Tea';
+  await s.pass(2000);
+  assert.equal(s.thing('app2'), undefined);
+});
+
+test('a page is the room for its own frames: the same messages over a MessagePort, and hands over desks', async () => {
+  const h = hall({ friends: true, now: Date.now }), desks = [new Desk(), new Desk()], got = [], lines = [];
+  const all = desks.map((d, i) => {
+    const log = [];
+    got.push(log);
+    return new Visitor({ name: ['wib', 'wob'][i], run: async (n, a) => d.answer(n, a), on: { cursor: m => log.push(m), away: w => log.push(w) },
+      open: () => { const c = new MessageChannel(), line = overPort(c.port1), id = 'f' + lines.length; lines.push(line); line.onmessage = m => h.room.message(id, m.data); line.onclose = () => h.room.close(id); h.room.connect(id, line.send, line.close); return overPort(c.port2); } });
+  });
+  const until = async (what, ask) => { for (let i = 0; i < 100; i++) { await h.room.step(); if (ask()) return; await new Promise(r => setTimeout(r, 20)); } assert.fail(what); };
+  await until('both desks are in the row', () => h.room.view().order.length === 2);
+  assert.deepEqual(all.map(v => v.name), ['wib', 'wob']);
+  all[0].tell({ t: 'cursor', on: 'wob', x: 0, y: 0.5 });
+  await until('the hand is seen', () => got[1].length);
+  assert.deepEqual(got[1][0], { t: 'cursor', who: 'wib', x: 0, y: 0.5, on: 'wob' });
+  lines[0].close();                                            // the line breaks: it comes back under its own name
+  await until('it notices', () => got[0].includes('lost'));
+  await new Promise(r => setTimeout(r, 1400));
+  await until('it is back', () => all[0].inside && all[0].name === 'wib');
+  all.forEach(v => v.stop());
+  await new Promise(r => setTimeout(r, 50));
+  assert.equal(h.room.people.size, 0);
+});
+
+test('hands: a desk is told of those over it, and its own goes to the others', async () => {
+  const told = { wib: [], wob: [] }, out = [], at = { t: 0 }, hands = new Hands({ moved: m => out.push(m), now: () => at.t });
+  let mine = null;
+  hands.add('wib', async (n, a) => { told.wib.push(a.hands); return JSON.stringify({ ok: true, hand: mine }); });
+  hands.add('wob', async (n, a) => { told.wob.push(a.hands); return 'err unknown command'; });
+  mine = { x: 0, y: 250, on: 'wob' };                          // held at the edge of its screen
+  await hands.step(); await hands.step();
+  assert.equal(told.wob.at(-1), 'wib:0:250');
+  assert.equal(told.wib.at(-1), '');
+  assert.equal(out.length, 1);
+  at.t = 16000; await hands.step();
+  assert.equal(told.wob.at(-1), '');                           // it has not moved for a while
 });

@@ -57,6 +57,10 @@
 #include <algorithm>
 #include <csignal>
 #include "wild.h"
+#include "sun.h"
+#include "carry.h"
+#include "dive.h"
+#include "still.h"
 #include "when_window.h"
 #ifdef __EMSCRIPTEN__
 #include "app_api.h"
@@ -160,6 +164,7 @@ TWwdosApp::TWwdosApp() :
     wild::openText = openHerbarium;
     wild::heard = page::heard;
     when::heard = page::heard;
+    sun::heard = carry::heard = dive::heard = still::heard = page::heard;
     wild::wake();
     return;
 #endif
@@ -198,6 +203,9 @@ TDeskTop* TWwdosApp::initDeskTop(TRect r)
     r.b.y--;
     TDeskTop* desktop = new TDeskTop(r);
     if (TView* plain = desktop->background) {   // Turbo Vision's own wallpaper has one colour
+        TWibWobBackground::floor = [](int y, TScreenCell* row, int width) {
+            return still::paint(y, row, width) || dive::paint(y, row, width) || carry::paint(y, row, width) || sun::paint(y, row, width);
+        };
         auto* bg = new TWibWobBackground(plain->getBounds(), '\xB1', 7, 1);
         desktop->remove(plain);
         destroy(plain);
@@ -256,7 +264,7 @@ void TWwdosApp::getEvent(TEvent& event)
     deskmosh::screenBefore();   // the optional screen layer shows only while the screen flushes
     ww::featuresScreenShow();    // the features' layers go over the mosh's and come off before it (desk_feature.h)
     pan::beforeEvent();
-    TApplication::getEvent(event);
+    if (fromPut || !ww::featuresGiveEvent(event)) TApplication::getEvent(event);
     pan::afterEvent();
     ww::featuresScreenLift();
     deskmosh::screenAfter();
@@ -286,7 +294,6 @@ void TWwdosApp::idle()
     stepSweep();
 #ifdef __EMSCRIPTEN__
     page::poll([this](const std::string& name, const std::map<std::string, std::string>& kv) -> std::string {
-        if (name == "get_state") return api_get_state(*this);
         if (name == "open_text") {
             auto at = [&](const char* k) { auto it = kv.find(k); return it == kv.end() ? 0 : std::atoi(it->second.c_str()); };
             TRect r(at("x"), at("y"), at("x") + std::max(12, at("w")), at("y") + std::max(5, at("h")));
@@ -294,9 +301,13 @@ void TWwdosApp::idle()
             api_open_text_view_path(*this, path, &r);
             return api_window_title(*this, lastRegisteredWindowId_, path.substr(path.rfind('/') + 1));
         }
-        return exec_registry_command(*this, name, kv);
+        return ww::deskRun(*this, name, kv);
     });
 #endif
+    still::tick();
+    dive::tick();
+    carry::tick();
+    sun::tick();          // the floor, before anything that stands on it
     wild::tick();         // before the sprites: it supplies their layer
     sprites::tick();
     deskmosh::tick();
@@ -418,6 +429,10 @@ bool TWwdosApp::runCommand(ushort cmd, const TEvent& event)
     const TRect wide = deskInset(2, 1);
     std::string file;
     switch (cmd) {
+        case still::cmStill: still::toggle(); break;
+        case dive::cmDive: dive::toggle(); break;
+        case carry::cmCarry: carry::toggle(); break;
+        case sun::cmSun: sun::toggle(); break;
         case wild::cmWild: wild::handleCommand(cmd); break;
         // File
         case cmNewWindow: newTestWindow(); break;
@@ -717,5 +732,28 @@ namespace ww {
 std::string deskInsert(TWwdosApp& app, TWindow* w) { return app.openOnDesk(w); }
 TWindow* deskFind(TWwdosApp& app, const std::string& id) { return app.findWindowById(id); }
 std::string deskIdOf(TWwdosApp& app, TWindow* w) { return app.idOf(w); }
-std::string deskRun(TWwdosApp& app, const std::string& line) { return app.ipcServer ? app.ipcServer->runLine(line) : run_line_without_socket(app, line); }
+std::string deskRun(TWwdosApp& app, const std::string& line) {
+    std::string cmd, r = run_command_line(app, line, cmd);
+    while (!r.empty() && (r.back() == '\n' || r.back() == '\r')) r.pop_back();
+    return r;
+}
+// A command and its parameters as the socket writes them.
+std::string commandLine(const std::string& name, const std::map<std::string, std::string>& kv) {
+    std::string line = name;
+    for (const auto& p : kv) {
+        line += " " + p.first + "=";
+        for (unsigned char c : p.second) {
+            if (std::isalnum(c) || (c && std::strchr("-_.~", c))) { line += (char) c; continue; }
+            char hex[4];
+            std::snprintf(hex, sizeof hex, "%%%02X", c);
+            line += hex;
+        }
+    }
+    return line;
+}
+std::string deskRun(TWwdosApp& app, const std::string& name, const std::map<std::string, std::string>& kv) { return deskRun(app, "cmd:" + commandLine(name, kv)); }
+std::string deskRunAs(TWwdosApp& app, const std::string& name, const std::map<std::string, std::string>& kv, const resident::Who& who) {
+    resident::ipcAs(who);
+    return deskRun(app, name, kv);
+}
 }  // namespace ww

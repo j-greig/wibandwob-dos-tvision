@@ -1,0 +1,15 @@
+{
+  // docs/rooms-gap.md. `npm run dev` runs it here; nothing is deployed until somebody runs `npx wrangler deploy`.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "wibwob-rooms",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "durable_objects": {
+    "bindings": [
+      { "name": "Gap", "class_name": "GapParty" },
+      { "name": "Main", "class_name": "WibWobRoom" }
+    ]
+  },
+  // SQLite classes: a stored value may be 2 MB, which a room with apps in it needs.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GapParty", "WibWobRoom"] }]
+}

@@ -10,6 +10,7 @@
 #define Uses_TFrame
 #define Uses_TScroller
 #define Uses_TScrollBar
+#include "core/json_utils.h"
 #include "desk_arrange.h"
 
 #include "describe.h"
@@ -31,7 +32,6 @@ extern TView *TheTopView;
 namespace {
 
 using arrange::named;
-using arrange::q;
 using KV = std::map<std::string, std::string>;
 
 const int kMinW = 16, kMinH = 6;   // Turbo Vision's smallest window
@@ -337,7 +337,7 @@ struct Check {
             int hiddenPct = area(in) ? area(hid) * 100 / area(in) : 0;
             hid.move(-low.r.a.x, -low.r.a.y);
             int text = ink(low.w, hid);
-            add("overlap", {top.id, low.id}, num("cells", p.cells) + ",\"on_top\":" + q(top.id) + num("hidden_pct", hiddenPct) + num("hidden_text", text),
+            add("overlap", {top.id, low.id}, num("cells", p.cells) + ",\"on_top\":" + json_quote(top.id) + num("hidden_pct", hiddenPct) + num("hidden_text", text),
                 named(top.id, top.title) + " lies over " + named(low.id, low.title) + ": " + count(p.cells, "cell", "cells") + ", " +
                 std::to_string(hiddenPct) + "% of its inside, " + count(text, "character", "characters") + " hidden", fix);
         }
@@ -393,7 +393,7 @@ struct Check {
                 in.move(-in.a.x, -in.a.y);
                 int cut = s.air >= 2 ? 0 : s.air == 1 ? lostOutside(r, w) : area(r) - area(meet(r, in));
                 if (cut)
-                    add("sprite_cut", {s.win}, ",\"sprite\":" + q(s.name) + num("cells", cut),
+                    add("sprite_cut", {s.win}, ",\"sprite\":" + json_quote(s.name) + num("cells", cut),
                         "sprite " + s.name + " loses " + count(cut, "cell", "cells") + " at the edge of " + named(s.win, arrange::titleOf(w)),
                         s.w <= in.b.x && s.h <= in.b.y ? "sprite name=" + s.name + " x=" + std::to_string(std::max(0, std::min(s.x, in.b.x - s.w))) +
                                                              " y=" + std::to_string(std::max(0, std::min(s.y, in.b.y - s.h))) : "");
@@ -412,7 +412,7 @@ struct Check {
                 if (Desk(wins, nullptr).nearest(s.w, s.h, r.a, at))
                     fix = "sprite name=" + s.name + " x=" + std::to_string(at.x + api_pan_x()) + " y=" + std::to_string(at.y + api_pan_y()) +
                           (s.air == 0 ? " air=1" : "");   // air=0 shows inside windows only
-                add("sprite_on_window", {v.id}, ",\"sprite\":" + q(s.name) + num("cells", area(on)) + num("hidden_text", text),
+                add("sprite_on_window", {v.id}, ",\"sprite\":" + json_quote(s.name) + num("cells", area(on)) + num("hidden_text", text),
                     "sprite " + s.name + " stands on " + named(v.id, v.title) + ": " + count(area(on), "cell", "cells") + ", " +
                     count(text, "character", "characters") + " under it", fix);
                 break;
@@ -495,27 +495,27 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
         if (f.kind != "free") ++problems;
         if (!only.empty() && f.kind != only) continue;
         if (shown >= limit) continue;
-        list << (shown++ ? "," : "") << "{\"kind\":" << q(f.kind) << ",\"windows\":[";
-        for (size_t i = 0; i < f.windows.size(); ++i) list << (i ? "," : "") << q(f.windows[i]);
-        list << "]" << f.numbers << ",\"text\":" << q(f.text) << ",\"fix\":" << q(f.fix) << "}";
+        list << (shown++ ? "," : "") << "{\"kind\":" << json_quote(f.kind) << ",\"windows\":[";
+        for (size_t i = 0; i < f.windows.size(); ++i) list << (i ? "," : "") << json_quote(f.windows[i]);
+        list << "]" << f.numbers << ",\"text\":" << json_quote(f.text) << ",\"fix\":" << json_quote(f.fix) << "}";
         lines.push_back(f.text);
         if (!f.fix.empty() && f.kind != "free") lines.push_back("  try: " + f.fix);
     }
     if (show) {
         if (!problems) lines.insert(lines.begin(), "Nothing overlaps, nothing is cut off, nothing is empty.");
-        return "{\"ok\":true,\"id\":" + q(arrange::showText(app, "Layout check", lines)) + "}";
+        return "{\"ok\":true,\"id\":" + json_quote(arrange::showText(app, "Layout check", lines)) + "}";
     }
     std::ostringstream os;
     os << "{\"clean\":" << (problems ? "false" : "true") << ",\"windows\":" << c.wins.size() << num("problems", problems)
        << ",\"desk\":{\"w\":" << TProgram::deskTop->size.x << ",\"h\":" << TProgram::deskTop->size.y << ",\"pan_x\":" << api_pan_x()
        << ",\"pan_y\":" << api_pan_y() << "},\"counts\":{";
     bool first = true;
-    for (auto& k : counts) { os << (first ? "" : ",") << q(k.first) << ":" << k.second; first = false; }
+    for (auto& k : counts) { os << (first ? "" : ",") << json_quote(k.first) << ":" << k.second; first = false; }
     os << "},\"findings\":[" << list.str() << "]" << num("shown", shown);
     if (fix) {
         os << ",\"fixed\":[";
-        for (size_t i = 0; i < fixed.size(); ++i) os << (i ? "," : "") << q(fixed[i]);
-        os << "],\"undo\":" << q(fixed.empty() ? "" : "desk_undo");
+        for (size_t i = 0; i < fixed.size(); ++i) os << (i ? "," : "") << json_quote(fixed[i]);
+        os << "],\"undo\":" << json_quote(fixed.empty() ? "" : "desk_undo");
     }
     os << "}";
     return os.str();

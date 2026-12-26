@@ -36,7 +36,8 @@ or the app changed. `kernel/pages/pdf-host.js` is the host:
 
 - **Globals.** PDFium gives ECMAScript, typed arrays, Promises, `app.setInterval`/`app.setTimeOut` and
   `Date`, and no WebAssembly, DOM, `setTimeout` or `performance`. The host defines `setTimeout`,
-  `clearTimeout`, `performance.now`, `crypto.getRandomValues` and `console.log`. All timeouts run from one
+  `clearTimeout`, `performance.now`, `crypto.getRandomValues`, `console.log`, and d8's `os.system`, which the
+  shell-environment output calls for random bytes. All timeouts run from one
   `app.setInterval` pump: chained `app.setTimeOut` calls stopped firing now and then in Chrome's viewer, which
   froze the app for good.
 - **Screen.** Per row, 33 transparent text fields on the same rectangle: `r<y>.b0`..`b15` hold U+2588 FULL
@@ -59,10 +60,14 @@ or the app changed. `kernel/pages/pdf-host.js` is the host:
 
 Headless Chromium 1243 (Playwright), Linux container:
 
-- `pdf/wibwob-dos.pdf`: 2.75 MB (asm.js 9.8 MB before Flate), 2,856 fields.
+- `pdf/wibwob-dos.pdf`: 4.3 MB (asm.js 15 MB before Flate), 2,856 fields.
 - Script parse to first frame: 120-370 ms. A changed row costs a few ms to draw; a full repaint about 10-15 ms.
 - No-JIT V8 runs a tight loop at about 30 M iterations a second, so heavy animated views are slower than in
   the browser page.
+
+An error thrown inside a promise (anything the app does after its first wait) shows nowhere in the viewer: the
+desk only stops answering. `node kernel/tools/pdf_dry_run.mjs dist-web/wwdos.pdf` runs the same script outside the
+viewer, prints such errors, and shows the screen after a list of keys.
 
 ## What works (checked in headless Chromium)
 
@@ -71,6 +76,7 @@ Headless Chromium 1243 (Playwright), Linux container:
 - Window menu > Text Editor; typing, Backspace, Enter into the editor.
 - Ctrl+N (sticky Ctrl) opens a Test Pattern window.
 - 16 colours, box drawing and shading.
+- F9, a sentence ("open a cube on the left"), Enter: the built-in model opens the window (`docs/ask.md`).
 
 Not checked yet: dialogs with many controls, the primer browser, animated views over minutes, window drag
 (not possible: clicks only).
@@ -85,6 +91,6 @@ physical arrow/Esc/F-keys (use the buttons), paste, glyphs outside DejaVu Sans M
 | viewer | result |
 |---|---|
 | Chrome, Edge, Brave (PDFium) | runs |
-| Firefox (PDF.js 4.10, tested as the generic viewer in Chromium) | draws layered fields and runs timers, but its QuickJS sandbox fails with "memory access out of bounds" while loading the 10 MB script, before the app starts |
+| Firefox (PDF.js 4.10, tested as the generic viewer in Chromium) | draws layered fields and runs timers, but its QuickJS sandbox fails with "memory access out of bounds" while loading the script (10 MB then), before the app starts |
 | Adobe Acrobat / Reader | not tested. Its JavaScript engine predates `async`/`await` and `??=`, which the Emscripten output uses; it would need the glue transpiled to ES5 |
 | macOS Preview, Apple Books, most mobile viewers | no PDF JavaScript: the page shows a static note saying to open it in Chrome |

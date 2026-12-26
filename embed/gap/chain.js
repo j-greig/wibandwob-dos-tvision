@@ -19,17 +19,24 @@ const NOBODY = '0x' + '0'.repeat(64);
 // eth_getLogs entries in the order they were heard, with the block's time in `time` (seconds), as events in the order they happened.
 // A block that was replaced takes its events with it: a log marked removed cancels its own block's copy, and a log with another block
 // hash puts out what was heard of that height before.
-export function events(logs) {
+// means: what one log says, {kind, token, ...}, or null when it is nothing this is about.
+export function moves(l) {
+  if (l.topics.length !== 4 || l.topics[0].toLowerCase() !== TRANSFER) return null;
+  const made = l.topics[1] === NOBODY, gone = l.topics[2] === NOBODY;
+  return made && gone ? null : { kind: gone ? 'gone' : made ? 'woke' : 'moved', token: BigInt(l.topics[3]).toString() };   // from nobody to nobody is nothing
+}
+export function events(logs, means = moves) {
   const blocks = new Map();
   for (const l of logs) {
-    if (!l.topics || l.topics.length !== 4 || l.topics[0].toLowerCase() !== TRANSFER) continue;
+    const e = l.topics && l.topics.length ? means(l) : null;
+    if (!e) continue;
     const block = Number(l.blockNumber), index = Number(l.logIndex), hash = l.blockHash || '';
     let b = blocks.get(block);
     if (l.removed) { if (b && b.hash === hash) b.logs.delete(index); continue; }
     if (!b || b.hash !== hash) blocks.set(block, b = { hash, logs: new Map() });
-    const made = l.topics[1] === NOBODY, gone = l.topics[2] === NOBODY, time = Number(l.time ?? l.blockTimestamp);
-    if (made && gone || !Number.isFinite(time)) continue;       // from nobody to nobody is nothing; a log with no time cannot be placed
-    b.logs.set(index, { kind: gone ? 'gone' : made ? 'woke' : 'moved', token: BigInt(l.topics[3]).toString(), time, block, index, tx: l.transactionHash });
+    const time = Number(l.time ?? l.blockTimestamp);
+    if (!Number.isFinite(time)) continue;                       // a log with no time cannot be placed
+    b.logs.set(index, { ...e, time, block, index, tx: l.transactionHash });
   }
   return [...blocks.values()].flatMap(b => [...b.logs.values()]).sort((a, b) => a.block - b.block || a.index - b.index);
 }
@@ -139,7 +146,7 @@ export const signs = (token, list, now) => new View(list, now).signs(token);
 // The contract's log from any public node, as events; `upto` on the list is the block it was read up to: {block, time, hash}.
 // It stops `depth` blocks before the newest, where a block is seldom replaced. past: an earlier answer to go on from, read again from
 // the start when the block it ended at has been replaced. A step the node refuses is halved; a busy node is asked again.
-export async function read(rpc, contract, from, { step = 5000, depth = 12, past = null, ask = fetch, wait = ms => new Promise(r => setTimeout(r, ms)), told = () => {} } = {}) {
+export async function read(rpc, contract, from, { step = 5000, depth = 12, past = null, topics = [TRANSFER], means = moves, ask = fetch, wait = ms => new Promise(r => setTimeout(r, ms)), told = () => {} } = {}) {
   let id = 0;
   const call = async (method, params) => {
     for (let n = 0; ; n++) {
@@ -162,7 +169,7 @@ export async function read(rpc, contract, from, { step = 5000, depth = 12, past 
   for (let a = past ? Math.max(from, past.upto.block + 1) : from; a <= at.block;) {
     const b = Math.min(at.block, a + step - 1);
     let got;
-    try { got = await call('eth_getLogs', [{ address: contract, topics: [TRANSFER], fromBlock: hex(a), toBlock: hex(b) }]); }
+    try { got = await call('eth_getLogs', [{ address: contract, topics, fromBlock: hex(a), toBlock: hex(b) }]); }
     catch (e) { if (!e.refused || b === a) throw e; step = Math.max(1, (b - a + 1) >> 1); continue; }
     for (const l of got) logs.push(l);                          // not push(...got): a long answer is too many arguments
     told(b, at.block);
@@ -173,5 +180,5 @@ export async function read(rpc, contract, from, { step = 5000, depth = 12, past 
     if (!l.blockTimestamp && !when.has(n)) when.set(n, (await block(n)).time);
     l.time = Number(l.blockTimestamp || when.get(n));
   }
-  return Object.assign([...past || [], ...events(logs)], { upto: at });
+  return Object.assign([...past || [], ...events(logs, means)], { upto: at });
 }

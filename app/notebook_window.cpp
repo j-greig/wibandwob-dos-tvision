@@ -14,6 +14,7 @@
 #include "resident_senses.h"
 #include "screen_text.h"
 #include "text_wrap.h"
+#include "core/words.h"
 
 #define Uses_TDeskTop
 #define Uses_TDrawBuffer
@@ -43,7 +44,7 @@ std::string get(const KV& kv, const char* k, const std::string& def = "") {
     auto it = kv.find(k);
     return it == kv.end() ? def : it->second;
 }
-std::string lower(std::string s) { for (auto& c : s) c = (char)std::tolower((unsigned char)c); return s; }
+using core::lower;
 bool isOwner(const std::string& s) {
     for (auto o : kOwners) if (s == o) return true;
     return false;

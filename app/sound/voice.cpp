@@ -2,6 +2,7 @@
 
 #include "synth.h"
 #include "../llm/base/command_pipe.h"
+#include "../llm/base/path_search.h"
 
 #include <algorithm>
 #include <cctype>
@@ -20,6 +21,10 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
 extern char** environ;
 
 namespace sound {
@@ -28,10 +33,78 @@ namespace voice {
 static std::mutex g_mu;
 static long g_renders = 0;
 
+#ifdef __EMSCRIPTEN__
+// The page's voice (tools/voice/small_voice.js, linked in as WWSmallVoice): from the file built into the page
+// when there is one, else read from Base the first time somebody speaks. A PDF has no WebAssembly and no voice.
+EM_JS(void, ww_voice_load, (), {
+    var V = Module.wwVoice = Module.wwVoice || { state: 0, why: '', from: '', at: 0 };
+    if (V.state || (V.at && Date.now() - V.at < 10000)) return;   // loading or ready, or it failed just now
+    if (typeof WWSmallVoice === 'undefined' || typeof WebAssembly === 'undefined') { V.why = 'this page has no voice'; return; }
+    V.state = 1;
+    V.at = Date.now();
+    var got;
+    try { got = FS.readFile('/voice/wibwob-voice.bin'); V.from = 'page'; } catch (e) { V.from = 'Base'; }
+    (got ? Promise.resolve(got) : WWSmallVoice.fromChain()).then(WWSmallVoice.start).then(
+        function (speak) { V.speak = speak; V.state = 2; V.why = ''; },
+        function (e) { V.state = 0; V.at = Date.now(); V.why = String(e && e.message || e); });
+});
+EM_JS(int, ww_voice_state, (), { return Module.wwVoice ? Module.wwVoice.state : 0; });
+EM_JS(char*, ww_voice_text, (int which), {
+    var V = Module.wwVoice || {}, s = (which ? V.from : V.why) || '', n = lengthBytesUTF8(s) + 1, p = _malloc(n);
+    stringToUTF8(s, p, n);
+    return p;
+});
+// Speaks into a malloc'd block of samples; their number goes to *count.
+EM_JS(int16_t*, ww_voice_speak, (const char* who, const char* words, int* count), {
+    var a = Module.wwVoice.speak(UTF8ToString(who), UTF8ToString(words)), p = _malloc(a.length * 2 + 2);
+    HEAP16.set(a, p >> 1);
+    HEAP32[count >> 2] = a.length;
+    return p;
+});
+static std::string pageText(int which) {
+    char* p = ww_voice_text(which);
+    std::string s = p;
+    std::free(p);
+    return s;
+}
+std::string sayPath() { return ""; }
+Ready ready() { const int s = ww_voice_state(); return s == 2 ? Ready::Yes : s == 1 ? Ready::Loading : Ready::No; }
+void prepare() { ww_voice_load(); }
+std::string engine() { return "small"; }
+std::string whyNot() {
+    const std::string why = pageText(0);
+    return ready() == Ready::Loading ? "the voice is on its way; ask again in a moment" : why.empty() ? "the voice is not loaded yet" : why;
+}
+#else
+// The small voice through node, for a machine without `say`; "" when it has no node or no voice file.
+static std::string smallSay() {
+    static const std::string path = [] {
+        const char* repo = std::getenv("WWDOS_REPO");
+        const char* file = std::getenv("WWDOS_VOICE_FILE");
+        for (const std::string& root : {std::string(repo ? repo : ""), std::string("."), std::string(WWDOS_SOURCE_DIR)}) {
+            if (root.empty()) continue;
+            const std::string say = root + "/tools/voice/small_say.mjs";
+            if (access(say.c_str(), X_OK) == 0 && !ww_find_on_path("node").empty() &&
+                ww_file_readable(file && *file ? std::string(file) : root + "/voice/wibwob-voice.bin")) return say;
+        }
+        return std::string();
+    }();
+    return path;
+}
 std::string sayPath() {
     if (const char* e = std::getenv("WWDOS_SAY")) if (*e) return e;
+    static const bool mac = access("/usr/bin/say", X_OK) == 0;
+    const char* want = std::getenv("WWDOS_VOICE");
+    if ((!mac || (want && std::string(want) == "small")) && !smallSay().empty()) return smallSay();
     return "/usr/bin/say";
 }
+Ready ready() { return access(sayPath().c_str(), X_OK) == 0 ? Ready::Yes : Ready::No; }
+void prepare() {}
+std::string engine() { return ready() == Ready::No ? "none" : sayPath() == smallSay() ? "small" : "say"; }
+std::string whyNot() {
+    return "this machine has no voice: it needs macOS say, or node and the small voice (node tools/voice/fetch_voice.mjs)";
+}
+#endif
 
 long renders() { std::lock_guard<std::mutex> lk(g_mu); return g_renders; }
 
@@ -47,6 +120,9 @@ bool validWord(const std::string& w) {
 
 // The voices 'say' has, read once ("say -v ?": one voice a line, its name before the locale).
 static const std::vector<std::string>& installed() {
+#ifdef __EMSCRIPTEN__
+    static const std::vector<std::string> names = {"Sandy (English (UK))", "Grandpa (English (UK))"};
+#else
     static std::vector<std::string> names = [] {
         std::vector<std::string> out;
         const std::string cmd = shell_quote(sayPath()) + " -v '?' 2>/dev/null";
@@ -67,6 +143,7 @@ static const std::vector<std::string>& installed() {
         }
         return out;
     }();
+#endif
     return names;
 }
 
@@ -90,6 +167,7 @@ Singer singer(const std::string& who0) {
     return s;
 }
 
+#ifndef __EMSCRIPTEN__
 static std::vector<int16_t> readWav(const std::string& path) {
     std::vector<int16_t> out;
     FILE* f = std::fopen(path.c_str(), "rb");
@@ -191,27 +269,35 @@ static bool wavComplete(const std::string& path) {
     return ok;
 }
 
-Pcm spoken(const std::string& who, const std::string& word, std::string* err) {
-    if (!validWord(word)) { if (err) *err = "a word is letters, ' - and spaces, at most 24"; return nullptr; }
-    const Singer s = singer(who);
-    const std::string key = s.voice + "|" + word;
-    static std::map<std::string, Pcm> cache;
-    {
-        std::lock_guard<std::mutex> lk(g_mu);
-        auto it = cache.find(key);
-        if (it != cache.end()) return it->second;
-    }
+#endif
+
+// What the voice says for words, silence trimmed; nullptr and why in err when it says nothing. keep leaves the
+// WAV in the cache for the next run of the app.
+static Pcm render(const std::string& who, const std::string& voiceName, const std::string& words, bool keep, std::string* err) {
+    std::vector<int16_t> pcm;
+#ifdef __EMSCRIPTEN__
+    (void)voiceName; (void)keep;
+    prepare();
+    if (ready() != Ready::Yes) { if (err) *err = whyNot(); return nullptr; }
+    int n = 0;
+    int16_t* p = ww_voice_speak(who == "wob" ? "wob" : "wib", words.c_str(), &n);
+    pcm.assign(p, p + n);
+    std::free(p);
+    { std::lock_guard<std::mutex> lk(g_mu); ++g_renders; }
+#else
+    (void)who;
     char name[40];
-    std::snprintf(name, sizeof(name), "/%016llx.wav", (unsigned long long)fnvStr(key + "|" + sayPath()));
+    std::snprintf(name, sizeof(name), "/%016llx.wav", (unsigned long long)fnvStr(voiceName + "|" + words + "|" + sayPath()));
     const std::string path = cacheDir() + name;
     struct stat st;
     if (::stat(path.c_str(), &st) != 0) {
         std::string e;
-        if (!runSay(s.voice, word, path, e)) { if (err) *err = e; return nullptr; }
+        if (!runSay(voiceName, words, path, e)) { if (err) *err = e; return nullptr; }
         // 'say' can return while the speech service is still writing the file (its header grows
         // with it): wait until the file is whole and has not grown for 100 ms (at most 3 s).
+        // The small voice renames a whole file into place.
         long long last = -1;
-        int still = 0;
+        int still = engine() == "small" ? 5 : 0;
         for (int i = 0; i < 150 && still < 5; ++i) {
             struct stat fs;
             const long long sz = ::stat(path.c_str(), &fs) == 0 ? (long long)fs.st_size : -1;
@@ -222,22 +308,53 @@ Pcm spoken(const std::string& who, const std::string& word, std::string* err) {
         std::lock_guard<std::mutex> lk(g_mu);
         ++g_renders;
     }
-    auto pcm = std::make_shared<std::vector<int16_t>>(readWav(path));
-    if (pcm->empty()) {
+    pcm = readWav(path);
+    if (!keep || pcm.empty()) ::unlink(path.c_str());
+#endif
+    if (pcm.empty()) {
         // Seen when the app runs under a tmux server started outside the login (GUI) session:
         // 'say' exits 0 having written only a header.
-        if (err) *err = "say wrote no speech for \"" + word + "\" (is the app outside the GUI session, under a detached tmux?)";
-        ::unlink(path.c_str());
+        if (err) *err = "say wrote no speech for \"" + words + "\" (is the app outside the GUI session, under a detached tmux?)";
         return nullptr;
     }
     // trim the silence 'say' leaves before and after the word
-    size_t a = 0, b = pcm->size();
-    while (a < b && std::abs((int)(*pcm)[a]) < 300) ++a;
-    while (b > a && std::abs((int)(*pcm)[b - 1]) < 300) --b;
-    auto trimmed = std::make_shared<std::vector<int16_t>>(pcm->begin() + (long)a, pcm->begin() + (long)b);
+    size_t a = 0, b = pcm.size();
+    while (a < b && std::abs((int)pcm[a]) < 300) ++a;
+    while (b > a && std::abs((int)pcm[b - 1]) < 300) --b;
+    return std::make_shared<std::vector<int16_t>>(pcm.begin() + (long)a, pcm.begin() + (long)b);
+}
+
+Pcm spoken(const std::string& who, const std::string& word, std::string* err) {
+    if (!validWord(word)) { if (err) *err = "a word is letters, ' - and spaces, at most 24"; return nullptr; }
+    const Singer s = singer(who);
+    const std::string key = s.voice + "|" + word;
+    static std::map<std::string, Pcm> cache;
+    {
+        std::lock_guard<std::mutex> lk(g_mu);
+        auto it = cache.find(key);
+        if (it != cache.end()) return it->second;
+    }
+    Pcm pcm = render(s.who, s.voice, word, true, err);
+    if (!pcm) return nullptr;
     std::lock_guard<std::mutex> lk(g_mu);
-    cache[key] = trimmed;
-    return trimmed;
+    cache[key] = pcm;
+    return pcm;
+}
+
+static const char* const kScramble = "Good News";
+
+bool canSpeak(const std::string& who) {
+    if (who == "wib" || who == "wob") return true;
+    const auto& have = installed();
+    return who == "scramble" && std::find(have.begin(), have.end(), kScramble) != have.end();
+}
+
+Pcm speech(const std::string& who, const std::string& words, std::string* err) {
+    // say reads a leading - as an option.
+    size_t from = 0;
+    while (from < words.size() && !std::isalnum((unsigned char)words[from])) ++from;
+    if (from == words.size()) { if (err) *err = "nothing to say"; return nullptr; }
+    return render(who, who == "scramble" ? kScramble : singer(who).voice, words.substr(from), false, err);
 }
 
 double pitchOf(const std::vector<int16_t>& pcm) {

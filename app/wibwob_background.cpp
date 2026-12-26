@@ -12,6 +12,8 @@
 
 #include "wibwob_background.h"
 
+#include <vector>
+
 // The numbers app_commands.h gives them
 static const ushort cmDeskPresetBase = 260;
 static const ushort cmDeskGallery = 271;   // 260..270 are the presets (ega_solid is 270)
@@ -108,8 +110,16 @@ void TWibWobBackground::handleEvent(TEvent& event)
     TBackground::handleEvent(event);
 }
 
+bool (*TWibWobBackground::floor)(int, TScreenCell*, int) = nullptr;
+
 void TWibWobBackground::draw()
 {
+    if (floor) {
+        std::vector<TScreenCell> row(size.x);
+        int y = 0;
+        for (; y < size.y && floor(y, row.data(), size.x); ++y) writeBuf(0, y, size.x, 1, row.data());
+        if (y == size.y) return;
+    }
     TDrawBuffer b;
     TColorAttr color;
     if (useRgb_) {

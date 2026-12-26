@@ -31,6 +31,8 @@
 
 #include "resident_input.h"
 #include "resident_senses.h"
+#include "core/words.h"
+#include "core/json_utils.h"
 
 #include <algorithm>
 #include <chrono>
@@ -136,30 +138,7 @@ std::set<TView*> g_owned;           // windows the resident opened
 
 // ---------------------------------------------------------------- helpers
 
-std::string jsonEscape(const std::string& s) {
-    std::string o;
-    o.reserve(s.size() + 8);
-    for (unsigned char c : s) {
-        switch (c) {
-            case '"': o += "\\\""; break;
-            case '\\': o += "\\\\"; break;
-            case '\n': o += "\\n"; break;
-            case '\r': o += "\\r"; break;
-            case '\t': o += "\\t"; break;
-            default:
-                if (c < 0x20) { char b[8]; std::snprintf(b, sizeof b, "\\u%04x", c); o += b; }
-                else o += (char)c;
-        }
-    }
-    return o;
-}
-
-std::string q(const std::string& s) { return "\"" + jsonEscape(s) + "\""; }
-
-std::string lower(std::string s) {
-    for (auto& c : s) c = (char)std::tolower((unsigned char)c);
-    return s;
-}
+using core::lower;
 
 // Label as shown, without the hot-key tildes.
 std::string plainLabel(const char* s) {
@@ -1040,17 +1019,17 @@ std::string cmdStatus(const KV& kv) {
     std::ostringstream os;
     os << "{\"queued\":" << g_queue.size() << ",\"delivered\":" << g_delivered << ",\"refused\":" << g_refused
        << ",\"next_seq\":" << g_nextSeq
-       << ",\"waiting\":" << q(g_waitOnButton && g_personButtons ? "person mouse button down" : "")
+       << ",\"waiting\":" << json_quote(g_waitOnButton && g_personButtons ? "person mouse button down" : "")
        << ",\"resident_button_down\":" << (g_resDown ? "true" : "false")
-       << ",\"person\":{\"window\":" << q(alive(g_personWindow) ? nameOf(g_personWindow) : "")
+       << ",\"person\":{\"window\":" << json_quote(alive(g_personWindow) ? nameOf(g_personWindow) : "")
        << ",\"buttons\":" << (int)g_personButtons
        << ",\"idle_ms\":" << (g_personEver ? msSince(g_personLast) : -1)
-       << ",\"focus\":" << q(nameOf(personKeyTarget())) << "}"
+       << ",\"focus\":" << json_quote(nameOf(personKeyTarget())) << "}"
        << ",\"share_ms\":" << g_shareMs << ",\"owned\":[";
     bool first = true;
     for (auto it = g_owned.begin(); it != g_owned.end();) {
         if (!alive(*it)) { it = g_owned.erase(it); continue; }
-        os << (first ? "" : ",") << q(nameOf(*it));
+        os << (first ? "" : ",") << json_quote(nameOf(*it));
         first = false;
         ++it;
     }
@@ -1061,8 +1040,8 @@ std::string cmdStatus(const KV& kv) {
         if (e.seq <= since && e.seq != 0) continue;
         if (since && e.seq == 0) continue;
         if (++n > limit) break;
-        os << (first ? "" : ",") << "{\"seq\":" << e.seq << ",\"what\":" << q(e.what)
-           << ",\"target\":" << q(e.target) << ",\"result\":" << q(e.result) << "}";
+        os << (first ? "" : ",") << "{\"seq\":" << e.seq << ",\"what\":" << json_quote(e.what)
+           << ",\"target\":" << json_quote(e.target) << ",\"result\":" << json_quote(e.result) << "}";
         first = false;
     }
     os << "]}";
@@ -1116,15 +1095,15 @@ std::string menuItemsJson(TMenu* menu, int depth) {
     bool first = true;
     for (TMenuItem* it = menu ? menu->items : nullptr; it; it = it->next) {
         if (!it->name) continue;   // separator
-        os << (first ? "" : ",") << "{\"name\":" << q(plainLabel(it->name));
+        os << (first ? "" : ",") << "{\"name\":" << json_quote(plainLabel(it->name));
         if (const char* t = std::strchr(it->name, '~'))   // the hotkey letter: the character after the first ~
-            if (t[1] && t[1] != '~') os << ",\"hotkey\":" << q(std::string(1, (char)std::tolower((unsigned char)t[1])));
+            if (t[1] && t[1] != '~') os << ",\"hotkey\":" << json_quote(std::string(1, (char)std::tolower((unsigned char)t[1])));
         if (it->command == 0) {
             os << ",\"items\":" << (depth < 6 && it->subMenu ? menuItemsJson(it->subMenu, depth + 1) : "[]");
         } else {
             bool en = !it->disabled && TView::commandEnabled(it->command);
             os << ",\"command\":" << it->command << ",\"enabled\":" << (en ? "true" : "false");
-            if (it->param) os << ",\"key\":" << q(it->param);
+            if (it->param) os << ",\"key\":" << json_quote(it->param);
         }
         os << "}";
         first = false;
@@ -1140,7 +1119,7 @@ std::string describe(TView* v) {
         TMenu* menu = mv->*PeekMenuView::menu_();
         TMenuItem* cur = mv->*PeekMenuView::current_();
         os << "{\"kind\":\"menu\",\"items\":" << menuItemsJson(menu, 5)
-           << ",\"current\":" << q(cur && cur->name ? plainLabel(cur->name) : "")
+           << ",\"current\":" << json_quote(cur && cur->name ? plainLabel(cur->name) : "")
            << ",\"accept\":{\"how\":\"resident_menu choose=<name>\",\"key\":\"Enter\"}"
            << ",\"cancel\":{\"key\":\"Esc\"}}";
         return os.str();
@@ -1148,9 +1127,9 @@ std::string describe(TView* v) {
     auto* g = dynamic_cast<TGroup*>(v);
     auto* w = dynamic_cast<TWindow*>(v);
     const char* kind = dynamic_cast<TDialog*>(v) ? "dialog" : w ? "window" : "view";
-    os << "{\"kind\":\"" << kind << "\",\"id\":" << q(idOf(v))
-       << ",\"title\":" << q(w && w->title ? w->title : "")
-       << ",\"owner\":" << q(ownerOf(v))
+    os << "{\"kind\":\"" << kind << "\",\"id\":" << json_quote(idOf(v))
+       << ",\"title\":" << json_quote(w && w->title ? w->title : "")
+       << ",\"owner\":" << json_quote(ownerOf(v))
        << ",\"modal\":" << ((v->state & sfModal) ? "true" : "false");
     if (!g) { os << "}"; return os.str(); }
     auto labels = labelsOf(g);
@@ -1166,24 +1145,24 @@ std::string describe(TView* v) {
             bool def = b->*PeekButton::amDefault_();
             en = en && TView::commandEnabled(cmd);
             std::string t = plainLabel(b->title);
-            cs << "{\"kind\":\"button\",\"label\":" << q(t) << ",\"command\":" << cmd
+            cs << "{\"kind\":\"button\",\"label\":" << json_quote(t) << ",\"command\":" << cmd
                << ",\"default\":" << (def ? "true" : "false");
             if (accept.empty() && (def || cmd == cmOK || cmd == cmYes)) accept = t;
             if (cancel.empty() && (cmd == cmCancel || cmd == cmNo)) cancel = t;
         } else if (auto* cl = dynamic_cast<TCluster*>(c)) {
             const char* k = dynamic_cast<TRadioButtons*>(c) ? "radio" : dynamic_cast<TCheckBoxes*>(c) ? "checkboxes" : "cluster";
-            cs << "{\"kind\":\"" << k << "\",\"label\":" << q(label) << ",\"items\":[";
+            cs << "{\"kind\":\"" << k << "\",\"label\":" << json_quote(label) << ",\"items\":[";
             auto items = clusterItems(cl);
             for (size_t i = 0; i < items.size(); ++i)
-                cs << (i ? "," : "") << "{\"label\":" << q(items[i]) << ",\"on\":" << (cl->mark((int)i) ? "true" : "false") << "}";
+                cs << (i ? "," : "") << "{\"label\":" << json_quote(items[i]) << ",\"on\":" << (cl->mark((int)i) ? "true" : "false") << "}";
             cs << "]";
         } else if (auto* in = dynamic_cast<TInputLine*>(c)) {
-            cs << "{\"kind\":\"input\",\"label\":" << q(label) << ",\"value\":" << q(in->data ? in->data : "");
+            cs << "{\"kind\":\"input\",\"label\":" << json_quote(label) << ",\"value\":" << json_quote(in->data ? in->data : "");
         } else if (auto* lv = dynamic_cast<TListViewer*>(c)) {
-            cs << "{\"kind\":\"list\",\"label\":" << q(label) << ",\"count\":" << lv->range
+            cs << "{\"kind\":\"list\",\"label\":" << json_quote(label) << ",\"count\":" << lv->range
                << ",\"focused\":" << lv->focused << ",\"items\":[";
             int n = std::min<int>(lv->range, 50);
-            for (int i = 0; i < n; ++i) cs << (i ? "," : "") << q(listItemText(lv, i));
+            for (int i = 0; i < n; ++i) cs << (i ? "," : "") << json_quote(listItemText(lv, i));
             cs << "]";
         } else if (dynamic_cast<TLabel*>(c) || dynamic_cast<TFrame*>(c) || dynamic_cast<TScrollBar*>(c) ||
                    dynamic_cast<THistory*>(c)) {
@@ -1191,18 +1170,18 @@ std::string describe(TView* v) {
         } else if (auto* st = dynamic_cast<TStaticText*>(c)) {
             char buf[256] = {0};
             st->getText(buf);
-            cs << "{\"kind\":\"text\",\"text\":" << q(buf);
+            cs << "{\"kind\":\"text\",\"text\":" << json_quote(buf);
         } else {
-            cs << "{\"kind\":\"view\",\"class\":" << q(typeid(*c).name());
+            cs << "{\"kind\":\"view\",\"class\":" << json_quote(typeid(*c).name());
         }
         cs << ",\"enabled\":" << (en ? "true" : "false") << "}";
         os << (first ? "" : ",") << cs.str();
         first = false;
     }
     os << "]";
-    if (!accept.empty()) os << ",\"accept\":{\"press\":" << q(accept) << ",\"key\":\"Enter\"}";
+    if (!accept.empty()) os << ",\"accept\":{\"press\":" << json_quote(accept) << ",\"key\":\"Enter\"}";
     if (!cancel.empty() || dynamic_cast<TDialog*>(v))
-        os << ",\"cancel\":{" << (cancel.empty() ? "" : "\"press\":" + q(cancel) + ",") << "\"key\":\"Esc\"}";
+        os << ",\"cancel\":{" << (cancel.empty() ? "" : "\"press\":" + json_quote(cancel) + ",") << "\"key\":\"Esc\"}";
     os << "}";
     return os.str();
 }
@@ -1296,7 +1275,7 @@ std::string cmdFront(const KV&) {
     std::ostringstream os;
     os << "{\"modal\":" << (TheTopView ? "true" : "false")
        << ",\"menu_open\":" << (dynamic_cast<TMenuView*>(TheTopView) ? "true" : "false")
-       << ",\"focused\":" << q(d && d->current ? nameOf(d->current) : "")
+       << ",\"focused\":" << json_quote(d && d->current ? nameOf(d->current) : "")
        << ",\"front\":" << describe(front) << ",\"dialogs\":[";
     bool first = true;
     if (d && d->first()) {

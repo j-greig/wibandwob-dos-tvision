@@ -266,7 +266,6 @@ const char* setAge(TWindow* w, const std::string& id) {
     return nullptr;
 }
 
-bool isCommand(const std::string& n) { return n == "when_state" || n == "when_turn" || n == "when_leave" || n == "when_put" || n == "when_clear"; }
 
 std::string command(const std::string& name, const std::map<std::string, std::string>& kv) {
     auto has = [&](const char* k) { auto i = kv.find(k); return i != kv.end() && !i->second.empty(); };

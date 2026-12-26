@@ -84,6 +84,8 @@ public:
     void saveWorkspaceAs();
     void manageWorkspaces();
     std::string loadWorkspaceFromFile(const std::string& path);   // "" or why it did not open; asks and shows nothing
+    // The same from the text of a workspace. ids gets, for each window that opened, its id in the text and its id now.
+    std::string loadWorkspaceText(const std::string& data, std::map<std::string, std::string>* ids = nullptr);
     bool openWorkspaceFile(const std::string& path);              // for a person: a dialog says why not
     bool saveWorkspacePath(const std::string& path);
     std::string buildWorkspaceJson();

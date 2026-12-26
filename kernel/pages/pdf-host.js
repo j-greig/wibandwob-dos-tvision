@@ -52,6 +52,14 @@ var wwG = (typeof globalThis === 'object') ? globalThis : this;
   if (typeof G.crypto !== 'object' || !G.crypto) {
     G.crypto = { getRandomValues: function (a) { for (var i = 0; i < a.length; i++) a[i] = (Math.random() * 256) | 0; return a; } };
   }
+  // -sENVIRONMENT=shell output gets random bytes by running `head -cN /dev/urandom | base64` through d8's
+  // os.system. Without this the first use of std::random_device throws inside a promise and the desk stops.
+  if (typeof G.os !== 'object') G.os = { system: function (sh, args) {
+    var n = +/head -c(\d+)/.exec(args[1])[1], abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/', s = '';
+    for (var i = Math.floor(n / 3) * 4 + (n % 3 ? n % 3 + 1 : 0); i > 0; i--) s += abc.charAt(Math.random() * 64);
+    while (s.length % 4) s += '=';
+    return s;
+  } };
   // The WebAudio stream is turned off (WWDOS_SOUND_OUT=off); this only keeps a stray reference harmless.
   if (typeof G.window !== 'object') G.window = { addEventListener: function () {} };
 })(wwG);

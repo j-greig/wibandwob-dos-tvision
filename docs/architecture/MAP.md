@@ -21,6 +21,14 @@ part works.
 | text figures walking over the desk | `app/desk_sprites.cpp` |
 | Scramble asleep on the warm window; weather; undo; what moved while you were away; the layout check | `app/warm_spot.cpp`, `app/desk_weather.cpp`, `app/desk_undo.cpp`, `app/came_back.cpp`, `app/layout_check.cpp` |
 | Things that cross between windows, desks and pages; shared values; Scramble's one place among desks | `app/crossing.cpp`, `embed/gap/`, `tools/gap/hub.mjs`, `docs/crossings.md` |
+| a sentence that the desk does; the model and its language | `app/ask.cpp`, `app/nano/`, `docs/ask.md` |
+| finding anything, one box; tidying | `app/finder.cpp`, `app/finder_window.cpp`, `docs/find.md` |
+| apps made from a sentence, and what they may do | `app/desk_app*.cpp`, `docs/desk-apps.md` |
+| tapes: recording a desk, watching it, going on from there | `app/tape.cpp`, `app/tape_window.cpp`, `docs/tape.md` |
+| jobs done at night, and the changelog | `app/night_shift.cpp`, `docs/night-shift.md` |
+| what happens outside: clocks, tapes, chains | `app/outside.cpp`, `embed/gap/sources.js`, `tools/gap/source.mjs`, `docs/sources.md` |
+| the house of twelve rooms and its contract | `app/house_life.cpp`, `app/house.cpp`, `contracts/`, `docs/house.md` |
+| which command needs which leave | `app/command_scope.cpp`, `tools/api_server/visitors.py`, `docs/agent-api.md` |
 | The message board, for agents and people | `app/board.cpp`, `tools/board.py`, `tools/api_server/board.py`, `docs/board.md` |
 | a drawing left for the next person, the residents' notebooks | `app/leave_window.cpp`, `app/notebook_window.cpp` |
 | paint, Micropolis | `app/paint/`, `app/micropolis/` |
@@ -36,6 +44,11 @@ One window is usually one `app/*_view.cpp`.
 | commands, a window type, menu items, a tick | `app/desk_feature.h` | one `.cpp`, no edit to the app or the registries |
 | a moving picture | `app/art_view.h` | one `.cpp`, one line in `app/art_windows.h` |
 | any window class | `app/describe.h` | it says what it is, or `tools/describe_audit.py` fails |
+| a file of the desk's own, under `WWDOS_HOME` | `app/shelf.h` | named by a slug, written whole or not at all |
+| a call to a larger model | `app/mind.h` | asked, then looked at from a tick; there are rules for when there is none |
+| a line to type in | `app/line_edit.h` | |
+| words and JSON | `app/core/` | `core::lower`, `json_quote`; no copies |
+| something from outside | a function in `embed/gap/sources.js` | it answers with the events since it was last asked |
 | any file | `app/sources.cmake` | once; name a browser stand-in when it needs a PTY or tvterm |
 
 A command line takes one path whether it comes from the socket, HTTP, MCP or a resident: `ApiIpcServer`'s

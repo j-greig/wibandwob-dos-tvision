@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A page to open on a phone: kernel/pages/<name>-page.html in front of the built desktop.
 
-usage: make_page.py wild|when [dist-web/wwdos-webgl.html] [dist-web/<name>.html]      run kernel/build-web.sh first
+usage: make_page.py wild|when|sun|carry|dive|still [dist-web/wwdos-webgl.html] [dist-web/<name>.html]      run kernel/build-web.sh first
 """
 import pathlib, re, sys
 

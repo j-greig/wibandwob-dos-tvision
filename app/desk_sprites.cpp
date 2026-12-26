@@ -95,6 +95,7 @@ struct Sprite {
     int fg = 7, bg = -1, air = 0;
     std::vector<std::string> ink, paper; // a hex digit for each cell, over fg and bg; any other character is none
     bool shown = true;
+    bool solid = false;                  // spaces are drawn, not see-through
 };
 
 std::vector<Sprite> g_sprites;           // draw order: later sprites are in front
@@ -189,6 +190,9 @@ static const TColorRGB* termPalette() {
 }  // namespace
 
 void readTermPalette() {
+#ifdef __EMSCRIPTEN__
+    return;   // no terminal to ask; the question would land in the page's console
+#endif
     if (std::getenv("WWDOS_TERM_PALETTE")) return;
     int fd = ::open("/dev/tty", O_RDWR | O_NOCTTY);
     if (fd < 0) return;
@@ -305,7 +309,7 @@ std::vector<Cell> wanted(Clock::time_point now) {
         for (size_t r = 0; r < f.size(); ++r)
             for (size_t c = 0; c < f[r].size(); ++c) {
                 const int bg = digit(s.paper, r, c, s.bg);
-                if (f[r][c] == " " && (s.paper.empty() || bg < 0)) continue;
+                if (f[r][c] == " " && !s.solid && (s.paper.empty() || bg < 0)) continue;
                 TPoint p; p.x = bx + (int)c; p.y = by + (int)r;
                 if (p.x < 0 || p.y < 0 || p.x >= desk->size.x || p.y >= desk->size.y) continue;
                 bool show = s.air >= 2 || (!s.win && s.air >= 1);
@@ -495,6 +499,7 @@ std::string command(const std::string& name, const std::map<std::string, std::st
     if (has("paper")) s->paper = lines(str("paper"));
     if (has("bg")) s->bg = (int)num("bg", -1);
     if (has("air")) s->air = (int)num("air", 0);
+    if (has("solid")) s->solid = num("solid", 0) != 0;
     if (has("show")) s->shown = num("show", 1) != 0;
     bool rebound = false;
     if (has("win")) {

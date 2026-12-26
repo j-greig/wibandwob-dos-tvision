@@ -70,9 +70,16 @@ void updateAct(uint64_t rseq, const std::string& result);
 // Who opened a window ("" when not known).
 std::string ownerName(TView* v);
 
+// The next command line runs as who, whatever it says itself: for the app's own callers, never for what came in.
+void ipcAs(const Who& who);
+
 // IPC: every command runs as the caller it names (actor=, source=).
 void ipcBegin(const std::string& cmd, const KV& kv);
 void ipcEnd(const std::string& cmd, const KV& kv, const std::string& resp);
+// Told every command that came in by a line and changes something, with who ran it and what it answered (the tape).
+using CommandHeard = void (*)(const std::string& name, const KV& kv, const Who& who, const std::string& resp);
+void onCommandRan(CommandHeard f);
+void commandRan(const std::string& name, const KV& kv, const Who& who, const std::string& resp);
 
 // The visible hand: false while the actor's pointer is still moving to (x, y) in
 // screen cells; the act waits until it is there.

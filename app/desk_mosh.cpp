@@ -21,6 +21,7 @@
 #include "sound/ears.h"
 #include "sound/sound_host.h"
 #include "sound/stream.h"
+#include "core/json_utils.h"
 
 #include <algorithm>
 #include <chrono>
@@ -1296,11 +1297,6 @@ Hit internalHit(int pos, int bar) {
 
 double stepMs() { return g_set.tempo > 0 ? 60000.0 / g_set.tempo / 4.0 : 0; }
 
-std::string q(const std::string& s) {
-    std::string o = "\"";
-    for (char c : s) { if (c == '"' || c == '\\') o += '\\'; o += c; }
-    return o + "\"";
-}
 std::string str(const KV& kv, const char* k, const std::string& d = "") {
     auto it = kv.find(k);
     return it == kv.end() ? d : it->second;
@@ -1353,19 +1349,19 @@ void turnOff(const char* how) {
 
 std::string statusJson() {
     std::ostringstream o;
-    o << "{\"on\":" << (g_on ? "true" : "false") << ",\"way\":" << q(kWayNames[g_set.way])
-      << ",\"showing\":" << q(g_on ? kWayNames[B.active] : "") << ",\"amount\":" << g_set.amount
+    o << "{\"on\":" << (g_on ? "true" : "false") << ",\"way\":" << json_quote(kWayNames[g_set.way])
+      << ",\"showing\":" << json_quote(g_on ? kWayNames[B.active] : "") << ",\"amount\":" << g_set.amount
       << ",\"tempo\":" << g_set.tempo << ",\"seed\":" << g_set.seed << ",\"count\":" << g_set.count
-      << ",\"scope\":" << q(g_set.scope.empty() ? "desktop" : g_set.scope) << ",\"shards\":" << g_pool.size()
+      << ",\"scope\":" << json_quote(g_set.scope.empty() ? "desktop" : g_set.scope) << ",\"shards\":" << g_pool.size()
       << ",\"held\":" << g_held.size() << ",\"screen\":" << (g_screenOn ? "true" : "false")
-      << ",\"score\":" << q(g_scoreOn ? g_score.name : "") << ",\"score_part\":" << (g_scoreOn ? g_scorePart : -1)
+      << ",\"score\":" << json_quote(g_scoreOn ? g_score.name : "") << ",\"score_part\":" << (g_scoreOn ? g_scorePart : -1)
       << ",\"score_bars\":" << (g_scoreOn ? g_score.total : 0) << ",\"flying\":" << g_flights.size() << ",\"frozen\":" << (g_frozen ? "true" : "false")
       << ",\"recording\":" << (g_recording ? "true" : "false") << ",\"playing\":" << (g_playing ? "true" : "false")
-      << ",\"lag\":" << (int)(g_lag * 100) / 100.0 << ",\"lag_map\":" << q(kLagModes[g_lagMode])
+      << ",\"lag\":" << (int)(g_lag * 100) / 100.0 << ",\"lag_map\":" << json_quote(kLagModes[g_lagMode])
       << ",\"ring_frames\":" << g_ring.size() << ",\"ring_bytes\":" << ringBytes()
       << ",\"cast_frames\":" << g_cast.frames << ",\"caret\":[" << g_caret.x << "," << g_caret.y << "]" << ",\"step\":" << g_step << ",\"bar\":" << B.bar
-      << ",\"clock\":" << q(Clock::now() - g_last808 < std::chrono::seconds(1) ? "tr808" : g_set.tempo > 0 ? "internal" : "manual")
-      << ",\"opened\":" << g_opened << ",\"closed\":" << g_closed << ",\"by\":" << q(g_by)
+      << ",\"clock\":" << json_quote(Clock::now() - g_last808 < std::chrono::seconds(1) ? "tr808" : g_set.tempo > 0 ? "internal" : "manual")
+      << ",\"opened\":" << g_opened << ",\"closed\":" << g_closed << ",\"by\":" << json_quote(g_by)
       << ",\"step_ms\":" << (int)(g_stepMs * 10) / 10.0 << ",\"step_ms_avg\":" << (int)(g_stepMsAvg * 10) / 10.0
       << ",\"loop_ms_avg\":" << (int)(g_loopMsAvg * 10) / 10.0 << "}";
     return o.str();
@@ -1593,7 +1589,7 @@ uint64_t closedTotal() { return g_closed; }
 
 std::string summaryJson() {
     std::ostringstream o;
-    o << "{\"on\":" << (g_on || g_screenOn ? "true" : "false") << ",\"way\":" << q(g_on || g_screenOn ? kWayNames[B.active] : "")
+    o << "{\"on\":" << (g_on || g_screenOn ? "true" : "false") << ",\"way\":" << json_quote(g_on || g_screenOn ? kWayNames[B.active] : "")
       << ",\"screen\":" << (g_screenOn ? "true" : "false") << ",\"shards\":" << (g_pool.size() + g_held.size()) << ",\"step\":" << g_step << ",\"opened\":" << g_opened
       << ",\"closed\":" << g_closed << "}";
     return o.str();

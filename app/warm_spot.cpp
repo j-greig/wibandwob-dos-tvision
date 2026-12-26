@@ -30,6 +30,7 @@
 #include "sound/sound_host.h"
 #include "sound/tune.h"
 #include "warm_spot.h"
+#include "core/json_utils.h"
 
 #include <algorithm>
 #include <cmath>
@@ -572,7 +573,6 @@ void live(TWwdosApp& app) {
 
 // ---------------------------------------------------------------- commands
 
-std::string q(const std::string& s) { return "\"" + sound::jsonEscape(s) + "\""; }
 std::string one(double v) {
     char b[32];
     std::snprintf(b, sizeof b, "%.1f", v);
@@ -597,7 +597,7 @@ std::string whereSheIs(TWwdosApp& app) {
 std::string ratesJson() {
     std::ostringstream o;
     o << "{";
-    for (const auto& r : g_rates) o << (&r == g_rates ? "" : ",") << q(r.name) << ":" << r.value;
+    for (const auto& r : g_rates) o << (&r == g_rates ? "" : ",") << json_quote(r.name) << ":" << r.value;
     o << "}";
     return o.str();
 }
@@ -611,17 +611,17 @@ std::string stateJson(TWwdosApp& app) {
     });
     std::ostringstream o;
     o << "{\"ok\":true,\"standing\":\"data\",\"on\":" << (g_on ? "true" : "false") << ",\"says\":"
-      << q((g_spot.empty() ? std::string("nothing is warm") : named(app, g_spot) + " is the warm spot") + ". " + whereSheIs(app) + ".")
-      << ",\"warm\":" << q(g_spot) << ",\"warm_for_s\":" << one(g_spot.empty() ? 0 : now - g_spotSince) << ",\"windows\":[";
+      << json_quote((g_spot.empty() ? std::string("nothing is warm") : named(app, g_spot) + " is the warm spot") + ". " + whereSheIs(app) + ".")
+      << ",\"warm\":" << json_quote(g_spot) << ",\"warm_for_s\":" << one(g_spot.empty() ? 0 : now - g_spotSince) << ",\"windows\":[";
     for (size_t i = 0; i < by.size(); ++i) {
         const Warmth& h = g_heat[by[i].second];
-        o << (i ? "," : "") << "{\"id\":" << q(by[i].second) << ",\"title\":" << q(title(ww::deskFind(app, by[i].second)))
-          << ",\"warmth\":" << one(by[i].first) << ",\"used_s_ago\":" << one(now - h.at) << ",\"by\":" << q(h.by) << "}";
+        o << (i ? "," : "") << "{\"id\":" << json_quote(by[i].second) << ",\"title\":" << json_quote(title(ww::deskFind(app, by[i].second)))
+          << ",\"warmth\":" << one(by[i].first) << ",\"used_s_ago\":" << one(now - h.at) << ",\"by\":" << json_quote(h.by) << "}";
     }
     const bool here = g_cat.doing != Away && g_cat.doing != InHerWindow;
-    o << "],\"scramble\":{\"doing\":" << q(kDoing[g_cat.doing]) << ",\"for_s\":" << one(now - g_cat.since)
-      << ",\"on\":" << q(g_cat.on) << ",\"perch\":" << q(here && g_cat.to.empty() ? g_cat.perch : "") << ",\"to\":" << q(g_cat.to)
-      << ",\"called_to\":" << q(g_cat.called) << ",\"called_by\":" << q(g_cat.called.empty() ? "" : g_cat.calledBy);
+    o << "],\"scramble\":{\"doing\":" << json_quote(kDoing[g_cat.doing]) << ",\"for_s\":" << one(now - g_cat.since)
+      << ",\"on\":" << json_quote(g_cat.on) << ",\"perch\":" << json_quote(here && g_cat.to.empty() ? g_cat.perch : "") << ",\"to\":" << json_quote(g_cat.to)
+      << ",\"called_to\":" << json_quote(g_cat.called) << ",\"called_by\":" << json_quote(g_cat.called.empty() ? "" : g_cat.calledBy);
     if (here) o << ",\"x\":" << g_cat.x - api_pan_x() << ",\"y\":" << g_cat.feet - api_pan_y();
     o << ",\"steps\":" << g_cat.steps << "},\"tune\":{\"track\":\"scramble-theme\",\"on\":" << (g_tuneOn ? "true" : "false")
       << ",\"played\":" << g_tunes << ",\"playing\":" << (sound::tunePlaying() ? "true" : "false") << "},\"rates\":" << ratesJson() << "}";
@@ -644,8 +644,8 @@ std::string call(TWwdosApp& app, const KV& kv) {
     g_cat.called = id;
     g_cat.calledBy = who.actor;
     g_cat.calledAt = nowS();
-    return "{\"ok\":true,\"id\":" + q(id) + ",\"says\":" +
-           q(g_cat.on == id ? "she is already there" : "she heard. she will come in her own time") + "}";
+    return "{\"ok\":true,\"id\":" + json_quote(id) + ",\"says\":" +
+           json_quote(g_cat.on == id ? "she is already there" : "she heard. she will come in her own time") + "}";
 }
 
 std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* handled) {
@@ -667,7 +667,7 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
         if (by.empty() || *end || !(d >= -100 && d <= 100)) return "err by is -100 to 100";
         warm(id, d, resident::currentWho().actor);
         findSpot(app);
-        return "{\"ok\":true,\"id\":" + q(id) + ",\"warmth\":" + one(heatOf(id)) + ",\"warm\":" + q(g_spot) + "}";
+        return "{\"ok\":true,\"id\":" + json_quote(id) + ",\"warmth\":" + one(heatOf(id)) + ",\"warm\":" + json_quote(g_spot) + "}";
     }
     if (name == "scramble_call") return call(app, kv);
     if (name == "scramble_home") {

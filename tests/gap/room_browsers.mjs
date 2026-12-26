@@ -1,4 +1,4 @@
-// The room with a real server and real browsers: partykit dev, four visitors with a desk each, a seed sent by name along the
+// The room with a real server and real browsers: wrangler dev, four visitors with a desk each, a seed sent by name along the
 // row, cursors, one browser closed in mid-crossing, the server killed and started again.
 // usage: npm ci --prefix partykit; node tests/gap/room_browsers.mjs [DIR for screenshots]        about 60 s
 // Needs playwright and its chromium. ROOM_PORT picks the server's port. It stops what it started, by pid.
@@ -28,7 +28,7 @@ const answers = port => new Promise(r => { const s = connect(port, '127.0.0.1', 
 const port = +process.env.ROOM_PORT || await free(), store = mkdtempSync(join(tmpdir(), 'gaproom-'));
 let party = null, said = '';
 async function up() {
-  party = spawn(join(REPO, 'partykit/node_modules/.bin/partykit'), ['dev', '--port', String(port), '--persist', store, '--no-hotkeys'], { cwd: join(REPO, 'partykit'), detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, CI: '1' } });
+  party = spawn(join(REPO, 'partykit/node_modules/.bin/wrangler'), ['dev', '--ip', '127.0.0.1', '--port', String(port), '--persist-to', store, '--inspector-port', '0', '--show-interactive-dev-session=false'], { cwd: join(REPO, 'partykit'), detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' } });
   party.on('error', e => { said += e.message; });
   for (const out of [party.stdout, party.stderr]) out.on('data', d => { said = (said + d).slice(-4000); });
   for (const end = Date.now() + 20000; Date.now() < end; await sleep(200)) if (await answers(port)) return true;
@@ -51,7 +51,7 @@ await new Promise(r => site.listen(0, '127.0.0.1', r));
 
 let browser;
 try {
-  check(await up(), `partykit dev answers on ${port}`);
+  check(await up(), `wrangler dev answers on ${port}`);
   browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
   const url = `http://127.0.0.1:${site.address().port}/embed/gap.html?desks=1&room=ws://127.0.0.1:${port}/parties/gap/test`;
   const errors = [];
@@ -76,7 +76,9 @@ try {
   await a.page.mouse.move(300, 200); await a.page.mouse.move(403, 333);
   const seen = await until('a cursor is seen by the others, by its made-up name', async () => (await b.cursors()).find(t => t.includes('▲ ' + a.name)));
   const [x, y] = /translate\((\d+)px, (\d+)px\)/.exec(seen || 'translate(1px, 1px)').slice(1).map(Number);
-  check(x % 8 === 0 && y % 16 === 0 && Math.abs(x - 403) <= 8, `it stands on a cell (${x}, ${y})`);
+  // Over a's own desk, which on b's page is somewhere else: the hand is over that desk there.
+  const box = await b.page.evaluate(name => { const h = document.querySelector('#gap').getBoundingClientRect(), d = [...document.querySelectorAll('.desk')].find(o => o.querySelector('h2').textContent.includes(name)).getBoundingClientRect(); return [d.left - h.left, d.right - h.left, d.top - h.top, d.bottom - h.top]; }, a.name);
+  check(x % 8 === 0 && y % 16 === 0 && x >= box[0] - 80 && x <= box[1] && y >= box[2] - 16 && y <= box[3] + 16, `it stands on a cell of the same desk (${x}, ${y} in ${box.map(Math.round)})`);
   const own = await a.cursors();
   check(!own.some(t => t.includes(a.name)), `nobody is shown their own ${own}`);
   await until('with reduced motion it is shown where it came to rest', async () => (await d.cursors()).length === 1, 4000);

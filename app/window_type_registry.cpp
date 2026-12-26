@@ -2,6 +2,8 @@
 // Keeps api_ipc.cpp free of per-type knowledge: adding a new type only requires
 // a new entry in the k_specs table below.
 
+#include "dive.h"
+#include "still.h"
 #include "when_window.h"
 #include "window_type_registry.h"
 #include "app_api.h"
@@ -202,6 +204,8 @@ static const WindowTypeSpec k_specs[] = {
     { "monster_portal", nullptr, nullptr, createGenerativeMonsterPortalWindow, 96, 30 },
     { "hill", spawn_hill, nullptr, createHillWindow, 80, 48 },
     { "when", spawn_when, nullptr, createWhenWindow, 44, 26 },
+    { "room", nullptr, dive::isRoom, dive::createRoom, 58, 26 },
+    { "bus", nullptr, still::isBus, still::createBus, 46, 32 },
     { "paint", spawns<api_spawn_paint>, isA<TPaintWindow> },
     { "micropolis_ascii", nullptr, holds<TMicropolisAsciiView>, createMicropolisAsciiWindow, 110, 34 },
     { "terminal", spawns<api_spawn_terminal>, isA<TWibWobTerminalWindow> },

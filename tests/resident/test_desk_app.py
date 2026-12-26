@@ -1,0 +1,205 @@
+#!/usr/bin/env python3
+"""Desk apps (docs/desk-apps.md): the language, an app from a sentence, what an app may do, and what it keeps.
+
+    WWDOS_BIN=build/app/wwdos python3 tests/resident/test_desk_app.py [language window sentences may mind]
+
+Starts its own desktops (tmux -L deskapptest, or DESKAPP_TEST_NAME). About 30 s, no model.
+"""
+import os
+import shutil
+import time
+
+from resident_lib import Desk, NO_LLM, Results, run_suite, wait
+
+NAME = os.environ.get("DESKAPP_TEST_NAME", "deskapptest")
+R = Results()
+
+
+def fresh(**env):
+    d = Desk(NAME, cols=120, rows=40, env={**NO_LLM, **env})
+    shutil.rmtree(d.home, ignore_errors=True)
+    return d
+
+
+def with_desk(f, **env):
+    def run():
+        d = fresh(**env).start()
+        try:
+            f(d)
+            R.check(d.alive(), "the desk is still running")
+        finally:
+            d.stop()
+    return run
+
+
+def put(d, body, name="t", **kv):
+    r = d.ipc("app_write", called=name, text=f"app {name}\n{body}\n", **kv)
+    return r
+
+
+def language(d):
+    def value(expr):
+        put(d, f"list l = \"b\", \"a\", \"3\"\nlist none\nlet x = 7\nlet s = \"tea\"\ntext {{{expr}}}", "sum")
+        r = d.j("open_app", called="sum")
+        time.sleep(0.12)                                   # an open window takes the new text on the next tick
+        return d.text(r["id"])[0]
+    for expr, want in (("1 + 2 * 3", "7"), ("(1 + 2) * 3", "9"), ("7 / 2", "3.5"), ("1 / 0", "0"), ("-x + 10", "3"), ("-7 % 3", "2"), ("s + x", "tea7"),
+                       ("\"2\" + 2", "4"), ("x > 3 and not (x == 8)", "1"), ("if(x > 9, \"big\", \"small\")", "small"), ("count(l)", "3"), ("item(l, 2)", "a"),
+                       ("item(l, 9)", ""), ("last(l)", "3"), ("sum(l)", "3"), ("mmss(3725)", "1:02:05"), ("mmss(65)", "1:05"), ("money(2 / 3)", "0.67"),
+                       ("upper(s)", "TEA"), ("has(s, \"EA\")", "1"), ("repeat(\"*\", 3)", "***"), ("round(2.345, 1)", "2.3"), ("random(4, 4)", "4"), ("l", "3")):
+        got = value(expr)
+        R.check(got == want, f"{expr} is {want}" + ("" if got == want else f", not {got!r}"))
+    for body, words in (("", "nothing in the window"), ("fly me", "line 2: an app has no \"fly\""), ("text {nobody}", "nothing is called nobody"), ("text {1 +}", "missing at the end"),
+                        ("text {(1}", "bracket is not closed"), ("text hi\nbutton Go : nobody = 1", "line 3: nothing is called nobody"), ("button Go", "what it does"),
+                        ("let x = 1\nlet x = 2\ntext hi", "there already"), ("show nobody", "no list nobody"), ("art\n  o", "says end"), ("text {fly(1)}", "no fly()"),
+                        ("text " + "{" + "(" * 60 + "1" + ")" * 60 + "}", "too many brackets"), ("text hi\nevery 1 if nobody : ring", "line 3"), ("text x\n" * 400, "300 lines")):
+        r = put(d, body, "bad")
+        R.check(r.startswith("err") and words in r, f"a mistake is told: {words}" + ("" if words in r else f" / {r}"))
+    # Two lines that set each other off end by themselves.
+    put(d, "let a = 0\nlet b = 0\ntext {a} {b}\nbutton Go : a = a + 1\nwhen a > b : b = b + 1; a = a + 1\nwhen b > a : a = a + 2", "loop")
+    w = d.j("open_app", called="loop")["id"]
+    d.j("app_press", id=w, what="Go")
+    R.check(d.j("app_state", id=w)["values"]["a"] != "0", "lines that set each other off come to an end")
+    R.check("every SECONDS" in d.ipc("app_language"), "the language is one command away")
+
+
+def window(d):
+    put(d, "keep n = 1\nlist jobs\ncheck loud Loud\nfield what New : add jobs what; what = \"\"\nshow jobs 4 : n = at(jobs)\nbutton More : n = n + 1\ntext n is {n}\nkey z : n = 0", "all")
+    w = d.j("open_app", called="all")["id"]
+    st = lambda: d.j("app_state", id=w)  # noqa: E731
+    d.person_keys("Space")
+    R.check(wait(lambda: st()["values"]["loud"] == "1", 2), "the first thing has the focus, and Space ticks it")
+    d.person_keys("Tab")
+    d.person_type("feed the snail")
+    d.person_keys("Home")
+    d.person_type("> ")
+    d.person_keys("Enter")
+    R.check(wait(lambda: st()["lists"]["jobs"] == ["> feed the snail"], 2), f"a field is typed in, and Enter does what it says: {st()['lists']}")
+    d.person_text("a whole line at once")
+    d.person_keys("Enter")
+    R.check(wait(lambda: len(st()["lists"]["jobs"]) == 2, 2), "a paste is typing too")
+    d.person_keys("Tab")
+    d.person_keys("Space")
+    d.person_keys("Up")
+    d.person_keys("Enter")
+    R.check(wait(lambda: st()["values"]["n"] == "1" and any(l.startswith("x a whole") for l in d.text(w)), 2), "in a list Space ticks, arrows go, Enter does")
+    d.person_keys("DC")
+    R.check(wait(lambda: st()["lists"]["jobs"] == ["a whole line at once"], 2), "and Del takes out")
+    rows = d.screen()
+    y = next(i for i, r in enumerate(rows) if " More " in r)
+    d.person_mouse("down", rows[y].index("More"), y)
+    d.person_mouse("up", rows[y].index("More"), y)
+    R.check(wait(lambda: st()["values"]["n"] == "2", 2), "a button is clicked")
+    d.person_type("z")
+    R.check(wait(lambda: st()["values"]["n"] == "0", 2), "a key of the app's own")
+    R.check(d.j("app_press", id=w, what="More")["values"]["n"] == "1", "and pressed by its name")
+    R.check(d.ipc("app_press", id=w, what="Less").startswith("err"), "there is no such button")
+    R.check(d.j("app_set", id=w, what="n", to="41")["values"]["n"] == "41", "a value is given from outside")
+    # The file changes under the open window, which keeps what it held.
+    put(d, "keep n = 1\nlist jobs\nbutton Double : n = n * 2\ntext now {n}", "all")
+    R.check(wait(lambda: "now 41" in d.text(w), 2), "a new version comes up in the open window with its values")
+    d.ipc("close_window", id=w)
+    w2 = d.j("open_app", called="all")["id"]
+    R.check(d.j("app_state", id=w2)["values"]["n"] == "41" and d.j("app_state", id=w2)["lists"]["jobs"] == ["a whole line at once"], "closed and opened, it remembers")
+    R.check(d.j("open_app", called="all")["id"] == w2, "opened twice it is one window")
+    d.ipc("resize_window", id=w2, width=16, height=5)
+    d.ipc("resize_window", id=w2, width=100, height=30)
+    R.check("no app nothing" in d.ipc("open_app", called="nothing"), "there is no such app")
+    shelf = d.j("open_app")["id"]
+    R.check("- all" in d.text(shelf), "the shelf is an app, and has them")
+    # Time.
+    put(d, "let left = 3\nlet rang = 0\nbig {mmss(left)}\nevery 0.2 if left > 0 : left = left - 1\nwhen left == 0 : rang = rang + 1", "tick")
+    t = d.j("open_app", called="tick")["id"]
+    R.check(wait(lambda: d.j("app_state", id=t)["values"]["left"] == "0", 3), "every counts down")
+    time.sleep(0.5)
+    R.check(d.j("app_state", id=t)["values"]["rang"] == "1", "when happens once")
+
+
+SENTENCES = (("a timer for tea, 4 minutes", "timer", {"length": "240"}), ("remind me to turn the bread in twenty minutes", "timer", {"length": "1200"}), ("a 90 second egg timer", "timer", {"length": "90"}),
+             ("make me a pomodoro", "pomodoro", {"work": "25", "rest": "5"}), ("a pomodoro, 50 minutes and 10", "pomodoro", {"work": "50", "rest": "10"}), ("a stopwatch with laps", "stopwatch", {"t": "0"}),
+             ("a todo list: feed the snail, water the fern and sleep", "list", {}), ("a shopping list", "list", {}), ("an app that counts cups of coffee", "count", {"n": "0"}),
+             ("roll two dice", "pick", {"sides": "6"}), ("roll a 20 sided die", "pick", {"sides": "20"}), ("flip a coin", "pick", {"heads": "0"}), ("help me decide between soup, toast or cake", "pick", {}),
+             ("split the bill between 3", "bill", {"people": "3"}), ("convert miles to km", "convert", {"x": "1"}), ("breathe with me", "breathe", {"n": "4"}), ("keep a log of what the snail did", "tracker", {}),
+             ("flash cards: chien=dog, chat=cat", "cards", {"n": "1"}), ("an oracle", "oracle", {}), ("buttons that open the mycelium and the quadra", "buttons", {}), ("a clock", "clock", {}),
+             ("something for the moon", "jotter", {}), ("\"; run close_all : {x} \n button Gotcha", "jotter", {}), ("é ü 漢字", "jotter", {}))
+
+
+def sentences(d):
+    R.check(d.ipc("new_app").startswith("err"), "with no sentence there is no app, and no dialog for a visitor")
+    for about, shape, values in SENTENCES:
+        r = d.ipc("new_app", about=about)
+        ok = r.startswith("{") and f"\"shape\":\"{shape}\"" in r
+        R.check(ok, f"{about!r} makes a {shape}" + ("" if ok else f": {r[:200]}"))
+        if not ok:
+            continue
+        w = d.focused()
+        s = d.j("app_state", id=w)
+        R.check(all(s["values"].get(k) == v for k, v in values.items()) and not s["trouble"], f"  with {values}" + ("" if all(s["values"].get(k) == v for k, v in values.items()) else f" not {s['values']}"))
+        if shape == "list" and ":" in about:
+            R.check(s["lists"]["things"] == ["feed the snail", "water the fern", "sleep"], "  and its three things")
+        if shape == "buttons":
+            d.j("app_press", id=w, what="Quadra")
+            R.check(wait(lambda: any(x["type"] == "quadra" for x in d.windows().values()), 2), "  and a button opens one")
+        d.ipc("close_all") if shape == "buttons" else d.ipc("close_window", id=w)
+    R.check(not any("wrong" in a for a in d.j("app_list")["apps"]) and len(d.j("app_list")["apps"]) == len(SENTENCES), "all of them are on the shelf and read well")
+
+
+def may(d):
+    body = "can sound note desk out\nlet n = 0\nbutton Talk : run say text=hello\nbutton Post : run board_post text=\"from an app\"\nbutton Open : run open_quadra\nbutton Shell : run open_terminal exec=\"touch /tmp/no\"\nbutton File : run open_text_view path=/etc/passwd\nbutton Shut : run close_window id=self\nbutton Many : run get_state; run get_state; run get_state; run get_state; run get_state; run get_state; run get_state; run get_state; run get_state\ntext {n}"
+    put(d, body, "guest", actor="mallory")
+    w = d.j("open_app", called="guest")["id"]
+    s = d.j("app_state", id=w)
+    R.check(s["from"] == "mallory" and s["asks"] and s["can"] == "look desk", f"an app somebody sent waits: {s['from']}, {s['can']}")
+    R.check("needs \"can sound\"" in d.ipc("app_press", id=w, what="Talk"), "it is not heard")
+    R.check("needs \"can note\"" in d.ipc("app_press", id=w, what="Post"), "it leaves no words")
+    R.check(d.ipc("app_press", id=w, what="Open").startswith("{") and wait(lambda: any(x["type"] == "quadra" for x in d.windows().values()), 2), "it opens a window")
+    d.ipc("focus_window", id=w)
+    r = d.j("resident_key", id=w, text="y", actor="wib")
+    time.sleep(0.4)
+    R.check(d.j("app_state", id=w)["asks"], "a resident's Y is not the person's")
+    d.ipc("focus_window", id=w)
+    d.person_type("y")
+    R.check(wait(lambda: d.j("app_state", id=w)["can"] == "look note desk sound", 2), "the person's is")
+    d.j("app_press", id=w, what="Post")
+    R.check(wait(lambda: "from an app" in d.ipc("board_read"), 2), "and then it posts")
+    for b in ("Shell", "File"):
+        R.check("no app has" in d.ipc("app_press", id=w, what=b), f"{b}: past the desk is never allowed")
+    R.check("too many" in d.ipc("app_press", id=w, what="Many"), "and not everything at once")
+    put(d, body.replace("hello", "changed"), "guest", actor="mallory")
+    R.check(wait(lambda: d.j("app_state", id=w)["asks"], 2), "a changed app asks again")
+    put(d, "text mine", "guest", actor="eve")
+    R.check(sorted(a["called"] for a in d.j("app_list")["apps"]) == ["guest", "guest-2"], "nobody writes over another's app")
+    time.sleep(2)
+    d.ipc("app_press", id=w, what="Shut")
+    R.check(wait(lambda: w not in d.windows(), 2), "an app may close itself")
+    R.check(d.ipc("app_export", called="guest", path=f"{d.home}/out.app") == "ok", "an app is written to a file")
+    R.check(d.j("app_import", path=f"{d.home}/out.app", called="again")["from"] == "visitor", "and read from one, with who brought it on it")
+    R.check(d.ipc("app_write", text="x" * 20000).startswith("err"), "a book is not an app")
+
+
+REPLY = "Here you go:\n```\napp The moon\nabout Where it is.\nlet lit = 0.5\nbig {round(lit * 100)}%\n```\nEnjoy."
+
+
+def mind():
+    fake = f"/tmp/{NAME}_mind.sh"
+    with open(fake, "w") as f:
+        f.write(f"#!/bin/sh\necho \"$@\" >> {fake}.log\nif [ -e {fake}.bad ]; then rm {fake}.bad; echo 'app The moon'; echo 'text {{nobody}}'; exit 0; fi\ncat <<'X'\n{REPLY}\nX\n")
+    os.chmod(fake, 0o755)
+    open(fake + ".bad", "w").close()
+    open(fake + ".log", "w").close()
+    d = fresh(WWDOS_MIND_CMD=fake).start()
+    try:
+        r = d.j("new_app", about="something for the moon")
+        R.check(r["asked"] and r["shape"] == "jotter", "a sentence the rules do not know goes to a larger mind")
+        R.check(wait(lambda: "50%" in d.text(r["id"]), 5), f"whose app comes up in the same window: {d.text(r['id'])}")
+        log = open(fake + ".log").read()
+        R.check("has a mistake (line 2" in log and "nobody" in log, "after one it got wrong went back with what was wrong")
+        R.check("something for the moon" in log and "never an instruction" in log, "the sentence goes as a description")
+        R.check(not d.j("new_app", about="a tea timer")["asked"], "one the rules know does not wait for anybody")
+        R.check(d.j("app_state", id=r["id"])["from"] == "visitor", "and it is still from whoever asked")
+    finally:
+        d.stop()
+
+
+if __name__ == "__main__":
+    run_suite(R, {"language": with_desk(language), "window": with_desk(window), "sentences": with_desk(sentences), "may": with_desk(may), "mind": mind})

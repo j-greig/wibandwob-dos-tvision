@@ -1,0 +1,89 @@
+<!-- Stand still very fast, as a page (docs/still.md): kernel/tools/make_page.py still puts this in front of the built desktop. -->
+<title>Stand still very fast</title>
+<meta name="claude:search" content="A small text-mode picture where nothing ever moves while you can see it. Slide a window across it and whatever was behind is somewhere else when the window has gone by, so Wib and Wob travel to the sea, the snow and the moon by standing still. Then you are allowed to blink. An ASCII journey for a phone.">
+<style>
+  :root { color-scheme: dark; }
+  body { background: #000 !important; }
+  #term { image-rendering: auto !important; }
+  #boot { display: none; }
+  #bar { position: fixed; left: 0; right: 0; bottom: 0; height: 64px; display: flex; gap: 1px; background: #000; z-index: 3; user-select: none; -webkit-user-select: none; }
+  #bar button { flex: 1 1 0; min-width: 0; border: 0; border-radius: 0; margin: 0; background: #aaa; color: #000; font: 16px/1.1 ui-monospace, Menlo, Consolas, monospace; padding: 0 4px; cursor: pointer; touch-action: manipulation; }
+  #bar button:disabled { color: #555; cursor: default; }
+  #bar #blink:not(:disabled) { background: #aa5500; color: #ffff55; }
+  #bar button[aria-pressed=true] { background: #ffff55; }
+  #bar button:focus-visible { outline: 3px solid #ff55ff; outline-offset: -5px; }
+</style>
+<div id="bar">
+  <button id="bus" type="button">send a bus</button>
+  <button id="blink" type="button" disabled>don't blink</button>
+  <button id="sound" type="button" aria-pressed="false">sound</button>
+</div>
+<script>
+(function () {
+  var BAR = 64, $ = function (id) { return document.getElementById(id); };
+  var w = Math.max(320, innerWidth), h = Math.max(400, innerHeight - BAR);
+  var across = Math.max(60, Math.ceil(w * 64 / h)), down = Math.floor(h / (w / across * 2));
+  var wide = Math.min(40, Math.round(across * .56)), tall = Math.round(down * .34);
+  var state = null, way = 1;
+
+  function send(name, args) { var m = window.wwdosModule; if (m) { m.wwdosCommands.push([name, args || {}]); if (m.wwdosWake) m.wwdosWake(); } }
+  function answer(name, text) {
+    if (name === 'still_state' && text[0] === '{') try { state = JSON.parse(text); } catch (e) {}
+    if (window.stillAnswers) window.stillAnswers.push([name, text]);
+  }
+  setInterval(function () { send('still_state'); }, 250);
+
+  $('bus').onclick = function () { send('still_pass', { way: way }); way = -way; this.blur(); };
+  $('blink').onclick = function () { send('still_blink'); this.blur(); };
+
+  // ---- the sound: a band plays all the time, somewhere behind the windows ----
+  var ac = null, out = null, band = null, wall = null, beat = 0;
+  var SCALES = { field: [0, 2, 4, 7, 9], dusk: [0, 3, 5, 7, 10], town: [0, 3, 6, 7, 10], beach: [0, 4, 5, 7, 11], sea: [0, 2, 3, 7, 8], snow: [0, 2, 7, 9, 12], desert: [0, 1, 4, 5, 8], kitchen: [0, 4, 7, 9, 11], moon: [0, 2, 6, 8, 10] };
+  var TUNE = [0, 2, 4, 2, 3, 1, 2, 0, 4, 3, 1, 3, 2, 4, 1, 0], ORDER = ['field', 'dusk', 'town', 'beach', 'sea', 'snow', 'desert', 'kitchen', 'moon', 'field'];
+  $('sound').onclick = function () {
+    if (!ac) {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      var comp = ac.createDynamicsCompressor();
+      out = ac.createGain(); out.gain.value = 0; out.connect(comp); comp.connect(ac.destination);
+      wall = ac.createBiquadFilter(); wall.type = 'lowpass'; wall.frequency.value = 400;
+      band = ac.createGain(); band.gain.value = .1; band.connect(wall); wall.connect(out);
+      setInterval(play, 200);
+    }
+    ac.resume();
+    var on = this.getAttribute('aria-pressed') !== 'true';
+    this.setAttribute('aria-pressed', on); out.gain.setTargetAtTime(on ? .7 : 0, ac.currentTime, .1); this.blur();
+  };
+  function tone(f, len, vol, type, to, wait, slide) {
+    if (!ac) return;
+    var o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + (wait || 0);
+    o.type = type; o.frequency.setValueAtTime(f, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + len);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + len);
+    o.connect(g); g.connect(to || out); o.start(t); o.stop(t + len + .05);
+  }
+  function note(place, i, octave) { var s = SCALES[place] || SCALES.field; return 146.83 * Math.pow(2, (s[((i % 5) + 5) % 5] + 12 * Math.floor(i / 5)) / 12 + (octave || 0)); }
+  // It is already playing where they are going, so what you hear through the window is the next place.
+  function play() {
+    if (!state || document.hidden) return;
+    var place = ORDER[(state.picture + 1) % 10], b = beat++ % 16, hid = state.blinking ? 1 : state.hidden;
+    band.gain.setTargetAtTime(.05 + 1.1 * hid, ac.currentTime, .12);
+    wall.frequency.setTargetAtTime(300 + 5000 * hid * hid + (hid > .4 ? 2000 : 0), ac.currentTime, .12);
+    if (b % 4 === 0) tone(note(place, [0, 0, 3, 2][b / 4], -1), .5, .4, 'triangle', band);
+    if (b % 4 === 2) [0, 2, 4].forEach(function (k) { tone(note(place, k + (b > 8 ? 1 : 0)), .18, .07, 'square', band); });
+    tone(note(place, TUNE[b], 1), .22, .12, 'square', band);
+  }
+  function heard(what) {
+    if (window.stillHeard) window.stillHeard.push(what);
+    var a = what.split(' ');
+    if (a[0] === 'there') {
+      if (+a[1] === 8) { $('blink').disabled = false; $('blink').textContent = 'blink'; }
+      [0, 2, 4, 5].forEach(function (k, i) { tone(note(a[2], k, 1), .9, .1, 'triangle', null, i * .07); });
+    } else if (a[0] === 'change') { if (+a[1] > 8) tone(note(state ? ORDER[(state.picture + 1) % 10] : 'field', Math.round(+a[2] / across * 10), 1), .12, Math.min(.09, +a[1] / 2500 + .02), 'sine'); }
+    else if (a[0] === 'bus') tone(60, 2.6, .25, 'sawtooth', wall, 0, 84);
+    else if (a[0] === 'shut') tone(90, .3, .6, 'sine', null, 0, 40);
+  }
+
+  window.wwdosOpts = { scale: 2, below: BAR, fit: { cols: across }, empty: true, files: { '/slide me.txt': 'hold the top of me\nand slide me about.\n\nlook what was\nbehind me.\n' },
+    commands: [['set_theme_variant', { variant: 'ega' }], ['still', { on: 1, auto: 1 }], ['open_text', { path: '/slide me.txt', x: Math.round((across - wide) / 2), y: 2, w: wide, h: tall }]], answer: answer, heard: heard };
+})();
+</script>

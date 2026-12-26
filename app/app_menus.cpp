@@ -24,6 +24,10 @@
 #include "terminal_transport.h"
 #include "tvterm_view.h"
 #include "wild.h"
+#include "sun.h"
+#include "carry.h"
+#include "dive.h"
+#include "still.h"
 
 #include <algorithm>
 
@@ -102,6 +106,10 @@ TMenuBar* TWwdosApp::initMenuBar(TRect r)
         *new TSubMenu("~V~iew", kbAltV) +
             *new TMenuItem("Pan Home", cmPanHome, kbAltHome, hcNoContext, "Alt-Home") +
             *new TMenuItem("Leave It Alone", wild::cmWild, kbNoKey) +
+            *new TMenuItem("Put The Sun On", sun::cmSun, kbNoKey) +
+            *new TMenuItem("Have You Got Your End", carry::cmCarry, kbNoKey) +
+            *new TMenuItem("Breathe In", dive::cmDive, kbNoKey) +
+            *new TMenuItem("Stand Still Very Fast", still::cmStill, kbNoKey) +
             *new TMenuItem("ASCII Grid ~D~emo", cmAsciiGridDemo, kbNoKey) +
             *new TMenuItem("~A~nimated Blocks", cmAnimatedBlocks, kbNoKey) +
             *new TMenuItem("Animated Gradie~n~t", cmAnimatedGradient, kbNoKey) +
@@ -208,6 +216,7 @@ TStatusLine* TWwdosApp::initStatusLine(TRect r)
             *new TStatusItem("~F6~ Next", kbF6, cmNext) +
             *new TStatusItem("~Alt-F3~ Close", kbAltF3, cmClose) +
             *new TStatusItem("~F8~ Scramble", kbF8, cmScrambleCat) +
+            *new TStatusItem(0, kbF10, cmMenu) +
             *new TStatusItem(0, kbAltM, deskmosh::cmMoshToggle) +
         *new TStatusDef(0, 0xFFFF) +
             *new TStatusItem("~Alt-X~ Exit", kbAltX, cmQuit) +
@@ -216,6 +225,7 @@ TStatusLine* TWwdosApp::initStatusLine(TRect r)
             *new TStatusItem("~F6~ Next", kbF6, cmNext) +
             *new TStatusItem("~Alt-F3~ Close", kbAltF3, cmClose) +
             *new TStatusItem("~F8~ Scramble", kbF8, cmScrambleCat) +
+            *new TStatusItem(0, kbF10, cmMenu) +
             *new TStatusItem(0, kbAltM, deskmosh::cmMoshToggle) +
             *new TStatusItem(0, kbAltP, termtransport::cmTermToggle) +
             *new TStatusItem(0, kbAltQ, life::cmLifeStopAll) +
