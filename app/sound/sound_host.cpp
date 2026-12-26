@@ -1,3 +1,4 @@
+#include "../desk_clock.h"
 #include "sound_host.h"
 
 #define Uses_TEventQueue
@@ -45,10 +46,14 @@ const Host& host() { return g_host; }
 
 double clockMs() {
     // One clock for every sound: the stream's samples while it runs (stream.cpp), else steady time.
-    if (streamRunning()) return streamClockMs();
+    // A desk whose own clock has been changed (docs/desk-clock.md) keeps its beats to that one, from where this stood.
     using namespace std::chrono;
     static const steady_clock::time_point t0 = steady_clock::now();
-    return duration<double, std::milli>(steady_clock::now() - t0).count();
+    const auto plain = [] { return streamRunning() ? streamClockMs() : duration<double, std::milli>(steady_clock::now() - t0).count(); };
+    if (!ww::clockTouched()) return plain();
+    const auto desk = [] { return duration<double, std::milli>(ww::Clock::now() - t0).count(); };
+    static const double from = plain() - desk();
+    return from + desk();
 }
 
 std::string currentActor() {

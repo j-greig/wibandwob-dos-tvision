@@ -15,6 +15,7 @@
 #define Uses_TDeskTop
 #define Uses_TKeys
 #define Uses_MsgBox
+#include "desk_clock.h"
 #include "art_view.h"
 
 #include <chrono>
@@ -44,8 +45,8 @@ long long g_skew = 0;                        // WWDOS_NIGHT_SKEW: seconds the te
 long long g_quietMs = 300000;                // WWDOS_NIGHT_QUIET_MS: no key and no mouse for so long is nobody there
 const long long kPatience = 3600;            // seconds a due job waits for that; then it is done anyway
 
-long long now() { return (long long)std::time(nullptr) + g_skew; }
-long long upMs() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+long long now() { return (long long)ww::wallTime() + g_skew; }
+long long upMs() { return std::chrono::duration_cast<std::chrono::milliseconds>(ww::Clock::now().time_since_epoch()).count(); }
 std::string stamp(long long t, const char* form) {
     const std::time_t s = (std::time_t)t;
     char b[40];

@@ -1,4 +1,5 @@
 // The recorder, the reader, the fork and the export. The window is tape_window.cpp.
+#include "desk_clock.h"
 #include "tape.h"
 
 #define Uses_TEvent
@@ -26,7 +27,7 @@ namespace tape {
 namespace {
 
 using KV = std::map<std::string, std::string>;
-using Clock = std::chrono::steady_clock;
+using Clock = ww::Clock;
 
 const double kDeskEvery = 5;                 // seconds between looks at the workspace; it is written when it changed
 const double kDeskAfterKey = 0.7;

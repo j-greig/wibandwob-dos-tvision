@@ -2,6 +2,7 @@
 #ifndef QUADRA_VIEW_H
 #define QUADRA_VIEW_H
 
+#include "desk_clock.h"
 #include "art_view.h"
 
 #include <array>
@@ -39,7 +40,7 @@ private:
     bool gameOver {false}, paused {false};
     int score {0}, lines {0}, level {1}, chain {0};
     std::vector<int> bag;                        // the seven pieces, shuffled, dealt from the back
-    std::mt19937 rng {std::random_device{}()};
+    std::mt19937 rng {ww::dice()};
 };
 
 TWindow* createQuadraWindow(const TRect& bounds);

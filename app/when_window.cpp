@@ -6,6 +6,7 @@
 #define Uses_TDeskTop
 #define Uses_TKeys
 #define Uses_TText
+#include "desk_clock.h"
 #include "when_window.h"
 #include "art_view.h"
 #include "art_windows.h"
@@ -36,8 +37,8 @@ bool g_met = false;
 void tell(const std::string& s) { ww::deskRecordMark("when " + s); if (heard) heard(s); }
 int clockFrame() {
     using namespace std::chrono;
-    static const auto t0 = steady_clock::now();
-    return (int)(duration_cast<milliseconds>(steady_clock::now() - t0).count() / 80);
+    static const auto t0 = ww::Clock::now();
+    return (int)(duration_cast<milliseconds>(ww::Clock::now() - t0).count() / 80);
 }
 int cells(const std::string& s) { return strwidth(s.c_str()); }
 

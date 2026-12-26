@@ -10,6 +10,7 @@
 #define Uses_TRect
 #include <tvision/tv.h>
 
+#include "desk_clock.h"
 #include "app_chrome.h"
 #include "wwdos_app.h"
 #include "ega_theme.h"
@@ -77,7 +78,7 @@ public:
         else TMenuBar::draw();
 
         // Update blink state
-        auto now = std::chrono::steady_clock::now();
+        auto now = ww::Clock::now();
         if (now >= nextBlinkTime && currentMood == NEUTRAL) {
             isBlinking = true;
             blinkStartTime = now;
@@ -113,13 +114,13 @@ public:
     void setMood(KaomojiMood mood, int durationMs = 2000) {
         currentMood = mood;
         if (durationMs > 0) {
-            moodEndTime = std::chrono::steady_clock::now() + std::chrono::milliseconds(durationMs);
+            moodEndTime = ww::Clock::now() + std::chrono::milliseconds(durationMs);
         }
     }
 
     void update() {
         // Revert to neutral after mood duration
-        auto now = std::chrono::steady_clock::now();
+        auto now = ww::Clock::now();
         if (currentMood != NEUTRAL && now >= moodEndTime) {
             currentMood = NEUTRAL;
         }
@@ -136,7 +137,7 @@ private:
     void scheduleNextBlink() {
         // Random blink interval: 3-6 seconds
         int interval = 3000 + (rand() % 3000);
-        nextBlinkTime = std::chrono::steady_clock::now() + std::chrono::milliseconds(interval);
+        nextBlinkTime = ww::Clock::now() + std::chrono::milliseconds(interval);
     }
 
     const char* getKaomojiForState() {

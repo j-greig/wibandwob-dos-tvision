@@ -1,4 +1,5 @@
 // The screen as text (screen_text.h).
+#include "desk_clock.h"
 #include "screen_text.h"
 #include "desk_feature.h"
 #include "core/json_utils.h"
@@ -32,7 +33,7 @@ const TScreenCell* screenRow(int y) { return TScreen::screenBuffer + (size_t)y *
 ScreenCast g_desk;
 std::chrono::steady_clock::time_point g_deskStart;
 double g_deskPeriod = 0, g_deskNext = 0;
-double deskSeconds() { return std::chrono::duration<double>(std::chrono::steady_clock::now() - g_deskStart).count(); }
+double deskSeconds() { return std::chrono::duration<double>(ww::Clock::now() - g_deskStart).count(); }
 
 }  // namespace
 
@@ -131,7 +132,7 @@ std::string deskRecord(const std::string& action, const std::string& file, int f
         if (beforeDeskRecord) beforeDeskRecord();
         std::string err = g_desk.open(file, "WibWob-DOS");
         if (!err.empty()) return err;
-        g_deskStart = std::chrono::steady_clock::now();
+        g_deskStart = ww::Clock::now();
         g_deskPeriod = 1.0 / fps;
         g_deskNext = g_deskPeriod;
     } else if (action == "stop") {

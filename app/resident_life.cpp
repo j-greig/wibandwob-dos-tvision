@@ -1,4 +1,5 @@
 // Resident life: the self on disk and waking as a boot (docs/resident-life.md).
+#include "desk_clock.h"
 #include "resident_life.h"
 
 #include "core/json_utils.h"
@@ -52,8 +53,8 @@ std::vector<std::string> houseRules();
 
 long long nowMs() {
     using namespace std::chrono;
-    static const steady_clock::time_point t0 = steady_clock::now();
-    return duration_cast<milliseconds>(steady_clock::now() - t0).count();
+    static const steady_clock::time_point t0 = ww::Clock::now();
+    return duration_cast<milliseconds>(ww::Clock::now() - t0).count();
 }
 
 std::string str(const KV& kv, const char* k, const std::string& def = "") {
