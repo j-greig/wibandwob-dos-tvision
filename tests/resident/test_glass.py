@@ -81,6 +81,13 @@ def main():
         assert row() == (plain, {15}), row()
         assert d.desk.ipc("glass").startswith("err"), "no pane is left"
 
+        d.show({})                                                     # a drawing on the bare desk comes through too
+        d.ground(note(w=80, h=29))
+        a = pane(x=0, y=0, w=50, h=9, colour=14, hide="4")
+        assert row(y=3, x=1) == (" please       sing (feed) 猫", {14}), row(y=3, x=1)
+        d.do("close_window", id=a)
+        d.do("desk_cells")
+
         pane(x=3, y=3, w=30, h=8, colour=11, hide="1,9", flip="y")     # a saved desk brings a pane back as it was
         was, path = d.desk.j("glass"), f"/tmp/glass{os.getpid()}.json"
         try:

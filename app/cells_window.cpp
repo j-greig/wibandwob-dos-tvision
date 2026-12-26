@@ -141,8 +141,10 @@ bool paintGround(int y, TScreenCell* row, int width) {
     if (g_ground.cells.empty()) return g_floorBefore && g_floorBefore(y, row, width);
     for (int x = 0; x < width; ++x) {
         const FileCell c = x < g_ground.w && y < g_ground.h ? g_ground.cells[(size_t)y * g_ground.w + x] : FileCell{' ', 7, 0, 0};
+        if (!c.glyph && x && row[x].character.isWideCharTrail()) continue;      // the wide character before it wrote this cell
         row[x] = TScreenCell {};
-        TText::drawStr(TSpan<TScreenCell>(&row[x], 1), 0, utf8(c.glyph ? c.glyph : ' '), 0, TColorAttr(TColorBIOS(c.ink & 15), TColorBIOS(c.paper & 15)));
+        if (x + 1 < width) row[x + 1] = TScreenCell {};
+        TText::drawStr(TSpan<TScreenCell>(&row[x], std::min(2, width - x)), 0, utf8(c.glyph ? c.glyph : ' '), 0, TColorAttr(TColorBIOS(c.ink & 15), TColorBIOS(c.paper & 15)));
     }
     return true;
 }
