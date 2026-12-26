@@ -150,6 +150,7 @@ set(WWDOS_SOURCES
     nano/model.cpp
     house.cpp
     house_life.cpp
+    one_cat.cpp
     colour_film.cpp
     cells_window.cpp
     board.cpp
