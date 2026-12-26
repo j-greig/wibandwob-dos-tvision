@@ -49,8 +49,14 @@ const char* spawn(TWwdosApp& app, const KV& kv) {
     TuiGrid g(std::max(1, rows));
     if (dir.empty() || !rows || !g.load(dir)) return "err path is a folder with tui.txt, tui.fg and tui.bg in it";
     TRect r;
-    if (!p.bounds(r)) r = centredOn(TRect(0, 0, TProgram::deskTop->size.x, TProgram::deskTop->size.y), g.width + 2, std::min(rows + 2, (int)TProgram::deskTop->size.y));
-    ww::deskInsert(app, new TTuiWindow(r, p.str("title", dir.substr(dir.find_last_of('/') + 1).c_str()).c_str(), g));
+    if (!p.bounds(r)) {
+        r = centredOn(TRect(0, 0, TProgram::deskTop->size.x, TProgram::deskTop->size.y), g.width + 2, std::min(rows + 2, (int)TProgram::deskTop->size.y));
+        r.move(p.num("x", r.a.x) - r.a.x, p.num("y", r.a.y) - r.a.y);
+    }
+    std::string called = dir;                                 // SCENE/original/classified and SCENE/default go by SCENE
+    auto last = [&] { return called.substr(called.find_last_of('/') + 1); };
+    while (called.find('/') != std::string::npos && (last().empty() || last() == "classified" || last() == "original" || last() == "default")) called.erase(called.find_last_of('/'));
+    ww::deskInsert(app, new TTuiWindow(r, p.str("title", last().c_str()).c_str(), g));
     return nullptr;
 }
 

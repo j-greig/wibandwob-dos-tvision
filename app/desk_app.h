@@ -82,6 +82,7 @@ struct Tile {
     bool solid = false, take = false, push = false;
     enum Course { Fly, Roll, Pace } course = Fly;             // at the end of its line: gone, in again at the other side, back
     bool any = false;                                         // what walks by itself sets off its actions too
+    bool slide = false;                                       // ice: the player goes on over it
     bool sideways = false;                                    // the player walks left and right only
     enum Way { Still, Wander, Chase, Flee, Left, Right, Up, Down } way = Still;
     double seconds = 0.5;                                     // between steps
@@ -146,6 +147,8 @@ public:
     const Tile& tile(const std::string& t) const;
     // The player of a map takes a step. False when there is no player in it.
     bool walk(const std::string& map, int dx, int dy);
+    bool step(const std::string& map, int dx, int dy);
+    bool hears = false;                                       // `said` is what a command answered
     void fresh();                                             // colours and places that expressions say
     std::string pressed(int item, const std::string& option); // one of its options was
 

@@ -22,7 +22,7 @@ Six tools for an agent that has never seen this desk: say what a screen is, and 
 
 ## What is on the desk
 
-- `open_screen` lists the 23 screens that come with it; `open_screen called=whale-top` opens one. They are `app/screens/*.app`.
+- `open_screen` lists the 34 screens that come with it; `open_screen called=whale-top` opens one. They are `app/screens/*.app`.
 - After a change there: `python3 app/screens/embed.py`, then build.
 - `open_tui path=FOLDER` shows a tuiforge render (`tui.txt`, `tui.fg`, `tui.bg`) in its own colours. It is a picture.
 - The language is `language()` in `app/desk_app.cpp`. Keep that page and the parser in one commit: it is all an agent reads.
@@ -34,3 +34,4 @@ Six tools for an agent that has never seen this desk: say what a screen is, and 
 - A round: a new agent that has read only `guide` makes every request, then moans. Score its first tries (`first/` in the kit's home), not its last.
 - Fix what was moaned about most, then score the older rounds again.
 - Read an agent's failed line as a wish: when two agents write the same wrong line, make the line work.
+- 26 Dec 2026, first tries right: 6 of 24 before, 19 of 24 after round 1. Twelve requests nobody had practised on: 10 of 12 (Sonnet), 8 of 12 (Haiku); after mending 12 and 11.

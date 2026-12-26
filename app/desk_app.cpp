@@ -305,7 +305,7 @@ struct Reader {
         auto n = [&](size_t i, double otherwise = 0) { return i < v.size() ? v[i].number() : otherwise; };
         auto t = [&](size_t i) { return i < v.size() ? v[i].text() : std::string(); };
         if (!list && f == "pick") { if (!v.empty()) return v[(size_t)(chance() * v.size()) % v.size()]; fail("pick(LIST) or pick(\"a\", \"b\")"); return {}; }
-        if (!list) for (const char* w : {"count", "item", "last", "at", "chosen", "cell", "sum", "find", "ticked"})
+        if (!list) for (const char* w : {"count", "item", "last", "at", "chosen", "cell", "sum", "find", "ticked", "join"})
             if (f == w) { fail(f + "() takes a list first, and there is no list " + trim(s.substr(firstArg, s.find_first_of(",)", firstArg) - firstArg))); return {}; }
         if (list) {
             const auto& it = list->items;
@@ -329,8 +329,14 @@ struct Reader {
             if (f == "chosen") return Value(it.empty() ? std::string() : it[(size_t)std::min(list->at, (int)it.size() - 1)]);
             if (f == "find") { for (size_t i = 0; i < it.size(); ++i) if (lower(it[i]).find(lower(t(0))) != std::string::npos) return Value(i + 1.0); return Value(0.0); }
             if (f == "len") return Value((double)it.size());
+            if (f == "join") {                                // join(l), join(l, ", ")
+                std::string all;
+                const std::string between = v.empty() ? " " : t(0);
+                for (size_t i = 0; i < it.size() && all.size() < kMostText; ++i) all += (i ? between : "") + it[i];
+                return Value(all.substr(0, kMostText));
+            }
             if (f == "at") return Value(it.empty() ? 0.0 : list->at + 1.0);
-            fail("a list has no " + f + "(): there are count ticked pick item last sum at chosen cell find total");
+            fail("a list has no " + f + "(): there are count ticked pick item last sum at chosen cell find join total");
             return {};
         }
         if (isTime(f)) {
@@ -353,6 +359,12 @@ struct Reader {
         if (f == "len") return Value((double)t(0).size());
         if (f == "upper") return Value(upper(t(0)));
         if (f == "lower") return Value(lower(t(0)));
+        if (f == "replace") {                                 // replace("the goat", "goat", "cow"), every one of them
+            const std::string from = t(1), to = t(2);
+            std::string all = t(0);
+            if (!from.empty()) for (size_t p = 0; (p = all.find(from, p)) != std::string::npos && all.size() < kMostText; p += to.size()) all.replace(p, from.size(), to);
+            return Value(all.substr(0, kMostText));
+        }
         if (f == "has") return Value(lower(t(0)).find(lower(t(1))) != std::string::npos ? 1.0 : 0.0);
         if (f == "pad") {                                     // pad("tea", 8), pad(3, -5) to the right
             const int to = (int)std::max(-200.0, std::min(200.0, n(1))), w = strwidth(TStringView(t(0)));
@@ -846,6 +858,7 @@ std::string App::parse(const std::string& text) {
                 const Tile::Way way = w == "wander" ? Tile::Wander : w == "chase" ? Tile::Chase : w == "flee" ? Tile::Flee : Tile::Still;
                 if (way != Tile::Still) { t.way = way; if (!words.empty() && (std::isdigit((unsigned char)words[0]) || words[0] == '.')) t.seconds = std::max(0.1, std::atof(word(words).c_str())); }
                 else if (w == "sideways") t.sideways = true;
+                else if (w == "slide") t.slide = true;
                 else if (w == "any") t.any = true;
                 else if (t.way != Tile::Still && std::atof(w.c_str()) > 0) t.seconds = std::max(0.05, std::atof(w.c_str()));
                 else if (w == "fly" || w == "roll" || w == "pace") {
@@ -891,6 +904,11 @@ std::string App::parse(const std::string& text) {
             if (label.empty() || act.empty()) return bad("key LETTER : what happens");
             keys.push_back(Key{lower(bare(label)), act, n});
         } else if (what == "start") atStart = act;
+        else if (what == "limit") {                           // on a line of its own it always holds
+            const size_t gap = rest.find_first_of(", ");
+            if (gap == std::string::npos || !lists.count(rest.substr(0, gap))) return bad("limit LIST 40, below its list line");
+            when.push_back(When{"count(" + rest.substr(0, gap) + ") > (" + trim(rest.substr(gap + 1)) + ")", "limit " + rest, false, n});
+        }
         else return bad("an app has no \"" + what + "\"" + instead(what));
     }
     if (!blocks.empty()) return said(blocks.back().line, "this " + blocks.back().what + " has no end" + swallowed);
@@ -906,7 +924,7 @@ std::string App::parse(const std::string& text) {
             m.second.at(x, y) = floorAt(m.second, x, y);
         }
     for (auto& v : values) if (!v.second.isNumber) for (size_t p; (p = v.second.s.find("\\n")) != std::string::npos;) v.second.s.replace(p, 2, "\n");
-    values["said"] = Value(std::string());
+    if (!values.count("said")) { values["said"] = Value(std::string()); hears = true; }
     firstValues = values;
     firstLists = lists;
     if (!maps.empty() && !values.count("by")) values["by"] = Value(std::string("@"));
@@ -1031,7 +1049,7 @@ std::string App::act(const std::string& actions) {
         if (!sets && what == "do") {
             const auto d = deeds.find(rest);
             if (d == deeds.end()) return "there is no deed " + rest + ": do " + rest + " : ACTIONS makes it";
-            if (deedsDeep > 20) return "do " + rest + " goes round for ever";
+            if (deedsDeep > 20) return "do " + rest + " goes round for ever: `every 0.1 if ...` does a thing again and again";
             ++deedsDeep;
             err = act(std::string(d->second));
             --deedsDeep;
@@ -1176,7 +1194,7 @@ std::string App::act(const std::string& actions) {
 }
 
 void App::answered(const std::string& text) {
-    values["said"] = Value(text.substr(0, kMostText));
+    if (hears) values["said"] = Value(text.substr(0, kMostText));      // an app may have a value of that name itself
     settle();
 }
 
@@ -1352,12 +1370,13 @@ tile G white "Ω" wander 0.3 : say "Sorry"                 the seconds a step ta
 tile ! yellow fly up 0.1                                   what is hit does its ACTIONS, and goes if it is take); roll left 0.3 (comes in
 tile o red roll left 0.3 : place yard "@" 2 3              again at the other side, for ever); pace left 0.3 (turns round at walls)
 tile @ white on red "☺" sideways                          sideways: the player walks left and right only
+tile _ blue on cyan slide                                 slide: ice, the player goes on over it until something is in the way
 tile : brown any : become "P" if by == "G"                any: also when a wandering, chasing or fleeing one walks onto it
 In ACTIONS of a tile `by` is who came: "@" the player, "G" the G came to the player, "!" a ! hit it; the ACTIONS of tile @ are done when
 something flying hits the player. become "P" changes that one alone: the one that came by itself, or the thing the player walked into.
 What moves stands on whatever is round it, and a tile with no ground of its own has the floor's.
 sign yard 3 2 Kitchen       words on a map; the first cell is 1 1. Tiles are for every map. The arrows walk in the map that is
-seen, with nothing written for it; `walk left` is the same as an action.
+seen, with nothing written for it; `walk left` is the same as an action, and `key left : ...` is done instead of walking.
 In actions: swap yard "D" "." (every D becomes .)   place yard "C" X Y (moves it there)   make yard "!" X Y (one more)   reset yard
 In expressions: x(yard) y(yard) = where the player is, x(yard, "C") for others; left(yard, "k") = how many there are;
 on(yard, "C", "P") = how many C stand on a P (a thing hides what it stands on);
@@ -1377,6 +1396,7 @@ put LIST, LINE, COLUMN, X   limit LIST 40 (the oldest go)   sort LIST   sort LIS
 
 EXPRESSIONS  + - * / %  == != < <= > >=  and or not  ( )  "text"; + adds numbers and joins words, & always joins; true is 1, false is 0
 if(c, a, b) random(1, 6) chance(20) pick(list) pick("a", "b", "c") floor round(x, 2) abs min max sin len upper lower has(text, part)
+replace(text, "goat", "cow") = every goat in it a cow   join(l) join(l, ", ") = the lines of a list as one text
 mid(text, 4, 3) = 3 letters from the 4th   pad(text, 8) pad(text, -8) (blanks after, before) repeat("*", n) plural(n, "sock") = "2 socks" money(x) = 1.50 mmss(65) = 1:05 mmss(65, 2) = 01:05
 clock() = 09:41 date() day() hour() minute() second()
 count(l) item(l, n) last(l) at(l) = the number of the chosen line, chosen(l) cell(l, LINE, COLUMN) sum(l) sum(l, COLUMN) find(l, text) ticked(l)

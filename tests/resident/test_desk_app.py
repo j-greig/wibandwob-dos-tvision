@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Desk apps (docs/desk-apps.md): the language, an app from a sentence, what an app may do, and what it keeps.
 
-    WWDOS_BIN=build/app/wwdos python3 tests/resident/test_desk_app.py [language window sentences may mind]
+    WWDOS_BIN=build/app/wwdos python3 tests/resident/test_desk_app.py [language window screens sentences may mind]
 
-Starts its own desktops (tmux -L deskapptest, or DESKAPP_TEST_NAME). About 30 s, no model.
+Starts its own desktops (tmux -L deskapptest, or DESKAPP_TEST_NAME). About 35 s, no model.
 """
+import json
 import os
 import shutil
+import subprocess
+import sys
 import time
 
 from resident_lib import Desk, NO_LLM, Results, run_suite, wait
@@ -46,7 +49,8 @@ def language(d):
     for expr, want in (("1 + 2 * 3", "7"), ("(1 + 2) * 3", "9"), ("7 / 2", "3.5"), ("1 / 0", "0"), ("-x + 10", "3"), ("-7 % 3", "2"), ("s + x", "tea7"),
                        ("\"2\" + 2", "4"), ("x > 3 and not (x == 8)", "1"), ("if(x > 9, \"big\", \"small\")", "small"), ("count(l)", "3"), ("item(l, 2)", "a"),
                        ("item(l, 9)", ""), ("last(l)", "3"), ("sum(l)", "3"), ("mmss(3725)", "1:02:05"), ("mmss(65)", "1:05"), ("money(2 / 3)", "0.67"),
-                       ("upper(s)", "TEA"), ("has(s, \"EA\")", "1"), ("repeat(\"*\", 3)", "***"), ("round(2.345, 1)", "2.3"), ("random(4, 4)", "4"), ("l", "3")):
+                       ("upper(s)", "TEA"), ("has(s, \"EA\")", "1"), ("repeat(\"*\", 3)", "***"), ("round(2.345, 1)", "2.3"), ("random(4, 4)", "4"), ("l", "3"),
+                       ("replace(\"the goat, goat\", \"goat\", \"cow\")", "the cow, cow"), ("join(l)", "b a 3"), ("join(l, \"+\")", "b+a+3"), ("mmss(65, 2)", "01:05")):
         got = value(expr)
         R.check(got == want, f"{expr} is {want}" + ("" if got == want else f", not {got!r}"))
     for body, words in (("", "nothing in the window"), ("fly me", "line 2: an app has no \"fly\""), ("text {nobody}", "nothing is called nobody"), ("text {1 +}", "missing at the end"),
@@ -113,6 +117,66 @@ def window(d):
     R.check(wait(lambda: d.j("app_state", id=t)["values"]["left"] == "0", 3), "every counts down")
     time.sleep(0.5)
     R.check(d.j("app_state", id=t)["values"]["rang"] == "1", "when happens once")
+
+
+def screens(d):
+    """What a screen can be: maps, blocks, colours that change, the programs that come with the desk, and the six tools."""
+    st = lambda w: d.j("app_state", id=w)["values"]  # noqa: E731
+    put(d, "let msg = \"-\"\nlet said = \"mine\"\nlet hits = 0\nmap yard\n########\n#@__rk.#\n#......#\n########\nend\ntile _ blue on cyan slide\ntile r brown solid : msg = \"Bonk\"\n"
+           "tile k yellow take : msg = \"key\"\ntext {said} {msg} x{x(yard)}", "yard")
+    w = d.j("open_app", called="yard")["id"]
+    d.ipc("app_walk", id=w, way="right")
+    R.check(wait(lambda: any("mine Bonk x4" in l for l in d.text(w)), 2), f"ice carries the player to the rock: {d.text(w)[-3:]}")
+    d.ipc("app_walk", id=w, way="down")
+    d.ipc("app_walk", id=w, way="right", steps=2)
+    d.ipc("app_walk", id=w, way="up")
+    R.check(wait(lambda: st(w)["msg"] == "key", 2), "a thing to take is walked onto")
+    put(d, "let n = 0\nmap m\n#####\n#.@.#\n#####\nend\nkey right : n = n + 1\ntext {n} {x(m)}", "arrow")
+    w = d.j("open_app", called="arrow")["id"]
+    d.ipc("app_walk", id=w, way="right")
+    d.ipc("focus_window", id=w)
+    d.person_keys("Right")
+    R.check(wait(lambda: "2 3" in "\n".join(d.text(w)), 2), "an arrow with something written for it does that and does not walk")
+    put(d, "let list l = \"1\", \"2\"\nlimit l 2\nlet open2 = 0\npart door n what\nbutton Door $n : open$n = 1\nif open$n\ntext $what\nend\nend\nrow\nuse door 2 \"a hat\"\nend\n"
+           "button Add : add l 3\ntext {join(l, \"+\")}", "parts")
+    w = d.j("open_app", called="parts")["id"]
+    R.check("a hat" not in " ".join(d.text(w)), "behind a door that is shut")
+    d.ipc("app_press", id=w, what="Door 2")
+    d.ipc("app_press", id=w, what="Add")
+    R.check(wait(lambda: "a hat" in " ".join(d.text(w)) and "2+3" in " ".join(d.text(w)), 2), f"a part's lines work with their own words, and a limit holds: {d.text(w)}")
+    for body, words in (("map m\n#@#", "map goes on until"), ("row\ntext x", "has no end"), ("list l\nlimit m 3\ntext x", "limit LIST 40"), ("tile kk red\ntext x", "one letter")):
+        r = put(d, body, "bad")
+        R.check(r.startswith("err") and words in r, f"a mistake is told: {words}" + ("" if words in r else f" / {r}"))
+    here = os.path.dirname(os.path.abspath(__file__))
+    R.check(subprocess.run([sys.executable, f"{here}/../../app/screens/embed.py", "--check"]).returncode == 0, "the built-in screens are the files in app/screens")
+    names = [s["called"] for s in d.j("screen_list")["screens"]]
+    bad = []
+    for n in names:
+        r = d.ipc("open_screen", called=n)
+        if not r.startswith("{"):
+            bad.append((n, r))
+            continue
+        d.ipc("close_window", id=json.loads(r)["id"])
+    R.check(len(names) > 30 and not bad, f"all {len(names)} screens that come with the desk open {bad}")
+    folder = f"{d.home}/tui"
+    os.makedirs(folder, exist_ok=True)
+    for name, rows in (("txt", "HELLO\nTHERE\n"), ("fg", "fffff\neeeee\n"), ("bg", "22222\n44444\n")):
+        with open(f"{folder}/tui.{name}", "w") as f:
+            f.write(rows)
+    w = d.j("open_tui", path=folder)["id"]
+    R.check("HELLO" in " ".join(d.text(w)), "a tuiforge screen opens")
+    # The six tools an agent has, on this desk.
+    env = {**os.environ, "WWDOS_KIT_DESK": d.sock, "WWDOS_KIT_HOME": f"{d.home}/kit"}
+    kit = lambda *a: subprocess.run([sys.executable, f"{here}/../../tools/screens/kit.py", *a], env=env, capture_output=True, text=True, timeout=20).stdout  # noqa: E731
+    with open(f"{d.home}/hat.app", "w") as f:
+        f.write("app Hat\nlet n = 0\nbutton More : n = n + 1\ntext {n} hats\n")
+    R.check("app NAME" in kit("guide"), "guide")
+    R.check("0 hats" in kit("make", "hat", f"{d.home}/hat.app"), "make answers with the screen")
+    R.check("1 hats" in kit("press", "hat", "More"), "press")
+    R.check("bowlers" in kit("change", "hat", "hats", "bowlers"), "change")
+    R.check("bowlers" in kit("look", "hat"), "look")
+    kit("moan", "too few hats", "hat")
+    R.check("too few hats" in kit("moans"), "moan is kept")
 
 
 SENTENCES = (("a timer for tea, 4 minutes", "timer", {"length": "240"}), ("remind me to turn the bread in twenty minutes", "timer", {"length": "1200"}), ("a 90 second egg timer", "timer", {"length": "90"}),
@@ -202,4 +266,4 @@ def mind():
 
 
 if __name__ == "__main__":
-    run_suite(R, {"language": with_desk(language), "window": with_desk(window), "sentences": with_desk(sentences), "may": with_desk(may), "mind": mind})
+    run_suite(R, {"language": with_desk(language), "window": with_desk(window), "screens": with_desk(screens), "sentences": with_desk(sentences), "may": with_desk(may), "mind": mind})

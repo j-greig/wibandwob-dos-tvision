@@ -162,7 +162,13 @@ public:
     // A step in the map that is to be seen, and typing in the field with this label: for whoever has no keyboard.
     std::string stepTo(const std::string& way) {
         const TPoint d = way == "left" ? TPoint{-1, 0} : way == "right" ? TPoint{1, 0} : way == "up" ? TPoint{0, -1} : TPoint{0, 1};
-        for (size_t i = 0; i < app.items.size(); ++i) if (app.items[i].kind == Item::Place && plays((int)i)) { app.saying.clear(); app.walk(app.items[i].name, d.x, d.y); drawView(); return ""; }
+        for (size_t i = 0; i < app.items.size(); ++i) if (app.items[i].kind == Item::Place && plays((int)i)) { 
+            app.saying.clear();
+            const auto k = std::find_if(app.keys.begin(), app.keys.end(), [&](const auto& w) { return w.key == way; });
+            if (k != app.keys.end()) go(std::string(k->act)); else app.walk(app.items[i].name, d.x, d.y);
+            drawView();
+            return "";
+        }
         return "err there is no map with a player in it";
     }
     std::string write(const std::string& label, const std::string& text) {
@@ -373,7 +379,6 @@ protected:
         if (k.keyCode == kbTab) { step(1); return true; }
         if (k.keyCode == kbShiftTab) { step(-1); return true; }
         if (c == ' ' && !typing()) for (const auto& w : app.keys) if (w.key == "space") { go(w.act); return true; }
-        if (focus >= 0 && inside(Item(app.items[(size_t)focus]), k)) return true;
         std::string key(1, c);
         if (k.keyCode >= kbF1 && k.keyCode <= kbF10) key = "f" + std::to_string((k.keyCode - kbF1) / 0x100 + 1);
         else switch (k.keyCode) {
@@ -381,6 +386,10 @@ protected:
             case kbLeft: key = "left"; break; case kbRight: key = "right"; break; case kbUp: key = "up"; break; case kbDown: key = "down"; break;
             case kbEnter: key = "enter"; break; default: if (c == ' ') key = "space"; break;
         }
+        // An arrow with something written for it does that, not a step in the map.
+        const bool arrow = key == "left" || key == "right" || key == "up" || key == "down";
+        if (arrow && focus >= 0 && app.items[(size_t)focus].kind == Item::Place) for (const auto& w : app.keys) if (w.key == key) { go(w.act); return true; }
+        if (focus >= 0 && inside(Item(app.items[(size_t)focus]), k)) return true;
         for (const auto& w : app.keys) if (w.key == key) { go(w.act); return true; }
         if (k.keyCode == kbF10) for (size_t i = 0; i < app.items.size(); ++i) if (app.items[i].kind == Item::Menu) { focus = open = (int)i; line = 0; return true; }
         if (k.keyCode == kbUp || k.keyCode == kbLeft) { step(-1); return true; }

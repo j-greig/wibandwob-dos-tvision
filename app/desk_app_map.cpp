@@ -191,6 +191,18 @@ void App::touch(const std::string& name, int i, const std::string& who) {
 }
 
 bool App::walk(const std::string& name, int dx, int dy) {
+    const auto here = [&] { const Map& m = maps[name]; const int i = m.thing("@"); return i < 0 ? std::pair<int, int>(-1, -1) : std::make_pair(m.things[(size_t)i].x, m.things[(size_t)i].y); };
+    bool did = false;
+    for (int i = 0; i < 120; ++i) {
+        const auto was = here();
+        did = step(name, dx, dy);
+        const auto now = here();
+        if (now.first != was.first + dx || now.second != was.second + dy || !tile(maps[name].at(now.first, now.second)).slide) break;
+    }
+    return did;
+}
+
+bool App::step(const std::string& name, int dx, int dy) {
     Map& m = maps[name];
     const int me = m.thing("@");
     if (me < 0) return false;

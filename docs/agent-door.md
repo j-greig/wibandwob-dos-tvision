@@ -8,6 +8,8 @@ The loop it serves: **watch** (the fire, disks, the live desk) → **feel back**
 `leave_note` for the vibes) → **make** (`submit`, a sandbox, review, the shelf). Nothing in the loop changes code
 by itself: tickets and the digest are read by Wib and Wob's wake, and fixes still go through pull requests.
 
+To make a screen on the desk from a description, use the six tools in `docs/screens.md`; they are a server of their own.
+
 ## Run it
 
     uv run tools/door/door.py serve                     # stdio
