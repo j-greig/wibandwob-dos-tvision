@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
-/// A house of twelve rooms (docs/house.md). NOT AUDITED, NOT DEPLOYED: written to be read by a desk on a local chain.
+/// The twelve houses of "One cat" (docs/house.md). NOT AUDITED, NOT DEPLOYED: written to be read by a desk on a local chain.
 ///
-/// The chain keeps two things: how many rooms are lit, and four bytes for each. What the bytes mean is contracts/house.json,
-/// and what the house does with them is worked out by whoever looks (app/house.cpp). Rooms are sold in order, each for twice
-/// the one before: with n rooms lit or dark there are 2^n houses, so each one doubles the house as well.
+/// The chain keeps two things: how many houses are sold, and four bytes for each. What the bytes mean is contracts/house.json,
+/// and what follows from them is worked out by whoever looks (app/house_life.cpp). Houses are sold in order, each for twice
+/// the one before, and a sale lights that house's lamp. `room` below is a house's number.
 contract House {
-    string public constant name = "The House";
-    string public constant symbol = "ROOM";
+    string public constant name = "One cat";
+    string public constant symbol = "CAT";
     uint8 public constant ROOMS = 12;
 
     struct Kept { address holder; bytes4 state; }              // one slot
@@ -60,7 +60,7 @@ contract House {
         emit Transfer(address(0), msg.sender, room);
     }
 
-    /// Lamp, door, wall, table, and calling her: the holder's to say.
+    /// The lamp, lit or out: the holder's to say.
     function set(uint256 room, bytes4 state) external {
         if (!mayUse(msg.sender, room)) revert NotYours();
         kept[room].state = state;

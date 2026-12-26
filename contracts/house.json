@@ -1,24 +1,17 @@
 {
-  "about": "What a chain can say about the house, in one place: the contract, the desk and the tests all go by this file (docs/house.md). contracts/table.mjs writes app/house_table.h from it.",
-  "rooms": 12,
+  "about": "What a chain can say about the twelve houses, in one place: the contract, the desk and the tests all go by this file (docs/house.md). contracts/table.mjs writes app/house_table.h from it.",
+  "houses": 12,
   "bytes": [
-    { "name": "way", "says": "bits: 1 the lamp is out, 2 the door is shut, 4 the radio is off, 8 the curtain is drawn", "bits": ["dark", "shut", "silent", "drawn"] },
-    { "name": "paper", "says": "the colour of the wall, 0 to 15", "most": 15 },
-    { "name": "table", "says": "what stands on the table", "things": ["", "a cup", "a book", "an egg", "a bowl", "a key", "a shell", "a candle", "a bell", "a stone", "a pear", "a letter to nobody", "a spare moon", "half a biscuit", "a small ladder", "a jar of dusk"] },
-    { "name": "calls", "says": "how often Scramble was called to this room; a change calls her" }
-  ],
-  "gives": [
-    { "name": "lamp", "says": "a room is lit, and she is in it" },
-    { "name": "door", "says": "she can walk next door" },
-    { "name": "clock", "says": "every room has the same night" },
-    { "name": "tap", "says": "a drip in one room goes on in the next" },
-    { "name": "letterbox", "says": "she brings something from the room she was in" },
-    { "name": "radio", "says": "one tune, and each lit room has one part of it" },
-    { "name": "window", "says": "the same weather goes past them all" },
-    { "name": "mirror", "says": "it shows the room at the other end of the house" },
-    { "name": "telephone", "says": "it rings in one room and is answered in another" },
-    { "name": "stairs", "says": "one plant grows through all of it" },
-    { "name": "marble", "says": "she pushes it, and it rolls until a door is shut" },
-    { "name": "front door", "says": "she goes out, and she comes back" }
+    {
+      "name": "lamp",
+      "says": "bits: 1 its holder has put the lamp out",
+      "bits": [
+        "out"
+      ]
+    },
+    {
+      "name": "spare",
+      "says": "three bytes nobody reads yet"
+    }
   ]
 }
