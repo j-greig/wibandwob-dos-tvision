@@ -49,6 +49,7 @@ extern std::function<void(std::vector<LayerCell>&)> layer;
 // The screen as it is without sprites and layer (screen rows and columns). It copies the screen: call it once and
 // keep the reference while reading.
 const std::vector<TScreenCell>& underneath();
+void again();    // what is under them has changed: takes its colours afresh
 
 void layout();   // place every sprite now (call after the windows moved, e.g. a pan step)
 void tick();     // advance moves and frame cycles; call from idle

@@ -54,6 +54,11 @@ class WideDesk:
     def _path(self, name):
         return f"{self.dir}/{name}.cells"
 
+    def ground(self, cells):
+        """what the bare desktop shows behind every window; its row 0 is the row under the menu bar"""
+        write_cells(self._path("ground"), *cells)
+        self.do("desk_cells", path=self._path("ground"))
+
     def show(self, panes, sprites=None, more=()):
         """panes from the back to the front. more: other commands of this frame, as (name, {arguments})."""
         lines = [deskipc.line(c, **kv) for c, kv in more]
