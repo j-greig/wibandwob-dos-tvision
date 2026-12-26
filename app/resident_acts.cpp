@@ -39,7 +39,7 @@ extern TView *TheTopView;
 namespace resident {
 namespace {
 
-using Clock = ww::Clock;
+using Clock = std::chrono::steady_clock;   // real time, as the input queue: a hand still arrives while the desk is stopped
 const Clock::time_point g_t0 = Clock::now();
 
 long long nowMs() {

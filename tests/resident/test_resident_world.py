@@ -81,7 +81,9 @@ def test_describe(desk):
     desk.ipc("tape", action="start", called="world")
     time.sleep(0.5)
     desk.ipc("tape", action="stop")
-    args = {**OPEN_ARGS, "colour_film": {"path": desk.j("tape_export", called="world", **{"as": "film"}).get("file", "")}}
+    cells = f"/tmp/{desk.name}.cells"
+    desk.ipc("desk_frame", file=cells)
+    args = {**OPEN_ARGS, "cells": {"path": cells}, "colour_film": {"path": desk.j("tape_export", called="world", **{"as": "film"}).get("file", "")}}
     ok, bad = [], []
     for kind in types:
         if kind in NOT_OPENED:

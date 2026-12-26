@@ -4,7 +4,7 @@
 |---|---|
 | `glide id=w3 x=40 y=10 ms=600` | a window travels there; `w= h=` change its size on the way, `by_x= by_y=` move it by so much; `id=w1,w2` or `all` |
 | `glide line=cascade ms=600 stagger=40` | any command that moves windows, done smoothly: `tile`, `desk_undo`, `"move_window id=w1 x=2 y=3"` |
-| `roll id=w3` | up to its title bar, and again for down; `on=1` or `0` says which; `id=all`. A right click on a title bar does it too |
+| `roll id=w3` | up to its title bar, and again for down; `on=1` or `0` says which; `id=all`. The wheel on a title bar does it too |
 | `pointer x=10 y=5` | a pointer appears there |
 | `pointer to=w3 at=close ms=500 do=click` | it travels to `middle`, `title`, `close`, `zoom` or `corner`, and clicks |
 | `pointer to=w3 at=title do=down`, then `pointer by_x=20 do=up` | it takes the window by the title, carries it and lets go |

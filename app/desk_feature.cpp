@@ -9,7 +9,10 @@
 #include "api_ipc.h"
 
 #include <cstdio>
+#include <cctype>
 #include <cstring>
+#include <list>
+#include <set>
 #include <sstream>
 
 namespace ww {
@@ -124,6 +127,27 @@ void featuresAppendWindowTypes(std::vector<WindowTypeSpec>& out) {
         }
 }
 
+// Each letter opens one item: the first feature that marks a letter keeps it, and an item left without one gets the
+// first free letter of its label, if there is any.
+static void shareLetters(std::vector<DeskMenuItem>& items) {
+    static std::list<std::string> labels;
+    std::set<char> taken;
+    auto claim = [&](char c) { return std::isalpha((unsigned char)c) && taken.insert((char)std::tolower((unsigned char)c)).second; };
+    std::vector<DeskMenuItem*> without;
+    for (auto& m : items) {
+        const char* mark = strchr(m.label, '~');
+        if (!mark || !claim(mark[1])) without.push_back(&m);
+    }
+    for (auto* m : without) {
+        std::string label;
+        for (const char* c = m->label; *c; ++c) if (*c != '~') label += *c;
+        for (size_t i = 0; i < label.size() && label.compare(i, 2, "  ") != 0; ++i)     // two spaces: a key's name follows
+            if (claim(label[i])) { label.insert(i + 1, "~"); label.insert(i, "~"); break; }
+        labels.push_back(label);
+        m->label = labels.back().c_str();
+    }
+}
+
 const std::vector<DeskMenuItem>& featureMenuItems() {
     static std::vector<DeskMenuItem> items;
     static bool built = false;
@@ -132,6 +156,7 @@ const std::vector<DeskMenuItem>& featureMenuItems() {
         for (const auto& f : deskFeatures())
             for (const auto& m : f.menu)
                 if (items.size() < 40) items.push_back(m);
+        shareLetters(items);
     }
     return items;
 }

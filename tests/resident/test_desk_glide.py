@@ -63,6 +63,13 @@ def main():
         ok("roll", id="all", on=0, ms=0)
         step(20)
 
+        x, y = at(a)[:2]
+        for wheel, tall in ((64, 1), (65, 12)):
+            d.person_mouse("down", x + 10, y + 1, wheel)
+            assert wait(lambda: d.j("glide_state")["moving"]), "the wheel on a title bar rolls it"
+            step(220)
+            assert at(a)[3] == tall, at(a)
+
         ok("glide", id=b, x=70, y=20, w=40, h=12, ms=0)
         ok("glide", id=c, x=95, y=28, w=40, h=12, ms=0)
         ok("pointer", x=5, y=30)

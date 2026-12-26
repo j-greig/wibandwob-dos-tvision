@@ -21,6 +21,7 @@
 #include <tvision/tv.h>
 
 #include "desk_feature.h"
+#include "desk_clock.h"
 #include "desk_mosh.h"
 #include "desk_sprites.h"
 #include "notitle_frame.h"
@@ -165,7 +166,7 @@ std::string setRates(const KV& kv) {
 // ---------------------------------------------------------------- state
 
 bool g_on = true;
-double nowS() { return resident::actsClockMs() / 1000.0; }
+double nowS() { return ww::deskMillis() / 1000; }
 
 struct Warmth {
     double heat = 0;      // at the time of the last use
