@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Reads Wib and Wob's small voice from its token page on Base, checks its sha256 and writes
-// voice/wibwob-voice.bin (or the path given). The file is not ours to license: git ignores it, keep it that way
-// (docs/voices.md).
+// voice/wibwob-voice.bin (or the path given). git ignores it because this
+// script fetches it. Where it comes from and where we use it: docs/voices.md.
 //
 // usage: node tools/voice/fetch_voice.mjs [out]
 import { mkdirSync, writeFileSync } from 'node:fs';
