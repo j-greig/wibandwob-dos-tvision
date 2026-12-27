@@ -10,6 +10,7 @@
 #include "describe.h"
 #include "desk_mosh.h"
 #include "ega_theme.h"
+#include "readable.h"
 #include "figlet_text_view.h"
 #include "pan_mode.h"
 #include "text_editor_view.h"
@@ -39,6 +40,8 @@ std::string TWwdosApp::assignId(TWindow* w)
     return id;
 }
 
+static bool g_shadowless = false;     // window_shadow id=all on=0: every window that opens has none
+
 std::string TWwdosApp::registerWindow(TWindow* w, bool emit_event)
 {
     if (!w) return std::string();
@@ -46,6 +49,7 @@ std::string TWwdosApp::registerWindow(TWindow* w, bool emit_event)
     if (!lastRegisteredWindowId_.empty()) return lastRegisteredWindowId_;
     lastRegisteredWindowId_ = assignId(w);
     ww::forgetWindow(w);  // a new window never inherits a closed one's colour
+    if (g_shadowless) w->setState(sfShadow, False);
     if (emit_event) publishWindowEvent("state_changed", lastRegisteredWindowId_);
     return lastRegisteredWindowId_;
 }
@@ -125,7 +129,7 @@ std::string api_get_state(TWwdosApp& app)
         else if (auto* player = dynamic_cast<TFrameAnimationWindow*>(w)) path = player->getFilePath();
         if (!path.empty()) json << ",\"path\":\"" << json_escape(path) << "\"";
         const ww::WinColour colour = ww::windowColour(w);
-        if (colour.bg >= 0) json << ",\"colour\":\"" << ww::colourName(colour.bg) << "\"";
+        if (colour.bg >= 0) json << ",\"colour\":\"" << ww::wordOf(colour.bg) << "\"";
         if (colour.ink >= 0) json << ",\"ink\":" << colour.ink;
         json << "}";
         ++z;
@@ -275,13 +279,23 @@ std::string api_close_window(TWwdosApp& app, const std::string& id)
 void api_cascade(TWwdosApp& app) { app.cascade(); }
 void api_tile(TWwdosApp& app) { app.tile(); }
 void api_close_all(TWwdosApp& app) { app.closeAll(); }
-void api_screenshot(TWwdosApp& app) { app.takeScreenshot(false); }
+std::string api_screenshot(TWwdosApp& app)
+{
+    const std::string saved = app.takeScreenshot(false);
+    return saved.empty() ? "err logs/screenshots cannot be written" : "ok saved" + saved;
+}
 void api_set_pattern_mode(TWwdosApp&, const std::string& mode) { USE_CONTINUOUS_PATTERN = mode == "continuous"; }
 
 // --- Looks ---
 
 std::string api_window_shadow(TWwdosApp& app, const std::string& id, bool on)
 {
+    if (id == "all") {
+        g_shadowless = !on;
+        for (TWindow* w : ww::deskWindows()) w->setState(sfShadow, on);
+        TProgram::deskTop->redraw();
+        return "ok";
+    }
     TWindow* w = app.findWindowById(id);
     if (!w) return "err window not found";
     w->setState(sfShadow, on);
@@ -296,7 +310,7 @@ class TSetFrame : public TFrame {
 public:
     explicit TSetFrame(const TRect& r) : TFrame(r) {}
     enum Lines { Auto, Single, Double } lines = Auto;
-    int ink = -1, titleInk = -1;
+    int ink = -1, titleInk = -1, paper = -1;
     bool icons = true;
 
     void draw() override {
@@ -309,10 +323,23 @@ public:
         TFrame::draw();
         w->flags = flags;
         state = was;
+        if (!icons) wholeTitle(w);
+    }
+    // TFrame keeps ten columns for the icons, so a small window loses the end of its title.
+    void wholeTitle(TWindow* w) {
+        const int room = size.x - 4;
+        const char* title = w->getTitle(room);
+        if (!title || room < 1 || strwidth(title) <= size.x - 10) return;
+        const int wide = std::min(room, (int)strwidth(title)), at = (size.x - wide - 2) / 2;
+        TDrawBuffer b;
+        b.moveChar(0, ' ', getColor(state & sfActive ? 4 : 2), wide + 2);
+        b.moveStr(1, title, getColor(state & sfActive ? 4 : 2), wide);
+        writeBuf(at, 0, wide + 2, 1, b);
     }
     TColorAttr mapColor(uchar index) noexcept override {
         TColorAttr a = TFrame::mapColor(index);
         const int n = index == 2 || index == 4 ? titleInk : ink;
+        if (paper >= 0) { a.setBackground(ww::egaRGB(paper)); a.setForeground(ww::egaRGB(ww::plainInk(paper))); }
         if (n >= 0) a.setForeground(ww::egaRGB(n));
         return a;
     }
@@ -331,6 +358,18 @@ bool readInk(const Params& p, const char* key, int& ink)
 
 }  // namespace
 
+static TSetFrame* setFrame(TWindow* w)      // its frame as one that can be told how to look, or nullptr when it draws one of its own
+{
+    if (auto* f = dynamic_cast<TSetFrame*>(w->frame)) return f;
+    if (!w->frame || typeid(*w->frame) != typeid(TFrame)) return nullptr;
+    auto* f = new TSetFrame(w->frame->getBounds());
+    f->state |= w->frame->state & sfActive;
+    w->destroy(w->frame);
+    w->frame = f;
+    w->insertBefore(f, nullptr);      // behind everything in the window, where TWindow puts it
+    return f;
+}
+
 std::string api_window_frame(TWwdosApp& app, const Params& p)
 {
     TWindow* w = app.findWindowById(p.str("id"));
@@ -340,14 +379,7 @@ std::string api_window_frame(TWwdosApp& app, const Params& p)
     const std::string lines = p.str("lines");
     if (!lines.empty() && lines != "double" && lines != "single" && lines != "auto") return "err lines is double, single or auto";
     if (!readInk(p, "ink", ink) || !readInk(p, "title_ink", titleInk)) return "err ink and title_ink are 0 to 15, or auto";
-    if (!f) {
-        if (!w->frame || typeid(*w->frame) != typeid(TFrame)) return "err this window draws a frame of its own";
-        f = new TSetFrame(w->frame->getBounds());
-        f->state |= w->frame->state & sfActive;
-        w->destroy(w->frame);
-        w->frame = f;
-        w->insertBefore(f, nullptr);      // behind everything in the window, where TWindow puts it
-    }
+    if (!f && !(f = setFrame(w))) return "err this window draws a frame of its own";
     f->ink = ink;
     f->titleInk = titleInk;
     if (!lines.empty()) f->lines = lines == "double" ? TSetFrame::Double : lines == "single" ? TSetFrame::Single : TSetFrame::Auto;
@@ -382,26 +414,26 @@ std::string api_window_colour(TWwdosApp& app, const std::string& id,
     if (colour == "default" || colour == "none") {
         c = ww::WinColour{};
     } else if (!colour.empty()) {
-        int bg = ww::colourIndex(colour);
-        if (bg < 0) return "err unknown colour (blue|cyan|grey|black|magenta|red|green|brown)";
+        const int bg = ww::colourOf(colour);
+        if (bg < 0) return "err unknown colour (blue|cyan|grey|black|magenta|red|green|brown|dark grey|light blue|light green|light cyan|light red|pink|yellow|white, or 0-15)";
+        if (ink.empty() && c.bg > 7 && c.ink == ww::plainInk(c.bg)) c.ink = -1;      // the ink that came with a bright colour goes with it
         c.bg = bg;
     }
     if (!ink.empty()) {
-        char* end = nullptr;
-        long v = std::strtol(ink.c_str(), &end, 10);
-        if (!end || *end || v < 0 || v > 15) return "err ink must be 0-15";
-        c.ink = (int)v;
+        c.ink = ww::colourOf(ink);
+        if (c.ink < 0) return "err ink must be 0-15 or a colour's name";
     }
     bool rich = dynamic_cast<TFrameAnimationWindow*>(w) || dynamic_cast<TFigletTextWindow*>(w)
              || dynamic_cast<TTransparentTextWindow*>(w) || dynamic_cast<TTextEditorWindow*>(w)
              || dynamic_cast<ww::AnyColour*>(w);
+    if (c.bg > 7 && c.ink < 0) c.ink = ww::plainInk(c.bg);
+    if (!rich) w->palette = c.bg == 3 ? wpCyanWindow : c.bg == 7 ? wpGrayWindow : wpBlueWindow;
+    // The palettes know eight papers for a coloured window, and three for one with a picture of its own: the frame is told the rest.
+    const bool told = c.bg > 7 || (!rich && c.bg >= 0 && c.bg != 1 && c.bg != 3 && c.bg != 7);
+    auto* f = told ? setFrame(w) : dynamic_cast<TSetFrame*>(w->frame);
+    if (told && !f && !rich) return "err this window draws a frame of its own, and takes blue|cyan|grey only";
+    if (f) f->paper = told ? c.bg : -1;
     ww::setWindowColour(w, c);
-    if (!rich) {
-        if (c.bg == 1 || c.bg < 0) w->palette = wpBlueWindow;
-        else if (c.bg == 3) w->palette = wpCyanWindow;
-        else if (c.bg == 7) w->palette = wpGrayWindow;
-        else return "err this window type takes blue|cyan|grey only";
-    }
     ww::redrawDeep(w);
     return "ok";
 }

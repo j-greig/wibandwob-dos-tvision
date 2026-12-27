@@ -18,6 +18,7 @@
 #include "core/words.h"
 
 namespace deskapp {
+int reading = 0;
 namespace {
 
 const size_t kMostText = 2000, kMostItems = 300, kMostLines = 800, kMostSource = 24000;
@@ -95,6 +96,7 @@ std::string fieldOf(const std::string& json, const std::string& name) {
     return out;
 }
 double chance() {
+    if (reading) return 0.5;                                  // see desk_app.h
     static ww::Dice r;
     return std::uniform_real_distribution<double>(0, 1)(r());
 }
@@ -411,6 +413,27 @@ struct Reader {
             for (char c : x) { if (((unsigned char)c & 0xC0) != 0x80) ++k; if (k >= n(1) && (v.size() < 3 || k < n(1) + n(2))) out += c; }
             return Value(out);
         }
+        if (f == "flipping") {                                // how many letters are still on their way
+            double k = 0;
+            for (const auto& w : app.flaps) {
+                const std::string is = upper(app.values.at(w.first).text());
+                for (size_t i = 0; i < std::max(is.size(), w.second.size()); ++i) k += (i < is.size() ? is[i] : ' ') != (i < w.second.size() ? w.second[i] : ' ');
+            }
+            return Value(k);
+        }
+        if (f == "fold") {                                    // fold("a long sentence", 19, 2): the second line of it
+            const size_t most = (size_t)std::max(1.0, std::min(200.0, n(1)));
+            std::vector<std::string> lines{""};
+            size_t wide = 0;
+            for (const std::string& w : split(t(0), " ")) {
+                const size_t is = (size_t)strwidth(TStringView(w));
+                if (wide && wide + 1 + is > most) { lines.push_back(""); wide = 0; }
+                lines.back() += (wide ? " " : "") + w;
+                wide += (wide ? 1 : 0) + is;
+            }
+            const int k = (int)n(2, 1) - 1;
+            return Value(k >= 0 && k < (int)lines.size() ? lines[(size_t)k] : std::string());
+        }
         if (f == "sin") return Value(std::sin(n(0)));
         if (f == "chance") return Value(chance() * 100 < n(0) ? 1.0 : 0.0);
         if (f == "money") { char b[40]; std::snprintf(b, sizeof b, "%.2f", n(0)); return Value(std::string(b)); }
@@ -556,6 +579,7 @@ std::string App::parse(const std::string& text) {
     *this = App();
     if (text.size() > kMostSource) return "an app is at most 24,000 letters";
     source = text;
+    flips = text.find("flip ") != std::string::npos;
     std::vector<Row> all, rows;
     {
         std::istringstream in(text);
@@ -887,6 +911,17 @@ std::string App::parse(const std::string& text) {
                 const std::string w = word(words);
                 const Tile::Way way = w == "wander" ? Tile::Wander : w == "chase" ? Tile::Chase : w == "flee" ? Tile::Flee : Tile::Still;
                 if (way != Tile::Still) { t.way = way; if (!words.empty() && (std::isdigit((unsigned char)words[0]) || words[0] == '.')) t.seconds = std::max(0.1, std::atof(word(words).c_str())); }
+                else if (w == "seek") {
+                    t.way = Tile::Seek;
+                    t.seconds = 0.3;
+                    t.goal = bare(word(words));
+                    if (strwidth(TStringView(t.goal)) != 1) return bad("seek LETTER, then the seconds a step takes: tile p yellow seek \"D\" 0.3");
+                    if (!words.empty() && (std::isdigit((unsigned char)words[0]) || words[0] == '.')) t.seconds = std::max(0.05, std::atof(word(words).c_str()));
+                }
+                else if (w == "slow") {
+                    t.slow = std::atof(word(words).c_str());
+                    if (t.slow < 1) return bad("slow 3: a step onto it is as hard as three, for those who seek");
+                }
                 else if (w == "sideways") t.sideways = true;
                 else if (w == "slide") t.slide = true;
                 else if (w == "any") t.any = true;
@@ -906,7 +941,7 @@ std::string App::parse(const std::string& text) {
                 else colours += w + " ";
             }
             if (name.empty() || strwidth(TStringView(name)) != 1) return bad("tile LETTER, one letter of the map: tile k yellow take : has_key = 1");
-            if (!inkOf(colours, t.colour)) return bad("a tile has a colour, a \"letter\" to show, and solid take push wander chase flee fly; not \"" + trim(colours) + "\"");
+            if (!inkOf(colours, t.colour)) return bad("a tile has a colour, a \"letter\" to show, and solid take push wander chase flee seek fly; not \"" + trim(colours) + "\"");
             if (name == "@" && t.colour.ink < 0) t.colour.ink = 15;
             if (t.glyph == "\x02") t.glyph = "\\";
             tiles[name == "\x02" ? "\\" : name] = t;
@@ -915,7 +950,12 @@ std::string App::parse(const std::string& text) {
             const std::string name = word(words);
             const int x = std::atoi(word(words).c_str()), y = std::atoi(word(words).c_str());
             if (x < 1 || y < 1 || words.empty()) return bad("sign MAP X Y WORDS; the first cell of a map is 1 1");
-            signs[name].push_back({x - 1, y - 1, bare(words)});
+            Ink colour;                                       // sign yard 4 2 "Kitchen" yellow
+            if (const size_t end = words[0] == '"' ? words.find('"', 1) : std::string::npos; end != std::string::npos && end + 1 < words.size()) {
+                if (!inkOf(trim(words.substr(end + 1)), colour)) return bad("sign MAP X Y \"WORDS\" COLOUR: sign yard 4 2 \"Kitchen\" yellow on blue");
+                words.erase(end + 1);
+            }
+            signs[name].push_back({x - 1, y - 1, bare(words), colour});
             if (!maps.count(name)) return bad("there is no map " + name + " above this");
         } else if (what == "every") {                         // every 1 if left > 0 : ...
             Every e;
@@ -992,6 +1032,7 @@ std::string App::pressed(int i, const std::string& option) {
 
 // Every expression and every action is read once with nothing let out, so a mistake shows before the window opens.
 std::string App::check() {
+    struct Reading { Reading() { ++reading; } ~Reading() { --reading; } } const quiet;
     std::string err;
     auto at = [](int line, const std::string& why) { return "line " + std::to_string(line) + ": " + why; };
     auto wellFilled = [&](const std::string& t) {
@@ -1077,6 +1118,15 @@ std::string App::act(const std::string& actions) {
             if (later.size() < 100) later.push_back({at + std::max(0.0, secs), rest});
             continue;
         }
+        if (!sets && what == "flip") {                        // flip row = "LAST TRAIN": like the board of a station
+            const std::string name = word(rest);
+            if (!values.count(name) || rest.empty() || rest[0] != '=') return "flip NAME = EXPRESSION, and let NAME = \"\" makes the NAME";
+            const std::string to = eval(trim(rest.substr(1)), &err).text();
+            if (!err.empty()) return err;
+            if (flaps.empty()) nextFlap = at;
+            flaps[name] = upper(to);
+            continue;
+        }
         if (!sets && what == "say") {
             saying = eval(rest, &err).text();
             if (!err.empty()) return err;
@@ -1102,6 +1152,7 @@ std::string App::act(const std::string& actions) {
             for (const auto& f : firstLists) if (std::find(keeps.begin(), keeps.end(), f.first) == keeps.end()) lists[f.first] = f.second;
             maps = firstMaps;
             later.clear();
+            flaps.clear();
             if (!atStart.empty() && deedsDeep < 5) { ++deedsDeep; err = act(std::string(atStart)); --deedsDeep; if (!err.empty()) return err; }
             continue;
         }
@@ -1219,13 +1270,11 @@ std::string App::act(const std::string& actions) {
         }
         const size_t eq = part.find('=');
         const std::string name = trim(part.substr(0, eq));
-        if (eq == std::string::npos || !isName(name) || (eq + 1 < part.size() && part[eq + 1] == '=')) return "cannot do: " + part + " (name = value, add, top, drop, put, limit, sort, tick, clear, say, after, swap, place, make, reset, do, focus, restart, ring, run)";
+        if (eq == std::string::npos || !isName(name) || (eq + 1 < part.size() && part[eq + 1] == '=')) return "cannot do: " + part + " (name = value, add, top, drop, put, limit, sort, tick, clear, say, after, swap, place, make, leave, reset, do, focus, restart, ring, run)";
         if (sums.count(name)) return name + " is a calc: it is worked out, not set";
         if (!values.count(name)) return "nothing is called " + name + ": let " + name + " = 0 makes it";
-        unfound.clear();
         const Value v = eval(trim(part.substr(eq + 1)), &err);
         if (!err.empty()) return err;
-        if (!unfound.empty()) refused = unfound;
         set(name, v);
     }
     settle();
@@ -1293,9 +1342,34 @@ void App::goOn(const App& before, double now) {
         }
     }
     later = before.later;
+    for (const auto& f : before.flaps) if (values.count(f.first)) flaps[f.first] = f.second;
     std::string err;
     for (auto& w : when) w.was = eval(w.when, &err).yes();       // what is true already does not happen again
     if (!atStart.empty() && atStart != before.atStart) act(atStart);
+}
+
+// The letters on a wheel, in their order. One that is not on it is there at once.
+bool App::turn(double now) {
+    static const std::string wheel = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:.,-'!?";
+    if (flaps.empty() || now < nextFlap) return false;
+    if (now - nextFlap > 1) nextFlap = now;                   // after a sleep it does not catch up
+    for (; nextFlap <= now; nextFlap += 0.05) for (auto f = flaps.begin(); f != flaps.end();) {
+        std::string is = upper(values[f->first].text());
+        const std::string& to = f->second;
+        if (is.size() < to.size()) is.resize(to.size(), ' ');
+        bool there = true;
+        for (size_t i = 0; i < is.size(); ++i) {
+            const char goal = i < to.size() ? to[i] : ' ';
+            if (is[i] == goal) continue;
+            const size_t k = wheel.find(is[i]);
+            is[i] = k == std::string::npos || wheel.find(goal) == std::string::npos ? goal : wheel[(k + 1) % wheel.size()];
+            if (is[i] != goal) there = false;
+        }
+        set(f->first, Value(there ? to : is));
+        f = there ? flaps.erase(f) : std::next(f);
+    }
+    settle();
+    return true;
 }
 
 bool App::tick(double now) {
@@ -1309,6 +1383,7 @@ bool App::tick(double now) {
         any = true;
     }
     if (creep(now)) any = true;
+    if (turn(now)) any = true;
     for (auto& e : every) {
         for (int k = 0; k < 8 && now >= e.next; ++k) {       // a window that ticks slower than this does it more than once
             e.next = now - e.next > 5 ? now + e.seconds : e.next + e.seconds;   // after a sleep it goes on, it does not catch up
@@ -1408,7 +1483,7 @@ list NAME = "one", "two"    a list, remembered; let list NAME = ... is new each 
 WHAT IS SEEN, from the top down
 head WORDS   foot WORDS     a bar along the top, along the bottom. {expressions} work in all words you write, in every line here
 text WORDS   centre WORDS   words, wrapped when they are long
-big WORDS                   large letters, 4 wide 3 tall: A-Z, 0-9 and . , : - + ! ? % / ' °
+big WORDS                   large letters, 4 wide 3 tall: A-Z, 0-9 and . , : - + ! ? % / ' " ( ) = & * ; °; others stay small; on more lines when they are long
 ticker WORDS                they slide by from right to left, for ever: news
 line   gap                  a rule, an empty row
 button LABEL : ACTIONS      buttons stand side by side, and go on below when the width runs out
@@ -1452,13 +1527,17 @@ tile ! yellow fly up 0.1                                   what is hit does its 
 tile o red roll left 0.3 : place yard "@" 2 3              again at the other side, for ever); pace left 0.3 (turns round at walls)
 tile @ white on red "☺" sideways                          sideways: the player walks left and right only
 tile _ blue on cyan slide                                 slide: ice, the player goes on over it until something is in the way
-tile : brown any : become "P" if by == "G"                any: also when a wandering, chasing or fleeing one walks onto it
+tile : brown any : become "P" if by == "G"                any: also when a wandering, chasing, fleeing or seeking one walks onto it
+tile w yellow seek "D" 0.3                                seek: it goes to the nearest D by the easiest way, also slantwise. At a D the
+tile D brown solid : become "h" if by == "w"               ACTIONS of D are done, solid or not: here it turns into an h, which may seek
+tile , green any slow 3 : leave "."                       something else. slow 3: a step there is as hard as three. leave: the ground
+                                                           under whoever came is that letter now
 In ACTIONS of a tile `by` is who came: "@" the player, "G" the G came to the player, "!" a ! hit it; the ACTIONS of tile @ are done when
 something flying hits the player. become "P" changes that one alone: the one that came by itself, or the thing the player walked into.
 What moves stands on whatever is round it, and a tile with no ground of its own has the floor's.
-sign yard 3 2 Kitchen       words on a map; the first cell is 1 1. Tiles are for every map. The arrows walk in the map that is
+sign yard 3 2 Kitchen       words on a map; the first cell is 1 1; with a colour: sign yard 3 2 "Kitchen" yellow. Tiles are for every map. The arrows walk in the map that is
 seen, with nothing written for it; `walk left` is the same as an action, and `key left : ...` is done instead of walking.
-In actions: swap yard "D" "." (every D becomes .)   place yard "C" X Y (moves it there)   make yard "!" X Y (one more)   reset yard
+In actions: swap yard "D" "." (every D becomes .; swap yard "D" "." 5 is five of them, by chance)   place yard "C" X Y (moves it there)   make yard "!" X Y (one more)   reset yard
 In expressions: x(yard) y(yard) = where the player is, x(yard, "C") for others; left(yard, "k") = how many there are;
 on(yard, "C", "P") = how many C stand on a P (a thing hides what it stands on);
 see(yard, X, Y) = the letter in that cell; over(yard, "P") = the letter P stands on
@@ -1473,12 +1552,17 @@ touch : ACTIONS             a hand on the window, where no button or field is: w
 start : ACTIONS             when it opens
 ACTIONS are parted by ";" and done one after another; each may end in "if CONDITION", asked when its turn comes:
 NAME = EXPRESSION   say "Words, {name}" (a box, until a key)   after 1.5 ACTION   focus NAME (focus none leaves a field)   ring
+flip NAME = EXPRESSION      the same, but its letters turn over one by one until they are right, like the board of a station, in capitals;
+                            flipping() = how many are still turning
 restart (all as it was at first)   do NAME: yours, from a line  do NAME : ACTIONS  and so `do serve if x > 0` does many things on one if
 add LIST X   top LIST X (at its head)   drop LIST (the chosen line)   drop LIST 2   drop LIST last   clear NAME   put LIST, 3, X (its third line)
 put LIST, LINE, COLUMN, X   limit LIST 40 (the oldest go)   sort LIST   sort LIST 2 down (by column 2)   tick LIST 2   run COMMAND name=value (of the desk; needs `can desk`)
-                    id=self is the app's own window: run glide id=self x={x} y=4 ms=500
-                    five a second for ever, or eight at once; one that only looks or hears hardly counts. Of those too soon the last of a
+                    id=self is the app's own window: run glide id=self x={x} y=4 ms=500; another is known by its id or its title.
+                    Two of one app that talk: open_app called=chat who=wib other=wob title=wib another=1 opens it with values
+                    five a second for ever, or eight at once; one that only looks or hears hardly counts,
+                    nor does a click: run synth action=note midi=90 dur=15 vel=30 window=0. Of those too soon the last of a
                     kind waits and is done; the others are in `trouble` of app_state
+                    a place in 3D with it: run open_land world=hill   run land_line line="say wib \"hello\" at=now" (land_words says all a line can)
 
 EXPRESSIONS  + - * / %  == != < <= > >=  and or not  ( )  "text"; + adds numbers and joins words, & always joins; true is 1, false is 0
 if(c, a, b) random(1, 6) chance(20) pick(list) pick("a", "b", "c") floor round(x, 2) abs min max sin len upper lower has(text, part)
@@ -1488,6 +1572,7 @@ down): run app_set id={neighbours("left")} what=heat to=+1
 said = what the last `run` answered, a moment later. field(said, "word") is one thing in it; a word that is not there is trouble. An app that listens:
     every 0.1 : run hear last=1 of=voice; heard = field(said, "word")
 replace(text, "goat", "cow") = every goat in it a cow   join(l) join(l, ", ") = the lines of a list as one text
+fold(text, 19, 2) = the 2nd line of it when no line may be wider than 19, for `big`, which has room for 19 in a window of 80
 mid(text, 4, 3) = 3 letters from the 4th   pad(text, 8) pad(text, -8) (blanks after, before) repeat("*", n) plural(n, "sock") = "2 socks" money(x) = 1.50 mmss(65) = 1:05 mmss(65, 2) = 01:05
 clock() = 09:41 date() day() hour() minute() second()
 count(l) item(l, n) last(l) at(l) = the number of the chosen line, chosen(l) cell(l, LINE, COLUMN) sum(l) sum(l, COLUMN) find(l, text) ticked(l)

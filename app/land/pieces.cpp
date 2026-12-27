@@ -66,8 +66,9 @@ std::string Pieces::add(const std::string& text, const Stuffs& stuffs) {
 const Grid* Pieces::find(const std::string& name) const { auto i = all.find(name); return i == all.end() ? nullptr : &i->second; }
 std::vector<std::string> Pieces::names() const { std::vector<std::string> out; for (auto& p : all) out.push_back(p.first); return out; }
 
-Grid Pieces::word(const std::string& text, int stuff, int thick) {
-    static const std::map<char, std::vector<std::string>> font = [] {
+namespace {
+const std::map<char, std::vector<std::string>>& font() {
+    static const std::map<char, std::vector<std::string>> all = [] {
         std::map<char, std::vector<std::string>> f;
         std::istringstream in(kLettersText);
         for (std::string line; std::getline(in, line);) {
@@ -77,13 +78,30 @@ Grid Pieces::word(const std::string& text, int stuff, int thick) {
         }
         return f;
     }();
+    return all;
+}
+}  // namespace
+
+void Pieces::marks(const std::string& text, std::vector<uint8_t> (&rows)[5], std::vector<uint32_t>& whose) {
+    auto blank = [&] { for (auto& r : rows) r.push_back(0); whose.push_back(0); };
+    blank(); blank();
+    for (char c : text) {
+        const auto i = font().find((char) std::toupper(c));
+        if (i == font().end()) { blank(); blank(); continue; }
+        for (size_t k = 0; k < i->second[0].size(); ++k) { for (int r = 0; r < 5; ++r) rows[r].push_back(i->second[r][k] == '#'); whose.push_back((uint32_t) std::toupper(c)); }
+        blank();
+    }
+    blank();
+}
+
+Grid Pieces::word(const std::string& text, int stuff, int thick) {
     int w = 0;
-    for (char c : text) { auto i = font.find((char) std::toupper(c)); w += i == font.end() ? 3 : (int) i->second[0].size() + 1; }
+    for (char c : text) { auto i = font().find((char) std::toupper(c)); w += i == font().end() ? 3 : (int) i->second[0].size() + 1; }
     Grid g(std::max(1, w), 5, thick);
     int x = -g.W / 2;
     for (char c : text) {
-        auto i = font.find((char) std::toupper(c));
-        if (i == font.end()) { x += 3; continue; }
+        auto i = font().find((char) std::toupper(c));
+        if (i == font().end()) { x += 3; continue; }
         for (int r = 0; r < 5; ++r) for (size_t k = 0; k < i->second[r].size(); ++k) if (i->second[r][k] == '#')
             for (int z = 0; z < thick; ++z) g.set(x + (int) k, 4 - r, z - thick / 2, stuff);
         x += (int) i->second[0].size() + 1;

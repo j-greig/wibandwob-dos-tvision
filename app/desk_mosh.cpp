@@ -1903,7 +1903,7 @@ std::string command(const std::string& nameIn, const KV& kvIn) {
         return statusJson();
     }
     if (name == "mosh_tempo") {
-        int v = std::atoi(str(kv, "bpm", str(kv, "value", "-1")).c_str());
+        int v = std::atoi(str(kv, "bpm", str(kv, "value", str(kv, "tempo", "-1"))).c_str());
         if (v != 0 && (v < 20 || v > 400)) return "err tempo 0 (manual) or 20..400";
         g_set.tempo = v;
         g_nextAt = Clock::now();
@@ -1922,7 +1922,7 @@ std::string command(const std::string& nameIn, const KV& kvIn) {
         return statusJson();
     }
     if (name == "mosh_scope") {
-        std::string s = str(kv, "scope", "desktop");
+        std::string s = str(kv, "scope", str(kv, "value", kv.count("id") ? "window" : "desktop"));
         if (s == "desktop") g_set.scope.clear();
         else if (s == "window") {
             std::string id = str(kv, "id");

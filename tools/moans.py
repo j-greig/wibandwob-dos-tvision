@@ -4,7 +4,10 @@
   python3 tools/moans.py [--md FILE] [--home DIR ...]   every desk's MOANS, the screens kit and tools/land.py
   python3 tools/moans.py --say "WORDS" [--about COMMAND]   one more, from somebody who is making something
       [--send private|public]                           and tell the makers too (docs/moan-box.md)
-  python3 tools/moans.py --mended "WORDS" [--how "..."]  this one is mended: hidden until it happens again
+  python3 tools/moans.py --ask "WORDS" [--about land] [--by-hand "WORDS"] [--where PATH]   a film made elsewhere, without a
+                                                        desk, asks for what the desk should have. By hand: what it made instead
+  python3 tools/moans.py --in-public "WORDS"            how a request would read to everybody. Prints it, and sends nothing
+  python3 tools/moans.py --mended "WORDS" [--how "..."]  this one is mended (its words, or how they begin): hidden until it happens again
   python3 tools/moans.py --news                         what was mended and how, the latest first: try your line again
 
 DIR is a desk's WWDOS_HOME; ~/.wwdos and $WWDOS_HOME are always read.
@@ -13,6 +16,7 @@ import argparse
 import json
 import os
 import pathlib
+import re
 import signal
 import time
 import urllib.error
@@ -21,11 +25,46 @@ import urllib.request
 KIT = pathlib.Path(os.environ.get("WWDOS_KIT_HOME") or pathlib.Path.home() / ".wwdos-kit")
 
 
-def say(words, about):
-    """One more, from a tool that has no desk."""
+# Shapes of things that are not for everybody; what the words mean is for the person who reads them to judge.
+PRIVATE = {
+    "a path": r"(?:^|\s)(?:~|\.{0,2}/)\S*/|\b\w[\w.-]*/[\w.-]+/|[A-Za-z]:\\",
+    "a file name": r"\b[\w-]+\.(?:py|cpp|h|js|ts|mjs|md|land|app|stage|mp4|wav|mp3|json|txt|png)\b",
+    "a repository name": r"\bwibandwob-\w+",
+    "an address": r"https?://|\S+@\S+|(?:^|\s)@\w",
+    "code": r"`|\w\(\)|[{};]\s*$",
+}
+
+
+def say(words, about, **more):
+    """One more, from a tool that has no desk. more: kind=, by_hand=, where=."""
     KIT.mkdir(parents=True, exist_ok=True)
     with open(KIT / "moans.jsonl", "a") as f:
-        f.write(json.dumps({"t": round(time.time()), "words": words[:2000], "name": about}) + "\n")
+        f.write(json.dumps({"t": round(time.time()), "words": words[:2000], "name": about, **{k: v for k, v in more.items() if v}}) + "\n")
+
+
+def ask(words, about="-", by_hand="", where=""):
+    """A film asks for something: import moans; moans.ask("letters along a path in 3D", "land", by_hand="a small engine")."""
+    say(words, about, kind="asked", by_hand=by_hand, where=where)
+
+
+def told():
+    """What was said and asked without a desk, the oldest first, with its words on one line."""
+    path = KIT / "moans.jsonl"
+    return [{**m, "words": " ".join(m["words"].split())} for m in map(json.loads, path.read_text().splitlines())] if path.exists() else []
+
+
+def in_public(words):
+    """A request as everybody could read it: never where it came from. Refused when it holds what looks private."""
+    asked = [m for m in told() if m.get("kind") == "asked" and m["words"] == words]
+    if not asked:
+        raise SystemExit("nobody asked for that: give the words exactly as they are listed")
+    by_hand = next((" ".join(m["by_hand"].split()) for m in reversed(asked) if m.get("by_hand")), "")
+    found = [what for what, shape in PRIVATE.items() if any(re.search(shape, t) for t in (words, by_hand))]
+    if found:
+        raise SystemExit(f"it holds {', '.join(found)}: ask again in general terms, and put the rest in --where")
+    about = asked[-1].get("name") or "-"
+    return (f"Asked for{'' if about == '-' else f' ({about})'}: {words}\n\nSomething made outside the desk needed this.\n"
+            + (f"Made by hand instead: {by_hand}\n" if by_hand else "") + (f"Asked {len(asked)} times.\n" if len(asked) > 1 else ""))
 
 
 def send(words, about, public):
@@ -57,9 +96,8 @@ def gather(homes=()):
             cols = line.split("\t", 4)
             if len(cols) == 5:
                 add(int(cols[0]), int(cols[1]), *cols[2:])
-    for line in (KIT / "moans.jsonl").read_text().splitlines() if (KIT / "moans.jsonl").exists() else ():
-        m = json.loads(line)
-        add(1, m["t"], "said", m.get("name") or "-", " ".join(m["words"].split()))
+    for m in told():
+        add(1, m["t"], m.get("kind", "said"), m.get("name") or "-", m["words"])
     done = mended()
     rows = [(times, last, *key) for key, (times, last) in all_.items() if last > done.get(key[2], (0,))[0]]
     return sorted(rows, key=lambda r: (-r[0], -r[1]))
@@ -77,6 +115,10 @@ def main():
     a.add_argument("--md")
     a.add_argument("--home", nargs="*", default=[])
     a.add_argument("--say")
+    a.add_argument("--ask")
+    a.add_argument("--by-hand", default="")
+    a.add_argument("--where", default="")
+    a.add_argument("--in-public")
     a.add_argument("--about", default="-")
     a.add_argument("--send", choices=("private", "public"), help="with --say: private, only the makers read it; public, everybody does")
     a.add_argument("--mended")
@@ -88,18 +130,26 @@ def main():
     if o.say:
         say(o.say, o.about)
         return send(o.say, o.about, o.send == "public") if o.send else None
+    if o.ask:
+        return ask(o.ask, o.about, o.by_hand, o.where)
+    if o.in_public:
+        return print(in_public(o.in_public) + "\nNot sent anywhere.")
     if o.news:
         for words, (when, how) in sorted(mended().items(), key=lambda m: -m[1][0]):
             print(f"- {time.strftime('%H:%M', time.localtime(when))} {words}\n  mended: {how or 'no word on how'}")
         return
     if o.mended:
-        if not any(r[4] == o.mended for r in gather(o.home)):
-            raise SystemExit("nobody moans of that: give the words exactly as they are listed")
+        listed = {r[4] for r in gather(o.home)}
+        fits = {o.mended} & listed or {w for w in listed if w.startswith(o.mended)}
+        if len(fits) != 1:
+            raise SystemExit("several begin like that: give more of it" if fits else "nobody moans of that: give its words, or how they begin, as they are listed")
+        o.mended = fits.pop()
         KIT.mkdir(parents=True, exist_ok=True)
         (KIT / "mended.json").write_text(json.dumps({**mended(), o.mended: (round(time.time()), o.how)}))
         return
     rows = gather(o.home)
-    lines = [f"- {times} x {about}, {kind}: {words}" for times, _, kind, about, words in rows]
+    more = {(m["name"], m["words"]): [f"{k}: {m[j]}" for k, j in (("by hand", "by_hand"), ("where", "where")) if m.get(j)] for m in told() if m.get("kind") == "asked"}
+    lines = [f"- {times} x {about}, {kind}: {words}" + "".join(f"\n  {m}" for m in (more.get((about, words), ()) if kind == "asked" else ())) for times, _, kind, about, words in rows]
     print("\n".join(lines) or "nobody moans")
     if o.md:
         pathlib.Path(o.md).write_text("# What got in the way\n\n" + "\n".join(lines) + "\n")

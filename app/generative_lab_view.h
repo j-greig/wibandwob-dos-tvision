@@ -17,6 +17,9 @@ class TGenerativeLabView : public TScriptView {
 public:
     TGenerativeLabView(const TRect& bounds, TScrollBar* bar);
     std::string describeState() const override;
+    static bool isPreset(const std::string& name);              // "" is the first, "random" any
+    static const char* const kNoPreset;                         // the refusal, with the names
+    void start(const std::string& preset, int seed);            // seed -1: its own
     // The lab's own commands over IPC; the answer is JSON.
     std::string handleApiAction(const std::string& action, const std::map<std::string, std::string>& params);
 

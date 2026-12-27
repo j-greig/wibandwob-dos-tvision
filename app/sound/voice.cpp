@@ -292,7 +292,9 @@ static Pcm render(const std::string& who, const std::string& voiceName, const st
     struct stat st;
     if (::stat(path.c_str(), &st) != 0) {
         std::string e;
-        if (!runSay(voiceName, words, path, e)) { if (err) *err = e; return nullptr; }
+        // Written under a name of this desk's own and given its own when it is whole: several desks speak the same line at once.
+        const std::string mine = path + "." + std::to_string(::getpid()) + ".wav";
+        if (!runSay(voiceName, words, mine, e)) { ::unlink(mine.c_str()); if (err) *err = e; return nullptr; }
         // 'say' can return while the speech service is still writing the file (its header grows
         // with it): wait until the file is whole and has not grown for 100 ms (at most 3 s).
         // The small voice renames a whole file into place.
@@ -300,11 +302,12 @@ static Pcm render(const std::string& who, const std::string& voiceName, const st
         int still = engine() == "small" ? 5 : 0;
         for (int i = 0; i < 150 && still < 5; ++i) {
             struct stat fs;
-            const long long sz = ::stat(path.c_str(), &fs) == 0 ? (long long)fs.st_size : -1;
-            still = (sz == last && wavComplete(path)) ? still + 1 : 0;
+            const long long sz = ::stat(mine.c_str(), &fs) == 0 ? (long long)fs.st_size : -1;
+            still = (sz == last && wavComplete(mine)) ? still + 1 : 0;
             last = sz;
             ::usleep(20000);
         }
+        ::rename(mine.c_str(), path.c_str());
         std::lock_guard<std::mutex> lk(g_mu);
         ++g_renders;
     }

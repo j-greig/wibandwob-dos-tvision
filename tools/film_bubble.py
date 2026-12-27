@@ -2,13 +2,20 @@
 
     say(desk, "wib", "Is it raining?", x=40, y=30)       # the tail's tip is at 40, 30; the bubble stands over it
     say(desk, "wob", "Only here.", x=30, y=12, side="right")      # beside it: also left and below
+    say(desk, "wob", "Only here.", x=30, y=None)                  # where it covers the least of what is seen now
     hush(desk, "wib")
 
 The letters are Pillow's own small bitmap font drawn in quarter blocks (big=1) or whole cells (big=2), so the desk shows
 them as it shows any text. At 80 columns a line of big=1 holds 23 letters and one of big=2 holds 11. The bubble is a sprite: over every
 window, solid, and it is taken away by hush().
 """
+import tempfile
+from pathlib import Path
+
+import numpy as np
 from PIL import Image, ImageDraw, ImageFont
+
+from cells_paint import read_cells
 
 QUARTERS = " ▘▝▀▖▌▞▛▗▚▐▜▄▙▟█"          # by bits: top left 1, top right 2, bottom left 4, bottom right 8
 SIDES = "above", "below", "left", "right"
@@ -41,9 +48,10 @@ def fold(text, room):
     return lines
 
 
-def bubble(text, big=1, room=None, cols=80, tail=0.25, side="above"):
+def bubble(text, big=1, room=None, cols=80, tail=0.25, side="above", down=0):
     """Its rows, and the column and row in them that its tail points from. room: letters a line. A space inside is a no-break space,
-    so it covers what is under it. side: where it stands from the one who speaks: above, below, left or right."""
+    so it covers what is under it. side: where it stands from the one who speaks: above, below, left or right.
+    down: how many rows lower than its top the tail of one beside them is, as far as it goes."""
     if side not in SIDES:
         raise ValueError(f"side is {', '.join(SIDES)}, not {side}")
     wide, beside = 3 * big, side in ("left", "right")
@@ -57,10 +65,11 @@ def bubble(text, big=1, room=None, cols=80, tail=0.25, side="above"):
     solid = lambda some: [r.replace(" ", "\u00a0") for r in some]
     if beside:
         rows = solid(rows)
-        for k, (right, left) in enumerate((("──╯", "╰──"), ("╲\u00a0\u00a0", "\u00a0\u00a0╱"), (" ╲╮", "╭╱ ")), 1):
+        first = 1 + max(0, min(down, len(rows) - 5))
+        for k, (right, left) in enumerate((("──╯", "╰──"), ("╲\u00a0\u00a0", "\u00a0\u00a0╱"), (" ╲╮", "╭╱ ")), first):
             rows[k] = right + rows[k][1:] if side == "right" else rows[k][:-1] + left
-        rows = [r if 1 <= k <= 3 else "  " + r if side == "right" else r + "  " for k, r in enumerate(rows)]
-        return rows, 0 if side == "right" else len(rows[0]) - 1, 1
+        rows = [r if first <= k <= first + 2 else "  " + r if side == "right" else r + "  " for k, r in enumerate(rows)]
+        return rows, 0 if side == "right" else len(rows[0]) - 1, first
     t = max(2, min(w - 1, round(w * tail)))
     if side == "above":
         rows[-1] = "╰" + "─" * (t - 1) + "╮ ╭" + "─" * (w - t - 2) + "╯"
@@ -69,21 +78,47 @@ def bubble(text, big=1, room=None, cols=80, tail=0.25, side="above"):
     return [" " * t + "│╲"] + solid(rows), t, 0
 
 
+def free(desk, wide, high, left, rows=None):
+    """The top row where so large a thing covers the fewest letters and drawings of what the desk shows now; the lowest of equals."""
+    with tempfile.TemporaryDirectory() as tmp:
+        desk.do("desk_frame", file=f"{tmp}/f")
+        ch = read_cells(Path(tmp) / "f")[0]
+    bar = desk.do("get_state").get("desk_row", 0)
+    seen = ch[bar:bar + rows if rows else None]
+    if high > len(seen):
+        raise ValueError(f"the bubble is {high} rows high and the desk has {len(seen)}")
+    floor = np.isin(seen, (0, 32, 0xA0, 0x2591)) | (seen == np.bincount(seen.ravel()).argmax())      # blanks, and a pattern all over
+    letter = (seen >= 48) & (seen < 0x2000)
+    cost = (~floor * (1 + 4 * letter))[:, max(0, left):left + wide].sum(axis=1)
+    sums = [int(cost[t:t + high].sum()) for t in range(len(seen) - high + 1)]
+    return max(t for t, s in enumerate(sums) if s == min(sums))
+
+
 def say(desk, name, text, x, y, ink=0, paper=15, big=1, room=None, tail=0.25, cols=80, side="above", rows=None):
-    """The bubble with the tip of its tail at x, y. One above or below is moved sideways to stay on the desk, and its tail stays
-    where it was asked; one beside has only the room there is on that side. rows: how high the desk is, to refuse a bubble that would hang out of it."""
+    """The bubble with the tip of its tail at x, y of the screen as the camera stands now; it stays on that place of the desk
+    when the camera moves. One above or below is moved sideways to stay on the screen; one beside has only the room there is
+    on that side, and stands higher when there is no room below. rows: how high the desk is, when it is not all of it.
+    A bubble that would hang out of the desk is refused.
+    y None: the bubble goes where it covers the least of what is seen at this moment."""
     space = cols if side not in ("left", "right") else cols - x if side == "right" else x + 1
+    if rows is None:
+        size = desk.do("get_canvas_size")
+        rows = size["height"] - size["desk_row"]
     text_rows, dx, dy = bubble(text, big, room, space, tail, side)
+    if y is not None and side in ("left", "right"):
+        text_rows, dx, dy = bubble(text, big, room, space, tail, side, down=y - dy + len(text_rows) - rows)
     w = max(map(len, text_rows))
     if side in ("above", "below"):
         at = max(2, min(w - 3, x - max(0, min(cols - w, x - dx))))         # the tail's column, once the bubble is where it fits
         text_rows, dx, dy = bubble(text, big, room, space, (at + .001) / (w - 2), side)
-    left, top = x - dx, y - dy
+    left = x - dx
     if side in ("above", "below"):
         left = max(0, min(cols - w, left))         # the outermost two columns are the bubble's corners
+    top = free(desk, w, len(text_rows), left, rows) if y is None else y - dy
     if top < 0 or rows and top + len(text_rows) > rows:
         raise ValueError(f"the bubble of {name} is {len(text_rows)} rows high and does not fit {side} row {y}")
-    desk.do("sprite", name=f"say-{name}", x=left, y=top, win="", air=2, front=1, fg=ink, bg=paper, text="\n".join(text_rows))
+    pan = desk.do("pan_state")                     # a sprite's place is on the desk, not on the screen
+    desk.do("sprite", name=f"say-{name}", x=left + pan["x"], y=top + pan["y"], win="", air=2, front=1, fg=ink, bg=paper, text="\n".join(text_rows))
 
 
 def hush(desk, name):

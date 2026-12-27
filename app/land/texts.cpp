@@ -1833,6 +1833,52 @@ camera .5 13.6 -.5 look=.5,12.4,10 lens=66 drift=.02
 camera .5 13.6 -.5 look=.5,12.4,10 lens=66 at=64
 camera .5 13.8 15.6 look=.5,15.3,-20 lens=80 drift=0 at=67 take=1
 )~~~"},
+    {"book",
+    R"~~~(# A book lies shut. Wob reads it, and what is read stands up.
+size 96 48 64
+sky west=300 clouds=.15
+hour 15.5 at=0
+hour 19.4 at=27
+hour 21.6 at=36
+mode ega
+mode vga at=17
+grow flat -20 0 40 44 y=14 thick=2 rough=0
+grow flat 20 0 40 44 y=14 thick=2 rough=0
+fold east 0 180
+fold east 0 0 at=2.2 over=5
+fold east 0 180 at=29.2 over=3.6
+grow path -34 -6 34 -6 wide=3 bend=4
+put wibhouse -20 9
+put flower -12 -12
+put blossom -30 -14
+put flower 27 -14
+put tree 11 5 pop=.6 at=9.9
+put tree 21 8 pop=.6 at=11.8
+put bush 30 2 pop=.6 at=14.7
+being wib -8 -7 at=15.7 pop=.5
+being wob -3 -7 at=16.4 pop=.5
+being scramble 17 -9 at=8
+walk wib 15 -7 at=18.6 over=6
+walk wob 8 -7 at=18.9 over=6
+say wob "page one." at=7.5 over=1
+say wob "a tree." at=9.47 over=.8
+say wob "another tree." at=11.05 over=1
+say wob "a bush, for balance." at=13.03 over=1.9
+sing wib "and us" at=15.79 over=2.76
+sing wib "it stands up when we look" at=18.95 over=4.34
+say wob "and when we don't?" at=24.08 over=1.24
+sing wib "read it again" at=27.63 over=3.55
+voice wobinside colour=#FFDD00
+say wobinside "page one." at=34.34 over=1.2
+camera -32 36 -54 look=-14,17,0
+camera -4 32 -50 look=0,18,0 at=7
+camera 4 29 -40 look=5,18,0 at=12
+camera -2 27 -36 look=-1,18,0 at=16.5
+camera 8 25 -32 look=7,18,0 at=22
+camera -4 32 -50 look=0,20,0 at=28
+camera -30 34 -54 look=-14,18,0 at=33
+length 38
+)~~~"},
     {"bow",
     R"~~~(# A rainbow, two of them looking at it, and whoever watches. Each has a rainbow of their own (docs/land.md).
 # To see Wib's, take the camera lines out and write: camera from=wib look=0,330,990 lens=84
@@ -1964,61 +2010,139 @@ camera 0 18.5 -8.5 look=0,18.6,6 at=29
 camera 0 19 -10 look=0,19.6,6 at=44
 length 44
 )~~~"},
+    {"planet",
+    R"~~~(# Home is one step behind them. They go the other way, which is also the way home.
+size 104 56 104
+sky west=80 clouds=.12
+hour 13
+mode vga
+grow flat 0 0 102 102 y=20 thick=8 rough=0
+planet 16
+grow hill 26 7 9 high=3
+grow hill -26 -9 9 high=3
+grow path -51 -1 51 -1 wide=3
+put wibhouse -3.5 4
+put tree -11 3
+put pine -15 6
+put flower 5 2
+put flower -6 -9
+put flower 3 -7
+put bush 9 -10
+put blossom 12 3
+put pine 16 7
+put tree 20 4
+put flower 22 3
+put tower 30 5
+put blossom 36 7
+put lamp 40 2
+put pine 44 7
+put pine 48 4
+put lamp -44 2
+put pine -40 7
+put tree -36 5
+put lamp -30 2
+put blossom -24 3
+put tree -20 6
+put bush -14 -10
+put tree 4 -16
+put pine -9 -18
+put flower 12 -15
+put blossom -4 -27
+put lamp 7 -28
+put pine 18 -26
+put pine -20 -27
+being wib 1.5 -1.5
+being wob -1.5 -1.5
+being scramble 6 0
+walk wib 50 -1.5 at=11.4 over=14.6
+walk wob 50 -1.5 at=11.9 over=15.4
+stand wib -50 -1.5 at=26
+stand wob -50 -1.5 at=27.3
+walk wib -2.5 -1.5 at=26 over=15
+walk wob -5.5 -1.5 at=27.3 over=14.4
+sing wib "let's go home" at=1.43 over=1.9
+say wob "it is behind us. it is one step." at=3.81 over=2.8
+sing wib "no. the long way" at=7.86 over=2.86
+sing wib "the long way round, the long way round" at=14.29 over=6.19
+sing wib "it's dark on this side, it's dark on this side" at=22.86 over=5.71
+say wob "that is only the back." at=30.48 over=1.54
+sing wib "I can see our house" at=34.76 over=3.33
+say wob "one hundred steps." at=41.9 over=1.67
+sing wib "again" at=44.76 over=1.9
+camera 0 27 -20 look=0,22,0
+camera 0 30 -26 look=0,20,0 at=5
+camera 0 36 -58 look=0,11,0 at=9.5
+camera follow=wib away=30 up=6 at=14
+camera follow=wib away=22 up=5 at=21
+camera follow=wib away=24 up=5 at=36
+camera follow=wib away=22 up=4 at=43
+camera 0 34 -62 look=0,10,0 at=49
+length 50
+)~~~"},
     {"said",
-    R"~~~(# There is no way across. Wob says what they would need, and it holds; it holds for as long as somebody remembers it.
-size 96 56 96
-sky west=10 clouds=.2
-hour 17.5 at=0
-hour 20.6 at=38
-mode ega
-mode vga at=21
+    R"~~~(# There is no bridge. Wob says one, and it holds as long as nobody doubts a word of it.
+size 140 64 50
+sky west=330 clouds=.2
+hour 16 at=0
+hour 19.2 at=30
+hour 21 at=52
+mode vga
 
-grow island 0 -24 17 y=20 high=2 rough=.6
-grow island 0 24 17 y=20 high=2 rough=.6
-grow path 0 -32 0 -12 wide=3
-grow path 0 13 0 26 wide=3
-put gate 0 -29
-put wibhouse 5 28
-put lamp -4 -14
-put lamp 4 15
-put tree -9 -17
-put pine -12 -22
-put tree 10 -19
-put pine 13 -25
-put bush -7 -14
-put flower 7 -13
-put flower -6 -20
-put blossom -9 17
-put blossom 9 17
-put blossom -12 24
-put tree -6 29
-put pine 12 27
-put flower 6 13
-put bush -6 14
-birds 0 28 10 many=5
+grow flat -46 0 36 26 y=30 thick=14 rough=0
+grow flat 46 0 36 26 y=30 thick=14 rough=0
+grow path -64 -10 -28 -10 wide=3
+grow path 28 -10 64 -10 wide=3
+put wibhouse -47 5
+put tree -36 2
+put pine -57 5
+put flower -32 -5
+put bush -41 -3
+put wobhouse 44 4
+put lamp 31 -4
+put pine 35 6
+put flower 36 -4
+birds 0 46 14 many=5 wide=10
 
-being wib -2.6 -27
-being wob 2.6 -28
-being scramble 3 19
-walk wib -3 -13 at=.5 over=6
-walk wob 3 -13 at=.5 over=6.4
-say wib "that's all the ground." at=7.4 over=2
-say wob "it would have to hold us both all the way to the other side" at=10.5 over=5.4
-road "it would have to hold us both all the way to the other side" 0 -11 0 13 wide=9 by=wob at=10.6 over=5.2 lasts=16
-say wib "say it again." at=17.4 over=1.8
-walk wib -3 14 at=19.5 over=9
-walk wob 3 14 at=19.7 over=9
-say wob "no. once is what there is." at=20.6 over=2.8
-say wib "it's going." at=30.4 over=1.8
-say wob "we're over." at=33 over=2
+being wib -44 -11.5
+being wob -40 -11.5
+being scramble 39 -9
+walk wib -34 -11.5 at=.3 over=3.4
+walk wob -30 -11.5 at=.3 over=3.2
+say wob "there is no bridge." at=3.07 over=1.3
+sing wib "then say one" at=6.14 over=3.07
+say wob "it" at=9.55 over=.7
+say wob "will" at=10.91 over=.7
+say wob "hold" at=12.27 over=.7
+say wob "us" at=13.64 over=.7
+say wob "both" at=15 over=.8
+span "it" -28 -11 -22 -11 y=30 tall=7 by=wob at=9.55
+span "will" -22 -11 -8 -11 y=30 tall=7 by=wob at=10.91
+span "hold" -8 -11 6 -11 y=30 tall=7 by=wob at=12.27
+span "us" 6 -11 14 -11 y=30 tall=7 by=wob at=13.64
+span "both" 14 -11 28 -11 y=30 tall=7 by=wob at=15 until=29.66
+walk wob 11 -11.5 at=17.7 over=10.6
+walk wib 7 -11.5 at=17.8 over=10.7
+sing wib "it will hold us, it will hold us" at=19.09 over=5.8
+sing wib "both?" at=28.64 over=1.02
+say wob "both!" at=32.39 over=.8
+span "both" 14 -11 28 -11 y=30 tall=7 by=wob at=32.39
+walk wob 32 -11.5 at=33.8 over=8.6
+walk wib 28.5 -11.5 at=33.9 over=8.7
+sing wib "both of us, both of us" at=35.11 over=6.14
+say wob "now nobody say anything." at=46.36 over=2.1
 
-camera -14 32 -52 look=0,20,-8
-camera 0 29 -26 look=0,18.5,3 at=9
-camera 0 31 -24 look=0,18,4 at=17
-camera follow=wob away=15 up=7 at=24
-camera 14 29 -4 look=0,20,12 at=31
-camera 15 30 -6 look=0,20,11 at=38
-length 38
+camera -37 36 -46 look=-35,29,-11 drift=.05
+camera -25 35 -48 look=-23,28,-11 at=7
+camera -21 34 -50 look=-20,27,-11 at=9.4
+camera -14 34 -57 look=-14,27,-11 at=12.3
+camera -4 35 -70 look=-4,27,-11 at=15.2
+camera -18 34 -45 look=-18,28,-11 at=20.5
+camera 10 33 -43 look=11,28,-11 at=28.4
+camera 14 33 -43 look=14,28,-11 at=33
+camera 26 34 -46 look=25,28,-11 at=41
+camera 3.5 35 -70 look=3.5,27,-11 at=46
+camera 3.5 36 -72 look=3.5,27,-11 at=52
+length 52
 )~~~"},
     {"small",
     R"~~~(# A small world. tools/land.py words lists everything a line can say.
@@ -2066,6 +2190,52 @@ camera follow=wib away=11 up=4 around=-50 at=26
 camera follow=wib away=14 up=3 around=-65 at=34
 camera follow=wib away=30 up=9 around=-60 at=44
 length 44
+)~~~"},
+    {"street",
+    R"~~~(# The road goes up, so they go up, and home is overhead.
+size 48 40 128
+sky west=250 clouds=.1
+hour 13 at=0
+hour 20.6 at=36
+mode vga
+grow flat 0 20 30 84 y=12 thick=2 rough=0
+grow path 0 -20 0 61 wide=5 stuff=stone
+fold north 8 0
+fold north 8 55 at=3 over=5
+fold north 24 0
+fold north 24 55 at=4.5 over=5
+fold north 40 0
+fold north 40 55 at=6 over=5
+put wobhouse 10 -2
+put lamp -5 -8
+put tree -10 0
+put tree 9 14
+put pine -9 18
+put lamp 4 22
+put blossom -9 30
+put pine 10 31
+put lamp -4 38
+put wibhouse -9 48
+put tree 9 47
+put flower 6 54
+being wib -1.5 -12
+being wob 1.5 -12
+being scramble -4 54
+walk wib -1.5 47 at=11.2 over=20
+walk wob 1.5 45 at=11.6 over=20.4
+say wob "the road has gone up." at=6.85 over=1.25
+sing wib "then we go up" at=11.09 over=3.26
+say wob "which way is down?" at=15.65 over=1.32
+sing wib "wherever I put my feet" at=18.59 over=4.24
+say wob "I can see our house. it is above us." at=23.48 over=2.94
+say wob "or we are above it." at=28.7 over=1.31
+sing wib "hello" at=31.63 over=2.93
+camera 3 21 -42 look=0,14,8
+camera -5 25 -46 look=0,24,10 at=11
+camera -3 25 -38 look=0,28,12 at=20
+camera 3 22 -24 look=0,36,14 at=29
+camera 3 24 -22 look=0,40,14 at=36
+length 36
 )~~~"},
     {"thread",
     R"~~~(# A garden at night in lines on black. One sentence goes through it as a thread.

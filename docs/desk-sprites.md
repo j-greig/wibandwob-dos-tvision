@@ -25,14 +25,14 @@ The app decides each cell of each sprite separately:
  air = -1 (ground)    ─▶ show only on the bare desk; any window hides it, frame included
 ```
 
-A cell that shows takes the background colour of the cell under it, unless `bg=` is given. One-row views in
+A cell that shows takes the background colour of the cell under it, another sprite's too, unless `bg=` is given. One-row views in
 the application group, in front of the desk, draw the cells. A click on a sprite cell goes to the view under it.
 The IPC `screenshot` text does not include sprites; read the terminal (tmux `capture-pane`) to check them.
 
 ## Commands (IPC)
 
 ```
-sprite name=<n> [text=..] [win=<id>|win=] [x= y=] [to_x= to_y= ms= arc=] [fps= loop=] [fg= bg=] [air=] [show=] [front=1] [solid=]
+sprite name=<n> [text=..] [win=<id>|win=] [x= y=] [to_x= to_y= ms= arc=] [fps= loop=] [fg= bg=] [air=] [show=] [front=1] [clip=1] [solid=]
 sprite_clear [name=<n>]
 sprite_state
 ```
@@ -42,7 +42,7 @@ sprite_state
 - `to_x to_y ms`: move from the current position in `ms` milliseconds; the app advances it from its idle loop.
   `arc=<rows>` lifts the path by that many rows at the midpoint.
 - `fg bg`: BIOS colours 0-15. `fg=auto`: black over a light cell, white over a dark one, sent as 24-bit colour
-  (the default in `desk_actors.py` and stories). `show=0` hides. `solid=1` draws the spaces in the text too. `front=1` draws this sprite over the others, and over a pane from `open_ahead`. Without `bg`, a cell takes
+  (the default in `desk_actors.py` and stories). `show=0` hides. `solid=1` draws the spaces in the text too. `clip=1` cuts a sprite of a window at its frame, whatever `air` is. `front=1` draws this sprite over the others, and over a pane from `open_ahead`. Without `bg`, a cell takes
   the background under it; over a shade glyph (░ ▒ ▓ █, the desk pattern) it takes the mix of that cell's two colours.
   For a 16-colour cell the mix needs the terminal's palette: start the app with
   `WWDOS_TERM_PALETTE=rrggbb,...` (16 values, ANSI order 0-15). `tools/term_palette.py` prints that value by asking

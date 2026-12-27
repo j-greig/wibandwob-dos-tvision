@@ -10,7 +10,7 @@
 //   - air=2 shows the cell whatever is under it, for a bound sprite too;
 //   - air=-1 (ground) shows the cell only on the bare desk: every window hides it, frame included.
 // The cells that show are drawn by one-row views in the application group, in front of the desk.
-// A cell takes the background colour of what is under it unless bg= is given; over a shade glyph (░ ▒ ▓ █) it takes
+// A cell takes the background colour of what is under it, another sprite's too, unless bg= is given; over a shade glyph (░ ▒ ▓ █) it takes
 // the mix the terminal shows there.
 #define Uses_TApplication
 #define Uses_TProgram
@@ -26,6 +26,7 @@
 #include "desk_clock.h"
 #include "desk_sprites.h"
 #include "ega_theme.h"
+#include "readable.h"
 #include "screen_text.h"
 
 #include <algorithm>
@@ -96,6 +97,7 @@ struct Sprite {
     bool loop = false;                   // cycle frames when still too
     int fg = 7, bg = -1, air = 0;
     bool front = false;
+    bool clip = false;                   // cut at the frame of its window
     std::vector<std::string> ink, paper; // a hex digit for each cell, over fg and bg; any other character is none
     bool shown = true;
     bool solid = false;                  // spaces are drawn, not see-through
@@ -331,16 +333,20 @@ std::vector<Cell> wanted(Clock::time_point now) {
                         show = in.contains(p) && (!s.win || s.win == top);
                     }
                 }
+                if (s.clip && s.win) { TRect in = s.win->getBounds(); in.grow(-1, -1); show = show && in.contains(p); }
                 if (show && anyCovers && !s.front) for (auto* w : wins) if (w->getBounds().contains(p)) { show = !covers(w); break; }
                 if (show) out.push_back({p.x, p.y, &f[r][c], digit(s.ink, r, c, s.fg), bg});
             }
     }
-    // A later sprite covers an earlier one on the same cell.
+    // A later sprite covers an earlier one on the same cell, and stands on its paper when it has none of its own.
     std::stable_sort(out.begin(), out.end(), [](const Cell& a, const Cell& b) { return a.y != b.y ? a.y < b.y : a.x < b.x; });
     std::vector<Cell> uniq;
     for (auto& c : out) {
-        if (!uniq.empty() && uniq.back().x == c.x && uniq.back().y == c.y) uniq.back() = c;
-        else uniq.push_back(c);
+        if (!uniq.empty() && uniq.back().x == c.x && uniq.back().y == c.y) {
+            const Cell& below = uniq.back();
+            if (c.bg < 0) c.bg = *below.ch == "█" ? below.fg : below.bg;
+            uniq.back() = c;
+        } else uniq.push_back(c);
     }
     return uniq;
 }
@@ -402,7 +408,7 @@ void place(bool force) {
                     continue;
                 }
             }
-            if (c.bg >= 0) a = TColorAttr(TColorBIOS(c.fg & 15), TColorBIOS(c.bg & 15));
+            if (c.bg >= 0) a = TColorAttr(TColorBIOS(c.fg < 0 ? ww::plainInk(c.bg & 15) : c.fg & 15), TColorBIOS(c.bg & 15));
             else {
                 const TScreenCell& under = TScreen::screenBuffer[sy * TScreen::screenWidth + sx];
                 a = under.attribute;
@@ -520,6 +526,7 @@ std::string command(const std::string& name, const std::map<std::string, std::st
     if (has("bg")) s->bg = (int)num("bg", -1);
     if (has("air")) s->air = (int)num("air", 0);
     else if (isNew && str("win").empty()) s->air = 1;      // one that belongs to no window is seen wherever it is put
+    if (has("clip")) s->clip = num("clip", 0) != 0;
     if (has("solid")) s->solid = num("solid", 0) != 0;
     if (has("show")) s->shown = num("show", 1) != 0;
     bool rebound = false;

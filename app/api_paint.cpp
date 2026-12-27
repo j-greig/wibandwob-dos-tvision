@@ -17,14 +17,17 @@ void api_spawn_paint(TWwdosApp& app, const TRect* bounds)
     app.openOnDesk(createPaintWindow(bounds ? *bounds : ww::centred(desk, w, h)));
 }
 
-void api_spawn_paint_with_file(TWwdosApp& app, const std::string& path)
+std::string api_spawn_paint_with_file(TWwdosApp& app, const std::string& path, const TRect* bounds)
 {
-    api_spawn_paint(app, nullptr);
-    auto* pw = ww::frontWindow<TPaintWindow>();   // the new one is in front
     std::string data;
-    if (!pw || !pw->getCanvas() || !readFileText(path, data) || !loadWwpFromString(data, pw->getCanvas())) return;
+    if (!readFileText(path, data)) return "err cannot open " + path;
+    if (parseIntAfter(data, 0, "cols") <= 0 || parseIntAfter(data, 0, "rows") <= 0) return "err " + path + " is not a .wwp picture (no cols and rows)";
+    api_spawn_paint(app, bounds);
+    auto* pw = ww::frontWindow<TPaintWindow>();   // the new one is in front
+    if (!pw || !pw->getCanvas() || !loadWwpFromString(data, pw->getCanvas())) return "err " + path + " has no cells that can be read";
     pw->setFilePath(path);
     pw->getCanvas()->drawView();
+    return "ok";
 }
 
 static const char* const kNoPaint = "err paint window not found";

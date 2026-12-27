@@ -5,7 +5,11 @@
 namespace land {
 
 struct Loose { const Grid* grid; V at; int who; };              // at: where the grid's x 0, y 0, z 0 stands
-struct Arrive { float x {0}, z {0}, far {1e9f}; };              // blocks further off than this are not here yet
+struct Arrive {                                                 // blocks further off than this are not here yet
+    float x {0}, z {0}, far {1e9f};
+    bool here(int i, int j, int k) const { return far >= 1e8f || std::hypot(i - x, k - z) + chance(i, k, j) * 5 < far; }
+};
+struct Part { float x0, x1, z0, z1; };                          // only the ground between these
 
 struct Solid {
     const Grid* ground {nullptr};
@@ -22,7 +26,7 @@ struct Hit {
     explicit operator bool() const { return stuff != 0; }
 };
 
-Hit cast(const Solid& s, V from, V way, float reach);           // way is a unit vector
+Hit cast(const Solid& s, V from, V way, float reach, const Part* part = nullptr);       // way is a unit vector
 bool blocked(const Solid& s, V from, V way, float reach);       // the same, only whether
 
 }  // namespace land

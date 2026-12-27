@@ -78,6 +78,10 @@ public:
         TFrame::draw();
         size.y = 1;
     }
+    TColorAttr mapColor(uchar index) noexcept override {      // as the frame it stands in for
+        auto* w = (TWindow*) owner;
+        return w && w->frame && w->frame != this ? w->frame->mapColor(index) : TFrame::mapColor(index);
+    }
 };
 
 bool inDesk(TWindow* w) {

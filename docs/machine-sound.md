@@ -49,7 +49,7 @@ sounding keys lit, the last notes with who played each, and its voice, patch, oc
     exec_command name=open_synth [voice=pcspk|fm] [patch=bass] [octave=4] [gate=250] [audio=0|1] [x y w h]
     -> {"ok":true,"id":"w3"}
 
-    exec_command name=synth action=note note=C-4 [vel=100] [dur=250, or ms=] [voice=] [patch=] [id=]
+    exec_command name=synth action=note note=C-4 [vel=100] [dur=250, or ms=] [voice=] [patch=] [id=] [unseen=1, or window=0]   # unseen: no synth window opens; a click or a rattle for something else on the desk
     exec_command name=synth action=notes notes="C-3 G-3 C-4 . G-3" step=125 [dur=] [vel=] [voice=] [patch=] [over=1]   # over: in the place of the notes before, not on top of them
     exec_command name=synth action=voice value=pcspk
     exec_command name=synth action=patch value=bell
@@ -57,7 +57,7 @@ sounding keys lit, the last notes with who played each, and its voice, patch, oc
     exec_command name=synth action=gate value=500
     exec_command name=synth action=audio on=0
     exec_command name=synth action=state
-    exec_command name=synth action=render notes="A-4" voice=pcspk dur=1000 ms=1000 [from_ms= to_ms=]
+    exec_command name=synth action=render notes="A-4" voice=pcspk dur=1000 ms=1000 [from_ms= to_ms=] [file=out.wav]
 
 `note`, `notes` and `open` open a window when there is none; the others need one. An app's sounds, and those of anybody with
 `unseen=1`, need no window. Every action but `render`
@@ -68,7 +68,7 @@ answers with the window's state:
      "recent":[{"note":"G-4","midi":67,"voice":"fm","patch":"bass","vel":100,"dur_ms":112,"ago_ms":40,"who":"wib"},...]}
 
 `render` plays nothing. It renders the notes to a buffer and answers with numbers about it, the same for the same
-notes every time:
+notes every time (`file=` keeps the sound as a WAV, for a film):
 
     {"ok":true,"rate":22050,"samples":22050,"ms":1000,"fnv":"1587c6fa70f41e7c","peak":9010,"rms":0.275,
      "up_crossings":439,"notes":1}

@@ -53,6 +53,8 @@ tries = {
     "being": ("being wib 0 0", 0), "walk": ("being wib 0 0\nwalk wib 9 0", 3), "stand": ("being wib 0 0\nstand wib 9 0 at=1", 3), "sit": ("being wib 0 -9\nsit wib", 1), "look": ("being wib 0 -9\nlook wib 0,10,40", 1), "rainbow": ("hour 18\nsky west=159\nrainbow over=.1", 1),
     "ride": ("being wib 0 0\nraft r boat 9 14 0\nride wib r at=1", 2), "leave": ("being wib 0 0\nleave wib at=1", 2), "say": ('being wib 0 0\nsay wib "hello"', .9), "sing": ('being wib 0 0\nsing wib "hello"', .5),
     "shy": None, "meet": None, "note": None, "tune": None, "answer": None, "spot": None, "captions": ('being wib 0 0\nsay wib "hello"\ncaptions top', .5), "camera": ("camera 9 30 -9 cut=1", 0), "stuff": ("stuff grass g #FF00FF #FF00FF _ _\ngrow flat 0 0 9 9 y=15", 0),
+    "span": ('span "hold" -9 0 9 0 y=14 at=1', 2),
+    "planet": ("planet 12", 0), "fold": ("fold east 4 60 at=1 over=1", 3),
     "drawn": ("drawn lines", 0), "thread": ("thread \"hello\" -9 11 0 0 14 0 9 11 0 over=1", 2),
     "mode": ("mode vga at=1", 2), "cycle": ("sea 12\ncycle #0000AA #5555FF #00AAAA speed=4", .3), "voice": ("voice echo colour=#AAAAAA\nsay echo \"far?\"", .5), "unseen": None, "seed": ("seed 5\ngrow island 0 0 9 y=16 high=3", 0), "size": None, "length": None,
 }
@@ -91,6 +93,16 @@ ok("whoever speaks far off is drawn big enough to read", f.seen[0]["face"] >= 7,
 def feet(world, t):
     f = land.World("grow flat 0 0 40 40 y=10 rough=0\ncamera 0 13 -30 look=0,13,0\n" + world).frame(t)
     return int(np.nonzero((f.ch == ord("┬")).any(1) | (f.ch == ord("┴")).any(1))[0].max(initial=-1))
+
+
+def blue(world):
+    f = land.World(world + "\nmode ega\ncamera 0 20 -25 look=0,12,0\n").frame(1)
+    return np.mean(np.isin(f.paper, (0x0000AA, 0x5555FF, 0x00AAAA, 0x55FFFF))[35:])
+
+
+ok("the sea lies over ground without an end", blue("plain 3 stuff=sand\nsea 6") > .5 > blue("plain 7 stuff=sand\nsea 6"), (blue("plain 3 stuff=sand\nsea 6"), blue("plain 7 stuff=sand\nsea 6")))
+f = land.World(FLAT + "fill brick 0 10 0 3 3 3\nfill air 0 10 0 3 3 3 at=1")
+ok("fill air takes away a box", same(f.frame(2), land.World(FLAT).frame(2)) and not same(f.frame(.5), land.World(FLAT).frame(.5)))
 
 
 def moan(world):
@@ -146,5 +158,22 @@ with tempfile.TemporaryDirectory() as tmp:
     ok("it is kept as refused", not pathlib.Path(tmp, "f.mp4").exists() and pathlib.Path(tmp, "f.refused.mp4").exists())
     land.film([(.5, text), (9, FLAT)], f"{tmp}/g.mp4", fps=4, end=1., draw=lambda f, t: land.put_big(f, 2, 2, "hello", 0xFFFFFF, 0))
     ok("a film of two worlds with words of its own is made", pathlib.Path(tmp, "g.mp4").exists())
+dusk = "mode cga\nhour {}\nsky west=0\ngrow island 0 0 20 y=10 high=1\nbeing wib -2 0\nbeing wob 3 0\ncamera 0 11 -14 look=0,15,0 cut=1\nlength 10"
+face = {h: [int(f.paper[int(s["y"]) + 1, int(s["x"]) + 1]) for s in f.seen] for h in (12, 19.9) for f in [land.World(dusk.format(h)).frame(1)]}
+ok("on a sky of their own colour somebody is drawn on the dark", face[12][0] == 0xFF55FF and face[19.9][0] == 0, face)
+
+# the ground bent
+half = 3.14159 * 12
+near = "\nplanet 12\nbeing wib {} 0\ncamera follow=wib away=14 up=4 drift=0\n"
+a, b = land.World(FLAT + near.format(half)).frame(0), land.World(FLAT + near.format(-half)).frame(0)
+ok("the two edges of a planet's ground are one place", (a.ch != b.ch).mean() < .06, (a.ch != b.ch).mean())
+ok("a fold that is not turned changes nothing", same(land.World(FLAT + "fold east 4 0").frame(0), land.World(FLAT).frame(0)))
+shut = "put house 6 0\nfold east 0 {}\nbeing wib -4 0\ncamera 0 30 -30 look=0,10,0"
+ok("a shut page hides who stands on it", [x["hidden"] for x in land.World(FLAT + shut.format(180)).frame(0).seen if x["name"] == "wib"] != [0.0] or not land.World(FLAT + shut.format(180)).frame(0).seen[0]["face"])
+lies, up = (land.World(FLAT + "put house 0 0 at=1 pop=1").frame(t) for t in (1.05, 2.5))
+ok("a drawing that pops lies flat first", not same(lies, up) and same(up, land.World(FLAT + "put house 0 0").frame(2.5)))
+for text, says in (("planet 2", "4 to 1000"), ("fold up 0 90", "east, west"), ("planet 20\nfold east 0 90", "planet already"), ("plain 9\nplanet 20", "without an end"), ("fold east 0 90\nplain 9", "folded or a planet")):
+    m = land.World(FLAT + text).moans
+    ok(f'"{text.splitlines()[-1]}" is answered', len(m) == 1 and says in m[0][1], m)
 print(f"\n{len(bad)} faults")
 sys.exit(bool(bad))

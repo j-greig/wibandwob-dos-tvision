@@ -74,7 +74,7 @@ template <std::string (*F)(TWwdosApp&)>
 std::string says(Call& c) { return F(c.app); }
 
 template <void (*F)(TWwdosApp&, const TRect*)>
-std::string opens(Call& c) { F(c.app, nullptr); return "ok"; }
+std::string opens(Call& c) { TRect box; F(c.app, c.bounds(box)); return "ok"; }
 
 template <std::string (*F)(TWwdosApp&, const std::string& id)>
 std::string withId(Call& c) { return F(c.app, c.str("id")); }
@@ -101,8 +101,9 @@ std::string openWorkspace(Call& c) {
 }
 
 std::string patternMode(Call& c) {
-    std::string mode = c.str("mode");
-    api_set_pattern_mode(c.app, mode.empty() ? "continuous" : mode);
+    const std::string mode = c.str("mode", "continuous");
+    if (mode != "continuous" && mode != "tiled") return "err mode is continuous or tiled";
+    api_set_pattern_mode(c.app, mode);
     return "ok";
 }
 
@@ -134,7 +135,8 @@ std::string openTr808(Call& c) {
 }
 
 std::string openGradient(Call& c) {
-    api_spawn_gradient(c.app, c.str("kind"), nullptr);
+    TRect box;
+    api_spawn_gradient(c.app, c.str("kind", c.str("gradient").c_str()), c.bounds(box));
     return "ok";
 }
 
@@ -202,8 +204,8 @@ std::string openRex(Call& c) {
 }
 
 std::string openPaintFile(Call& c) {
-    api_spawn_paint_with_file(c.app, c.str("path"));
-    return "ok";
+    TRect box;
+    return api_spawn_paint_with_file(c.app, c.str("path"), c.bounds(box));
 }
 
 std::string paintGrid(Call& c) {
@@ -254,9 +256,9 @@ const Command kCommands[] = {
     {"cascade", "", does<api_cascade>, false, "Cascade all windows on desktop"},
     {"tile", "", does<api_tile>, false, "Tile all windows on desktop"},
     {"close_all", "", does<api_close_all>, false, "Close all windows"},
-    {"save_workspace", "", does<api_save_workspace>, false, "Save current workspace"},
+    {"save_workspace", "", says<api_save_workspace>, false, "Save current workspace in workspaces/; answers with the file"},
     {"open_workspace", "path!", openWorkspace, true, "Open workspace from a path"},
-    {"screenshot", "", does<api_screenshot>, false, "Capture screen to a text snapshot"},
+    {"screenshot", "", says<api_screenshot>, false, "The screen as text in logs/screenshots/, plain (.txt) and with its colours (.ans); answers with the files. desk_frame file= writes its cells where you say"},
     {"pattern_mode", "", patternMode, false, "Set pattern mode: continuous or tiled"},
     {"set_theme_mode", "mode!", [](Call& c) { return api_set_theme_mode(c.app, c.str("mode")); }, true,
         "Set theme mode: light or dark"},
@@ -278,17 +280,19 @@ const Command kCommands[] = {
     {"open_verse", "", openType, false, "Open Verse Field generative poetry window"},
     {"open_mycelium", "", openType, false, "Open Mycelium organic growth simulation"},
     {"open_orbit", "", openType, false, "Open Orbit hypnotic geometry window"},
-    {"open_torus", "", openType, false, "Open Torus spinning 3D shape"},
-    {"open_cube", "", openType, false, "Open Cube rotating 3D wireframe"},
+    {"open_torus", "", openType, false, "Open Torus, a spinning ring: x y w h, whole=1 fits all of it in the window, in its true shape"},
+    {"open_cube", "", openType, false, "Open Cube, turning, drawn in lines: x y w h, whole=1 fits all of it in the window, in its true shape"},
     {"open_life", "", openType, false, "Open Conway's Game of Life simulation"},
-    {"open_blocks", "", openType, false, "Open Blocks abstract pattern generator"},
+    {"open_blocks", "", openType, false, "Open Blocks, bars of colour sliding against each other: x y w h, calm=1 four colours of one brightness, for a film"},
     {"open_score", "", openType, false, "Open Score musical notation display"},
     {"open_ascii", "", openType, false, "Open ASCII art display window"},
     {"open_animated_gradient", "", openType, false, "Open animated colour gradient"},
-    {"open_gradient", "", openGradient, false, "Open static gradient window"},
+    {"open_gradient", "", openGradient, false, "Open a gradient: kind=horizontal|vertical|radial|diagonal, x y w h"},
     {"open_monster_cam", "", openType, false, "Open Monster Camera window"},
     {"open_backrooms_tv", "", openBackroomsTv, false, "Open Backrooms TV — live streaming ASCII art generator (optional params: theme, turns, primers, model; omit theme to show config dialog)"},
     {"open_monster_verse", "", openType, false, "Open Monster Verse eldritch poetry"},
+    {"open_contour_map", "", openType, false, "Contour Studio, a map of made-up land: terrain=archipelago|saddle pass|ridge valley|caldera|lone peak|meadow|twin peaks, seed= levels=2..12, mode=chaos|order|order-spread|hybrid, grow=1 draws it hill by hill, triptych=1"},
+    {"open_generative_lab", "", openType, false, "Generative Lab, rules that grow a picture: preset=game-of-life|corners-bleed|eno-bloom|coral-reef|mycelium|crystal|tidal|erosion|aurora|spiral-life|random, seed="},
     {"open_hill", "", openHill, false, "Open the Hill: a sentence Wib&Wob climb by taking words out of it (path=FILE climbs your own text, [brackets] marking what can go)"},
     {"open_monster_portal", "", openType, false, "Open Monster Portal dimensional rift"},
     {"open_when", "", openType, false, "Open a window onto one place at another time (docs/when.md): age= one of when_state's ages; moving the window looks along the place"},
@@ -298,8 +302,8 @@ const Command kCommands[] = {
     {"when_put", "", named<when::command>, false, "Put who=wib|wob at an age= and x=, with says= and walking=1; gone=1 takes them away"},
     {"when_clear", "", named<when::command>, false, "Nobody is waiting and no word was ever left"},
     {"open_browser", "", opens<api_spawn_browser>, false, "Open the in-terminal web browser"},
-    {"open_figlet_text", "", openFigletText, false, "Open a FIGlet text window (text, font, x y w h, shadowless=1, frameless=1; 'Hello' in 'standard' when nothing is said)"},
-    {"open_text_editor", "", openType, false, "Open a text editor window (optional title, x y w h)"},
+    {"open_figlet_text", "", openFigletText, false, "Open a window of big letters: text= (Hello), font= (standard; letters and letters-big are built in and need no figlet), x= y=, w= h= (the words wrap to it; its own size without), frameless=1, shadowless=1. window_colour sets its paper and ink"},
+    {"open_text_editor", "", openType, false, "Open a text editor window (optional title, x, y, w, h)"},
     {"open_wibwob", "", opens<api_spawn_wibwob>, false, "Open the Wib&Wob chat window"},
     // ── Games ────────────────────────────────────────────────────────
     {"open_micropolis_ascii", "", openType, false, "Open Micropolis ASCII MVP window"},
@@ -311,7 +315,7 @@ const Command kCommands[] = {
     {"tr808", "", [](Call& c) { return api_tr808_action(c.app, c.kv); }, false,
         "Drive the TR-808 (action=play|stop|toggle|tempo bpm|select instrument|toggle_step step instrument?|set_step instrument step active|set_param instrument param value|load_preset preset|clear all?|instrument?|set_pattern bank number variation|swing value|scale value|accent value|master value|last_step value|mute instrument|solo instrument|audio on|random density|copy|paste|cursor step|text text|state; optional id). Steps are 0-15. Publishes tr808_step events on steps with hits"},
     {"open_synth", "", kSound, false, "Open the synth: a PC speaker square voice and an FM voice (optional voice=pcspk|fm, patch, octave, gate, audio=0|1, x, y, w, h)"},
-    {"synth", "", kSound, false, "Play the synth (action=note note=C-4 vel dur (or ms: how long it is held)|notes notes='C-4 E-4 . G-4' step=ms dur|sing words='ma ri a' notes='C-4 E-4 G-4' who=wib|wob step dur|voice value|patch value|octave value|gate value|audio on|render notes ...|state; optional id, voice, patch). Opens a window for note, notes and open when there is none, but not for an app's, nor with unseen=1"},
+    {"synth", "", kSound, false, "Play the synth (action=note note=C-4 vel dur (or ms: how long it is held)|notes notes='C-4 E-4 . G-4' step=ms dur|sing words='ma ri a' notes='C-4 E-4 G-4' who=wib|wob step dur|voice value|patch value|octave value|gate value|audio on|render notes ...|state; optional id, voice, patch). Opens a window for note, notes and open when there is none, but not for an app's. unseen=1 or window=0 plays without one, which an app may do many times a second"},
     {"hear", "", kSound, false, "The ears: what the synth and the TR-808 sound now and sounded in the last seconds= (default 4): voices, notes, steps, levels, who, a meter and tracker rows; of=all|synth|tr808|voice|rain, row_ms=, window=. last=1: only the newest sound, as {word, note, who, ago_ms ...}, also who=. Changes nothing"},
     {"sound", "", kSound, false, "The sound stream: action=state (output coreaudio|null|step|off, rate, lead_ms, the clock, notes, hits, late, FM channels busy) or action=capture ms= (the last ms of the mix: level and onset times on the clock) or action=save path=x.wav ms= (what the desk sounded like, as a file: all of it on a stepped desk, the last ten seconds on another; ms= only the end). muffle=0..1 ms=: the whole mix as through a wall, gliding there over ms; 0 is off"},
     {"open_tracker", "", kSound, false, "Open the tracker (rows down, channels across): track=<n> reads tracks/<n>.trk, text= a song, or a new one with channels='fm:bass fm:lead speaker drums', rows=, tempo=; play=1; optional x, y, w, h"},
@@ -331,8 +335,8 @@ const Command kCommands[] = {
     {"open_primer", "path!", openPrimer, true, "Open a primer file by name in a viewer window (requires path param, e.g. 'wibwob-faces.txt'; optional x, y, w, h, title, frameless, shadowless, colour, ink)"},
     {"open_ascii_image", "path!", [](Call& c) { const char* err = find_window_type_by_name("ascii_image")->open(c.app, c.kv); return std::string(err ? err : "ok"); }, true,
         "Open a picture (PNG or JPEG) drawn in cells (requires path param; optional x, y, w, h, title)"},
-    {"window_colour", "id!", [](Call& c) { return api_window_colour(c.app, c.str("id"), c.str("colour"), c.str("ink")); }, true,
-        "Colour a window: id, colour (blue|cyan|grey|black|magenta|red|green|brown|default), ink (0-15)"},
+    {"window_colour", "id!", [](Call& c) { return api_window_colour(c.app, c.str("id"), c.str("colour", c.str("bg").c_str()), c.str("ink", c.str("fg").c_str())); }, true,
+        "Colour a window: id, colour (blue|cyan|grey|black|magenta|red|green|brown, or a bright one: pink|yellow|white|dark grey|light blue|light green|light cyan|light red, or default), ink (0-15). A window that draws its own picture takes it on its frame"},
     {"open_terminal", "", openTerminal, false, "Open a terminal emulator window (optional x, y, w, h, title; exec=<command> runs it instead of a shell, no prompt or echo; hold=1 keeps the last screen after it exits)"},
     {"terminal_write", "text!", [](Call& c) { return api_terminal_write(c.app, c.str("text"), c.str("window_id")); }, true,
         "Send text input to the terminal emulator (requires text param; optional window_id)"},
@@ -380,26 +384,26 @@ const Command kCommands[] = {
         "Set the camera's world offset to x=, y= (0,0 is home), at once, or travelling in ms= with ease= as glide has them; returns pan_state"},
     {"pan_home", "", [](Call& c) { return ww::panTo(c.kv, 0, 0); }, true,
         "Return the camera to world offset 0,0 (ms= ease=); returns pan_state"},
-    {"sprite", "", named<api_sprite_command>, true, "Put or change a desk sprite (docs/desk-sprites.md): name=, text= rows (primer form: optional FPS=n line, frames split by a ---- line), win= window id (x,y are then cells inside its frame) or none (world cells), x= y=, to_x= to_y= ms= arc= to move, fg= bg=, air=0|1|2 (1 with no window, so it is seen on the bare desk; 0 on a window), loop=, show=, front=1, solid=1 (spaces are drawn too); returns sprite_state"},
+    {"sprite", "", named<api_sprite_command>, true, "Put or change a desk sprite (docs/desk-sprites.md): name=, text= rows (primer form: optional FPS=n line, frames split by a ---- line), win= window id (x,y are then cells inside its frame) or none (world cells), x= y=, to_x= to_y= ms= arc= to move, fg= bg=, air=0|1|2 (1 with no window, so it is seen on the bare desk; 0 on a window), loop=, show=, front=1, clip=1 (cut at the frame of its window), solid=1 (spaces are drawn too); returns sprite_state"},
     {"sprite_clear", "", named<api_sprite_command>, false, "Remove the desk sprite name=, or every sprite"},
     {"sprite_state", "", named<api_sprite_command>, false, "Every desk sprite: name, win, x, y, w, h, frames, moving, air"},
-    {"sun", "", named<sun::command>, false, "The sun (docs/sun.md): every window casts a shadow that swings and stretches with the hour. on=1|0, hour=0..24, rate=hours a second, walk=1 (the snowman goes home by himself), home_x= home_y=, label=0 hides the time; returns sun_state"},
+    {"sun", "", named<sun::command>, false, "The sun (docs/sun.md): every window casts a shadow that swings and stretches with the hour. on=1|0, hour=0..24, rate=hours a second, walk=1 (the snowman goes home by himself), home_x= home_y=, label=0 hides the time, words=0 what is said in the shade; returns sun_state"},
     {"sun_state", "", named<sun::command>, false, "The hour, how far shadows reach, the snowman's water, the flowers, and who is where and how much of them is in the shade"},
     {"sun_put", "", named<sun::command>, false, "Put who=snowman|wib|wob|cat on the floor at x= y=, says=; gone=1 takes them away; water=0..100 (with drip=1 what he loses comes up as flowers); walking=1; asleep=1 for the cat"},
     {"sun_clear", "", named<sun::command>, false, "Nobody on the floor and no flowers"},
-    {"carry", "", named<carry::command>, false, "Moving house (docs/carry.md): Wib and Wob carry every window on a plank between them. on=1|0 (0 puts every window back where it was), wib= wob= how far each lifts their end (0..14), pace=cells a second, at=how far along, auto=0 waits for carry_step, down=1 puts the plank down, asleep=0|1 the cat; returns carry_state"},
+    {"carry", "", named<carry::command>, false, "Moving house (docs/carry.md): Wib and Wob carry every window on a plank between them. on=1|0 (0 puts every window back where it was), wib= wob= how far each lifts their end (0..14), level=1 holds it flat over the hills, pace=cells a second, at=how far along, auto=0 waits for carry_step, down=1 puts the plank down, asleep=0|1 the cat; returns carry_state"},
     {"carry_state", "", named<carry::command>, false, "How far they are, the slope, whether they can see each other, and where each window is: carried, falling, behind or ahead"},
     {"carry_step", "", named<carry::command>, false, "Move everything on by n= steps of a 25th of a second"},
     {"carry_push", "", named<carry::command>, false, "Push a window on the plank: id=, vx= vy= cells a second; drop=1 lets it fall off the front"},
     {"carry_say", "", named<carry::command>, false, "who=wib|wob|cat says="},
-    {"dive", "", named<dive::command>, false, "Breathe in (docs/dive.md): the sea, and a window of air going down in it that gets smaller by Boyle's law. on=1|0, to= metres to go to, rate= metres a second, stay=1 stops about here, at= be there now, air=how many roomfuls, eye=0..1 the enormous one's eye, inside=1 it is in the room, breath=1 it breathes out, asleep=0|1 the cat, auto=0 waits for dive_step; returns dive_state"},
+    {"dive", "", named<dive::command>, false, "Breathe in (docs/dive.md): the sea, and a window of air going down in it that gets smaller by Boyle's law. on=1|0, to= metres to go to, rate= metres a second, stay=1 stops about here, at= be there now, air=how many roomfuls, eye=0..1 the enormous one's eye, inside=1 it is in the room, breath=1 it breathes out, asleep=0|1 the cat, big=1 large letters (one of them speaks at a time), light=0..15 the paper of the room, auto=0 waits for dive_step; returns dive_state"},
     {"dive_state", "", named<dive::command>, false, "How deep, how much air, the room's place and size, and the words of each that still fit"},
     {"dive_step", "", named<dive::command>, false, "Move everything on by n= steps of a 25th of a second"},
     {"still", "", named<still::command>, false, "Stand still very fast (docs/still.md): the floor is a picture that only changes where a window has covered it. on=1|0, picture= start at this one, auto=0 keeps the bus away"},
     {"still_state", "", named<still::command>, false, "Which picture they are in, what they say, and how much of the desk is the next one already"},
     {"still_pass", "", named<still::command>, false, "Send the number 9 bus past: w= columns, way=1 to the right or -1, rate= columns a second"},
     {"still_blink", "", named<still::command>, false, "Shut the eyes of whoever is looking, for a moment: everything is covered at once"},
-    {"dive_say", "", named<dive::command>, false, "who=wib|wob|cat|sea says= ; keep= for wib and wob, the words that go last, the very last first"},
+    {"dive_say", "", named<dive::command>, false, "who=wib|wob|cat|sea says= ; keep= for wib and wob, the words that go last, the very last first; mouth= one character, alone it changes nothing else"},
     {"wild", "", named<wild::command>, false, "The wild (docs/wild.md): a desktop left alone goes back to nature. on=1|0; speed=N (days pass N times faster), skip=DAYS, date=YYYY-MM-DD (the season), sky=clear|rain|snow|wind|auto, still=SECONDS of nobody before words come loose, seed=N; returns wild_state"},
     {"wild_state", "", named<wild::command>, false, "What is growing: days alone, date, sky, every plant with its word, kind, source window, place and share grown, and the creatures"},
     {"wild_loose", "", named<wild::command>, false, "Let one word go from a window's text (word=, id= window, row= col= in it, now=1 with no flight, to= window id or floor, at= column there, as=grass|mushroom|flower|fern|vine|tree|pine)"},
@@ -421,7 +425,7 @@ const Command kCommands[] = {
     {"mosh_tempo", "", named<deskmosh::command>, false, "Desk mosh internal tempo in BPM, 0 = steps only from the TR-808 or mosh_step (bpm=)"},
     {"mosh_seed", "", named<deskmosh::command>, false, "Desk mosh seed (n=): same seed and steps give the same frames"},
     {"mosh_count", "", named<deskmosh::command>, false, "Desk mosh: most shard windows at once (value=, default 240)"},
-    {"mosh_scope", "", named<deskmosh::command>, false, "Desk mosh scope: desktop, or window with id= (one window moshes, the rest stay clean)"},
+    {"mosh_scope", "", named<deskmosh::command>, false, "Desk mosh scope= desktop, or window with id= (one window moshes, the rest stay clean); value= is read as scope="},
     {"mosh_step", "", named<deskmosh::command>, false, "Desk mosh: run steps now (hits=kick,snare,tick,rat,metal,accent; n=)"},
     {"mosh_hit", "", named<deskmosh::command>, false, "Desk mosh: play a hit by hand now (hits=kick,snare,tick,rat,metal,accent), as Shift+F1..F5 and a MIDI keyboard's drum notes do"},
     {"mosh_freeze", "", named<deskmosh::command>, false, "Desk mosh: freeze the shards where they are and take no steps, or release (value=on|off|toggle)"},
@@ -493,7 +497,7 @@ const Command kCommands[] = {
         "Save paint canvas to .wwp file (id, path params)"},
     {"paint_load", "id, path", [](Call& c) { return api_paint_load(c.app, c.str("id"), c.str("path")); }, true,
         "Load paint canvas from .wwp file (id, path params)"},
-    {"open_paint_file", "path", openPaintFile, true, "Open a new paint window with a .wwp file loaded (path param)"},
+    {"open_paint_file", "path", openPaintFile, true, "Open a new paint window with a .wwp file loaded: path= [x= y= w= h=]"},
     {"paint_stamp_figlet", "id, text", stampFiglet, true, "Stamp FIGlet text onto canvas (id,text,font,x,y,fg,bg)"},
     {"list_figlet_fonts", "", [](Call&) { return api_list_figlet_fonts(); }, false,
         "List all available FIGlet font names (JSON array)"},
@@ -502,13 +506,13 @@ const Command kCommands[] = {
     {"window_frame", "id!", [](Call& c) { return api_window_frame(c.app, c); }, true,
         "How a window's frame looks, whether it is in front or not: id= lines=double|single|auto ink=0-15|auto (8 is dark grey) title_ink=0-15|auto icons=1|0; what is not named stays"},
     {"window_shadow", "id or on", [](Call& c) { return api_window_shadow(c.app, c.str("id"), c.on("on")); }, true,
-        "Toggle window shadow (id, on params)"},
+        "A window's shadow: id= on=0|1. id=all is the whole desk, the windows that open later too"},
     {"window_title", "id", [](Call& c) { return api_window_title(c.app, c.str("id"), c.str("title")); }, true,
         "Set window title (id, title params — empty string removes title)"},
     {"paint_bare", "id", [](Call& c) { return api_paint_bare(c.app, c.str("id"), c.on("on", true)); }, true,
         "Paint window as canvas only, no tool panel/palette/menu/status (id, on params; clears the canvas)"},
     {"chrome_set", "part", [](Call& c) { return api_chrome_set(c.app, c); }, true,
-        "Write the chrome: part=menu|status|kaomoji|reset, text (empty restores the original); show=0 takes the menu bar or the status line away and gives its row to the desktop, show=1 brings it back"},
+        "Write the chrome: part=menu|status|kaomoji|front|reset, text (empty restores the original); part=front show=0: the front window has the frame of the others, so none looks chosen; show=0 takes the menu bar or the status line away and gives its row to the desktop, show=1 brings it back"},
     {"desktop_preset", "preset", [](Call& c) { return api_desktop_preset(c.app, c.str("preset")); }, true,
         "Set desktop to a named preset (preset param)"},
     {"desktop_texture", "char", [](Call& c) { return api_desktop_texture(c.app, c.str("char")); }, true,

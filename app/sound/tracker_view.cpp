@@ -530,7 +530,7 @@ std::string TTrackerView::apiAction(const std::string& action, const std::map<st
             song_.cell(pat, r, c) = TrackCell();
         }
     } else if (action == "tempo") {
-        const int t = toInt(kvGet(kv, "value"), song_.tempo);
+        const int t = toInt(kvGet(kv, "bpm", kvGet(kv, "value", kvGet(kv, "tempo"))), song_.tempo);
         if (t < 30 || t > 300) return "err tempo is 30 to 300";
         song_.tempo = t;
         tempoNow_ = t;

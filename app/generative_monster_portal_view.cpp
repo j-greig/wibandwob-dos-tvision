@@ -79,6 +79,7 @@ void TGenerativeMonsterPortalView::draw(){
     //   3) Base emoji tile with gradual decomposition.
     for (int y=0; y<H; ++y){
         std::string line;
+        int next = 0;                               // the first column that nothing is in yet
         line.reserve((size_t)W*4);
 
         // Tile coordinates and brick offset.
@@ -204,13 +205,13 @@ void TGenerativeMonsterPortalView::draw(){
                 float dmask = ((lcg(seed)>>8)&0xFFFF)/65535.f;
                 if (dmask > density) glyph = " ";
             }
-            if (out) line += out; else line += glyph;
+            if (x < next) continue;                 // under the second half of a wide character
+            const char* g = out ? out : glyph;
+            next = x + std::max(1, strwidth(g));
+            line += next > W ? " " : g;             // half of one does not fit in the last column
         }
         // Clip/pad to width; write with black BG
         TDrawBuffer b; b.moveCStr(0, line.c_str(), TAttrPair{attr,attr}, W);
-        // Fill to end to force black BG
-        ushort written = std::min<ushort>(W, (ushort)line.size());
-        if (written < (ushort)W) b.moveChar(written, ' ', attr, (ushort)(W - written));
         writeLine(0, y, W, 1, b);
     }
 }

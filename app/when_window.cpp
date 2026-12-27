@@ -61,6 +61,7 @@ public:
         before = age; age = to; turned = clockFrame();
         tell(std::string("turn ") + ageId(age));
     }
+    void begin(int a) { age = before = a; drawView(); }      // a new window is there already; only turn() dissolves
     TRect onPlace() const {                             // what this window shows of the place
         TPoint o = const_cast<TWhenView*>(this)->makeGlobal({0, 0});
         TRect d = TProgram::deskTop->getBounds();
@@ -263,7 +264,7 @@ const char* setAge(TWindow* w, const std::string& id) {
     TWhenView* v = viewIn(w);
     if (!v) return "err not a window onto the place";
     if (a < 0) return kNoAge;
-    v->turn(a);
+    v->begin(a);
     return nullptr;
 }
 

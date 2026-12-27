@@ -17,6 +17,7 @@
 #include "desk_feature.h"
 #include "desk_sprites.h"
 #include "ega_theme.h"
+#include "readable.h"
 #include "screen_text.h"
 
 #include <cstring>
@@ -32,9 +33,6 @@ struct Glass {
     int ink = -1;               // every other ink comes through as this; -1 is its own
     bool flipX = false, flipY = false;
 };
-
-const char* const kColours[16] = {"black", "blue", "green", "cyan", "red", "magenta", "brown", "grey",
-                                  "dark grey", "light blue", "light green", "light cyan", "light red", "pink", "yellow", "clear"};
 
 std::string inks(unsigned set) {
     std::string s;
@@ -121,9 +119,9 @@ public:
         }
     }
     std::string describeState() const override {
-        std::string s = std::string("a pane of ") + (glass.colour == 15 ? "clear" : kColours[glass.colour]) + " glass";
+        std::string s = std::string("a pane of ") + (glass.colour == 15 ? "clear" : ww::wordOf(glass.colour)) + " glass";
         if (glass.hide) s += ", inks " + inks(glass.hide) + " do not come through";
-        if (glass.ink >= 0) s += std::string(", the rest is ") + (glass.ink == 15 ? "white" : kColours[glass.ink]);
+        if (glass.ink >= 0) s += std::string(", the rest is ") + ww::wordOf(glass.ink);
         if (glass.flipX) s += ", left is right";
         if (glass.flipY) s += ", up is down";
         return s;

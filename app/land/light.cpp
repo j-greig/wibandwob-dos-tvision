@@ -41,6 +41,14 @@ Day day(double hour, float west) {
     return d;
 }
 
+Day dayWith(V sun) {
+    const float up = std::asin(clamp(sun.y, -1, 1)) / kTurn, off = 14 * std::asin(clamp(std::fabs(up) / 58)) / kPi;
+    Day d = day(up > 0 ? 20 - off : 20 + off, 0);
+    d.sun = sun; d.up = up;
+    if (up <= 0) d.sunlight = {};
+    return d;
+}
+
 V sky(const Day& d, const Air& a, V way, double t, bool sun) {
     const float up = std::asin(clamp(way.y, -1, 1)) / kTurn, side = std::atan2(way.x, way.z) / kTurn;
     float u = clamp(up / 42);

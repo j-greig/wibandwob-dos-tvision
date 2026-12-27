@@ -35,6 +35,130 @@ end
 button Send it : say "Accepted, barely"
 foot ☼ all apologies final
 )~~~"},
+    {"bathroom-mirror",
+     R"~~~(app Bathroom mirror
+about Draw on it with a finger; s is the shower, w wipes it. What was written comes back with the steam
+size 80 50
+colours white on black
+let steam = 0
+let here = 1
+let year = "2026"
+map glass
+.....gggg........gg..g.gg.ggggg....ggggg..ggg.........gggg.ggggg.ggggg........
+.....gg..g..ggg..ggg.g.gg...gg.....gg....gg..g.gggg..gg....gg......gg.........
+.....gg..g.gg..g.ggggg......gg.....gggg..gg..g.gg..g.gg....gggg....gg.........
+.....gg..g.gg..g.gg.gg......gg.....gg....gg..g.gggg..gg.gg.gg......gg.........
+.....gg..g.gg..g.gg..g......gg.....gg....gg..g.gggg..gg..g.gg......gg.........
+.....gggg..gg..g.gg..g......gg.....gg.....ggg..gg.gg..gggg.ggggg...gg.........
+............ggg................................gg..g..........................
+..............................................................................
+.....ggggg..gggg..gggg..gggg..................................................
+.....gg....gg....gg....gg.....................................................
+.....gggg..gg....gg.....ggg...................................................
+.....gg....gg.gg.gg.gg....gg..................................................
+.....gg....gg..g.gg..g....gg..................................................
+.....ggggg..gggg..gggg.gggg...................................................
+..............................................................................
+..............................................................................
+..............................................................................
+..............................................................................
+..............................................................................
+..............................................................................
+..............................................................................
+..............................................................................
+..............................................................................
+..............................................................................
+..............................................................................
+..............................................................................
+..............................................................................
+..............................................................................
+..............................................................................
+..............................................................................
+..............................................................................
+..............................................................................
+end
+tile . black on black " "
+tile g black on black " "
+tile f white on light gray "░"
+every 0.1 if steam : swap glass "." "f" 85
+every 0.1 if not steam : swap glass "f" "." 110
+touch : make glass "g" touchx touchy + 1; make glass "g" touchx + 1 touchy + 1
+start : after 1.5 steam = 1
+key s : steam = 1 - steam
+key w : swap glass "g" "."
+key l : here = 0; flip year = "2031"
+colour light gray
+at 1 33
+text ╘════════════════════════════════════════════════════════════════════════════╛
+colour dark gray
+if not steam
+at 58 3
+art
+        ╱╱
+      ╱╱
+    ╱╱    ╱
+  ╱╱    ╱
+╱╱    ╱
+end
+end
+colour cyan
+at 26 41
+art
+╭──────────┬──┬──────────╮
+╰┐         ╰──╯         ┌╯
+ ╰──────────┬┬──────────╯
+            ││
+            ││
+            ││
+            ││
+end
+colour yellow
+at 28 36 22 3
+big {year}
+colour bright magenta
+if here
+at 5 37
+art
+╭─┐     ╭─┐
+│◕│     │○│
+│ └─────┘ │
+│    ◡    │
+└────┬────┘
+     │
+     │
+     │
+ ╱───┴───╲
+ │       │
+end
+end
+colour yellow
+if here
+at 63 37
+art
+╭─┐     ╭─┐
+│○│     │◕│
+│ └─────┘ │
+│    ─    │
+└────┬────┘
+     │
+     │
+     │
+ ╱───┴───╲
+ │       │
+end
+end
+colour brown
+if here
+at 18 42
+art
+┌──────┐
+│BOOKS │
+├──────┤
+│PANS  │
+└──────┘
+end
+end
+)~~~"},
     {"bear-form",
      R"~~~(app Bear application
 about An application form to be a bear
@@ -1023,6 +1147,262 @@ gap
 button All back : k1 = 0; k2 = 0; k3 = 0; k4 = 0; k5 = 0; k6 = 0; k7 = 0; k8 = 0; k9 = 0; k10 = 0; k11 = 0; k12 = 0
 foot {k1 + k2 + k3 + k4 + k5 + k6 + k7 + k8 + k9 + k10 + k11 + k12} out
 )~~~"},
+    {"keep-off-the-grass",
+     R"~~~(app Keep off the grass
+about A lawn, a path laid by a committee, and the people who have to get to places
+size 80 50
+colours green on black
+let who = ""
+let l1 = ""
+let l2 = ""
+let l3 = ""
+let night = 0
+let paving = 0
+colour {if(night, "bright cyan on blue", "white on green")}
+head KEEP OFF THE GRASS
+colour
+map park
+oRRRRRRRRRRoooooooooooooooooooooooooooooooooooRW78RRooooooooooooRRRRRRRRRRRRoo
+oMMMMMMMMMMoooooooooooooooooooooooooooooooooooMMKMMMooooooooooooMMMMMMMMMMMMoo
+oMMMAAMMMMMooooooooooooooooooooooooooooooooooooo=oooooooooooooooMMMMMBBMMMMMoo
+oooo==oooooooooooooooooooooooooooooooooooooooooo=oooooooooooooooooooo==ooooooo
+oooo======================================================================oooo
+oooo==oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo==oooo
+oooo==oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo==oooo
+oooo==ooooooooooooooooooooooooooooooooooTooooooooooooooooooooooooooooooo==oooo
+oooo==oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo==oooo
+oooo==ooooooooooooooTTooooooooooooooooooooooooooooooooooooooooTToooooooo==oooo
+oooo==ooooooooooooooTToooooooooooooooooooooooooooooooooooooooooooooooooo==oooo
+oooo==oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo==oooo
+oooo==oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo==oooo
+oooo==oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo==oooo
+oooo==oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo==oooo
+oooo==oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo==oooo
+oooo==oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo==oooo
+oooo==oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo==oooo
+oooo==ooooooooToooooooooooooooooooooooooooooooooooooooooTTTooooooooooooo==oooo
+oooo==ooooooooooooooooooooooooooooooooooooooooooooooooooTToooooooooooooo==oooo
+oooo==oooooooooooooooooooooooooTTooooooooooooooooooooooooooooooooooooooo==oooo
+oooo==oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo==oooo
+oooo==oooooooooooooooooooToooooooooooooooooooooooooooooooooooooooooooooo==oooo
+oooo==oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo==oooo
+oooo==oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo==oooo
+oooo==oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo==oooo
+oooo==ooooooooooooooooooooooooooooooooooooooooooooTooooooooooooooooooooo==oooo
+oooo==oooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo==oooo
+oooo======================================================================oooo
+ooooooo==oooooooooooooooooooooooooo=oooooooooooooooooooooooooooooooo==oooooooo
+oRRRRRRCCRRRRoooooooooooooooooooooo=oooooooooooooooooooooooooooRRRRRDDRRRRRRoo
+oMMMMMMMMMMMMooooooooooooooooooooRRHRRRooooooooooooooooooooooooMMMMMMMMMMMMMoo
+oMMMMMMMMMMMMooooooooooooooooooooW98MMMooooooooooooooooooooooooMMMMMMMMMMMMMoo
+oMMMMMMMMMMMMooooooooooooooooooooMMMMMMooooooooooooooooooooooooMMMMMMMMMMMMMoo
+end
+tile o green on black "▒" any slow 9 : leave ";" if by == "w" or by == "v"
+tile , green on black "▒" any slow 1.25 : leave ";" if by == "w" or by == "v"; leave if(paving, "=", "-") if chance(if(paving, 100, 40))
+tile - brown on green "▒" any slow 1.08 : leave ";" if by == "w" or by == "v"; leave if(paving, "=", ":") if chance(if(paving, 100, 40))
+tile : brown on black "▓" any slow 1 : leave ";" if by == "w" or by == "v"
+tile ; brown on black "█" slow 1
+tile = grey on black "█" slow 1
+tile n blue on black "░" slow 3
+tile p dark grey on black "█" slow 2
+tile T bright green on black "♣" solid
+tile R bright red on red "▀" solid
+tile M red on black "▒" solid
+tile x white on black "╫" solid
+tile 1 black on white "K" solid
+tile 2 black on white "E" solid
+tile 3 black on white "P" solid
+tile 4 black on white "O" solid
+tile 5 black on white "F" solid
+tile 6 black on white "!" solid
+tile W white on red "W" solid
+tile 7 white on red "I" solid
+tile 8 white on red "B" solid
+tile 9 white on red "O" solid
+tile A black on yellow "∩" solid : become pick("b", "c", "d")
+tile B black on yellow "∩" solid : become pick("a", "c", "d")
+tile C black on yellow "∩" solid : become pick("a", "b", "d")
+tile D black on yellow "∩" solid : become pick("a", "b", "c")
+tile H black on yellow "∩" solid : become "w"
+tile K black on bright magenta "∩" solid : become "v" if night == 0
+tile a bright cyan "☻" seek "A" 0.07
+tile b bright red "☻" seek "B" 0.07
+tile c white "☻" seek "C" 0.07
+tile d yellow "☻" seek "D" 0.07
+tile w black on bright cyan "☻" seek "K" 0.08
+tile v black on bright cyan "☻" seek "H" 0.08
+every 1 if night == 0 : swap park ":" "-" 1; swap park "-" "," 2
+start : do people; after 1.0 do b0; after 6.4 do b1; after 8.4 do b2; after 11.0 do b3; after 15.5 do b4; after 19.4 do b5; after 22.4 do b6; after 28.5 do b7; after 32.0 do b8; after 37.0 do b9; after 42.0 do b10; after 47.5 do b11; after 55.0 do b12; after 61.5 do b13; after 65.5 do b14; after 68.0 do b15
+do b0 : who = "wob"; l1 = "The path is done."; l2 = "It goes all the way"; l3 = "round."
+do b1 : who = "wib"; l1 = "round what?"; l2 = ""; l3 = ""
+do b2 : who = "wob"; l1 = "The grass."; l2 = ""; l3 = ""
+do b3 : who = ""; l1 = ""; l2 = ""; l3 = ""; do late
+do b4 : who = "wob"; l1 = "Somebody has walked"; l2 = "on the grass."; l3 = ""
+do b5 : who = "wib"; l1 = "everybody has."; l2 = ""; l3 = ""
+do b6 : who = "wob"; l1 = "I have put up"; l2 = "a sign."; l3 = ""; do sign
+do b7 : who = "wib"; l1 = "they've gone round"; l2 = "it."; l3 = ""
+do b8 : who = "wob"; l1 = "I have put up"; l2 = "a fence."; l3 = ""; do fence
+do b9 : who = "wib"; l1 = "now they say good"; l2 = "morning in the gap."; l3 = ""
+do b10 : who = "wib"; l1 = "they aren't being"; l2 = "bad. they're going"; l3 = "home."
+do b11 : who = "wob"; l1 = "Then I put the path"; l2 = "in the wrong place."; l3 = ""; do pave
+do b12 : who = "wib"; l1 = "what's this one?"; l2 = "from your hut"; l3 = "to my door?"; do night
+do b13 : who = "wob"; l1 = "I was checking"; l2 = "the grass."; l3 = ""
+do b14 : who = "wib"; l1 = "every night?"; l2 = ""; l3 = ""
+do b15 : who = "wob"; l1 = "It is a lot"; l2 = "of grass."; l3 = ""
+do people : make park "a" 8 28; make park "b" 10 4; make park "c" 12 28; make park "d" 14 4; make park "a" 16 28; make park "b" 18 4; make park "c" 20 28; make park "d" 22 4; make park "a" 24 28; make park "b" 26 4; make park "c" 28 28; make park "d" 30 4; make park "a" 32 28; make park "b" 34 4; make park "c" 36 28; make park "d" 38 4; make park "a" 40 28; make park "b" 42 4; make park "c" 44 28; make park "d" 46 4; make park "a" 48 28; make park "b" 50 4; make park "c" 52 28; make park "d" 54 4; make park "a" 56 28; make park "b" 58 4; make park "c" 60 28; make park "d" 62 4; make park "a" 64 28; make park "b" 66 4; make park "c" 68 28; make park "d" 70 4; make park "a" 72 28; make park "b" 74 4; make park "w" 36 30
+do late : swap park "o" ","
+do sign :  make park "1" 38 15; make park "2" 39 15; make park "2" 40 15; make park "3" 41 15; make park "4" 38 16; make park "5" 39 16; make park "5" 40 16; make park "6" 41 16
+do fence : make park "x" 1 13; make park "x" 2 13; make park "x" 3 13; make park "x" 4 13; make park "x" 5 13; make park "x" 6 13; make park "x" 7 13; make park "x" 8 13; make park "x" 9 13; make park "x" 10 13; make park "x" 11 13; make park "x" 12 13; make park "x" 13 13; make park "x" 14 13; make park "x" 15 13; make park "x" 16 13; make park "x" 17 13; make park "x" 18 13; make park "x" 19 13; make park "x" 20 13; make park "x" 21 13; make park "x" 22 13; make park "x" 23 13; make park "x" 24 13; make park "x" 25 13; make park "x" 26 13; make park "x" 27 13; make park "x" 28 13; make park "x" 29 13; make park "x" 30 13; make park "x" 31 13; make park "x" 32 13; make park "x" 33 13; make park "x" 34 13; make park "x" 35 13; make park "x" 36 13; make park "x" 40 13; make park "x" 41 13; make park "x" 42 13; make park "x" 43 13; make park "x" 44 13; make park "x" 45 13; make park "x" 46 13; )~~~"
+     R"~~~(make park "x" 47 13; make park "x" 48 13; make park "x" 49 13; make park "x" 50 13; make park "x" 51 13; make park "x" 52 13; make park "x" 53 13; make park "x" 54 13; make park "x" 55 13; make park "x" 56 13; make park "x" 57 13; make park "x" 58 13; make park "x" 59 13; make park "x" 60 13; make park "x" 61 13; make park "x" 62 13; make park "x" 63 13; make park "x" 64 13; make park "x" 65 13; make park "x" 66 13; make park "x" 67 13; make park "x" 68 13; make park "x" 69 13; make park "x" 70 13; make park "x" 71 13; make park "x" 72 13; make park "x" 73 13; make park "x" 74 13; make park "x" 75 13; make park "x" 76 13; make park "x" 77 13; make park "x" 78 13
+do pave : paving = 1; swap park "x" ","; swap park "=" "," ; swap park "1" ","; swap park "2" ","; swap park "3" ","; swap park "4" ","; swap park "5" ","; swap park "6" ","; swap park ":" "="; swap park "-" ","
+do night : night = 1; swap park "a" ""; swap park "b" ""; swap park "c" ""; swap park "d" ""; swap park "w" ""; swap park "v" ""; swap park "," "n"; swap park "-" "n"; swap park ":" "n"; swap park "=" "p"; after 1.2 make park "w" 36 31
+gap
+gap
+colour {if(who == "wib", "bright magenta", "bright cyan")}
+big {l1}
+big {l2}
+big {l3}
+)~~~"},
+    {"last-times",
+     R"~~~(app Last times
+about Departures: the last time of each thing, after it has left. Space is the next one, h holds, s sits
+size 80 50
+colours yellow on black
+let a = ""
+let b = ""
+let c = ""
+let d = ""
+let n = 0
+let hold = 0
+let wx = 62
+let still = 0
+head DEPARTURES                                                         PLATFORM 2
+gap
+colour yellow
+big {a}
+gap
+big {b}
+gap
+colour white
+big {c}
+gap
+big {d}
+
+do clear : flip a = ""; flip b = ""; flip c = ""; flip d = ""
+do one : flip a = "The last carry"; flip b = "asleep to bed"; flip c = "Left 19:42"; flip d = "Not announced"
+do two : flip a = "The last 'are we"; flip b = "nearly there?'"; flip c = "Left a back seat"; flip d = "Told to hush"
+do three : flip a = "The last 'mind how"; flip b = "you go'"; flip c = "Left a doorstep"; flip d = "Waving"
+do button : hold = 1; after 0.6 hold = 0; flip a = "This button"; flip b = "is not connected"; flip c = "to anything"; flip d = ""
+do sit : still = 1
+do none : flip a = "No departures"; flip b = "at present"; flip c = ""; flip d = ""
+do next : n = n % 4 + 1; do one if n == 1; do two if n == 2; do three if n == 3; do none if n == 4
+
+every 0.1 if still and wx > 37 : wx = wx - 1
+start : after 6 do next if n == 0
+key space : do next
+key h : do button
+key s : do sit
+
+colour dark gray
+at 1 45
+text ══════════════════════════════════════════════════════════════════════════════
+at 1 18
+text ══════════════╤════════════════════════════════════════════════╤══════════════
+colour brown
+at 20 40
+art
+╔════════════════════════════╗
+╚═╤════════════════════════╤═╝
+  │                        │
+  │                        │
+  ┴                        ┴
+end
+colour {if(hold, "white on red", "bright red")}
+at 5 34
+art
+╭──────╮
+│ HOLD │
+│ (  ) │
+╰──┬┬──╯
+end
+colour bright red
+at 8 38
+art
+││
+││
+││
+││
+││
+││
+┴┴
+end
+colour cyan
+at 12 40
+art
+  ╭──╮
+┌─┴──┴─┐
+│ ──── │
+│      │
+└──────┘
+end
+colour bright magenta
+at 23 31
+art
+╭─┐     ╭─┐
+│◕│     │○│
+│ └─────┘ │
+│    ◡    │
+└────┬────┘
+     │
+     │
+     │
+     │
+ ┌───┴───┐
+ │       │
+ │       │
+ │       │
+ ┘       └
+end
+colour yellow
+if wx > 37
+at {wx} 31
+art
+╭─┐     ╭─┐
+│○│     │◕│
+│ └─────┘ │
+│    ─    │
+└────┬────┘
+     │
+     │
+     │
+     │
+     │
+ ╱───┴───╲
+ │       │
+ │       │
+ ┘       └
+end
+end
+if wx == 37
+at 37 31
+art
+╭─┐     ╭─┐
+│◕│     │○│
+│ └─────┘ │
+│    ─    │
+└────┬────┘
+     │
+     │
+     │
+     │
+ ┌───┴───┐
+ │       │
+ │       │
+ │       │
+ ┘       └
+end
+end
+)~~~"},
     {"lawn-green",
      R"~~~(app lawn-green
 about Setup for installing a lawn.
@@ -1822,6 +2202,295 @@ end
 colour
 end
 )~~~"},
+    {"night-exchange",
+     R"~~~(app The night exchange
+about Calls from things that cannot talk. Choose a call, then who should take it.
+size 80
+colours amber
+let who = 1
+let live = 0
+let rings = 0
+list calls = "THE MOON | I have been full for two nights and nobody has said anything. | you were BEAUTIFUL. we went shy. | You were 98.6 percent. We did not like to say. | i thought you were the lid of a tin.", "A TUESDAY | Do people look past me, or is it me? | somebody fell in love on you once. they never said which one. | You are one seventh of everything that ever happened. | i thought you were thursday.", "THE SOUP | I am going cold and I don't want to make a fuss. | MAKE A FUSS. steam a little. | You have eleven minutes. I am bringing a spoon. | what kind.", "THE GAP UNDER THE DOOR | They all ask who is at the door. Nobody asks me. | what's it like, being where the light gets in? | Nine millimetres. I have always respected it. | we speak every night.", "LAST YEAR | Did I leave anything behind? | yes. we're wearing it. | One glove, four photographs, a habit of looking up. | you can't come back in. i don't make the rules. i do.", "ONE SOCK | Has the other one called? | not yet. i'll stay on the line with you. | It is on line two, asking the same. Connecting you. | it's under me."
+let list talk
+calc c = at(calls)
+calc from = 6 + (c - 1) * 13
+calc to = 11 + (who - 1) * 26
+calc lo = min(from, to)
+calc hi = max(from, to)
+head ☎  THE NIGHT EXCHANGE   ·   calls from things that cannot talk   ·   {clock()}
+box THE BOARD
+art
+    {if(c == 1, "◉", "○")}            {if(c == 2, "◉", "○")}            {if(c == 3, "◉", "○")}            {if(c == 4, "◉", "○")}            {if(c == 5, "◉", "○")}            {if(c == 6, "◉", "○")}
+   moon       tuesday       soup        the gap     last year       sock
+end
+colour {if(live, "bright yellow on black", "dark grey on black")}
+art
+{repeat(" ", from - 2)}{if(from == to, "┃", "┃")}
+{repeat(" ", lo - 2)}{if(from < to, "┗", if(from > to, "┏", "┃"))}{repeat("━", max(0, hi - lo - 1))}{if(from < to, "┓", if(from > to, "┛", ""))}
+{repeat(" ", to - 2)}┃
+end
+colour
+art
+         {if(who == 1 and live, "◉", "○")}                         {if(who == 2 and live, "◉", "○")}                         {if(who == 3 and live, "◉", "○")}
+        WIB                       WOB                    SCRAMBLE
+end
+end
+row 30 *
+box WAITING
+show calls 6 : live = 0
+gap
+button Wib : who = 1; do through
+button Wob : who = 2; do through
+button Scramble : who = 3; do through
+end
+box ON THE LINE
+tint WIB: bright magenta
+tint WOB: bright yellow
+tint SCRAMBLE: bright cyan
+feed talk 11
+end
+end
+foot up, down: a call  ·  1 Wib  ·  2 Wob  ·  3 Scramble  ·  {plural(rings, "call")} taken
+do through : live = 1; rings = rings + 1; add talk cell(calls, c, 1) + ": " + cell(calls, c, 2); after 1.4 do answer
+do answer : add talk "  " + if(who == 1, "WIB: ", if(who == 2, "WOB: ", "SCRAMBLE: ")) + cell(calls, c, who + 2)
+key 1 : who = 1; do through
+key 2 : who = 2; do through
+key 3 : who = 3; do through
+)~~~"},
+    {"one-small-comma",
+     R"~~~(app One small comma
+from visitor
+about Push a comma into a sentence and save somebody. Three rooms.
+size 80
+colours white on black
+let room = 1
+let moves = 0
+calc in1 = on(eat, ",", "_")
+calc in2 = on(cats, ",", "_")
+calc in3 = on(says, ",", "_")
+calc done = if(room == 1, in1, if(room == 2, in2, if(room == 3, in3 == 2, 0)))
+colour black on yellow
+head ONE SMALL COMMA  ·  room {min(room, 3)} of 3  ·  {plural(moves, "step")}
+colour
+if room == 1
+row 24 * 24
+colour {if(done, "bright magenta", "bright magenta")}
+art centre
+╭─┐     ╭─┐
+│◕│     │○│
+│ └─────┘ │
+│    {if(done, "o", "▽")}    │
+└────┬────┘
+ {if(done, "    │    ", "╙╨╜ │    ")}
+ {if(done, "   ╱│╲   ", " ║ ╱│╲   ")}
+end
+colour white
+box
+gap
+colour bright cyan
+centre {if(done, "LET'S EAT, WOB", "LET'S EAT WOB")}
+colour white
+gap
+if done
+centre Wib: i only meant lunch.
+gap
+centre Wob: Punctuation. The lightest armour there is.
+else
+centre Wib: i'm just reading what it says.
+gap
+centre Wob: There is a comma missing and I would like it back.
+end
+end
+colour yellow
+art centre
+┌─┐     ┌─┐
+│{if(done, "○", "◉")}│     │{if(done, "◕", "◉")}│
+│ └─────┘ │
+│    {if(done, "‿", "□")}    │
+└────┬────┘
+     │     
+    ╱│╲    
+end
+end
+colour
+map eat
+##############################################################
+#.........................#..................................#
+#...@.....................#..................................#
+#.........................#...............,..................#
+#............................................................#
+#..............oooooooooooooooooooooo_ooooooooo..............#
+#............................................................#
+##############################################################
+end
+sign eat 18 6 L E T ' S
+sign eat 31 6 E A T
+sign eat 41 6 W O B
+end
+if room == 2
+row 24 * 24
+colour bright green
+art centre
+┌───────┐
+│       │
+│ {if(done, "     ", "N O  ")} │
+│ {if(done, "     ", "CATS ")} │
+│      {if(done, "/", "•")}│
+│       │
+└───────┘
+end
+colour white
+box
+gap
+colour bright cyan
+centre {if(done, "NO, CATS PLEASE", "NO CATS PLEASE")}
+colour white
+gap
+if done
+centre Wob: Eleven have come in. I counted the tails.
+gap
+centre Scramble: this is what the sign always said.
+else
+centre Wib: she's been out there since tuesday.
+gap
+centre Scramble: i can read. i am waiting for better writing.
+end
+end
+colour grey
+art centre
+ /\_/\  {if(done, "/\_/\ ", "     ")}
+( {if(done, "^.^", "-.-")} ){if(done, "( o.o )", "       ")}
+ > {if(done, "~", "^")} < {if(done, " > ^ <", "      ")}
+{if(done, " /\_/\  /\_/\ ", "             ")}
+{if(done, "( o.o )( -.- )", "              ")}
+{if(done, " > ^ <  > ^ <", "             ")}
+end
+end
+colour
+map cats
+##############################################################
+#............................................................#
+#...@.................................#......................#
+#..........................,..........#......................#
+#............................................................#
+#.............ooooooo_oooooooooooooooooooooooooo.............#
+#............................................................#
+##############################################################
+end
+sign cats 17 6 N O
+sign cats 25 6 C A T S
+sign cats 36 6 P L E A S E
+end
+if room == 3
+row 24 * 24
+colour bright magenta
+art centre
+╭─┐     ╭─┐
+│{if(done, "◉", "◕")}│     │{if(done, "◉", "○")}│
+│ └─────┘ │
+│    {if(done, "□", "‿")}    │
+└────┬────┘
+     │     
+    ╱│╲    
+end
+colour white
+box
+gap
+colour bright cyan
+centre {if(in3 == 2, "WIB, SAYS WOB, IS WRONG", if(in3 == 1, "WIB SAYS WOB IS, WRONG?", "WIB SAYS WOB IS WRONG"))}
+colour white
+gap
+if done
+centre Wob: I do say that.
+gap
+centre Wib: put them BACK.
+else
+centre Wib: i do say that.
+gap
+centre Wob: Two commas and this is a different evening.
+end
+end
+colour yellow
+art centre
+┌─┐     ┌─┐
+│{if(done, "◠", "○")}│     │{if(done, "◠", "◕")}│
+│ └─────┘ │
+│    {if(done, "‿", "─")}    │
+└────┬────┘
+     │     
+    ╱│╲    
+end
+end
+colour
+map says
+##############################################################
+#.............................#..............................#
+#...@.........................#..............................#
+#...................,............,...........................#
+#............................................................#
+#....ooooooooo_oooooooooooooooooooo_oooooooooooooooooooo.....#
+#............................................................#
+##############################################################
+end
+sign says 8 6 W I B
+sign says 18 6 S A Y S
+sign says 29 6 W O B
+sign says 39 6 I S
+sign says 46 6 W R O N G
+end
+if room > 3
+gap
+colour bright cyan
+centre EATS, SHOOTS, AND IS HOME BY SIX.
+colour
+gap
+art centre
+╭─┐     ╭─┐    ┌─┐     ┌─┐
+│◕│     │○│    │○│     │◕│
+│ └─────┘ │    │ └─────┘ │
+│    ▽    │ ,  │    ‿    │
+└────┬────┘    └────┬────┘
+end
+gap
+centre The comma lives with us now. It has a small bowl.
+end
+gap
+if room > 3
+row * 20 *
+text
+button Again : restart
+text
+end
+else
+row * 26 22 *
+text
+if done
+colour black on bright green
+button Next room : do next
+colour
+else
+text Push the , into the gap
+end
+button Put it back : do again
+text
+end
+end
+foot arrows walk · walk into the , to push it · r puts it back · Enter: next
+tile # dark grey on black "▒"
+tile . dark grey on black "·"
+tile o black on bright cyan solid " "
+tile _ bright yellow on red "▼" any
+tile , black on bright yellow push ","
+tile @ black on white "☻"
+key r : do again
+key enter : do next if done
+key right : walk right; moves = moves + 1
+key left : walk left; moves = moves + 1
+key up : walk up; moves = moves + 1
+key down : walk down; moves = moves + 1
+do again : reset eat if room == 1; reset cats if room == 2; reset says if room == 3
+do next : room = room + 1
+)~~~"},
     {"opinionated-lift",
      R"~~~(app opinionated-lift
 about The Lift, with Wib and Wob in it.
@@ -2114,6 +2783,38 @@ do make : heat = 0; got = have; cooking = 1; done = ""
 do bin : done = ""; cooking = 0; heat = 0; add pinned "Binned the " + lower(dish) + ". Bin is now damp."
 every 0.3 if cooking : heat = heat + 10
 when heat >= 100 : cooking = 0; done = if(got == 4, dish, "Flop"); add pinned date() + ": " + if(got == 4, "made " + lower(dish) + ". Neighbours informed.", "tried " + lower(dish) + ". Don't."); heat = 0
+)~~~"},
+    {"say-it-and-it-is",
+     R"~~~(app Say it and it is
+about Tell a story a line at a time. What you say is there, and the line itself goes through the sky.
+size 80
+can desk
+colours amber
+let words = ""
+let s = ""
+let told = 0
+let ground = 0
+let us = 0
+let cat = 0
+let list story
+list inks = "#FFFF55", "#55FFFF", "#FF55FF", "#55FF55", "#FF5555", "#FFAA00"
+calc high = 28.5 - (told - 1) % 6 * 1.6
+start : focus words; run open_land title="what was said" x=0 y=0 w=80 h=33 text="length 9999|seed 11|drawn lines|sky west=10 clouds=0|hour 22|sea 1|captions bottom|camera 0 20 -44 look=0,12,4 drift=0"; run move_window id=self x=0 y=33; run focus_window id=self
+head SAY IT AND IT IS  ·  {if(told, plural(told, "line") + " so far", "there is nothing yet")}
+feed story 8
+line
+field words Then : do tell if words != ""
+foot hill tree tower castle house lamp flower sea bird rain snow night morning we
+do tell : told = told + 1; s = " " + lower(words) + " "; add story words; do sky; words = ""; do earth if ground == 0; after 0.4 do stand; after 0.8 do air; after 1.2 do folk
+do sky : run land_line line="thread \"{pad(replace(words, "\"", "'"), 64)}\" -24 {high} 12 0 {high} 12 24 {high} 12 at=now over=3 apart={0.77 + max(0, (told - 1) % 6 - 3) * 0.015} colour={item(inks, (told - 1) % 6 + 1)}"
+do earth : ground = 1; run land_line line="grow island 0 4 30 y=4 high=1 rough=0"; run land_line line="grow hill 0 10 19 high=9 rough=0"; run land_line line="arrive 0 6 at=now over=5 from=0 to=60"
+do stand : do tree if has(s, "tree"); run land_line line="put tower 9 13 at=now fall=16" if has(s, "tower"); run land_line line="put castle 17 10 at=now over=2" if has(s, "castle"); run land_line line="put wibhouse -3 11 at=now fall=14" if has(s, "house"); run land_line line="put lamp 5 -4 at=now fall=10" if has(s, "lamp") or has(s, "light")
+do tree : run land_line line="grow wood 0 4 27 many=14 piece=tree,pine clear=10 at=now over=3"
+do air : run land_line line="grow wood 0 0 24 many=16 piece=flower,flower,bush clear=8 apart=2 at=now over=3" if has(s, "flower"); run land_line line="sea 3.2 at=now over=3" if has(s, "sea"); run land_line line="birds 0 22 8 many=7" if has(s, "bird"); run land_line line="weather rain at=now until=now+16" if has(s, "rain"); run land_line line="weather snow at=now until=now+30" if has(s, "snow"); run land_line line="hour {if(has(s, "morning"), 32, 22)} at=now over=5" if has(s, "morning") or has(s, "night"); do paint if has(s, "colour") or has(s, "color")
+do paint : run land_line line="drawn faces at=now"; run land_line line="mode vga at=now"
+do folk : do we if has(s, " we ") and us == 0; do puss if has(s, " cat") and cat == 0
+do we : us = 1; run land_line line="being wib 3 -20 at=now"; run land_line line="being wob 6 -21 at=now"; run land_line line="walk wib 0 2 at=now over=8"; run land_line line="walk wob 4 1 at=now over=8.6"
+do puss : cat = 1; run land_line line="being scramble -4 -18 at=now"; run land_line line="walk scramble -5 0 at=now over=6"
 )~~~"},
     {"shy-ghosts",
      R"~~~(app Shy ghosts
@@ -2661,6 +3362,55 @@ button 5 : dest = 5; wait = 0
 colour
 every 1 : moving = wait == 0; f = f + 1 if moving and f < dest; f = f - 1 if moving and f > dest; wait = wait - 1 if wait > 0; dest = random(1, 5) if moving == 0 and wait == 0; wait = 3 if moving and f == dest
 )~~~"},
+    {"the-sea-by-two",
+     R"~~~(app The sea by two
+about A count of the waves that two people kept changing while it ran.
+size 80
+colours blues
+let waves = 0
+let phase = 0
+let list w
+let list h = "3"
+every 1 : waves = waves + 1; do wave
+every 0.2 : phase = phase + 1
+do wave : top w "{waves} | {round(0.6 + abs(sin(waves * 1.7)) * 1.4, 1)} m | {item(moods, waves % 7 + 1)}"; add h 1 + round(abs(sin(waves * 1.7)) * 9); limit h 34; drop w 9 if count(w) > 8
+list moods = "sulky", "showing off", "nearly", "for somebody else", "a repeat", "shy", "the good one"
+colour black on bright yellow
+head THE SEA, by two people who disagree
+colour
+row 26 *
+box SO FAR
+big {waves}
+text waves since we sat down
+end
+colour bright cyan on black
+box
+dye "o▲" bright yellow
+art
+{repeat(" ", 18 + round(sin(phase / 9) * 9))}  ▲
+{repeat(" ", 18 + round(sin(phase / 9) * 9))}o ▲▲ o
+{repeat(" ", 17 + round(sin(phase / 9) * 9))}▀▀▀▀▀▀▀▀
+{mid(repeat("~  ~~ ~ ", 9), phase % 8 + 1, 44)}
+{mid(repeat("≈ ≈≈  ≈≈≈ ", 8), 10 - floor(phase / 2) % 10, 44)}
+{mid(repeat("~~  ~ ~~~  ", 7), phase % 11 + 1, 44)}
+end
+end
+end
+colour
+row * 34
+box LEDGER
+table w 8 Wave, Height, Mood
+end
+colour bright green on black
+box HEIGHT
+chart h 7
+gap
+text margin of error: one wave
+end
+end
+colour black on bright yellow
+foot Wob: Number {max(0, waves - waves % 7 - 1)} was the good one. I would not normally say.
+)~~~"},
     {"two-heads-one-form",
      R"~~~(app two-heads-one-form
 about Self Assessment for one body with two heads. Both write at once. You decide whose ink counts.
@@ -2873,6 +3623,87 @@ colour
 key f6 : add bin chosen(pantry) if count(pantry) > 0; drop pantry if count(pantry) > 0
 key f1 : say "F6 moves the chosen file of PANTRY to BIN"
 )~~~"},
+    {"two-taps-and-a-plug",
+     R"~~~(app Two taps and a plug
+about One tap runs sea into the world, the other runs night. The plug lets both out.
+size 80
+can desk
+colours blues
+let sea = 10
+let late = 13
+let tapsea = 0
+let tapnight = 0
+let plug = 0
+let said1 = 0
+let said2 = 0
+let said3 = 0
+let said4 = 0
+calc deep = round((sea - 1) / 21 * 100)
+calc dark = round((late - 13) / 9 * 100)
+start : run open_land title="the bath" x=0 y=0 w=80 h=33 text="length 9999|mode vga|seed 8|sky west=20 clouds=.2|hour 13|sea 10|grow flat 0 0 126 126 y=2 stuff=sand rough=.6|grow island 14 24 22 y=9 high=3 rough=.5|grow hill 14 26 15 high=13 rough=.2|put castle 14 26|put house 6 14|put tree 22 14|put tree 27 20|put pine 2 24|put lamp 10 12|write \"HELLO\" -4 -15 y=2 stuff=pink|raft boat boat 19 10 -6|being wib 17 -7|being wob 21 -7|ride wib boat -2 -2|ride wob boat 2 -2|captions bottom|camera 3 25 -52 look=3,12.5,4"; run move_window id=self x=0 y=33; run focus_window id=self
+colour black on bright cyan
+head TWO TAPS AND A PLUG  ·  please leave the world as you found it
+colour
+row 27 * 27
+colour {if(tapsea, "bright cyan on blue", "grey on blue")}
+box SEA
+art centre
+   ▄▄███▄▄
+     ▐█▌
+ ▄▄▄▄███▄▄▄▄
+ ████████████▄
+          ▐██▌
+           {if(tapsea, "≈≈", "  ")}
+           {if(tapsea, "≈≈", " ,")}
+end
+end
+box THE WORLD
+text Sea {deep}%
+colour bright cyan on black
+meter sea - 1 of 21
+colour
+text Night {dark}%
+colour bright magenta on black
+meter late - 13 of 9
+colour
+gap
+centre {if(plug, "~ glug ~", if(deep < 1, "Mind the wet floor.", if(tapsea or tapnight, "running", "still")))}
+end
+colour {if(tapnight, "bright magenta on black", "grey on blue")}
+box NIGHT
+art centre
+     ▄▄███▄▄
+       ▐█▌
+   ▄▄▄▄███▄▄▄▄
+ ▄████████████
+ ▐██▌
+  {if(tapnight, "▒*", "  ")}
+  {if(tapnight, "·▒", ", ")}
+end
+end
+end
+colour
+row 27 * 27
+button {if(tapsea, "Turn off the sea", "Run the sea")} : tapsea = 1 - tapsea; plug = 0
+button {if(plug, "Put the plug back", "PULL THE PLUG")} : plug = 1 - plug; tapsea = 0; tapnight = 0
+button {if(tapnight, "Turn off the night", "Run the night")} : tapnight = 1 - tapnight; plug = 0
+end
+foot s the sea · n the night · p the plug
+key s : tapsea = 1 - tapsea; plug = 0
+key n : tapnight = 1 - tapnight; plug = 0
+key p : plug = 1 - plug; tapsea = 0; tapnight = 0
+every 0.7 if tapsea and sea < 22 : sea = min(22, sea + 1.1); do wet
+every 0.7 if tapnight and late < 22 : late = min(22, late + 0.7); do dusk
+every 0.7 if plug and sea > 1 : sea = max(1, sea - 1.4); do wet
+every 0.7 if plug and late > 13 : late = max(13, late - 1); do dusk
+do wet : run land_line line="sea {sea} at=now over=.7"; run land_line line="move boat 19 {max(2, sea)} -6 at=now over=.7"
+do dusk : run land_line line="hour {late} at=now over=.7"
+when sea > 15 and said1 == 0 : said1 = 1; run land_line line="say wob \"It has reached the letterbox.\" at=now over=2.6"
+when late > 20 and said2 == 0 : said2 = 1; run land_line line="say wib \"leave that one running.\" at=now over=2.6"
+when plug and sea < 6 and said3 == 0 : said3 = 1; run land_line line="say wib \"there's writing on the BOTTOM.\" at=now over=2.6"
+when sea <= 1 and said4 == 0 : said4 = 1; plug = 0; after 1 do hello
+do hello : run land_line line="say wob \"It has been saying that all along. We had the sea on.\" at=now over=3.6"
+)~~~"},
     {"whale-top",
      R"~~~(app whale-top
 about A monitor for one whale.
@@ -2934,6 +3765,452 @@ every 1 if paused == 0 : add beats random(3, 30); limit beats 30
 every 1 if paused == 0 : air = min(12, air + 4) if filling == 1; air = max(0, air - 1) if filling == 0; filling = 1 if air == 0; filling = 0 if air == 12
 every 0.5 if paused == 0 : krill = krill + random(1, 9)
 key p : paused = 1 - paused
+)~~~"},
+    {"where-is-wob",
+     R"~~~(app Where is Wob
+about A map below, the place itself above. Walk on the one and Wib walks in the other. Light four lamps in the fog.
+size 80
+can desk
+colours night
+let lit = 0
+let found = 0
+let steps = 0
+let moved = 0
+calc wx = x(isle) - 33
+calc wz = (8 - y(isle)) * 3
+start : run open_land title="the place" x=0 y=0 w=80 h=30 text="length 9999|seed 3|sky west=300 clouds=.1|hour 22|sea 3|fog 15|grow island 0 0 34 y=5 high=1 rough=.3|grow hill 0 12 13 high=6 rough=.1|put pine 10 3|put tree -28 -6|put tree 12 15|put rock -22 0|put rock 26 6|put tree 5 12|put tree -19 12|put rock 10 -12|put tree -11 0|put tree 5 -15|put pine 28 -3|put rock -28 0|put pine -13 12|put tree -10 -12|put tree 16 0|put tree 25 -3|put pine 6 -3|put tree -5 -12|put tree 16 9|put pine -23 -12|put pine -24 6|put pine -6 9|put tree -10 9|put pine 11 9|put tree 17 15|put pine -27 6|being wib 0 -15|voice far colour=#FFDD00|captions bottom|lamp on=wib reach=7|say wib \"wob?\" at=1.5 over=2|camera follow=wib away=13 up=6 around=0"; run move_window id=self x=0 y=30; run focus_window id=self
+colour black on {if(found, "bright green", if(lit == 4, "bright yellow", "cyan"))}
+head {if(found, "FOUND. Wob was at the top the whole time.", if(lit == 4, "The fog has gone. Somebody is at the top.", "WHERE IS WOB  ·  the map  ·  light the lamps"))}
+colour
+map isle
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~.............................~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~................................T....T...~~~~~~~~~~~~~
+~~~~~~~~.....T.....P.................T...................~~~~~~~~~
+~~~~~.................T...P................P....T...........~~~~~~
+~~~~.P..P....l........................................l...R..~~~~~
+~~~.......................................P...................~~~~
+~~..R.....R..........T..........................T..............~~~
+~~~...................................P..................T..P.~~~~
+~~~~T...........l............................................~~~~~
+~~~~~..............................................l........~~~~~~
+~~~~~~~~.P............T....T..............R..............~~~~~~~~~
+~~~~~~~~~~~~....................@....T...............~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~.............................~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+end
+tile ~ bright blue on blue "~" solid
+tile . dark grey on black "·"
+tile T green on black "♣" solid
+tile P green on black "♠" solid
+tile R grey on black "▲" solid
+tile @ black on bright magenta "☻"
+tile l bright yellow on brown "o" take : lit = lit + 1; do lamp
+tile L bright yellow on black "☼" solid
+tile W black on bright yellow "☻" solid : do meet if found == 0
+row 20 * 22
+text Lamps {repeat("☼", lit)}{repeat("·", 4 - lit)}
+text {if(found, "", if(lit == 4, "Go up.", if(lit == 0, "Arrows walk. The o is a lamp.", "The fog goes back a little.")))}
+text {steps} steps
+end
+key right : walk right; do go
+key left : walk left; do go
+key up : walk up; do go
+key down : walk down; do go
+do go : steps = steps + 1; moved = 1
+every 0.25 if moved : moved = 0; run land_line line="walk wib {wx} {wz} at=now over=.3"
+do lamp : run land_line line="put lamp {wx + 2} {wz} at=now fall=9"; run land_line line="fog {item(far, lit)} at=now over=2"; after 0.9 do word; after 4 do dawn if lit == 4
+list far = "21", "28", "36", "44"
+list words = "wib \"wob? i found a lamp.\"", "wib \"it's bigger than you said it was.\"", "wib \"say something square.\"", "far \"Square.\""
+do word : run land_line line="say {item(words, lit)} at=now over=2.6"
+do dawn : run land_line line="being wob 0 12 at=now"; run land_line line="being scramble 5 12 at=now"; run land_line line="fog 120 at=now over=5"; run land_line line="hour 29.6 at=now over=9"; run land_line line="camera follow=wib away=24 up=9 around=0 at=now"; place isle "W" 33 4 if left(isle, "W"); make isle "W" 33 4 if left(isle, "W") == 0
+do meet : found = 1; run land_line line="camera follow=wob away=9 up=2 around=14 at=now"; run land_line line="say wib \"you could SEE me?\" at=now over=2.2"; after 2.6 do m2; after 6.4 do m3; after 9 do m4
+do m2 : run land_line line="say wob \"I saw four lamps come on in the wrong order. I knew it was you.\" at=now over=3.6"
+do m3 : run land_line line="sit wib at=now"; run land_line line="sit wob at=now"
+do m4 : run land_line line="say wib \"i was bringing them to you.\" at=now over=2.6"
+)~~~"},
+    {"who-touched-the-heating",
+     R"~~~(app Who touched the heating
+about An office, a dial on the wall, and a plant you may look behind
+can desk sound
+size 80 50
+colours dark grey on white
+let set = 21
+let real = 21
+let plug = 0
+let ever = 0
+let moved = 0
+let turns = 0
+let last = ""
+let busy = 0
+let caught = 0
+let long = 0
+let m1 = 1
+let s1 = 3
+let q1 = ""
+let m2 = 0
+let s2 = 16
+let q2 = ""
+let m3 = 0
+let s3 = 24
+let q3 = ""
+let m4 = 1
+let s4 = 9
+let q4 = ""
+let m5 = 0
+let s5 = 30
+let q5 = ""
+let m6 = 0
+let s6 = 20
+let q6 = ""
+calc happy = (m1 == 0) + (m2 == 0) + (m3 == 0) + (m4 == 0) + (m5 == 0) + (m6 == 0)
+colour yellow on blue
+head WHO TOUCHED THE HEATING
+colour
+colour black on grey
+at 25 2
+art
+╭────────────────────────────╮
+│                            │
+│                            │
+│                            │
+│                            │
+│                            │
+│        o THERMO o          │
+╰────────────────────────────╯
+end
+colour {if(happy < 4 and plug, "black on black", "black on black")}
+at 31 4
+art
+██████████████████
+██████████████████
+██████████████████
+██████████████████
+end
+colour {if(happy < 4 and plug, "bright red on black", "bright green on black")}
+at 33 4 16 3
+big {set}°
+colour black on yellow
+at 27 10
+button Warmer : do up
+at 42 10
+button Cooler : do down
+colour dark grey on white
+at 55 5
+art
+─────────────╮
+             │
+             │
+             │
+             │
+             │
+             │
+             │
+             │
+             │
+end
+if moved == 0
+colour black on bright green
+at 61 6
+art
+ \\   |   // 
+end
+at 59 7
+art
+ _ \\  |  // _ 
+   \_\\ | //_/  
+end
+at 61 9
+art
+ __\\\|///__ 
+end
+at 64 10
+art
+ \\|// 
+   |   
+end
+colour white on red
+at 63 12
+art
+╔═══════╗
+╚╗     ╔╝
+ ║     ║
+ ╚═════╝
+end
+at 57 17
+colour white on green
+button Look behind it : moved = 1
+colour
+end
+if moved
+colour black on yellow
+at 57 5
+art
+╭─────────────╮
+│{if(caught, "It was you. ", "DO NOT PLUG "):12} │
+│{if(caught, "They were", "IN. They will"):13}│
+│{if(caught, "happy.", "be happy."):13}│
+│  caretaker  │
+╰─────────────╯
+end
+colour dark grey on white
+at 71 12
+art
+┌───┐
+│° °│
+└───┘
+end
+if plug == 0
+at 60 14
+art
+        ╰───╮
+  ══╣▓▓├────╯
+end
+at 58 17
+colour white on red
+button Plug it in : do in
+colour
+end
+if plug
+colour white on black
+at 69 11
+art
+╭──┴──╮
+│ ▓▓▓ │
+│ ▓▓▓ │
+╰─────╯
+end
+at 58 17
+colour white on blue
+button Pull it out : do out
+colour
+end
+end
+colour {if(last == "Footsteps.", "bright red on white", "black on white")}
+at 2 11
+text {last:22}
+colour black on white
+at 2 3
+text Pleased: {happy} of 6
+at 2 5
+text {repeat("☻ ", happy)}{repeat("· ", 6 - happy)}
+at 2 7
+text Turned {plural(turns, "time")} today
+at 2 14
+text {if(ever, "In the room it is", "")}
+at 2 15
+text {if(ever, round(real, 1) & "°", "")}
+colour dark grey on grey
+at 0 20
+art
+──────────────────────────────────────────────────────────────────────────────
+end
+colour {if(m1 == 0, "black on bright yellow", if(m1 == 1, "blue on bright cyan", "yellow on bright red"))}
+at {7 + if(m1 == 1, (busy % 2), 0)} 23
+art
+  /\/\/\/  
+╭─────────╮
+│  {if(m1 == 0, "◠   ◠", if(m1 == 1, ">   <", "ò   ó"))}  │
+│    {if(m1 == 0, "◡", if(m1 == 1, "≈", "o"))}    │
+╰───┬─┬───╯
+end
+colour black on bright green
+at {5 + if(m1 == 1, (busy % 2), 0)} 28
+art
+╭─────┴─┴─────╮
+│ │         │ │
+end
+colour white on brown
+at 2 30
+art
+╒════════════════════╕
+│ Bea                │
+│                    │
+end
+colour black on white
+at 3 22
+text {q1:21}
+colour {if(m2 == 0, "black on bright yellow", if(m2 == 1, "blue on bright cyan", "yellow on bright red"))}
+at {33 + if(m2 == 1, (busy % 2), 0)} 23
+art
+           
+╭─────────╮
+│  {if(m2 == 0, "◠   ◠", if(m2 == 1, ">   <", "ò   ó"))}  │
+│    {if(m2 == 0, "◡", if(m2 == 1, "≈", "o"))}    │
+╰───┬─┬───╯
+end
+colour black on grey
+at {31 + if(m2 == 1, (busy % 2), 0)} 28
+art
+╭─────┴─┴─────╮
+│ │         │ │
+end
+colour white on brown
+at 28 30
+art
+╒════════════════════╕
+│ Col                │
+│                    │
+end
+colour black on white
+at 29 22
+text {q2:21}
+colour {if(m3 == 0, "black on bright yellow", if(m3 == 1, "blue on bright cyan", "yellow on bright red"))}
+at {59 + if(m3 == 1, (busy % 2), 0)} 23
+art
+  .-(@)-.  
+╭─────────╮
+│  {if(m3 == 0, "◠   ◠", if(m3 == 1, ">   <", "ò   ó"))}  │
+│    {if(m3 == 0, "◡", if(m3 == 1, "≈", "o"))}    │
+╰───┬─┬───╯
+end
+colour black on magenta
+at {57 + if(m3 == 1, (busy % 2), 0)} 28
+art
+╭─────┴─┴─────╮
+│ │         │ │
+end
+colour white on brown
+at 54 30
+art
+╒════════════════════╕
+│ Dot                │
+│                    │
+end
+colour black on white
+at 55 22
+text {q3:21}
+colour {if(m4 == 0, "black on bright yellow", if(m4 == 1, "blue on bright cyan", "yellow on bright red"))}
+at {7 + if(m4 == 1, (busy % 2), 0)} 36
+art
+    ~|~    
+╭─────────╮
+│  {if(m4 == 0, "◠   ◠", if(m4 == 1, ">   <", "ò   ó"))}  │
+│    {if(m4 == 0, "◡", if(m4 == 1, "≈", "o"))}    │
+╰───┬─┬───╯
+end
+colour black on bright blue
+at {5 + if(m4 == 1, (busy % 2), 0)} 41
+art
+╭─────┴─┴─────╮
+│ │         │ │
+end
+colour white on brown
+at 2 43
+art
+╒════════════════════╕
+│ Eno                │
+│                    │
+end
+colour black on white
+at 3 35
+text {q4:21}
+colour {if(m5 == 0, "black on bright yellow", if(m5 == 1, "blue on bright cyan", "yellow on bright red"))}
+at {33 + if(m5 == 1, (busy % 2), 0)} 36
+art
+ ((())))() 
+╭─)))─(((─╮
+│  {if(m5 == 0, "◠   ◠", if(m5 == 1, ">   <", "ò   ó"))}  │
+│    {if(m5 == 0, "◡", if(m5 == 1, "≈", "o"))}    │
+╰───┬─┬───╯
+end
+colour black on green
+at {31 + if(m5 == 1, (busy % 2), 0)} 41
+art
+╭─────┴─┴─────╮
+│ │         │ │
+end
+colour white on brown
+at 28 43
+art
+╒════════════════════╕
+│ Fay                │
+│                    │
+end
+colour black on white
+at 29 35
+text {q5:21}
+colour {if(m6 == 0, "black on bright yellow", if(m6 == 1, "blue on bright cyan", "yellow on bright red"))}
+at {59 + if(m6 == 1, (busy % 2), 0)} 36
+art
+  _______  
+╭─┴─────┴─╮
+│  {if(m6 == 0, "◠   ◠", if(m6 == 1, ">   <", "ò   ó"))}  │
+│    {if(m6 == 0, "◡", if(m6 == 1, "≈", "o"))}    │
+╰───┬─┬───╯
+end
+colour black on bright magenta
+at {57 + if(m6 == 1, (busy % 2), 0)} 41
+art
+╭─────┴─┴─────╮
+│ │         │ │
+end
+colour white on brown
+at 54 43
+art
+╒════════════════════╕
+│ Gus                │
+│                    │
+end
+colour black on white
+at 55 35
+text {q6:21}
+colour
+do dial : turns = turns + 1; run synth action=note note={48 + set} ms=120
+every 0.3 : busy = busy + 1
+every 1 if plug : real = real + if(set > real, min(0.6, set - real), 0 - min(0.6, real - set)); do feel
+every 1 if plug : long = long + 1; do steps if long == 24; do caretaker if long >= 30
+do steps : last = "Footsteps."
+do caretaker : do out; moved = 0; caught = 1; last = "The caretaker has been."
+do up : set = min(30, set + 1); do dial; last = "You turned it up."; do hush if plug == 0
+do down : set = max(10, set - 1); do dial; last = "You turned it down."; do hush if plug == 0
+do hush : s1 = 14 + random(1, 20) if m1 != 0; q1 = pick("Better.", "Thank you.", "That is it.") if m1 != 0; m1 = 0; s2 = 14 + random(1, 20) if m2 != 0; q2 = pick("Better.", "Thank you.", "That is it.") if m2 != 0; m2 = 0; s3 = 14 + random(1, 20) if m3 != 0; q3 = pick("Better.", "Thank you.", "That is it.") if m3 != 0; m3 = 0; s4 = 14 + random(1, 20) if m4 != 0; q4 = pick("Better.", "Thank you.", "That is it.") if m4 != 0; m4 = 0; s5 = 14 + random(1, 20) if m5 != 0; q5 = pick("Better.", "Thank you.", "That is it.") if m5 != 0; m5 = 0; s6 = 14 + random(1, 20) if m6 != 0; q6 = pick("Better.", "Thank you.", "That is it.") if m6 != 0; m6 = 0
+do feel : m1 = if(real < 24 - 1.2, 1, if(real > 24 + 1.2, 2, 0)); m2 = if(real < 18 - 1.2, 1, if(real > 18 + 1.2, 2, 0)); m3 = if(real < 22 - 1.2, 1, if(real > 22 + 1.2, 2, 0)); m4 = if(real < 19 - 1.2, 1, if(real > 19 + 1.2, 2, 0)); m5 = if(real < 25 - 1.2, 1, if(real > 25 + 1.2, 2, 0)); m6 = if(real < 20 - 1.2, 1, if(real > 20 + 1.2, 2, 0))
+do in : plug = 1; long = 0; ever = 1; last = "It works now."; q1 = ""; s1 = 1 * 2; q2 = ""; s2 = 2 * 2; q3 = ""; s3 = 3 * 2; q4 = ""; s4 = 4 * 2; q5 = ""; s5 = 5 * 2; q6 = ""; s6 = 6 * 2
+do out : plug = 0; m)~~~"
+     R"~~~(1 = 0; s1 = 9 + 1 * 6; q1 = ""; m2 = 0; s2 = 9 + 2 * 6; q2 = ""; m3 = 0; s3 = 9 + 3 * 6; q3 = ""; m4 = 0; s4 = 9 + 4 * 6; q4 = ""; m5 = 0; s5 = 9 + 5 * 6; q5 = ""; m6 = 0; s6 = 9 + 6 * 6; q6 = ""; last = "Somebody has fixed it."; q3 = "They fixed it."
+every 1 : s1 = s1 - 1; q1 = "" if s1 % 7 == 3 and m1 == 0; do mood1 if s1 <= 0
+do mood1 : do dull1 if plug == 0; do true1 if plug
+do dull1 : do fix1 if m1 != 0; do want1 if m1 == 0 and s1 <= 0
+do want1 : m1 = random(1, 2); s1 = 4; q1 = if(m1 == 1, pick("Is there a window open?", "My hands are cold."), pick("It is very close.", "Who can work in this?"))
+do fix1 : set = set + if(m1 == 1, 1, -1); do dial; last = "Bea turned it " & if(m1 == 1, "up.", "down."); m1 = 0; s1 = random(16, 34); q1 = pick("Better.", "There.", "Much better.")
+do true1 : s1 = random(4, 9); do take1 if m1 != 0
+do take1 : last = "Bea turned it " & if(m1 == 1, "up.", "down.") if long < 24; set = 24; do dial; q1 = pick("Who touched this?", "Who did that?", "Leave it alone.", "I have a cardigan on!") if m1 == 1; q1 = pick("Who touched this?", "It is a sauna.", "Leave it alone.", "Not again.") if m1 == 2
+every 1 : s2 = s2 - 1; q2 = "" if s2 % 7 == 3 and m2 == 0; do mood2 if s2 <= 0
+do mood2 : do dull2 if plug == 0; do true2 if plug
+do dull2 : do fix2 if m2 != 0; do want2 if m2 == 0 and s2 <= 0
+do want2 : m2 = random(1, 2); s2 = 4; q2 = if(m2 == 1, pick("Is there a window open?", "My hands are cold."), pick("It is very close.", "Who can work in this?"))
+do fix2 : set = set + if(m2 == 1, 1, -1); do dial; last = "Col turned it " & if(m2 == 1, "up.", "down."); m2 = 0; s2 = random(16, 34); q2 = pick("Better.", "There.", "Much better.")
+do true2 : s2 = random(4, 9); do take2 if m2 != 0
+do take2 : last = "Col turned it " & if(m2 == 1, "up.", "down.") if long < 24; set = 18; do dial; q2 = pick("Who touched this?", "Who did that?", "Leave it alone.", "I have a cardigan on!") if m2 == 1; q2 = pick("Who touched this?", "It is a sauna.", "Leave it alone.", "Not again.") if m2 == 2
+every 1 : s3 = s3 - 1; q3 = "" if s3 % 7 == 3 and m3 == 0; do mood3 if s3 <= 0
+do mood3 : do dull3 if plug == 0; do true3 if plug
+do dull3 : do fix3 if m3 != 0; do want3 if m3 == 0 and s3 <= 0
+do want3 : m3 = random(1, 2); s3 = 4; q3 = if(m3 == 1, pick("Is there a window open?", "My hands are cold."), pick("It is very close.", "Who can work in this?"))
+do fix3 : set = set + if(m3 == 1, 1, -1); do dial; last = "Dot turned it " & if(m3 == 1, "up.", "down."); m3 = 0; s3 = random(16, 34); q3 = pick("Better.", "There.", "Much better.")
+do true3 : s3 = random(4, 9); do take3 if m3 != 0
+do take3 : last = "Dot turned it " & if(m3 == 1, "up.", "down.") if long < 24; set = 22; do dial; q3 = pick("Who touched this?", "Who did that?", "Leave it alone.", "I have a cardigan on!") if m3 == 1; q3 = pick("Who touched this?", "It is a sauna.", "Leave it alone.", "Not again.") if m3 == 2
+every 1 : s4 = s4 - 1; q4 = "" if s4 % 7 == 3 and m4 == 0; do mood4 if s4 <= 0
+do mood4 : do dull4 if plug == 0; do true4 if plug
+do dull4 : do fix4 if m4 != 0; do want4 if m4 == 0 and s4 <= 0
+do want4 : m4 = random(1, 2); s4 = 4; q4 = if(m4 == 1, pick("Is there a window open?", "My hands are cold."), pick("It is very close.", "Who can work in this?"))
+do fix4 : set = set + if(m4 == 1, 1, -1); do dial; last = "Eno turned it " & if(m4 == 1, "up.", "down."); m4 = 0; s4 = random(16, 34); q4 = pick("Better.", "There.", "Much better.")
+do true4 : s4 = random(4, 9); do take4 if m4 != 0
+do take4 : last = "Eno turned it " & if(m4 == 1, "up.", "down.") if long < 24; set = 19; do dial; q4 = pick("Who touched this?", "Who did that?", "Leave it alone.", "I have a cardigan on!") if m4 == 1; q4 = pick("Who touched this?", "It is a sauna.", "Leave it alone.", "Not again.") if m4 == 2
+every 1 : s5 = s5 - 1; q5 = "" if s5 % 7 == 3 and m5 == 0; do mood5 if s5 <= 0
+do mood5 : do dull5 if plug == 0; do true5 if plug
+do dull5 : do fix5 if m5 != 0; do want5 if m5 == 0 and s5 <= 0
+do want5 : m5 = random(1, 2); s5 = 4; q5 = if(m5 == 1, pick("Is there a window open?", "My hands are cold."), pick("It is very close.", "Who can work in this?"))
+do fix5 : set = set + if(m5 == 1, 1, -1); do dial; last = "Fay turned it " & if(m5 == 1, "up.", "down."); m5 = 0; s5 = random(16, 34); q5 = pick("Better.", "There.", "Much better.")
+do true5 : s5 = random(4, 9); do take5 if m5 != 0
+do take5 : last = "Fay turned it " & if(m5 == 1, "up.", "down.") if long < 24; set = 25; do dial; q5 = pick("Who touched this?", "Who did that?", "Leave it alone.", "I have a cardigan on!") if m5 == 1; q5 = pick("Who touched this?", "It is a sauna.", "Leave it alone.", "Not again.") if m5 == 2
+every 1 : s6 = s6 - 1; q6 = "" if s6 % 7 == 3 and m6 == 0; do mood6 if s6 <= 0
+do mood6 : do dull6 if plug == 0; do true6 if plug
+do dull6 : do fix6 if m6 != 0; do want6 if m6 == 0 and s6 <= 0
+do want6 : m6 = random(1, 2); s6 = 4; q6 = if(m6 == 1, pick("Is there a window open?", "My hands are cold."), pick("It is very close.", "Who can work in this?"))
+do fix6 : set = set + if(m6 == 1, 1, -1); do dial; last = "Gus turned it " & if(m6 == 1, "up.", "down."); m6 = 0; s6 = random(16, 34); q6 = pick("Better.", "There.", "Much better.")
+do true6 : s6 = random(4, 9); do take6 if m6 != 0
+do take6 : last = "Gus turned it " & if(m6 == 1, "up.", "down.") if long < 24; set = 20; do dial; q6 = pick("Who touched this?", "Who did that?", "Leave it alone.", "I have a cardigan on!") if m6 == 1; q6 = pick("Who touched this?", "It is a sauna.", "Leave it alone.", "Not again.") if m6 == 2
 )~~~"},
     {"works-letter",
      R"~~~(app works-letter

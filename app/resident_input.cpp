@@ -31,6 +31,7 @@
 
 #include "resident_input.h"
 #include "resident_senses.h"
+#include "desk_app.h"
 #include "core/words.h"
 #include "core/json_utils.h"
 
@@ -388,6 +389,7 @@ void deliverAddressed(Item& it) {
         }
         if (e.what & evMouse) g_resLastWhere = e.mouse.where;
         t->handleEvent(e);
+        if (it.target && (it.ev.what & (evMouseMove | evMouseUp))) deskapp::handMoves(it.ev);
         if (it.kind == Kind::Command && it.target && e.what == evCommand) {
             // Not handled by the window: offer it to the application's own commands.
             TProgram::application->handleEvent(e);
@@ -582,6 +584,7 @@ bool takeEvent(TEvent& ev) {
             setEventWho(whoOf(item));
             if (item.ev.what & evMouseUp) g_resDown = false;
             g_resLastWhere = item.ev.mouse.where;
+            deskapp::handMoves(item.ev);                       // the loop passes it to a view, and no feature hears of it
             noteDelivered(item, "delivered");
             return true;
         }

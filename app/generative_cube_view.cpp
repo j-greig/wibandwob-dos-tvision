@@ -46,12 +46,14 @@ class TGenerativeCubeView : public TArtView {
 public:
     explicit TGenerativeCubeView(const TRect& r) : TArtView(r, "cube", 45, 3) {}
     void draw() override;
+    void otherwise() override { whole = true; drawView(); }
     std::string describeState() const override;
 private:
     bool key(char ch) override;
     void step() override { ++frame; a += 0.035f; b += 0.041f; c += 0.027f; }
     float a {0.f}, b {0.f}, c {0.f};
     float scale {0.25f};
+    bool whole {false};         // all of it in the window, its height as its width
 };
 
 } // namespace
@@ -63,6 +65,7 @@ void TGenerativeCubeView::draw(){
     TColorRGB bg(6,6,7), fg(180,180,190); for(int y=0;y<H;++y) for(int x=0;x<W;++x) buf[(size_t)y*W+x] = TScreenCell(' ', TColorAttr(fg,bg));
 
     float yStretch=1.25f; float K2=5.0f; float K1=(float)W*K2*0.5f*scale;
+    if (whole) { yStretch=0.5f; K1=std::min((float)W, (float)H/yStretch)*0.5f*4.6f/1.74f*0.9f*(scale/0.25f); }     // a corner is 1.73 from the middle
 
     // cube vertices (-1..1)
     std::vector<Vec3> v={{-1,-1,-1},{1,-1,-1},{1,1,-1},{-1,1,-1},{-1,-1,1},{1,-1,1},{1,1,1},{-1,1,1}};

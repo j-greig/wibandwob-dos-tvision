@@ -18,6 +18,7 @@
 #define Uses_TScrollBar
 #define Uses_TDrawBuffer
 #define Uses_TColorAttr
+#define Uses_TText
 #include "describe.h"
 #include <tvision/tv.h>
 
@@ -38,6 +39,8 @@ public:
     void handleEvent(TEvent& ev) override;
     void setState(ushort state, Boolean enable) override;
     void changeBounds(const TRect& bounds) override;
+
+    virtual void otherwise() {}                 // look the second way it has (calm blocks, a whole cube)
 
     const char* const kind;
 
@@ -85,6 +88,7 @@ TWindow* artWindow(const TRect& bounds, const char* title = "") {
 
 // The kind of picture in a window, or nullptr when it holds none.
 const char* artKind(TWindow* w);
+void artOtherwise(TWindow* w);
 
 // Arithmetic the pictures share. Everything is a float from 0 to 1 unless it says otherwise.
 namespace art {
@@ -122,14 +126,24 @@ public:
     void put(int x, int y, char c, TColorAttr a) {
         if (x >= 0 && x < w && y >= 0 && y < h) cells[(size_t)y * w + x] = TScreenCell(c, a);
     }
-    // One cell for each byte. Text stops before column end; returns the column after it.
+    // Text stops before column end; returns the column after it.
     int text(int x, int y, const std::string& s, TColorAttr a, int end = INT_MAX) {
-        for (char c : s) if (x < end) put(x++, y, c, a);
+        end = std::min(end, w);
+        for (size_t i = 0; i < s.size() && x < end;) {
+            size_t n = 1;
+            while (i + n < s.size() && ((unsigned char)s[i + n] & 0xC0) == 0x80) ++n;      // the rest of one character
+            const std::string one = s.substr(i, n);
+            const int wide = n == 1 ? 1 : std::max(1, strwidth(one));
+            if (n == 1) put(x, y, s[i], a);
+            else if (x >= 0 && x + wide <= end && y >= 0 && y < h) TText::drawStr(TSpan<TScreenCell>(&at(x, y), wide), 0, one, 0, a);
+            x += wide;
+            i += n;
+        }
         return x;
     }
     // In the middle of the columns from x to x + width.
     void centre(int x, int width, int y, const std::string& s, TColorAttr a) {
-        text(x + (width - (int)s.size()) / 2, y, s, a, x + width);
+        text(x + (width - strwidth(s)) / 2, y, s, a, x + width);
     }
     void row(int x, int y, int width, char c, TColorAttr a) { for (int i = 0; i < width; ++i) put(x + i, y, c, a); }
     void box(int x, int y, int width, int height, TColorAttr a) {
@@ -138,6 +152,7 @@ public:
     }
     void show() { for (int y = 0; y < h; ++y) view.writeLine(0, y, w, 1, &cells[(size_t)y * w]); }
 private:
+    TScreenCell& at(int x, int y) { return cells[(size_t)y * w + x]; }
     TView& view;
     std::vector<TScreenCell> cells;
 };

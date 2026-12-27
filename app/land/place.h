@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "bend.h"
 #include "camera.h"
 #include "cards.h"
 #include "grid.h"
@@ -73,12 +74,13 @@ private:
         std::vector<Gaze> gazes;                                                            // none: the face is always turned to us
         float lift {0};
         bool thing {false};                                                                 // stands where it was put
-        float fall {0}, over {0};                                                           // it comes down from so high, or is drawn from the ground up
+        float fall {0}, over {0}, pop {0};                                                           // it comes down from so high, or is drawn from the ground up
     };
     struct Say { double at, over; std::string who, words; bool sung; int line; };
     struct Fire { double from, to; V at; V colour; float reach; std::string on; int line; };
     struct Sign { V at; std::vector<uint32_t> words; int line; };
     struct Tread { V at, along, colour; float wide, deep; std::vector<uint32_t> word; double from, to; std::string by; };      // one word of a road, across it
+    struct Span { V a, b; float tall; V colour; std::vector<uint8_t> rows[5]; std::vector<uint32_t> whose; double from, to; std::string by; };     // a word as big as a bridge
     struct Weather { char kind; double from, to; float many; };
     struct Flock { V at; int many; float wide; int line; };
     struct Unseen { std::string who; double at, over; int line; double first {0}, last {0}; };
@@ -102,6 +104,7 @@ private:
     std::vector<Fire> fires;
     std::vector<Sign> signs;
     std::vector<Tread> treads;
+    std::vector<Span> spans;
     std::vector<Weather> weathers;
     std::vector<Flock> flocks;
     std::vector<Bow> bows;
@@ -120,6 +123,10 @@ private:
     V seaColour {.13f, .33f, .60f};
     int plain {0}, plainStuff {0};              // ground without an end, this high; 0 is none
     float mirage {0};                           // how many degrees of it, under the horizon, show the sky
+    struct Fold { char side; float where, y; Keys<float> turn; };                           // the ground beyond this line can be turned up
+    std::vector<Fold> folds;
+    Keys<float> curve {0.f};                    // 1 / the radius of the ball the ground is rolled into
+    float ballY {-1};
     float arriveX {0}, arriveZ {0};
     int seed {1}, captions {1};
     double told {0};
@@ -144,6 +151,8 @@ private:
     const Say* saying(const std::string& name, double t) const;
     std::vector<std::pair<V, uint32_t>> letters(const Thread& s, double t) const;
     Solid solidAt(double t) const;
+    Bend bendAt(double t) const;
+    Eye eyeAt(double t, int w, int h, const Shot* held, const Bend& bend) const;
 };
 
 const std::vector<std::pair<std::string, std::string>>& worlds();     // worlds/*.land: name, text

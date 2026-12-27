@@ -2,6 +2,7 @@
 #define Uses_TMenu
 #define Uses_TKeys
 #include "figlet_utils.h"
+#include "figlet_letters.h"
 #include <tvision/tv.h>
 
 #include "core/files.h"
@@ -9,6 +10,7 @@
 
 #include <cstdio>
 #include <iterator>
+#include <sstream>
 #include <sys/stat.h>
 
 namespace figlet {
@@ -110,14 +112,46 @@ FontCatalogue readCatalogue() {
         });
         break;
     }
+    for (const char* own : {"letters", "letters-big"}) cat.heights[own] = 5;
     if (cat.categories.empty()) cat.categories.push_back({"Favourites", kCommonFonts});
     else fprintf(stderr, "[figlet] Loaded font catalogue: %zu categories, %zu fonts\n", cat.categories.size(), cat.heights.size());
     return cat;
 }
 
-} // namespace
+// The built-in letters, 3 cells wide and 5 high (big: 6 wide), folded between words at width.
+std::string letters(const std::string& text, bool big, int width) {
+    static const char* const quarters[16] = {" ", "\u2598", "\u259d", "\u2580", "\u2596", "\u258c", "\u259e", "\u259b",
+                                             "\u2597", "\u259a", "\u2590", "\u259c", "\u2584", "\u2599", "\u259f", "\u2588"};
+    const size_t room = width > 0 ? std::max(1, width / (big ? 6 : 3)) : std::string::npos;
+    std::vector<std::string> folded;
+    std::istringstream all(text);
+    for (std::string line; std::getline(all, line);) {
+        while (line.size() > room) {
+            size_t cut = line.rfind(' ', room);
+            const bool between = cut != std::string::npos && cut > 0;
+            if (!between) cut = room;
+            folded.push_back(line.substr(0, cut));
+            line.erase(0, cut + between);
+        }
+        folded.push_back(line);
+    }
+    std::string out;
+    for (const std::string& line : folded) for (int y = 0; y < 10; y += 2) {
+        for (const char c : line) {
+            const bool known = c > ' ' && c < 127;
+            for (int x = 0; x < 6; x += big ? 1 : 2) {
+                int bits = 0;
+                for (int dy = 0; dy < 2 && known; ++dy) for (int dx = 0; dx < 2; ++dx)
+                    if (kLetters[c - '!'][y + dy] >> (x + (big ? 0 : dx)) & 1) bits |= 1 << (dx + 2 * dy);
+                out += quarters[bits];
+            }
+        }
+        out += '\n';
+    }
+    return out;
+}
 
-const char* const kNone = "err the figlet program is not on this machine: apt-get install figlet, or brew install figlet. Large letters without it: big WORDS in an app (app_language)";
+} // namespace
 
 bool isAvailable() {
     static const bool found = [] {
@@ -127,8 +161,10 @@ bool isAvailable() {
     return found;
 }
 
+bool builtIn(const std::string& font) { return font == "letters" || font == "letters-big"; }
+
 std::string render(const std::string& text, const std::string& font, int width) {
-    if (!isAvailable()) return {};
+    if (builtIn(font) || !isAvailable()) return letters(text, font == "letters-big", width);
     return output("figlet" + (fontDir().empty() ? "" : " -d " + shell_quote(fontDir())) + " -f " + shell_quote(font) +
                   (width > 0 ? " -w " + std::to_string(width) : "") + " -- " + shell_quote(text) + " </dev/null 2>/dev/null");
 }
@@ -149,8 +185,9 @@ std::vector<std::string> listFonts() {
     std::vector<std::string> fonts;
     if (!fontDir().empty()) fonts = ww::namesIn(fontDir(), ".flf");
     for (auto& f : fonts) f.resize(f.size() - 4);
+    if (!fonts.empty()) fonts.insert(fonts.end(), {"letters", "letters-big"});
     std::sort(fonts.begin(), fonts.end());                  // again: "a-b.flf" is before "a.flf"
-    return fonts.empty() ? kCommonFonts : fonts;
+    return fonts.empty() ? std::vector<std::string>{"letters", "letters-big"} : fonts;      // no figlet: those are all there is
 }
 
 const FontCatalogue& catalogue() {
@@ -162,7 +199,7 @@ const std::vector<std::string>& allFontsSorted() {
     static const std::vector<std::string> sorted = [] {
         std::vector<std::string> names;
         for (const auto& kv : catalogue().heights) names.push_back(kv.first);
-        return names.empty() ? kCommonFonts : names;
+        return names;
     }();
     return sorted;
 }

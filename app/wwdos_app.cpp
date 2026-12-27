@@ -560,6 +560,7 @@ TRect TWwdosApp::nextCascade(int width, int height)
 std::string TWwdosApp::openOnDesk(TWindow* w)
 {
     if (!w) return "";
+    if (w->title && !*w->title) { delete[] (char*) w->title; w->title = nullptr; }      // an empty one leaves a hole in the frame's line
     deskTop->insert(w);
     return registerWindow(w);
 }
@@ -716,7 +717,7 @@ void TWwdosApp::showApiKeyDialog()
 }
 
 // The screen as Turbo Vision holds it, as plain text and with its colours, in logs/screenshots/.
-void TWwdosApp::takeScreenshot(bool showDialog)
+std::string TWwdosApp::takeScreenshot(bool showDialog)
 {
     mkdir("logs", 0755);
     mkdir("logs/screenshots", 0755);
@@ -732,9 +733,10 @@ void TWwdosApp::takeScreenshot(bool showDialog)
     };
     write(base + ".txt", ww::screenText());
     write(base + ".ans", ww::screenAnsi());
-    if (!showDialog) return;
+    if (!showDialog) return saved;
     if (saved.empty()) messageBox("Capture failed (screen buffer paths failed).", mfError | mfOKButton);
     else messageBox(("Saved capture:" + saved).c_str(), mfInformation | mfOKButton);
+    return saved;
 }
 
 std::string api_sprite_command(const std::string& name, const std::map<std::string, std::string>& kv) { return sprites::command(name, kv); }

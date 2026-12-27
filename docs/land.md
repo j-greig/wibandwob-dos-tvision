@@ -20,7 +20,29 @@ James's rule, 27 Dec 2026: the ground is 3D, everything that stands on it is a f
 - It crosses gaps in the ground at the height of its two ends. `y=` hangs it in the air.
 - `lasts=` seconds later each word goes again, the first one first. `check` says when somebody is still on it.
 - Keep the middle clear so it can be read: walkers at the sides, a camera that looks down on it. Seen from the side, the words run along the road.
-- Try `app/land/worlds/said.land`.
+
+### Words that are the bridge
+
+- `span "hold" -8 -11 6 -11 y=30 tall=7 by=wob at=12.27`: a word as big as the gap, hung under a deck people walk on. It flies out of `by`'s mouth and lands .45 s later.
+- For a sentence, one `span` a word, end to end. Share the length out by letters, so that no word is squeezed.
+- `y=` is the height of the deck. It is needed when neither end lies on ground.
+- `until=` drops the word, and the deck with it. Say it again with a second `span`.
+- Film it side on, from the south for a bridge going east: it reads left to right, the way they walk. From about .77 cells a column and less it turns into a plate with typed letters.
+- Flat ground only, not `planet` or `fold`.
+- `road` puts small words on planks and reads as a label. When the words must be the bridge, use `span`. Try `app/land/worlds/said.land`.
+
+## The ground bent
+
+Everything is written as if the ground were flat; these lines bend it. Bent ground is `app/land/bend.cpp`.
+
+- `planet 16`: the ground rolled into a ball, 16 blocks from its middle to the ground at 0 0. `planet 16 at=4 over=5` rolls it up as you watch, `planet 0 at=...` unrolls it.
+  - Its two edges meet on the far side, 3.14 x the radius away. To walk right round: `walk wib 50 0`, then `stand wib -50 0` at the moment they arrive, and on.
+  - Each place has its own hour: walk away from the sun and it sets. `follow=` keeps the camera over them. Try `worlds/planet.land`.
+- `fold east 0 180` shuts the ground east of x 0 on top of the rest, like a book; `fold east 0 0 at=2 over=5` opens it. Drawings lie down as a page shuts and stand up as it opens. Try `worlds/book.land`.
+- `fold north 8 55`, `fold north 24 55`, `fold north 40 55`: a street that goes up and over. Drawings hang from it, and faces turn over but never slant. Try `worlds/street.land`.
+  - Round folds the camera stays where it is written. `follow=` still finds them.
+- `put tree 11 5 pop=.6 at=10`: lies flat, swings up. `being` and `grow wood` take it too.
+- A world has a planet or folds, not both. The sea goes round a planet; it does not fold.
 
 ## Make a film in five commands
 
@@ -37,6 +59,7 @@ python3 tools/land.py film walk.land walk.mp4 --sound song.wav
 - 44 s at 80 x 50 cells, 1280 x 1600 pixels, 24 pictures a second: about 40 s to make on 4 cores.
 - `--size 80x71` is 9:16. `--from 10 --to 14` films a part. `--mode vga` shows the same world on another display.
 - `lines` prints who says what and when, for the voices. The mouths move by the same times.
+- A film has music, Wib singing and Wob talking, also when it is a test (James, 27 Dec 2026). One song is one file in `tools/songs/`, with heartbeat's tracker and voices (`band.py`): `python3 tools/songs/planet.py planet.wav`. It prints the `sing` and `say` lines with their times: put them in the world file.
 
 ## Colour modes
 
@@ -45,6 +68,7 @@ python3 tools/land.py film walk.land walk.mp4 --sound song.wav
 - `mode vga`: 256 of VGA's 262,144, picked for each picture. 240 are the world's, so the desk round a window keeps its sixteen.
 - `mode cga`: black, cyan, magenta, white.
 - `mode green`, `mode amber`: one phosphor in four strengths. Wib, Wob and Scramble are its brightest.
+- Where the display has few colours and the sky takes the colour of Wib or Wob, they are drawn in their colour on black.
 - `mode cga at=4` changes the display on the way.
 - Nothing newer than 1993: there is no full colour.
 - `cycle #0000AA #5555FF #00AAAA speed=3` is palette rotation: whatever shows one of these colours shows the next, so the sea runs and nothing is redrawn.
@@ -110,10 +134,11 @@ A world in a window can know whether anybody is looking. The arrows turn the hea
 - Tools > Desk things > Land, or `open_land world=hill|edge|small|bow|away`. It plays by the desk's clock and goes round again.
 - Keys: space holds it, arrows go round, `+` `-` nearer and further, `c` the film's own camera, `m` the display, `,` `.` two seconds, `r` from the start, `w` the next world. Drag and wheel work too.
 - `open_land text="grow flat 0 0 40 40 y=5|put tower 6 6|being wib 0 0"`: your own world, `|` between the lines.
-- `land_line line="put tree 4 9"` adds a line while it plays. A wrong line is refused and changes nothing.
+- `land_line line="put tree 4 9"` adds a line while it plays. A wrong line is refused and changes nothing. `at=now` is the second it is at, `until=now+20` is 20 later.
+- A desk app with `can desk` can do all of this: `docs/screens.md`, "A screen that works a place in 3D".
 - `land_show mode= t= play=`, `land_camera turn= up= away= film=1`, `land_new world=|text=`, `land_words`. `open_land` answers with the window's id.
 - `land_state`: the second, where each face is on the screen, and `moans` about this picture. `land_check`: the same for the whole film.
-- A `desk_frame` file ends in `P256` and a table of 256 colours when a window shows more than sixteen; `tools/deskstep.py` films them. `open_cells` and `tools/widefilm.py` still read sixteen.
+- A `desk_frame` file ends in `P256` and a table of 256 colours when a window shows more than sixteen; `tools/deskstep.py` and `tools/widefilm.py` film them, and `open_cells` shows such a file.
 - `app/land_window.cpp`; test: `python3 tests/resident/test_land.py` (5 s).
 
 ## The one grid
@@ -152,6 +177,7 @@ Each is a file in `app/land/` that knows only the ones above it. None of them kn
 | `cards` | figures at every size |
 | `paint` | colours to characters, for each display |
 | `words` | the language: one table that reads the file and prints the page of words |
+| `bend` | the ground as a ball, or folded |
 | `place`, `picture` | all of it at a second; `check` |
 | `c.cpp` | the door for Python |
 
@@ -175,5 +201,6 @@ Our earlier 3D, and what was taken. Look there for what is not here.
 | heartbeat `output/journeys-11-two-paths-2026-09-26/voxel.py` | a world that loads in over a shoulder | `arrive` |
 | project files `journeys-dec24/code/blocks.py` | movable blocks, ruled edges | rafts, falling pieces, edges |
 | `app/downstairs.cpp` | shadows and lamp between desk windows | light |
+| heartbeat `scripts/bricks3d/lab/` `u1_planet.py`, `u3_fold.py`, `t3_popup.py` | a page on a ball, a hinged net, a pop-up book | `planet`, `fold`, `pop=` |
 | heartbeat `scripts/bricks3d` (sdf, mesh, panels), `output/isle-3d-2026-11-15` | round shapes, sheets of text in space, drawings as sculptures | not here |
 | project files `more-than-three/code`, `town-where-every-street-goes-up`, `nobody-touched-it` | 4D, curved and impossible places, spinning houses | not here |

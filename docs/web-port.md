@@ -75,7 +75,8 @@ not modified. The patches:
 
 `kernel/pages/atlas.js` is the default atlas: CP437 plus every non-ASCII character in the
 primer library and the app's sources (423 characters, 454 glyph cells, 14.3 KB, 4.8 KB gzip).
-A character outside the atlas draws as `?`. To rebuild it after adding primers or menu text,
+A character outside the atlas draws as `?`. `python3 kernel/tools/make_atlas.py --missing` lists what the sources can draw and the
+atlas lacks, with the file it is in. To rebuild it after adding primers or menu text,
 get GNU Unifont (https://unifoundry.com/unifont/, the `.otf` in `font/precompiled/` of the
 release archive; the font is not in this repository) and run:
 
@@ -126,7 +127,7 @@ re-checks the menu bar, a menu, a dialog, the start screen and opening a window.
 | Browser window | fetches fail | network and a helper process |
 | Monster cam view | compiled; no face data arrives | reads from a Python/OpenCV worker process |
 | TR-808 sound | compiled; no audio plays | plays samples through `afplay` child processes |
-| FIGlet text | no output | calls the host's `figlet` program |
+| FIGlet text | in the built-in `letters`, whatever the font | the other fonts come from the host's `figlet` program |
 | Clipboard | not wired | browsers allow clipboard reads only on a user gesture |
 | Workspaces | saved to the in-memory file system, lost on reload | no persistent storage wired |
 

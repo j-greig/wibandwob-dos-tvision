@@ -49,7 +49,7 @@ def language(d):
     for expr, want in (("1 + 2 * 3", "7"), ("(1 + 2) * 3", "9"), ("7 / 2", "3.5"), ("1 / 0", "0"), ("-x + 10", "3"), ("-7 % 3", "2"), ("s + x", "tea7"),
                        ("\"2\" + 2", "4"), ("x > 3 and not (x == 8)", "1"), ("if(x > 9, \"big\", \"small\")", "small"), ("count(l)", "3"), ("item(l, 2)", "a"),
                        ("item(l, 9)", ""), ("last(l)", "3"), ("sum(l)", "3"), ("mmss(3725)", "1:02:05"), ("mmss(65)", "1:05"), ("money(2 / 3)", "0.67"),
-                       ("upper(s)", "TEA"), ("has(s, \"EA\")", "1"), ("repeat(\"*\", 3)", "***"), ("round(2.345, 1)", "2.3"), ("random(4, 4)", "4"), ("l", "3"),
+                       ("upper(s)", "TEA"), ("fold(\"one two three\", 7, 2)", "three"), ("fold(\"one\", 7, 2)", ""), ("has(s, \"EA\")", "1"), ("repeat(\"*\", 3)", "***"), ("round(2.345, 1)", "2.3"), ("random(4, 4)", "4"), ("l", "3"),
                        ("replace(\"the goat, goat\", \"goat\", \"cow\")", "the cow, cow"), ("join(l)", "b a 3"), ("join(l, \"+\")", "b+a+3"), ("mmss(65, 2)", "01:05")):
         got = value(expr)
         R.check(got == want, f"{expr} is {want}" + ("" if got == want else f", not {got!r}"))
@@ -137,6 +137,16 @@ def screens(d):
     d.ipc("focus_window", id=w)
     d.person_keys("Right")
     R.check(wait(lambda: "2 3" in "\n".join(d.text(w)), 2), "an arrow with something written for it does that and does not walk")
+    put(d, "let home = 0\nmap park\n#########\n#w,,,,,D#\n#.......#\n#########\nend\ntile , green slow 9 any\ntile . brown any : leave \"=\"\ntile = grey\n"
+           "tile w yellow seek \"D\" 0.05\ntile D brown solid : home = by\ntext {home} worn {left(park, \"=\")} grass {left(park, \",\")}\nbutton Dig : swap park \",\" \".\" 2", "park")
+    w = d.j("open_app", called="park")["id"]
+    R.check(wait(lambda: "w worn 5 grass 6" in " ".join(d.text(w)), 4), f"one that seeks goes round what is hard, leaves its marks and arrives: {d.text(w)[-4:]}")
+    d.ipc("app_press", id=w, what="Dig")
+    R.check(wait(lambda: "grass 4" in " ".join(d.text(w)), 2), "swap with a number swaps that many")
+    put(d, "let row = \"ab\"\nwhen row == \"CAT 9\" and flipping() == 0 : row2 = \"there\"\nlet row2 = \"\"\ntext {row} {row2}\nbutton Turn : flip row = \"cat 9\"", "board")
+    w = d.j("open_app", called="board")["id"]
+    d.ipc("app_press", id=w, what="Turn")
+    R.check(wait(lambda: "CAT 9 there" in " ".join(d.text(w)), 5), f"flip turns the letters over until they are right: {d.text(w)[-3:]}")
     put(d, "let list l = \"1\", \"2\"\nlimit l 2\nlet open2 = 0\npart door n what\nbutton Door $n : open$n = 1\nif open$n\ntext $what\nend\nend\nrow\nuse door 2 \"a hat\"\nend\n"
            "button Add : add l 3\ntext {join(l, \"+\")}", "parts")
     w = d.j("open_app", called="parts")["id"]
@@ -321,7 +331,7 @@ def onDesk():
         d.do("app_set", called="a", what="odd", to=1)
         for _ in range(20):
             d.step(look=False)
-        R.check("no shore in the answer" in app()["trouble"], f"a word that is not in an answer: {app()['trouble']}")
+        R.check("no shore in the answer" in app().get("not_found", "") and not app()["trouble"], f"a word that is not in an answer is told, not drawn over the window: {app()}")
         d.do("window_title", id=b, title="ours")
         d.do("app_write", called="b", text="app b\nlet v = 1\ntext {v} more")
         for _ in range(5):

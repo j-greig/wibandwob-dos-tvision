@@ -5,7 +5,11 @@
     ch, ink, paper = desk.frame()                                         # what the desk shows now
     Painter().yuv(ch, ink, paper, cell=12)                                # tools/cells_paint.py
 
-Nothing runs against the clock: a frame may take as long as it needs, so every frame is there. cells is (ch, ink, paper).
+Nothing runs against the clock: a frame may take as long as it needs, so every frame is there. cells is (ch, ink, paper),
+or (ch, ink, paper, colours) with colours a table of 256 times red, green, blue that ink and paper are numbers into.
+When the desk shows more than the sixteen (a Land window, such cells), desk.deep holds that after frame():
+    paint.deep(ch, *desk.deep, cell=12, yuv=True) if desk.deep else paint.yuv(ch, ink, paper, cell=12)
+
 sprites is {name: (text, x, y, ink, paper)}; they are over everything, and spaces in them are clear (a no-break space is not).
 
 A pane's x and y may have a fraction. The desk itself has only whole cells, so for a close shot paint the layers instead:
@@ -22,7 +26,7 @@ from typing import NamedTuple, Optional
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "tests" / "resident")]
 import deskipc  # noqa: E402
-from cells_paint import read_cells, read_layers, write_cells  # noqa: E402
+from cells_paint import read_cells, read_deep, read_layers, write_cells  # noqa: E402
 from resident_lib import Desk  # noqa: E402
 
 BATCH = 100
@@ -48,6 +52,7 @@ class WideDesk:
                         ("desktop_texture", {"char": texture}), ("desktop_color", {"fg": ground[0], "bg": ground[1]})):
             self.do(cmd, **kv)
         self.ids, self.was, self.order, self.sprites, self.n = {}, {}, [], {}, 0
+        self.deep = None                           # ink, paper and colours of the last frame, when it shows more than the sixteen
         self.off = {}                              # window id: how far it stands from its cells
 
     def do(self, cmd, **kv):
@@ -126,6 +131,7 @@ class WideDesk:
 
     def frame(self):
         self.do("desk_frame", file=f"{self.dir}/desk")
+        self.deep = read_deep(f"{self.dir}/desk")
         return read_cells(f"{self.dir}/desk")
 
     def layers(self):

@@ -12,7 +12,7 @@ The desktop gets a sun. Every window casts a shadow on the floor that swings and
 
 ## Commands
 
-- `sun on= hour= rate= walk= home_x= home_y= label=`: `hour` is 0 to 24, `rate` hours in a second (0 holds it), `walk=1` lets them move by themselves, `label=0` hides the time.
+- `sun on= hour= rate= walk= home_x= home_y= label= words=`: `hour` is 0 to 24, `rate` hours in a second (0 holds it), `walk=1` lets them move by themselves, `label=0` hides the time, `words=0` what is said in the shade (it is only said where all of it fits).
 - `sun_put who=snowman|wib|wob|cat x= y= says=`: x, y are the middle of the feet in world cells; giving one puts them there, `says=` alone does not. `gone=1`, `walking=1`, `asleep=1` (the cat). `water=0..100` for the snowman; `drip=1` turns the water he loses into flowers.
 - `sun_state`: hour, how far shadows reach, water, flowers, `home`, and who is where with how much of them is in the shade.
 - `sun_clear`: nobody and no flowers.

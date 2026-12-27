@@ -36,6 +36,12 @@ every 0.1 : run window_title id=self title=x; run window_title id=self title=y; 
 text {after}
 """
 
+DICE = """app Dice
+let rolled = 0
+every 0.1 : rolled = rolled * 7 % 100003 + random(1, 9)
+text {rolled}
+"""
+
 
 def samples(path):
     with wave.open(str(path)) as w:
@@ -180,6 +186,17 @@ def walled(k, folder):
         return samples(f"{folder}/wall{k}.wav")
 
 
+def rolled(k):
+    """An app is read when it is written, when it opens and when its file is touched: none of that throws the dice."""
+    with SteppedDesk(f"dice{k}", cols=80, rows=50, seed=7) as d:
+        for _ in range(k):
+            d.do("app_write", called="dice", text=DICE)
+        w = d.do("open_app", called="dice")["id"]
+        for _ in range(50):
+            d.step(look=False)
+        return value(d, w, "rolled")
+
+
 def script(d, f):
     if f == 0:
         d.do("open_synth")
@@ -190,6 +207,7 @@ def script(d, f):
 def main():
     with tempfile.TemporaryDirectory() as folder:
         with ThreadPoolExecutor(3) as pool:
+            dice = list(pool.map(rolled, (1, 2, 3)))
             runs = list(pool.map(played, range(3), [folder] * 3))
         assert all((r[0] == runs[0][0]).all() and r[1] == runs[0][1] for r in runs), "the same seed, the same song"
         weather(folder)
@@ -203,6 +221,7 @@ def main():
         assert loud(wall[mid]) < .7 * loud(plain[mid]) and bright(wall[mid]) < .3 * bright(plain[mid]), "less of it, and duller"
         assert abs(np.diff(wall.astype(int))).max() <= abs(np.diff(plain.astype(int))).max(), "and no click"
         assert over(1, folder) < over(0, folder), "over=1 takes the place of the notes before"
+        assert dice[0] != "0" and dice[0] == dice[1] == dice[2], f"the same seed, the same dice: {dice}"
         out = f"{folder}/film.mp4"
         film(script, 1.6, out, cell=8, desks=3, cols=80, rows=50, used=f"{folder}/used.json")
         import subprocess

@@ -623,15 +623,18 @@ std::string command(const std::string& name, const KV& kv) {
     }
     if (name == "synth") {
         const std::string action = kvGet(kv, "action");
+        const bool unseen = truthy(kvGet(kv, "unseen")) || kvGet(kv, "window") == "0";
+        const auto alone = [&] {                               // a sound for something else on the desk
+            static auto* view = new TSynthView(TRect(0, 0, 60, 16));
+            return view->apiAction(action, kv);
+        };
+        if (unseen && action != "open") return alone();
         auto* w = findOrFront<TSynthWindow>(kv);
         if (!w) {
             const std::string id = kvGet(kv, "id");
             if (!id.empty() && id != "auto") return "err synth window not found";
-            // An app is heard without a window over what it shows; so is anybody who says unseen=1.
-            if (action != "open" && (resident::currentWho().source == resident::Source::App || truthy(kvGet(kv, "unseen")))) {
-                static auto* alone = new TSynthView(TRect(0, 0, 60, 16));
-                return alone->apiAction(action, kv);
-            }
+            // An app is heard without a window over what it shows.
+            if (action != "open" && resident::currentWho().source == resident::Source::App) return alone();
             if (action != "open" && action != "note" && action != "notes" && action != "play" && action != "sing")
                 return "err no synth window (action=open opens one)";
             openSynth({});

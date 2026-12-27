@@ -42,7 +42,7 @@ class Line(NamedTuple):
     who: str                        # wib and wob have voices
     text: str
     x: int                          # the tip of the bubble's tail
-    y: int
+    y: int | None = None            # None: where the bubble covers the least when it comes
     ink: int = 0
     paper: int = 15
     big: int = 1
@@ -120,11 +120,14 @@ class Film:
         m = Mix(self.seconds)
         if make:
             make(m)
-        m.lines(self.lines, self.voice, self.dir)
+        m.lines(self.lines, self.voice, self.dir)              # those sound(m) has not placed itself
         return m.save(self.dir / "sound.wav")
 
-    def picture(self, d, paint):
+    def picture(self, d, paint, got):
+        """got: the frame's cells, from d.step()."""
         w, h = self.size[0] * self.cell, self.size[1] * self.cell * 2
+        if d.deep:                                 # a window shows more than the sixteen colours
+            return Image.frombytes("RGB", (w, h), bytes(paint.deep(got[0], *d.deep, cell=self.cell)))
         raw = subprocess.run(["ffmpeg", "-v", "error", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", f"{w}x{h}", "-colorspace", "bt709", "-color_range", "tv", "-i", "-",
                               "-vf", "scale=in_color_matrix=bt709:in_range=tv:out_range=pc", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
                              input=paint.layers(d.layers(), cell=self.cell), capture_output=True, check=True).stdout
@@ -163,9 +166,10 @@ def still(a):
             f = round(t * FPS)
             if not 0 <= f < round(FILM.seconds * FPS):
                 sys.exit(f"{t} s is not in the film, which is {FILM.seconds} s long")
-            played(d, at, f + 1)
+            played(d, at, f)
+            FILM.play(d, f)
             at = f + 1
-            pics.append(FILM.picture(d, paint))
+            pics.append(FILM.picture(d, paint, d.step()))
             pics[-1].save(out / f"{t:07.2f}.png")
             print(out / f"{t:07.2f}.png")
     if len(pics) > 1:

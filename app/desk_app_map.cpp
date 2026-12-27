@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <functional>
+#include <queue>
 #include <random>
 #include <sstream>
 
@@ -45,6 +47,7 @@ std::vector<std::string> words(const std::string& s) {
     return out;
 }
 int pick(int n) {
+    if (reading) return 0;
     static ww::Dice r;
     return (int)(r()() % (unsigned)std::max(1, n));
 }
@@ -320,18 +323,89 @@ static std::vector<int> stepsFrom(const Map& m, int x, int y, const std::functio
     return far;
 }
 
+// How hard it is to come from each cell to the nearest one with that letter, slantwise too; -1 where there is no way. A
+// letter is twice as tall as it is wide, so a step up or down is as long as two along.
+static const struct { int x, y; double far; } kSteps[8] = {{1, 0, 1}, {-1, 0, 1}, {0, 1, 2}, {0, -1, 2}, {1, 1, 2.24}, {-1, 1, 2.24}, {1, -1, 2.24}, {-1, -1, 2.24}};
+std::vector<double> App::wayTo(const Map& m, const std::string& goal) const {
+    std::vector<double> far((size_t)(m.w * m.h), -1), hard(far.size());
+    using At = std::pair<double, int>;
+    std::priority_queue<At, std::vector<At>, std::greater<At>> next;
+    for (int i = 0; i < m.w * m.h; ++i) {
+        const Tile& t = tile(m.base[(size_t)i]);
+        hard[(size_t)i] = t.solid ? -1 : t.slow;
+        if (m.base[(size_t)i] == goal) { hard[(size_t)i] = 1; next.push({0, i}); }
+    }
+    for (const Thing& t : m.things) if (t.tile == goal) next.push({0, t.y * m.w + t.x});
+    while (!next.empty()) {
+        const At a = next.top();
+        next.pop();
+        const int x = a.second % m.w, y = a.second / m.w;
+        if (far[(size_t)a.second] >= 0) continue;
+        far[(size_t)a.second] = a.first;
+        for (const auto& s : kSteps) {
+            if (!m.in(x + s.x, y + s.y)) continue;
+            const int i = (y + s.y) * m.w + x + s.x;
+            if (far[(size_t)i] >= 0 || hard[(size_t)i] < 0) continue;
+            if (s.x && s.y && (hard[(size_t)(y * m.w + x + s.x)] < 0 || hard[(size_t)((y + s.y) * m.w + x)] < 0)) continue;     // not through the corner of a wall
+            next.push({a.first + s.far * (hard[(size_t)i] + hard[(size_t)a.second]) / 2, i});
+        }
+    }
+    return far;
+}
+
+// One step of something that seeks. The ground it comes to, or the goal, does its ACTIONS.
+bool App::seek(const std::string& name, size_t i, const std::vector<double>& far, double now) {
+    Map& m = maps[name];
+    Thing& t = m.things[i];
+    const Tile& k = tile(t.tile);
+    int to = -1;
+    double best = 1e18;
+    for (int d = 0; d < 8; ++d) {
+        const int x = t.x + kSteps[d].x, y = t.y + kSteps[d].y;
+        if (!m.in(x, y) || far[(size_t)(y * m.w + x)] < 0) continue;
+        if (kSteps[d].x && kSteps[d].y && (tile(m.at(x, t.y)).solid || tile(m.at(t.x, y)).solid)) continue;
+        const Tile& g = tile(m.at(x, y));
+        const bool there = far[(size_t)(y * m.w + x)] == 0;
+        bool held = false;
+        if (!there) for (const auto& o : m.things) held = held || (o.x == x && o.y == y);
+        if (held) continue;                                   // somebody is in the way: round them
+        const double f = far[(size_t)(y * m.w + x)] + kSteps[d].far * (there ? 1 : g.slow) + pick(100) * .008;     // nobody walks quite straight
+        if (f < best) { best = f; to = d; }
+    }
+    if (to < 0) return false;
+    const int x = t.x + kSteps[to].x, y = t.y + kSteps[to].y;
+    t.next = now + k.seconds * kSteps[to].far;
+    const bool there = far[(size_t)(y * m.w + x)] == 0;
+    const int other = [&] { for (size_t n = 0; n < m.things.size(); ++n) if (n != i && m.things[n].x == x && m.things[n].y == y) return (int)n; return -1; }();
+    const Tile hit = tile(other >= 0 ? m.things[(size_t)other].tile : m.at(x, y));
+    if (!(there && (hit.solid || other >= 0))) { t.x = x; t.y = y; }
+    if (!there && !hit.any) return true;
+    const std::string who = t.tile;
+    values["by"] = Value(who);
+    meant(name, who, t.x, t.y);
+    if (!hit.act.empty()) act(hit.act);
+    return true;
+}
+
 bool App::creep(double now) {
     bool any = false;
     for (size_t n = 0; n < items.size(); ++n) {               // only in a map that is to be seen
         if (items[n].kind != Item::Place || !shown((int)n)) continue;
         const std::string name = items[n].name;
         Map& m = maps[name];
+        std::map<std::string, std::vector<double>> ways;      // to each goal, worked out once for all who go there
         for (size_t i = 0; i < m.things.size(); ++i) {
             const Tile& k = tile(m.things[i].tile);
             if (k.way == Tile::Still || now < m.things[i].next) continue;
             const bool first = m.things[i].next == 0;
             m.things[i].next = now + k.seconds;
             if (first) continue;
+            if (k.way == Tile::Seek) {
+                auto way = ways.find(k.goal);
+                if (way == ways.end()) way = ways.emplace(k.goal, wayTo(m, k.goal)).first;
+                if (way->second.size() == m.base.size() && seek(name, i, way->second, now)) any = true;
+                continue;
+            }
             if (k.way >= Tile::Left) { any = true; if (!fly(name, i, now)) break; continue; }
             const int me = m.thing("@");
             int dx = 0, dy = 0;
@@ -390,6 +464,15 @@ std::string App::mapAct(const std::string& what, const std::string& rest, bool* 
         if (moves) { m.at(about_.x, about_.y) = floorAt(m, about_.x, about_.y); m.things.push_back({to, about_.x, about_.y, 0, 0, 1}); } else m.at(about_.x, about_.y) = to;
         return "";
     }
+    if (what == "leave") {                                    // the ground under whoever came
+        *handled = true;
+        std::string err;
+        const std::string to = eval(rest, &err).text();
+        if (!err.empty() || to.empty()) return err.empty() ? "leave \",\", in the ACTIONS of a tile" : err;
+        const auto it = maps.find(about_.map);
+        if (it != maps.end() && it->second.in(about_.x, about_.y)) it->second.at(about_.x, about_.y) = to;
+        return "";
+    }
     *handled = what == "swap" || what == "place" || what == "make" || what == "reset";
     if (!*handled) return "";
     std::istringstream in(rest);
@@ -404,8 +487,19 @@ std::string App::mapAct(const std::string& what, const std::string& rest, bool* 
     std::vector<Value> v;
     for (const auto& a : args) { std::string err; v.push_back(eval(a, &err)); if (!err.empty()) return err; }
     if (what == "swap") {
-        if (v.size() != 2) return "swap MAP \"D\" \".\"";
+        if (v.size() != 2 && v.size() != 3) return "swap MAP \"D\" \".\", and a number at the end for that many of them";
         const std::string from = v[0].text(), to = v[1].text().empty() ? m.floor : v[1].text();
+        if (v.size() == 3) {                                  // some of them, by chance: grass comes back here and there
+            std::vector<size_t> all;
+            for (size_t i = 0; i < m.base.size(); ++i) if (m.base[i] == from) all.push_back(i);
+            for (int n = (int)v[2].number(); n > 0 && !all.empty(); --n) {
+                const size_t i = (size_t)pick((int)all.size());
+                m.base[all[i]] = to;
+                all[i] = all.back();
+                all.pop_back();
+            }
+            return "";
+        }
         for (auto& c : m.base) if (c == from) c = to;
         const Tile& k = tile(to);
         for (size_t i = m.things.size(); i-- > 0;) {

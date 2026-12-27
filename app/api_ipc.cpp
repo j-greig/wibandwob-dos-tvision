@@ -14,6 +14,7 @@
 #include "resident_room.h"
 #include "resident_senses.h"
 #include "desk_feature.h"
+#include "desk_windows.h"
 #include "resident_teach.h"
 #include "room_chat_view.h"
 #include "window_type_registry.h"
@@ -491,6 +492,7 @@ std::string createWindow(Call& c) {
 }
 
 std::string patternMode(Call& c) {   // continuous|tiled
+    if (c.str("mode") != "continuous" && c.str("mode") != "tiled") return "err mode is continuous or tiled";
     api_set_pattern_mode(c.app, c.str("mode"));
     return "ok";
 }
@@ -663,8 +665,23 @@ static std::string notTheirs(TWwdosApp& app, const std::string& cmd, const KV& k
     return "";
 }
 
+// id=Bank is the window called Bank, when one window and no id is called that.
+static void idsOfNames(TWwdosApp& app, KV& kv) {
+    auto lower = [](std::string s) { for (char& c : s) c = (char)tolower((unsigned char)c); return s; };
+    for (const char* k : {"id", "win", "window_id"}) {
+        auto it = kv.find(k);
+        if (it == kv.end() || it->second.empty() || ww::deskFind(app, it->second)) continue;
+        const std::string wanted = lower(it->second);
+        TWindow* found = nullptr;
+        int n = 0;
+        for (TWindow* w : ww::deskWindows()) if (const char* t = w->getTitle(200)) if (lower(t) == wanted) { found = w; ++n; }
+        if (n == 1) it->second = ww::deskIdOf(app, found);
+    }
+}
+
 std::string run_command_line(TWwdosApp& app, const std::string& line, std::string& cmd) {
     KV kv = parse_line(line, cmd);
+    idsOfNames(app, kv);
     resident::ipcBegin(cmd, kv);
     const bool pass = kv.count("may");
     std::set<std::string> outer;                    // one command can run another: each has its own list of what it read

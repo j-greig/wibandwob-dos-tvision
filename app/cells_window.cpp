@@ -10,8 +10,9 @@
 //
 // Both files are the same: two 32-bit numbers, wide and high, then 8 bytes a cell, row by row: the character (32 bits),
 // its ink and its paper (8 bits each, EGA 0-15), and 16 bits of nothing. A character of 0 is the right half of a wide one.
-// When a window shows more than the sixteen (land, docs/land.md), desk_frame puts ink and paper out of 256 in those 16 bits, low
-// byte ink, and after the cells the letters "P256" and 256 times red, green, blue. A reader that knows only the sixteen still works.
+// With more colours than the sixteen (land, docs/land.md), ink and paper out of 256 are in those 16 bits, low byte ink, and
+// after the cells come the letters "P256" and 256 times red, green, blue. A reader that knows only the sixteen still works.
+// desk_frame writes such a file; open_cells and desk_cells show one. desk_layers writes sixteen.
 #define Uses_TDrawBuffer
 #define Uses_TWindow
 #define Uses_TProgram
@@ -48,10 +49,21 @@ bool readCells(const std::string& path, Picture& p) {
     if (ok) {
         std::vector<FileCell> cells((size_t)size[0] * size[1]);
         ok = std::fread(cells.data(), sizeof(FileCell), cells.size(), f) == cells.size();
-        if (ok) { p.w = size[0]; p.h = size[1]; p.cells = std::move(cells); }
+        if (ok) {
+            p.w = size[0]; p.h = size[1]; p.cells = std::move(cells); p.colours.clear();
+            uint8_t tail[4 + 256 * 3];
+            if (std::fread(tail, 1, sizeof tail, f) == sizeof tail && !std::memcmp(tail, "P256", 4))
+                for (int i = 0; i < 256; ++i) p.colours.push_back((uint32_t)tail[4 + i * 3] << 16 | (uint32_t)tail[5 + i * 3] << 8 | tail[6 + i * 3]);
+        }
     }
     std::fclose(f);
     return ok;
+}
+
+TColorAttr attrOf(const Picture& p, const FileCell& c) {
+    if (p.colours.empty()) return TColorAttr(TColorBIOS(c.ink & 15), TColorBIOS(c.paper & 15));
+    auto of = [&](int n) { return n < 16 && p.colours[n] == ((uint32_t)ww::egaRGB(n) & 0xFFFFFF) ? TColor(TColorBIOS(n)) : TColor(TColorRGB(p.colours[n])); };
+    return TColorAttr(of(c.none & 255), of(c.none >> 8));
 }
 
 std::string utf8(uint32_t c) {
@@ -84,11 +96,13 @@ public:
             b.moveChar(0, ' ', TColorAttr(TColorBIOS(7), TColorBIOS(0)), size.x);
             for (int x = 0; y < picture.h && x < size.x && x < picture.w; ++x) {
                 const FileCell& c = picture.cells[(size_t)y * picture.w + x];
-                if (c.glyph) b.moveStr((ushort)x, utf8(c.glyph), TColorAttr(TColorBIOS(c.ink & 15), TColorBIOS(c.paper & 15)));
+                if (c.glyph) b.moveStr((ushort)x, utf8(c.glyph), attrOf(picture, c));
             }
             writeLine(0, y, size.x, 1, b);
         }
     }
+    int wide() const { return picture.w; }
+    int high() const { return picture.h; }
     const std::string path;
 protected:
     void step() override {}
@@ -104,7 +118,13 @@ public:
         insert(view = new TCellsView(inside(), path));
     }
     void sizeLimits(TPoint& lo, TPoint& hi) override { TWindow::sizeLimits(lo, hi); lo = TPoint{4, 3}; hi = TPoint{kMostSide, kMostSide}; }
+    void toFit() {                              // as large as its picture
+        TRect r = getBounds();
+        r.b = {r.a.x + view->wide() + 2, r.a.y + view->high() + 2};
+        if (fit && r != getBounds()) { TPoint lo, hi; sizeLimits(lo, hi); r.b.x = r.a.x + std::max((int)lo.x, r.b.x - r.a.x); r.b.y = r.a.y + std::max((int)lo.y, r.b.y - r.a.y); changeBounds(r); }
+    }
     TCellsView* view;
+    bool fit = false;
 };
 
 bool matches(TWindow* w) { return dynamic_cast<TCellsWindow*>(w) != nullptr; }
@@ -115,12 +135,14 @@ const char* spawn(TWwdosApp& app, const KV& kv) {
     Picture first;
     if (path.empty() || !readCells(path, first)) return "err path is a file of cells that can be read";
     TRect r;
-    if (!p.bounds(r)) r = TRect(0, 0, first.w + 2, first.h + 2);
-    ww::deskInsert(app, new TCellsWindow(r, p.str("title", "cells").c_str(), path));
+    if (!p.bounds(r)) { r = TRect(0, 0, p.wide(first.w + 2), p.high(first.h + 2)); r.move(p.num("x"), p.num("y")); }
+    auto* w = new TCellsWindow(r, p.str("title", "cells").c_str(), path);
+    w->fit = p.on("fit");
+    ww::deskInsert(app, w);
     return nullptr;
 }
 
-void showOne(TView* v, void*) { if (auto* w = dynamic_cast<TCellsWindow*>(v)) if (w->view->load()) w->view->drawView(); }
+void showOne(TView* v, void*) { if (auto* w = dynamic_cast<TCellsWindow*>(v)) if (w->view->load()) { w->toFit(); w->view->drawView(); } }
 
 FileCell fileCell(const TScreenCell& c) {
     FileCell out = {c.character.isWideCharTrail() ? 0 : codepoint(ww::cellText(c)), ww::ega(c.attribute.getForeground(), true), ww::ega(c.attribute.getBackground(), false), 0};
@@ -264,11 +286,12 @@ bool (*g_floorBefore)(int, TScreenCell*, int) = nullptr;
 bool paintGround(int y, TScreenCell* row, int width) {
     if (g_ground.cells.empty()) return g_floorBefore && g_floorBefore(y, row, width);
     for (int x = 0; x < width; ++x) {
-        const FileCell c = x < g_ground.w && y < g_ground.h ? g_ground.cells[(size_t)y * g_ground.w + x] : FileCell{' ', 7, 0, 0};
+        const bool in = x < g_ground.w && y < g_ground.h;
+        const FileCell c = in ? g_ground.cells[(size_t)y * g_ground.w + x] : FileCell{' ', 7, 0, 0};
         if (!c.glyph && x && row[x].character.isWideCharTrail()) continue;      // the wide character before it wrote this cell
         row[x] = TScreenCell {};
         if (x + 1 < width) row[x + 1] = TScreenCell {};
-        TText::drawStr(TSpan<TScreenCell>(&row[x], std::min(2, width - x)), 0, utf8(c.glyph ? c.glyph : ' '), 0, TColorAttr(TColorBIOS(c.ink & 15), TColorBIOS(c.paper & 15)));
+        TText::drawStr(TSpan<TScreenCell>(&row[x], std::min(2, width - x)), 0, utf8(c.glyph ? c.glyph : ' '), 0, in ? attrOf(g_ground, c) : TColorAttr(TColorBIOS(7), TColorBIOS(0)));
     }
     return true;
 }
@@ -300,7 +323,7 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
 
 WW_DESK_FEATURE(cells_window) {
     f.commands = {
-        {"open_cells", "Open a window that shows a file of cells another program writes: path= [title= x= y= w= h=]", false},
+        {"open_cells", "Open a window that shows a file of cells another program writes: path= [title= x= y= w= h=]; fit=1: at each cells_show it is as large as the picture is then", false},
         {"cells_show", "Every window of cells reads its file again", false},
         {"desk_frame", "Write what the desk shows now, sprites and layers included, as a file of cells: file=", false},
         {"desk_layers", "desk_frame in layers, for a painter that puts windows between the cells: file= [of=w1,w2, else the windows on their way]. Answers where each window stands, with fractions", false},

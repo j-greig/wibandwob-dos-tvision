@@ -84,7 +84,9 @@ struct Tile {
     bool any = false;                                         // what walks by itself sets off its actions too
     bool slide = false;                                       // ice: the player goes on over it
     bool sideways = false;                                    // the player walks left and right only
-    enum Way { Still, Wander, Chase, Flee, Left, Right, Up, Down } way = Still;
+    enum Way { Still, Wander, Chase, Flee, Seek, Left, Right, Up, Down } way = Still;
+    std::string goal;                                         // the letter a seek goes to
+    double slow = 1;                                          // how hard a step onto it is, for a seek
     double seconds = 0.5;                                     // between steps
     std::string act;
     int line = 0;
@@ -95,7 +97,7 @@ struct Map {
     std::string floor = " ";
     std::vector<std::string> base;                            // a letter for each cell, what moves taken out
     std::vector<Thing> things;                                // what moves; the player's tile is @
-    struct Sign { int x, y; std::string words; };
+    struct Sign { int x, y; std::string words; Ink colour; };
     std::vector<Sign> signs;
     const std::string& at(int x, int y) const { return base[(size_t)y * w + x]; }
     std::string& at(int x, int y) { return base[(size_t)y * w + x]; }
@@ -156,12 +158,12 @@ public:
     std::string kept() const;
     void restore(const std::string& text);
 
-    bool moves() const { return !every.empty() || clock || !maps.empty(); }    // it needs a timer
+    bool moves() const { return !every.empty() || clock || flips || !maps.empty(); }    // it needs a timer
     void begin(double now);
     // Goes on from where the app stood before its text was changed: every value, list and map whose own line is the same
     // has what it held, and every timer whose line is the same goes on from where it was. In place of begin().
     void goOn(const App& before, double now);
-    mutable std::string unfound;                              // field() asked an answer for a word that is not in it
+    mutable std::string unfound;                              // field() asked an answer for a word that is not in it. Told by app_state only: `said` may well be the answer to another command for a moment
     std::string wrong;                                        // why something it did by itself was refused, until the window has read it
     bool tick(double now);                                    // true when something ran
     std::string act(const std::string& actions);              // "" or an error
@@ -188,11 +190,17 @@ private:
     bool creep(double now);                                   // what walks by itself
     bool fly(const std::string& map, size_t thing, double now);   // one that goes on in a line; false when it is gone
     bool roll(const std::string& map, size_t thing);
+    std::vector<double> wayTo(const Map& m, const std::string& goal) const;
+    bool seek(const std::string& map, size_t thing, const std::vector<double>& far, double now);
     void touch(const std::string& map, int thing, const std::string& by);            // it met the player
     struct { std::string map, tile; int x = 0, y = 0; } about_;        // the one thing or cell the ACTIONS of a tile are about: `become`
     void meant(const std::string& map, const std::string& tile, int x, int y) { about_.map = map; about_.tile = tile; about_.x = x; about_.y = y; }
     struct Later { double at; std::string act; };
     std::vector<Later> later;                                 // `after 2 ...`
+    std::map<std::string, std::string> flaps;                 // `flip NAME = ...`: what each value is on its way to
+    double nextFlap = 0;
+    bool flips = false;                                       // its text has a flip in it
+    bool turn(double now);                                    // the letters that are not there yet, one flap on
     double at = 0;                                            // when the last tick was
     std::map<std::string, Value> firstValues;                 // for `restart`
     std::map<std::string, List> firstLists;
@@ -209,8 +217,13 @@ private:
 std::vector<std::string> argsOf(const std::string& s);         // "!" x(sky) y(sky) - 1  is three
 const std::vector<std::pair<const char*, const char*>>& screens();        // the ones that come with the desk (screens/): name, text
 std::string language();                                       // how an app is written, for whoever writes one
+void handMoves(const TEvent& ev);                                   // the hand on an app goes on, or is let go: a mouse event that is sent to a window and not to the desk
 bool takesKey(TEvent& ev);                                    // the app in front has named this F key; it is done
 std::string withFrom(const std::string& text, const std::string& from);
 bool shelved(const std::string& name, std::string& text);      // an app of this desk's shelf, by the name it has there
+
+// Above 0 while a program is read to find its mistakes. It is read again whenever its file is touched, and reading it must not
+// throw the dice, or a desk with a seed plays two different games according to how fast the disk was.
+extern int reading;
 
 }  // namespace deskapp

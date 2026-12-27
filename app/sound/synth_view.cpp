@@ -452,6 +452,9 @@ std::string TSynthView::apiAction(const std::string& action, const std::map<std:
         const double ms = kvHas(kv, "ms") ? (double)toInt(kvGet(kv, "ms"), 0) : renderLengthMs(notes);
         if (ms > 60000) return "err at most 60000 ms";
         auto s = render(notes, ms);
+        // A whole path: scopeOf() lets no pass name one, so an app that may be heard cannot write files here.
+        if (kvHas(kv, "file") && kvGet(kv, "file")[0] != '/') return "err file= is a whole path, from /";
+        if (kvHas(kv, "file") && !writeWav(kvGet(kv, "file"), s)) return "err cannot write " + kvGet(kv, "file");
         const size_t from = (size_t)std::max(0, toInt(kvGet(kv, "from_ms"), 0)) * kRate / 1000;
         const size_t to = kvHas(kv, "to_ms") ? (size_t)toInt(kvGet(kv, "to_ms"), 0) * kRate / 1000 : s.size();
         char h[24];

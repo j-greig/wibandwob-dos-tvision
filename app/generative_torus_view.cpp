@@ -18,6 +18,7 @@ class TGenerativeTorusView : public TArtView {
 public:
     explicit TGenerativeTorusView(const TRect& r) : TArtView(r, "torus", 40, 3) {}
     void draw() override;
+    void otherwise() override { whole = true; drawView(); }
     std::string describeState() const override;
 private:
     bool key(char ch) override;
@@ -25,6 +26,7 @@ private:
     void restart() override { frame = 0; aRot = bRot = 0.f; }
     float aRot {0.f}, bRot {0.f};
     float scale {0.1625f};
+    bool whole {false};         // all of it in the window, its height as its width
     float yStretch {1.25f}; // a cell is taller than it is wide
 };
 
@@ -53,6 +55,7 @@ void TGenerativeTorusView::draw()
     // Derived projection constant (fit to window height)
     // Global projection scale from member (live-adjustable).
     float K1 = (float)W * K2 * 0.5f * scale;
+    if (whole) { yStretch = 0.5f; K1 = std::min((float)W, H / yStretch) * 0.5f * 4 / 3 * 0.88f * (scale / 0.1625f); }     // the rim is 3 from the middle
 
     // Rotation angles
     float A = aRot, B = bRot;

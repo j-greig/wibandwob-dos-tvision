@@ -10,6 +10,8 @@ Words that have no room in one window go on in the next. Make a window wider, ta
 | `pour_edit stream=letter find="not " put=""` | changes the first place where the words stand |
 | `pour_state` | each text: its words, how many have no room (`over`), how many are on their way (`moving`), and what each window says |
 
+- `open_pour big=1`: letters 3 cells wide and 5 high, to be read from across a room or in a film. When such a text is edited, the words after it glide to their new places.
+- `pour_edit` answers with the desk cell where the change begins (`ok x=19 y=3`), so a script can show what was taken out.
 - `id=w3` can stand for `stream=`. With one text open, neither is needed.
 - On the bottom frame `►` means that the text goes on: a click selects that window. `+4` means that four words have no room: a click opens a window for them.
 - Typing works in any of the windows. The cursor goes on into the next one.
@@ -21,6 +23,7 @@ Words that have no room in one window go on in the next. Make a window wider, ta
 
 ## Limits
 
+- Big letters are `!` to `~`; any other character stays small.
 - 20,000 characters. Only characters one cell wide; others are left out.
 - A word wider than its window is cut.
 
