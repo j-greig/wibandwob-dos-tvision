@@ -128,6 +128,7 @@ test("floods, junk and strangers at the makers' doors are turned away", async ()
   const t = await signed(); assert.equal((await fetch(base + "/api/desk/outbox", { headers: { authorization: "Bearer " + t.slice(0, -8) + "AAAAAAAA" } })).status, 401);
   assert.equal((await fetch(base + "/api/desk/all")).status, 401);
   assert.equal((await fetch(base + "/mcp", { method: "POST", headers: { origin: "http://evil.example" }, body: "{}" })).status, 403);
+  assert.equal((await mf.dispatchFetch(SITE.replace("https", "http") + "/?a=1", { redirect: "manual" })).headers.get("location"), SITE + "/?a=1");
   assert.match((await fetch(base + "/mcp", { headers: { accept: "text/html" }, redirect: "manual" })).headers.get("location"), /\/#agents$/);
   await post("/api/desk/settings", { open: false }, admin);
   assert.equal((await post("/api/moans", { ...good, words: "is anybody there" })).code, 503);
