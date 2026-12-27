@@ -377,13 +377,42 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
         c = ch && plain.ch == ' ' ? painter->mark(ch, ch == 0x2592 || ch == 0x2591 || roll < .8f ? dim : light, a.colour) : plain;
     }
 
-    // Cards, the furthest first.
     auto stamp = [&](int x, int y, float z, uint32_t ch, V ink, const V* paper) {
         if (x < 0 || y < 0 || x >= w || y >= h || depth[(size_t) y * w + x] < z) return false;
         Cell& c = f.cells[(size_t) y * w + x];
         if (paper) c = painter->mark(ch, ink, *paper); else c = painter->over(ch, ink, c);
         return true;
     };
+
+    // The words of a road lie on their step, spread with its width. The nearest are laid first and no word is laid over another.
+    std::vector<std::pair<float, const Tread*>> laid;
+    for (auto& r : treads) if (t >= r.from && t < r.to) laid.push_back({dot(r.at - eye.at, eye.ahead), &r});
+    std::sort(laid.begin(), laid.end());
+    std::vector<bool> taken((size_t) w * h);
+    for (auto& o : laid) {
+        const Tread& r = *o.second;
+        const V flatAhead = unit(V {eye.ahead.x, 0, eye.ahead.z}), across {r.along.z, 0, -r.along.x};
+        const bool side = std::fabs(dot(r.along, flatAhead)) < .6f;             // seen from the side it runs along the road
+        const V way = side ? r.along : across, reach = way * ((dot(way, eye.right) < 0 ? -.5f : .5f) * (side ? r.deep : r.wide));
+        float x0, y0, z0, x1, y1, z1, x, y, z;
+        if (!eye.place(r.at - reach, x0, y0, z0) || !eye.place(r.at + reach, x1, y1, z1) || !eye.place(r.at, x, y, z)) continue;
+        const int n = (int) r.word.size(), room = (int) (x1 - x0), row = (int) std::floor(y);
+        if (room < n || row < 0 || row >= h) continue;
+        const int apart = clamp((room - 1.f) / n, 1, 3), from = (int) std::floor(x) - (n - 1) * apart / 2, last = (n - 1) * apart + 1;
+        bool free = true;
+        for (int k = -1; k <= last; ++k) if (from + k >= 0 && from + k < w) free = free && !taken[(size_t) row * w + from + k];
+        if (!free) continue;
+        const Being* b = r.by.empty() ? nullptr : who(r.by);
+        const V ink = !b ? V {1, 1, 1} : sixteen && b->card->ega.x >= 0 ? b->card->ega : b->card->colour, board = lines ? black : times(r.colour * .3f, d.shade + d.sunlight * .5f);
+        for (int k = -1; k <= last; ++k) {
+            const int cx = from + k;
+            if (cx < 0 || cx >= w) continue;
+            taken[(size_t) row * w + cx] = true;
+            stamp(cx, row, z - 1.5f - z / 8, k >= 0 && k % apart == 0 && k / apart < n ? r.word[k / apart] : ' ', ink, &board);
+        }
+    }
+
+    // Cards, the furthest first.
     std::vector<std::pair<float, size_t>> order;
     for (size_t i = 0; i < shown.size(); ++i) order.push_back({-dot(shown[i].feet - eye.at, eye.ahead), i});
     std::sort(order.begin(), order.end());

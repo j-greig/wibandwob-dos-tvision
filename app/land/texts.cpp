@@ -1262,6 +1262,62 @@ camera 0 18.5 -8.5 look=0,18.6,6 at=29
 camera 0 19 -10 look=0,19.6,6 at=44
 length 44
 )~~~"},
+    {"said",
+    R"~~~(# There is no way across. Wob says what they would need, and it holds; it holds for as long as somebody remembers it.
+size 96 56 96
+sky west=10 clouds=.2
+hour 17.5 at=0
+hour 20.6 at=38
+mode ega
+mode vga at=21
+
+grow island 0 -24 17 y=20 high=2 rough=.6
+grow island 0 24 17 y=20 high=2 rough=.6
+grow path 0 -32 0 -12 wide=3
+grow path 0 13 0 26 wide=3
+put gate 0 -29
+put wibhouse 5 28
+put lamp -4 -14
+put lamp 4 15
+put tree -9 -17
+put pine -12 -22
+put tree 10 -19
+put pine 13 -25
+put bush -7 -14
+put flower 7 -13
+put flower -6 -20
+put blossom -9 17
+put blossom 9 17
+put blossom -12 24
+put tree -6 29
+put pine 12 27
+put flower 6 13
+put bush -6 14
+birds 0 28 10 many=5
+
+being wib -2.6 -27
+being wob 2.6 -28
+being scramble 3 19
+walk wib -3 -13 at=.5 over=6
+walk wob 3 -13 at=.5 over=6.4
+say wib "that's all the ground." at=7.4 over=2
+say wob "it would have to hold us both all the way to the other side" at=10.5 over=5.4
+road "it would have to hold us both all the way to the other side" 0 -11 0 13 wide=9 by=wob at=10.6 over=5.2 lasts=16
+say wib "say it again." at=17.4 over=1.8
+walk wib -3 14 at=19.5 over=9
+walk wob 3 14 at=19.7 over=9
+say wob "no. once is what there is." at=20.6 over=2.8
+say wib "it's going." at=30.4 over=1.8
+say wob "we're over." at=33 over=2
+
+camera -14 32 -52 look=0,20,-8
+camera 0 29 -26 look=0,18.5,3 at=9
+camera 0 31 -24 look=0,18,4 at=17
+camera follow=wob away=15 up=7 at=24
+camera 14 29 -4 look=0,20,12 at=31
+camera 15 30 -6 look=0,20,11 at=38
+length 38
+)~~~"},
     {"small",
     R"~~~(# A small world. tools/land.py words lists everything a line can say.
 sky west=300 clouds=.2
