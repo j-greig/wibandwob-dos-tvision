@@ -283,7 +283,7 @@ do join : add going "{who} | {phone}"; who = ""; phone = ""
 button Take off : drop going if count(going) > 0
 gap
 table going 8 Name, Phone
-foot {if(free == 0, "The trip is full", "Choose a name, then Take off")}`,
+foot {if(free == 0, "All places are taken", "Choose a name, then Take off")}`,
   },
   {
     kind: "split", text: `app Share the cost

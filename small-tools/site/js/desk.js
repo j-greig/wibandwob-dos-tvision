@@ -11,22 +11,20 @@ export const TALLEST = 22;    // rows of the desk that every screen has
 export class Desk {
   constructor(place) { this.place = place; this.open = null; this.count = 0; this.queue = Promise.resolve(); }
 
-  /** How many cells fit, and how large a cell is: sharp letters, but large ones before sharp ones. */
-  static size(width, height) {
-    const dots = Math.max(1, Math.round(devicePixelRatio || 1));
-    const fits = [2, 1.5, 1.25, 1].map((n) => n * 8).filter((c) => width / c >= 43 && height / (2 * c) >= TALLEST);
-    const sharp = fits.find((c) => Number.isInteger((c * dots) / 8));
-    const cell = (sharp >= 12 ? sharp : fits[0]) || Math.min(8, Math.floor((width / 43) * 4) / 4);
-    return { cell, cols: Math.max(43, Math.floor(width / cell)), rows: Math.max(TALLEST, Math.floor(height / (cell * 2))) };
+  /** How many cells fit, and how large a cell is. The desk draws a cell in whole dots of the screen; drawn is the largest it can draw, and it is enlarged from there. */
+  static size(width, height, dots = devicePixelRatio || 1) {
+    const cell = [16, 12, 10, 8].find((c) => width / c >= 43 && height / (2 * c) >= TALLEST) || Math.min(8, Math.floor((width / 43) * 4) / 4);
+    const whole = Math.floor((cell * dots) / 8 + 0.001);
+    const drawn = cell < 8 || whole < 1 ? cell : (whole * 8) / dots + (Number.isInteger((whole * 8) / dots) ? 0 : 0.03);      // a hair over, or rounding costs a whole dot
+    return { cell, drawn, cols: Math.max(43, Math.floor(width / cell)), rows: Math.max(TALLEST, Math.floor(height / (cell * 2))) };
   }
 
   async start() {
     const box = this.place.getBoundingClientRect();
-    const { cell, cols, rows } = Desk.size(box.width, box.height);
+    const { cell, drawn, cols, rows } = Desk.size(box.width, box.height);
     Object.assign(this, { cols, rows });
-    // The desk only draws cells of whole screen dots. Where that would leave it small, it is drawn at 8 and enlarged.
-    const stretch = Number.isInteger((cell * Math.max(1, Math.round(devicePixelRatio || 1))) / 8) || cell < 8 ? 1 : cell / 8;
-    this.frame = window.WibwobEmbed.create({ src: `${here}desk.html`, label: "The desk, where the tool runs", cols, rows, cell: cell / stretch, bars: "off", autoplay: "", boot: { empty: true, files: {}, commands: [] } });
+    const stretch = cell / drawn;
+    this.frame = window.WibwobEmbed.create({ src: `${here}desk.html`, label: "The desk, where the tool runs", cols, rows, cell: drawn, bars: "off", autoplay: "", boot: { empty: true, files: {}, commands: [] } });
     const ready = new Promise((resolve, reject) => {
       this.frame.addEventListener("ready", resolve, { once: true });
       this.frame.addEventListener("error", (e) => reject(new Error(e.detail?.message || "The desk did not start.")), { once: true });
