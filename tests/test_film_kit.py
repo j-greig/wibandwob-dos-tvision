@@ -96,6 +96,12 @@ def test_bubble_sides():
             hush(d, "wib")
         R.check(refused(lambda: say(d, "wib", "Raining", 5, 22, side="left")), "no room on that side is refused")
         R.check(refused(lambda: say(d, "wib", "Raining", 5, 46, side="below", rows=48)), "a bubble does not hang out of the desk")
+        say(d, "wib", "It slides up here", 40, 44, side="left")
+        d.step()
+        ch, _, paper = d.step()
+        white = np.argwhere(paper[1:-1] == 15)
+        R.check(white.max(0)[0] == 47 and paper[45, 40] == 15 and paper[44, 40] != 15, f"beside a low point it stands higher, its tail on the point {white.min(0), white.max(0)}")
+        R.check(refused(lambda: say(d, "wib", "Raining", 5, 46, side="below")), "and the desk's height is known")
 
 
 def test_a_free_place():

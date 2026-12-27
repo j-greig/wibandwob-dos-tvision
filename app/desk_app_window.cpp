@@ -1391,13 +1391,14 @@ void tick(TWwdosApp& app) {
 }
 
 // The hand goes on over the desk while it is held, also outside the window, and it is let go wherever it is.
-void afterEvent(TWwdosApp& app, TEvent& ev) {
+void handGoesOn(TWwdosApp& app, const TEvent& ev) {
     if (g_hand.empty() || !(ev.what & (evMouseMove | evMouseAuto | evMouseUp))) return;
     auto* w = dynamic_cast<TAppWindow*>(ww::deskFind(app, g_hand));
     if (w && ev.what != evMouseUp) { w->view->touched(w->view->makeLocal(ev.mouse.where)); return; }
     g_hand.clear();
     if (w) w->view->letGo();
 }
+void afterEvent(TWwdosApp& app, TEvent& ev) { handGoesOn(app, ev); }
 
 std::string stateOf(TAppWindow* w) {
     const App& a = w->view->app;
@@ -1526,6 +1527,8 @@ KV keep(TWindow* w) {
 bool deskapp::shelved(const std::string& name, std::string& text) { return !name.empty() && g_apps.read(name, text); }
 
 namespace deskapp {
+void handMoves(const TEvent& ev) { if (g_app) handGoesOn(*g_app, ev); }
+
 // The program in front has first call on the keys it named; the desk's own come after.
 bool takesKey(TEvent& ev) {
     auto* w = ev.what == evKeyDown ? dynamic_cast<TAppWindow*>(TProgram::deskTop->current) : nullptr;

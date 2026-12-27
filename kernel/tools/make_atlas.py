@@ -10,6 +10,8 @@ usage: make_atlas.py [--font FILE.otf] [--out kernel/pages/atlas.js] [--extra "c
        make_atlas.py --film [--film-root DIR] [--out kernel/pages/atlas-film.js] [--extra "chars"]
                                                          the film atlas (shell-film.html, the film base page)
        make_atlas.py --chars-json SET.json --out FILE.js     bake exactly the set in SET.json ({char: source})
+       make_atlas.py --missing                                what the desktop can draw and kernel/pages/atlas.js has no glyph for,
+                                                         with the file it is in; writes nothing and needs no font
        make_atlas.py --widths                                 width report for the canon kaomoji
 
 The font is not in this repository. Get GNU Unifont 16.0.04 from https://unifoundry.com/unifont/ (the .otf in
@@ -290,6 +292,29 @@ def desktop_chars(extra: str) -> list:
     return sorted((c for c in chars if drawable(c)), key=ord)
 
 
+def missing_report() -> str:
+    """What the desktop's sources and primers hold that kernel/pages/atlas.js has no glyph for: the page draws it as "?"."""
+    have = {int(n) for n in re.search(r"cps:\[([\d,]*)\]", (KERNEL / "pages/atlas.js").read_text()).group(1).split(",")}
+    written, numbers = {}, {}
+    files = sorted(glob.glob(str(ROOT / PRIMERS / "*.txt")) + [f for e in ("cpp", "h", "app", "land", "card", "txt") for f in glob.glob(str(ROOT / f"app/**/*.{e}"), recursive=True)])
+    for f in files:
+        if "app/demos/" in f or f.endswith("stb_image.h"):        # not in the browser desktop
+            continue
+        text, name = pathlib.Path(f).read_text(encoding="utf-8", errors="ignore"), os.path.relpath(f, ROOT)
+        add(written, "".join(c for c in text if ord(c) > 126), name)
+        if not f.endswith((".cpp", ".h")):
+            continue
+        add(written, "".join(chr(int(h, 16)) for h in re.findall(r"\\u([0-9a-fA-F]{4})", text)), name)
+        for run in re.findall(r"(?:\\x[89A-Fa-f][0-9A-Fa-f])+", text):
+            add(written, bytes(int(h, 16) for h in run[2:].split("\\x")).decode("utf-8", errors="ignore"), name)
+        for h in re.findall(r"\b0x(0[0-9A-Fa-f]{3}|2[0-9A-Fa-f]{3}|1F[0-9A-Fa-f]{3})\b", text):      # 0x02C6: a character, or a key or a mask
+            if unicodedata.category(chr(int(h, 16)))[0] in "LPS":
+                add(numbers, chr(int(h, 16)), name)
+    say = lambda some: "\n".join(f"  U+{ord(c):04X} {c}  {unicodedata.name(c, '?')}  {f}" for c, f in sorted(some.items()) if ord(c) not in have) or "  none"
+    return (f"in the sources, and not in kernel/pages/atlas.js:\n{say(written)}\nwritten as a number, which may also be a key or a mask:\n"
+            f"{say({c: f for c, f in numbers.items() if c not in written})}")
+
+
 def desktop_atlas(font_path: str, extra: str) -> tuple:
     """Return (atlas js, glyph cells, blank characters) for the desktop page. A blank glyph is reported, not refused."""
     from PIL import Image, ImageDraw, ImageFont
@@ -346,8 +371,12 @@ def main() -> int:
     ap.add_argument("--chars-json", default="")
     ap.add_argument("--png", default="")
     ap.add_argument("--widths", action="store_true")
+    ap.add_argument("--missing", action="store_true")
     a = ap.parse_args()
     film_root = pathlib.Path(a.film_root)
+    if a.missing:
+        print(missing_report())
+        return 0
     if a.widths:
         print(width_report(film_root))
         return 0

@@ -209,6 +209,7 @@ private:
 std::vector<std::string> argsOf(const std::string& s);         // "!" x(sky) y(sky) - 1  is three
 const std::vector<std::pair<const char*, const char*>>& screens();        // the ones that come with the desk (screens/): name, text
 std::string language();                                       // how an app is written, for whoever writes one
+void handMoves(const TEvent& ev);                                   // the hand on an app goes on, or is let go: a mouse event that is sent to a window and not to the desk
 bool takesKey(TEvent& ev);                                    // the app in front has named this F key; it is done
 std::string withFrom(const std::string& text, const std::string& from);
 bool shelved(const std::string& name, std::string& text);      // an app of this desk's shelf, by the name it has there

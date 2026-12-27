@@ -75,7 +75,8 @@ not modified. The patches:
 
 `kernel/pages/atlas.js` is the default atlas: CP437 plus every non-ASCII character in the
 primer library and the app's sources (423 characters, 454 glyph cells, 14.3 KB, 4.8 KB gzip).
-A character outside the atlas draws as `?`. To rebuild it after adding primers or menu text,
+A character outside the atlas draws as `?`. `python3 kernel/tools/make_atlas.py --missing` lists what the sources can draw and the
+atlas lacks, with the file it is in. To rebuild it after adding primers or menu text,
 get GNU Unifont (https://unifoundry.com/unifont/, the `.otf` in `font/precompiled/` of the
 release archive; the font is not in this repository) and run:
 

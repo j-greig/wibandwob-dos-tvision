@@ -101,6 +101,8 @@ public:
             writeLine(0, y, size.x, 1, b);
         }
     }
+    int wide() const { return picture.w; }
+    int high() const { return picture.h; }
     const std::string path;
 protected:
     void step() override {}
@@ -116,7 +118,13 @@ public:
         insert(view = new TCellsView(inside(), path));
     }
     void sizeLimits(TPoint& lo, TPoint& hi) override { TWindow::sizeLimits(lo, hi); lo = TPoint{4, 3}; hi = TPoint{kMostSide, kMostSide}; }
+    void toFit() {                              // as large as its picture
+        TRect r = getBounds();
+        r.b = {r.a.x + view->wide() + 2, r.a.y + view->high() + 2};
+        if (fit && r != getBounds()) { TPoint lo, hi; sizeLimits(lo, hi); r.b.x = r.a.x + std::max((int)lo.x, r.b.x - r.a.x); r.b.y = r.a.y + std::max((int)lo.y, r.b.y - r.a.y); changeBounds(r); }
+    }
     TCellsView* view;
+    bool fit = false;
 };
 
 bool matches(TWindow* w) { return dynamic_cast<TCellsWindow*>(w) != nullptr; }
@@ -127,12 +135,14 @@ const char* spawn(TWwdosApp& app, const KV& kv) {
     Picture first;
     if (path.empty() || !readCells(path, first)) return "err path is a file of cells that can be read";
     TRect r;
-    if (!p.bounds(r)) r = TRect(0, 0, first.w + 2, first.h + 2);
-    ww::deskInsert(app, new TCellsWindow(r, p.str("title", "cells").c_str(), path));
+    if (!p.bounds(r)) { r = TRect(0, 0, p.wide(first.w + 2), p.high(first.h + 2)); r.move(p.num("x"), p.num("y")); }
+    auto* w = new TCellsWindow(r, p.str("title", "cells").c_str(), path);
+    w->fit = p.on("fit");
+    ww::deskInsert(app, w);
     return nullptr;
 }
 
-void showOne(TView* v, void*) { if (auto* w = dynamic_cast<TCellsWindow*>(v)) if (w->view->load()) w->view->drawView(); }
+void showOne(TView* v, void*) { if (auto* w = dynamic_cast<TCellsWindow*>(v)) if (w->view->load()) { w->toFit(); w->view->drawView(); } }
 
 FileCell fileCell(const TScreenCell& c) {
     FileCell out = {c.character.isWideCharTrail() ? 0 : codepoint(ww::cellText(c)), ww::ega(c.attribute.getForeground(), true), ww::ega(c.attribute.getBackground(), false), 0};
@@ -313,7 +323,7 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
 
 WW_DESK_FEATURE(cells_window) {
     f.commands = {
-        {"open_cells", "Open a window that shows a file of cells another program writes: path= [title= x= y= w= h=]", false},
+        {"open_cells", "Open a window that shows a file of cells another program writes: path= [title= x= y= w= h=]; fit=1: at each cells_show it is as large as the picture is then", false},
         {"cells_show", "Every window of cells reads its file again", false},
         {"desk_frame", "Write what the desk shows now, sprites and layers included, as a file of cells: file=", false},
         {"desk_layers", "desk_frame in layers, for a painter that puts windows between the cells: file= [of=w1,w2, else the windows on their way]. Answers where each window stands, with fractions", false},

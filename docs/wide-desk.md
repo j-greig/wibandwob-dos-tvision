@@ -14,11 +14,11 @@ A desk of 320 by 90 cells, menu bar and status line included, is exactly 3840 x 
 
 | command | what |
 |---|---|
-| `open_cells path= [title= x= y= w= h=]` | a window that shows the cells in a file |
+| `open_cells path= [title= x= y= w= h= fit=1]` | a window that shows the cells in a file; `fit=1`: as large as the picture is at each `cells_show` |
 | `cells_show` | every such window reads its file again |
 | `desk_frame file=` | writes what the desk shows to a file |
 | `desk_layers file= [of=w1,w2]` | the same in layers, for close shots: what is behind the windows on their way, then each window from the lowest of them up; answers where each stands, with fractions |
-| `chrome_set part=menu show=0` | takes the menu bar away and gives its row to the desk; `part=status` the bottom line. `show=1` or `part=reset` brings them back |
+| `chrome_set part=menu show=0` | takes the menu bar away and gives its row to the desk; `part=status` the bottom line. `show=1` or `part=reset` brings them back. `part=front show=0`: the front window has the frame of the others, so none looks chosen |
 | `window_frame id= [lines=double\|single\|auto] [ink=8] [title_ink=] [icons=0]` | the frame of a window, in front or not. Ink 8 is dark grey. A window that draws a frame of its own says so |
 | `desk_cells path=` | the bare desktop behind every window shows a file (row 0 is under the menu bar); no path puts it back |
 
