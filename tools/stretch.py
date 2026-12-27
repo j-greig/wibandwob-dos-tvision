@@ -4,6 +4,7 @@
   python3 tools/stretch.py dark [FOLDER ...]     commands no piece has used, by the page of the manual that explains them
   python3 tools/stretch.py used FOLDER ...       what each piece used, and which of it nobody had used before
   python3 tools/stretch.py twice FOLDER ...      helpers that several pieces wrote for themselves: the desk or its tools lack them
+  python3 tools/stretch.py again FOLDER ...      plays finished pieces (film.py and film.mp4) on the desk as it is now and says which look different
 
 A piece is a folder with its scripts. What a stepped desk was asked is counted while it runs (used.json, tools/deskstep.py).
 For a piece without one, the names of commands in its scripts are counted, which is only a good guess.
@@ -67,9 +68,39 @@ def pages(names):
     return where
 
 
+def again(folder, moments=8):
+    """How much of the picture is not what it was, at the worst of some moments: (share of cells, second). Its own film.mp4 is what it was."""
+    import subprocess
+    import sys
+    import tempfile
+    import numpy as np
+    from PIL import Image
+    folder = Path(folder)
+    with tempfile.TemporaryDirectory() as tmp:
+        probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=nb_frames", "-of", "csv=p=0", str(folder / "film.mp4")], capture_output=True, text=True, check=True)
+        frames = int(probe.stdout.strip().strip(","))
+        at = [int(frames * (i + .5) / moments) for i in range(moments)]
+        copy = Path(tmp) / folder.resolve().name
+        subprocess.run(["cp", "-r", str(folder), str(copy)], check=True)
+        r = subprocess.run([sys.executable, str(REPO / "tools" / "film.py"), "still", str(copy), *[str(f / 25) for f in at]], capture_output=True, text=True)
+        if r.returncode:
+            return 1, 0, (r.stderr.strip().splitlines() or ["it stopped"])[-1]
+        worst = 0, 0, ""
+        for f in at:
+            now = np.asarray(Image.open(copy / "stills" / f"{f / 25:07.2f}.png").convert("RGB"), dtype=np.int16)
+            old = subprocess.run(["ffmpeg", "-v", "error", "-ss", str(max(0, f / 25 - .001)), "-i", str(folder / "film.mp4"), "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
+            h, w, _ = now.shape
+            if len(old) != h * w * 3:
+                return 1, 0, "another size"
+            d = np.abs(now - np.frombuffer(old, np.uint8).reshape(h, w, 3)).mean(2)[:h // 20 * 20, :w // 20 * 20]
+            share = float((d.reshape(h // 20, 20, w // 20, 20).mean((1, 3)) > 30).mean())
+            worst = max(worst, (share, f / 25, ""))
+        return worst
+
+
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    a.add_argument("what", choices=["dark", "used", "twice"])
+    a.add_argument("what", choices=["dark", "used", "twice", "again"])
     a.add_argument("folders", nargs="*")
     a.add_argument("--keep", action="store_true")
     a.add_argument("--least", type=int, default=3)
@@ -89,6 +120,13 @@ def main():
             if len(by) >= o.least:
                 print(f"{len(by):3} pieces, {sum(by.values()):4} lines  {name}")
         return
+    if o.what == "again":
+        changed = 0
+        for folder in o.folders:
+            share, t, why = again(folder)
+            changed += share > .002
+            print(f"{'DIFFERENT' if share > .002 else 'the same ':9} {folder}" + (f"  {why or f'{share:.1%} of the picture at {t:.2f} s'}" if share > .002 else ""))
+        raise SystemExit(changed > 0)
     names = commands()
     kept = collections.Counter(json.loads(KEPT.read_text()) if KEPT.exists() else {})
     if o.what == "used":

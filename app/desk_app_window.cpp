@@ -1351,7 +1351,7 @@ void afterEvent(TWwdosApp& app, TEvent& ev) {
 std::string stateOf(TAppWindow* w) {
     const App& a = w->view->app;
     std::string out = "{\"id\":" + json_quote(w->view->id) + ",\"called\":" + json_quote(w->view->name) + ",\"title\":" + json_quote(a.title) + ",\"from\":" + json_quote(a.from) + ",\"can\":" + json_quote(w->view->may().words()) +
-                      ",\"asks\":" + (w->view->asks ? "true" : "false") + ",\"trouble\":" + json_quote(w->view->trouble) + ",\"hidden_rows\":" + std::to_string(w->view->hidden()) + ",\"empty_rows\":" + std::to_string(w->view->empty()) + ",\"cut\":" + json_quote(w->view->cut()) + ",\"values\":{";
+                      ",\"asks\":" + (w->view->asks ? "true" : "false") + ",\"trouble\":" + json_quote(w->view->trouble) + (w->view->app.unfound.empty() ? "" : ",\"not_found\":" + json_quote(w->view->app.unfound)) + ",\"hidden_rows\":" + std::to_string(w->view->hidden()) + ",\"empty_rows\":" + std::to_string(w->view->empty()) + ",\"cut\":" + json_quote(w->view->cut()) + ",\"values\":{";
     const char* comma = "";
     for (const auto& v : a.values) { out += comma + json_quote(v.first) + ":" + json_quote(v.second.text()); comma = ","; }
     out += "},\"lists\":{";

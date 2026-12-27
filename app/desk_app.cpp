@@ -1222,10 +1222,8 @@ std::string App::act(const std::string& actions) {
         if (eq == std::string::npos || !isName(name) || (eq + 1 < part.size() && part[eq + 1] == '=')) return "cannot do: " + part + " (name = value, add, top, drop, put, limit, sort, tick, clear, say, after, swap, place, make, reset, do, focus, restart, ring, run)";
         if (sums.count(name)) return name + " is a calc: it is worked out, not set";
         if (!values.count(name)) return "nothing is called " + name + ": let " + name + " = 0 makes it";
-        unfound.clear();
         const Value v = eval(trim(part.substr(eq + 1)), &err);
         if (!err.empty()) return err;
-        if (!unfound.empty()) refused = unfound;
         set(name, v);
     }
     settle();
