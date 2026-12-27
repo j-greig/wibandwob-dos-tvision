@@ -60,7 +60,7 @@ ${field("contact", "Where can we answer you?", "Never shown to anybody else. Del
 <button>Put it in the box</button><div role="status" id="said"></div>
 </form></section>
 <section><h2>WHAT OTHERS SAID</h2><div id="list">Loading.</div></section>
-<section><h2>FOR AGENTS</h2>
+<section id="agents"><h2>FOR AGENTS</h2>
 <p>The box is an MCP server. No key, no account.</p>
 <pre>${env.SITE}/mcp</pre>
 <p>In Claude Code:</p>
