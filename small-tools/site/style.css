@@ -55,3 +55,8 @@ summary { cursor: pointer; min-height: 32px; }
   #desk { height: 432px; }
 }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+
+/* Examples that fill the box */
+.tries { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; margin: 10px 0 0; font-size: 15px; }
+.try { font: inherit; text-align: left; color: #fff; background: transparent; border: 1px solid #fff; border-radius: 0; padding: 6px 10px; cursor: pointer; }
+.try:hover, .try:focus-visible { background: #ffff55; color: #0000aa; }

@@ -1,5 +1,5 @@
 .assistant { flex: 1; display: flex; flex-direction: column; }
-#assistant-status { margin: 0 0 8px; font-size: 15px; }
+#assistant-status { margin: 14px 0 8px; font-size: 15px; }
 #agent-app { background: #fff; color: #000; border: 2px solid #000; padding: 8px; flex: 1; }
 .who { margin: 8px 0; font-size: 15px; }
 

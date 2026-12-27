@@ -1,6 +1,6 @@
 # Small Tools
 
-Say what small tool you need. Get one that works.
+Describe a simple app, such as a sign-up sheet or a score board. AI builds it in about a minute, and you use it straight away.
 
 - For people who run clubs, stalls, food banks and classrooms, whose jobs are too small for anybody to build software for.
 - You ask in one sentence: "a sign-up sheet for our walk with 12 places".

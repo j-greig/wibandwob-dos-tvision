@@ -14,7 +14,7 @@ export class AssistantMount {
   /**
    * The first chat message once the visitor has a key: what the assistant can do here.
    */
-  static GREETING = "What do you need? Say it in one sentence, such as: a sign-up sheet for our walk with 12 places.";
+  static GREETING = "Hello. What simple app would you like? Describe it in a sentence and I'll build it here, in about a minute. If it isn't right, tell me what to change.";
 
   /**
    * The confirmation dialog's words for each irreversible action. Name each button after
@@ -23,9 +23,9 @@ export class AssistantMount {
    */
   static DIALOGS = {
     remove_tool: {
-      title: "Throw this tool away?",
-      sentence: "It comes off the desk and your shelf, with everything in it. This can't be undone.",
-      confirm: "Throw it away",
+      title: "Delete this app?",
+      sentence: "The app and everything typed into it will be deleted from this browser. This can't be undone.",
+      confirm: "Delete it",
       decline: "Keep it",
     },
   };
@@ -53,7 +53,7 @@ export class AssistantMount {
       const needsKey = AssistantMount.needsKey(booted.engine);
       status.textContent = needsKey
         ? "Assistant needs your AI provider key. Add it in AI model settings below."
-        : "Assistant connected to this page.";
+        : "Connected. Type what you want below.";
       if (!needsKey) {
         AssistantMount.greet();
       }
