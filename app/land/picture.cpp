@@ -482,8 +482,8 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
         if (bow > 0) s.colour = rainbow(d, way, s.colour, bow * clamp((s.far - 14) / 22), bowWide);             // it hangs in the rain between us and what is far
         return s;
     };
-    bool lines = false;
-    for (auto& q : drawn) if (t >= q.first) lines = q.second;
+    bool lines = false, own = false;                         // own: Wib, Wob and Scramble in their colours
+    for (auto& q : drawn) if (t >= q.first) lines = q.second, own = q.second == 2;
     const V black {};
     // One ray and one character for each cell. Marks belong to their block, so they move with it.
     Frame f;
@@ -735,8 +735,8 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
                 if (gone) continue;
                 V paper = colour, ink = in ? dark : colour;
                 if (lost && in) std::swap(paper, ink);
-                if (lines) ink = s.b->thing ? mix(ink, card.colour, .5f) : V {1, 1, 1};
-                if (lines && in) { ink = s.b->thing ? mix(colour, card.colour, .5f) : V {1, 1, 1}; paper = black; }
+                if (lines) ink = s.b->thing ? mix(ink, card.colour, .5f) : own ? colour : V {1, 1, 1};
+                if (lines && in) { ink = s.b->thing ? mix(colour, card.colour, .5f) : own ? colour : V {1, 1, 1}; paper = black; }
                 else if (card.footPart > 0 && r >= g.rows * (1 - card.footPart)) { paper = shade(card.foot); ink = in ? paper * .3f : paper; }
                 if (card.flag && ch == 'W') { static const V kFlag[3] = {{1, .27f, .63f}, {1, .87f, 0}, {.33f, 1, 1}}; paper = kFlag[(q + (int) (live * 6)) % 3]; ink = V {.1f, .1f, .1f}; ch = (q + (int) (live * 5)) % 4 ? 'W' : 'w'; stamp(cx, cy, before, ch, ink, &paper); continue; }
                 if (card.glow && (ch == 'o' || ch == 'O')) { if (lines) ink = mix(ink, V {1, .9f, .4f}, dusk); else { paper = mix(paper, V {1, .9f, .5f}, dusk); ink = dusk > .2f ? paper : ink; } }
