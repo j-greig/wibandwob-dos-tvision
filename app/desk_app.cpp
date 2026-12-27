@@ -413,6 +413,14 @@ struct Reader {
             for (char c : x) { if (((unsigned char)c & 0xC0) != 0x80) ++k; if (k >= n(1) && (v.size() < 3 || k < n(1) + n(2))) out += c; }
             return Value(out);
         }
+        if (f == "flipping") {                                // how many letters are still on their way
+            double k = 0;
+            for (const auto& w : app.flaps) {
+                const std::string is = upper(app.values.at(w.first).text());
+                for (size_t i = 0; i < std::max(is.size(), w.second.size()); ++i) k += (i < is.size() ? is[i] : ' ') != (i < w.second.size() ? w.second[i] : ' ');
+            }
+            return Value(k);
+        }
         if (f == "sin") return Value(std::sin(n(0)));
         if (f == "chance") return Value(chance() * 100 < n(0) ? 1.0 : 0.0);
         if (f == "money") { char b[40]; std::snprintf(b, sizeof b, "%.2f", n(0)); return Value(std::string(b)); }
@@ -558,6 +566,7 @@ std::string App::parse(const std::string& text) {
     *this = App();
     if (text.size() > kMostSource) return "an app is at most 24,000 letters";
     source = text;
+    flips = text.find("flip ") != std::string::npos;
     std::vector<Row> all, rows;
     {
         std::istringstream in(text);
@@ -1096,6 +1105,15 @@ std::string App::act(const std::string& actions) {
             if (later.size() < 100) later.push_back({at + std::max(0.0, secs), rest});
             continue;
         }
+        if (!sets && what == "flip") {                        // flip row = "LAST TRAIN": like the board of a station
+            const std::string name = word(rest);
+            if (!values.count(name) || rest.empty() || rest[0] != '=') return "flip NAME = EXPRESSION, and let NAME = \"\" makes the NAME";
+            const std::string to = eval(trim(rest.substr(1)), &err).text();
+            if (!err.empty()) return err;
+            if (flaps.empty()) nextFlap = at;
+            flaps[name] = upper(to);
+            continue;
+        }
         if (!sets && what == "say") {
             saying = eval(rest, &err).text();
             if (!err.empty()) return err;
@@ -1121,6 +1139,7 @@ std::string App::act(const std::string& actions) {
             for (const auto& f : firstLists) if (std::find(keeps.begin(), keeps.end(), f.first) == keeps.end()) lists[f.first] = f.second;
             maps = firstMaps;
             later.clear();
+            flaps.clear();
             if (!atStart.empty() && deedsDeep < 5) { ++deedsDeep; err = act(std::string(atStart)); --deedsDeep; if (!err.empty()) return err; }
             continue;
         }
@@ -1310,9 +1329,34 @@ void App::goOn(const App& before, double now) {
         }
     }
     later = before.later;
+    for (const auto& f : before.flaps) if (values.count(f.first)) flaps[f.first] = f.second;
     std::string err;
     for (auto& w : when) w.was = eval(w.when, &err).yes();       // what is true already does not happen again
     if (!atStart.empty() && atStart != before.atStart) act(atStart);
+}
+
+// The letters on a wheel, in their order. One that is not on it is there at once.
+bool App::turn(double now) {
+    static const std::string wheel = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:.,-'!?";
+    if (flaps.empty() || now < nextFlap) return false;
+    if (now - nextFlap > 1) nextFlap = now;                   // after a sleep it does not catch up
+    for (; nextFlap <= now; nextFlap += 0.05) for (auto f = flaps.begin(); f != flaps.end();) {
+        std::string is = upper(values[f->first].text());
+        const std::string& to = f->second;
+        if (is.size() < to.size()) is.resize(to.size(), ' ');
+        bool there = true;
+        for (size_t i = 0; i < is.size(); ++i) {
+            const char goal = i < to.size() ? to[i] : ' ';
+            if (is[i] == goal) continue;
+            const size_t k = wheel.find(is[i]);
+            is[i] = k == std::string::npos || wheel.find(goal) == std::string::npos ? goal : wheel[(k + 1) % wheel.size()];
+            if (is[i] != goal) there = false;
+        }
+        set(f->first, Value(there ? to : is));
+        f = there ? flaps.erase(f) : std::next(f);
+    }
+    settle();
+    return true;
 }
 
 bool App::tick(double now) {
@@ -1326,6 +1370,7 @@ bool App::tick(double now) {
         any = true;
     }
     if (creep(now)) any = true;
+    if (turn(now)) any = true;
     for (auto& e : every) {
         for (int k = 0; k < 8 && now >= e.next; ++k) {       // a window that ticks slower than this does it more than once
             e.next = now - e.next > 5 ? now + e.seconds : e.next + e.seconds;   // after a sleep it goes on, it does not catch up
@@ -1494,6 +1539,8 @@ touch : ACTIONS             a hand on the window, where no button or field is: w
 start : ACTIONS             when it opens
 ACTIONS are parted by ";" and done one after another; each may end in "if CONDITION", asked when its turn comes:
 NAME = EXPRESSION   say "Words, {name}" (a box, until a key)   after 1.5 ACTION   focus NAME (focus none leaves a field)   ring
+flip NAME = EXPRESSION      the same, but its letters turn over one by one until they are right, like the board of a station, in capitals;
+                            flipping() = how many are still turning
 restart (all as it was at first)   do NAME: yours, from a line  do NAME : ACTIONS  and so `do serve if x > 0` does many things on one if
 add LIST X   top LIST X (at its head)   drop LIST (the chosen line)   drop LIST 2   drop LIST last   clear NAME   put LIST, 3, X (its third line)
 put LIST, LINE, COLUMN, X   limit LIST 40 (the oldest go)   sort LIST   sort LIST 2 down (by column 2)   tick LIST 2   run COMMAND name=value (of the desk; needs `can desk`)
