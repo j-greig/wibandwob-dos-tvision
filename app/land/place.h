@@ -33,7 +33,7 @@ struct Moan { int line; std::string what; };    // line 0: about no line in part
 
 struct Heard { double at {0}, over {0}, loud {.6}; std::string what, tone, who; };       // a note (what: C-3, tone: bell) or, with who, spoken words
 
-struct Look { double live {0}; int looks {0}; double since {0}; bool held {false}; };      // somebody is here: their own clock, how often they have looked at who is shy, since when, and whether the story waits
+struct Look { double live {0}; int looks {0}; double since {0}; bool held {false}; int view {-1}; };      // somebody is here: view: the line said where they stand; their own clock, how often they have looked at who is shy, since when, and whether the story waits
 
 class Place {
 public:
@@ -45,6 +45,12 @@ public:
     bool shy(const std::string& name, double t) const;   // the story goes on only while nobody sees them
     std::vector<Heard> heard(double from, double to) const;             // what begins to sound between these seconds
     Heard answered(int looks) const;                    // what is said at this look; no who when nobody answers
+    struct Say { double at, over; std::string who, words; bool sung; int line; };
+    struct View { Say say; float around, up, within; };
+    int standing(float around, float up) const;         // the view= somebody looks from, by the bearing and height of their camera; -1 is none
+    int lineAt(int view, int visit) const;              // which line is said there on the first visit, the second, and round again
+    int viewsToFind() const;
+    const View& view(int i) const { return views[i]; }
     double meets(double from, double to) const;         // when, between these seconds, the story waits until somebody is seen; below 0 is never
     bool met(double at, const Frame& f) const;
     double takes(double t) const;                       // the last second up to t at which the camera is taken back from the hand; below 0 is never
@@ -76,7 +82,6 @@ private:
         bool thing {false};                                                                 // stands where it was put
         float fall {0}, over {0}, pop {0};                                                           // it comes down from so high, or is drawn from the ground up
     };
-    struct Say { double at, over; std::string who, words; bool sung; int line; };
     struct Fire { double from, to; V at; V colour; float reach; std::string on; int line; };
     struct Sign { V at; std::vector<uint32_t> words; int line; };
     struct Tread { V at, along, colour; float wide, deep; std::vector<uint32_t> word; double from, to; std::string by; };      // one word of a road, across it
@@ -113,6 +118,7 @@ private:
     std::vector<std::pair<double, bool>> drawn; // true: in lines on black, false: in faces of colour
     std::vector<Unseen> unseens, shies, meetings;
     std::vector<Say> answers;                   // what they say when they are looked at, one after the other
+    std::vector<View> views;                    // places to stand, and what is said there
     bool spot {false};
     std::vector<Heard> notes;
     std::vector<Round> rounds;

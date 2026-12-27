@@ -73,6 +73,22 @@ def main():
         R.check(s["camera"] != "film" and s["moans"], f"far off, it moans: {s['moans'][:1]}")
         d.do("land_camera", film=1)
         R.check(state()["camera"] == "film", "the film has its camera again")
+        print("\n[view] a place to stand")
+        d.do("land_new", text='grow flat 0 0 40 40 y=5|being wib 0 0|view wib "me" around=0|view wib "still me" around=0|view wib "up here" up=88|camera 20 14 -20 look=0,8,0|length 60')
+        d.do("land_show", play=1)
+        R.check(state()["views"] == [0, 2], "nothing is found by the film's own camera")
+        d.do("land_camera", turn=38)
+        for _ in range(40):
+            d.step(look=False)
+        s = state()
+        R.check(s["view"] == "me" and s["views"] == [1, 2] and abs(s["camera"]["turned"]) < 1, f"near a view they are drawn to it: {s['view']} {s['camera']}")
+        d.do("land_camera", turn=60)
+        for _ in range(10):
+            d.step(look=False)
+        d.do("land_camera", turn=-60)
+        for _ in range(15):
+            d.step(look=False)
+        R.check(state()["view"] == "still me" and state()["views"] == [1, 2], "the next time there is another line")
 
         print("\n[your own] a world in one command")
         d.do("land_new", text="grow flat 0 0 40 40 y=5|put tower 6 6|being wib 0 0|camera 0 10 -16 look=0,8,0|length 5")
