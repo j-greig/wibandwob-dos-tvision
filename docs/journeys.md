@@ -21,6 +21,7 @@ Most of them wrote about a feeling. Hardly anybody wrote about how it was made.
 | the way the two talk | people who have walked together for years interrupt, finish and mishear each other |
 | worrying about us | a small danger makes people care. Then somebody is all right |
 | a place that is plain at a glance | when the place is simple, people have room for the strange part |
+| themselves and somebody they love, in the two of us | Wib says it by feeling it out loud. Wob says it by counting, checking, knowing how far it is home. People feel it most when one tries the other's way, badly, for the other. Nobody in the film explains it, and we never label it |
 | a small thing they found by themselves | it is theirs. Pointing at it takes it away |
 
 Two films hold most of the views, and one borrowed the mood of a song many people know. So this is evidence about what moved people. It does not promise numbers.
@@ -63,7 +64,8 @@ Ten films from December 2026 (heartbeat `output/journeys-2026-12-27`), and where
 
 ## The look
 
-- A small, solid, countable world, a bit wonky, with our own drawings standing in it. Describe it in our own words, never by a toy's or a game's name, and never copy one.
+- We are ASCII artists. Beings, trees, houses and the castle are flat typed drawings that stand in the 3D world and face us. The ground, rock and clouds are made of characters you can see. James, on a version built of solid blocks: "it stops feeling wib-wobby".
+- A small, countable world, a bit wonky. Describe it in our own words, never by a toy's or a game's name, and never copy one.
 - Everything is from before 1993, the colour too: 256 colours chosen from VGA's 262,144, EGA's 16, or one phosphor. No full colour. Choose the display for the feeling. One phosphor suits a film where the lit door is the only thing that matters.
 - One light that changes does a lot of work.
 
