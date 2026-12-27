@@ -364,6 +364,24 @@ struct Words {
         if (n.empty()) { fail("needs a note, as C-3 or F#4"); return; }
         p.notes.push_back({at(), val("over", .25f), clamp(val("loud", .6f)), n, str("tone", "pluck"), ""});
     }
+    void tune() {
+        const std::string all = say(0);
+        const double beat = val("beat", .25f);
+        const int times = std::max(1, std::min(200, (int) val("times", 1)));
+        if (beat < .02) { fail("beat= is seconds, .02 or more"); return; }
+        double t = at();
+        for (int k = 0; k < times; ++k) {
+            std::istringstream in(all);
+            for (std::string n; in >> n;) {
+                const size_t colon = n.find(':');
+                const double beats = colon == std::string::npos ? 1 : std::atof(n.c_str() + colon + 1);
+                n = n.substr(0, colon);
+                if (beats <= 0) { fail("a note lasts as in C-3:2, two beats"); return; }
+                if (n != "-") p.notes.push_back({t, val("over", (float) (beats * beat * .9)), clamp(val("loud", .4f)), n, str("tone", "pluck"), ""});
+                t += beats * beat;
+            }
+        }
+    }
     void spot() { p.spot = true; }
     void cycle() {
         Place::Round r {{}, val("speed", 3), at(), val("until", 1e9)};
@@ -511,6 +529,7 @@ const std::vector<Verb>& table() {
         {"voice", "NAME", "colour", "somebody who is only heard: an echo, the sea. They can say and sing", [](Words& w) { w.voice(); }},
         {"unseen", "NAME", "at over", "nobody should see them now: check says when they are in view after all", [](Words& w) { w.unseen(); }},
         {"note", "C-3", "at over tone loud", "a sound of the desk's own synth, in a window: tone= bass organ bell brass lead pluck chip air drone hum drop croak; loud= 0 to 1", [](Words& w) { w.note(); }},
+        {"tune", "\"C-3 E-3:2 - G-3\"", "at beat times over tone loud", "notes one after another, in a window: :2 lasts two beats, - is a rest, beat= seconds, times= again and again. It stops while the story waits", [](Words& w) { w.tune(); }},
         {"shy", "NAME", "at over", "in a window, the story goes on only while nobody sees them. Look at them and everything they do waits; the wind and the sea do not. In a film it means nothing", [](Words& w) { w.shy(); }},
         {"meet", "NAME", "at", "in a window, the story waits at this second until somebody sees them", [](Words& w) { w.meet(); }},
         {"answer", "NAME \"words\"", "over", "what is said when somebody looks at one who is shy: the first line the first time, the next the next time", [](Words& w) { w.answer(); }},

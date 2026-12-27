@@ -1277,6 +1277,14 @@ note C-3 at=78 tone=drone over=7 loud=.4
 note C-5 at=78.5 tone=bell over=3 loud=.3
 note G-4 at=80 tone=bell over=3 loud=.25
 note C-4 at=82 tone=bell over=4 loud=.25
+
+# what they work to. It stops when you look.
+tune "C-2:2 G-2:2 C-2:2 G-2:2 A-1:2 E-2:2 A-1:2 E-2:2 F-1:2 C-2:2 F-1:2 C-2:2 G-1:2 D-2:2 G-1:2 B-1:2" at=10.6 beat=.3 times=4 tone=bass loud=.28
+tune "- E-3 G-3 E-3 - E-3 G-3 C-4 - C-3 E-3 C-3 - C-3 E-3 A-3 - A-2 C-3 A-2 - A-2 C-3 F-3 - B-2 D-3 B-2 - B-2 D-3 G-3" at=10.6 beat=.3 times=4 tone=pluck loud=.2
+tune "E-4:3 D-4 C-4:2 G-3:2 A-3:3 B-3 C-4:4 A-3:3 C-4 F-4:2 E-4:2 D-4:8" at=20.2 beat=.3 times=3 tone=chip loud=.07
+# and what is played on a bench
+tune "C-2:8 A-1:8 F-1:8 G-1:8 C-2:8" at=66 beat=.6 tone=bass loud=.3
+tune "- G-2 E-3 C-3 - G-2 E-3 C-3 - E-2 C-3 A-2 - E-2 C-3 A-2 - C-2 A-2 F-2 - C-2 A-2 F-2 - D-2 B-2 G-2 - D-2 B-2 G-2 C-3:6" at=66 beat=.6 tone=pluck loud=.2
 length 90
 
 answer wib "hey!"

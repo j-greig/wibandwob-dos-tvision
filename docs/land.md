@@ -65,7 +65,8 @@ A world in a window can know whether anybody is looking. The arrows turn the hea
 - `meet wib at=55`: the story waits there until Wib is on the screen.
 - `spot`: the arrows turn a head that stays where it is. Without it the camera goes round what is in the middle.
 - `camera ... take=1`: leads whoever holds the camera there, once, and then lets go.
-- `note C-3 at=2 over=1 tone=bell loud=.4`: a note on the desk's own instrument, in a window. `land.py film` does not play it.
+- `note C-3 at=2 over=1 tone=bell loud=.4`: a note on the desk's own instrument, in a window. `land.py film` does not play it; a film of the desk does (docs/film-kit.md).
+- `tune "C-3 E-3:2 - G-3" at=10 beat=.3 times=8 tone=pluck`: notes one after another. While somebody looks at one who is shy the tune stops too, so they hear that they are looking.
 - `land_state` says `waits` (somebody is looking) and `looks` (how often they have).
 - A thing put at 0 stands on the block from 0 to 1, so its middle is .5: `camera .5 13 15 look=.5,15,-20` has it in the middle.
 
