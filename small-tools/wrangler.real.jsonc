@@ -12,6 +12,8 @@
     "THINK": "",
     "MODEL": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
     "CALLS_PER_DAY": "2000",
+    "PRICES": "27273,545,109091",
+    "NEURONS_PER_DAY": "90000",
     "CALLS_PER_VISITOR": "2000"
   }
 }

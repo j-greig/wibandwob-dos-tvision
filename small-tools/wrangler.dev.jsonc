@@ -10,6 +10,8 @@
     "OUR_ORIGINS": "http://localhost:8787,http://127.0.0.1:8787",
     "MODEL": "stand-in",
     "CALLS_PER_DAY": "5000",
+    "PRICES": "27273,545,109091",
+    "NEURONS_PER_DAY": "900000000",
     "CALLS_PER_VISITOR": "5000"
   }
 }

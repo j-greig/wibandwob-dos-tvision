@@ -28,6 +28,7 @@ export class Desk {
       this.frame.addEventListener("ready", resolve, { once: true });
       this.frame.addEventListener("error", (e) => reject(new Error(e.detail?.message || "The desk did not start.")), { once: true });
     });
+    this.frame.setAttribute("press", "");     // a tool answers the first click
     this.frame.setAttribute("keep", "");      // it runs while the visitor is reading the chat below or above it
     this.place.append(this.frame);
     await ready;

@@ -16,8 +16,10 @@
     "OUR_ORIGINS": "https://smalltools.wibandwob.com,https://walkers.wibandwob.com",
     "THINK": "",
     "MODEL": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
-    "CALLS_PER_DAY": "1000",
-    "CALLS_PER_VISITOR": "150"
+    "CALLS_PER_DAY": "3000",
+    "PRICES": "27273,545,109091",
+    "NEURONS_PER_DAY": "90000",
+    "CALLS_PER_VISITOR": "200"
   },
   "observability": { "enabled": true }
 }

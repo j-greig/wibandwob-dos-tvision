@@ -71,6 +71,23 @@ test("both sites", { timeout: 110000 }, async (t) => {
     assert.equal((await read(other, "name")).name, "Walk sign-up");
   });
 
+  const first = t.test("the first click and the first tap on a tool press its button", async () => {
+    for (const phone of [false, true]) {
+      const context = await b.newContext(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1300, height: 950 } });
+      const page = await context.newPage();
+      await page.goto(TOOLS);
+      await said(page, "is open");
+      const at = await page.evaluate(async () => {
+        const { desk } = (await import("/js/page.js")).App.page;
+        const [w, box] = [await desk.ask("describe", { id: desk.open }), desk.frame.getBoundingClientRect()];
+        return { x: box.x + (w.x + 25.5) * box.width / desk.cols, y: box.y + (w.y + 10.5) * box.height / desk.rows };      // on "Give a number"
+      });
+      await (phone ? page.touchscreen.tap(at.x, at.y) : page.mouse.click(at.x, at.y));
+      await page.waitForFunction(() => /Last number given: 1/.test(document.getElementById("words").textContent), null, { timeout: 8000 });
+      await context.close();
+    }
+  });
+
   const slips = t.test("a small model's usual slips: colons in labels, slow timers, blank lines, a fault with no reason", async () => {
     const page = await b.newPage({ viewport: { width: 1300, height: 900 } });
     await page.goto(TOOLS);
@@ -95,5 +112,5 @@ test("both sites", { timeout: 110000 }, async (t) => {
     assert.ok((got.typed[1].words || got.typed[1].newWords).some((w) => /Ann/.test(w)), JSON.stringify(got.typed));
   });
 
-  await Promise.all([ready, made, kept, handed, slips]);
+  await Promise.all([ready, made, kept, handed, first, slips]);
 });

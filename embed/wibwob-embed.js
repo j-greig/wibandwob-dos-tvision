@@ -70,6 +70,10 @@
       else if (d.wwdos === 'mute') { if (M && M.wwdosSound) M.wwdosSound(d.on ? '!mute' : '!unmute'); }
       else if (d.wwdos === 'soft') { if (c) c.style.setProperty('image-rendering', d.on ? 'auto' : 'pixelated', 'important'); }
       else if (d.wwdos === 'unlock') ['pointerdown', 'pointerup'].forEach(t => dispatchEvent(new PointerEvent(t)));
+      else if (d.wwdos === 'press') {           // the click that entered the desk, where it fell
+        const b = c && c.getBoundingClientRect();
+        if (b) ['mousedown', 'mouseup'].forEach((t, i) => setTimeout(() => c.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, clientX: b.x + d.x * b.width, clientY: b.y + d.y * b.height })), i * 40));
+      }
       else if (d.wwdos === 'bye') { try { c.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext(); } catch (x) {} }
       else if (!window.wwdosStage) {             // the browser desktop has a screen but no stage
         const T = window.wwdosTerm, rows = [];
@@ -108,7 +112,12 @@
       this._style = root.querySelector('style'); this._box = root.querySelector('div');
       this._btn = root.querySelector('button'); this._hint = root.querySelector('span');
       // Enter or Space (detail 0) does not enter a page without the hook: its Esc never comes out, and Tab would be caught.
-      this._btn.addEventListener('click', e => { this._byKey = !e.detail; this.play(); this.enter(); });
+      this._btn.addEventListener('click', e => { this._byKey = !e.detail; this.play(); this.enter();
+        if (this.hasAttribute('press') && this.entered && e.detail) {
+          const b = this._frame.getBoundingClientRect();
+          this._send({ wwdos: 'press', x: (e.clientX - b.x) / b.width, y: (e.clientY - b.y) / b.height });
+        }
+      });
       root.querySelector('slot').addEventListener('slotchange', () => { this._poster(); this._layout(); this._show(); });
       this.boot = null;        // the browser desktop only: {empty, files: {path: text}, commands: [[name, {key: value}], ...]} at its start
       this.scene = null;       // a whole window.wwdosScene ({files, scene, sounds, ...}) in place of a stage text

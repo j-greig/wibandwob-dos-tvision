@@ -222,6 +222,29 @@ centre {says}
 button Start again : right = 0; asked = 0; says = "Type the answer, then Check"`,
   },
   {
+    kind: "order", text: `app Who goes when
+about Puts the names you type in a fair random order
+colours white on blue
+size 40
+let who = ""
+list names
+list order
+let next = ""
+let mixing = 0
+head WHO GOES WHEN
+field who Name
+button Add : say "{who} is there already" if who != "" and item(names, find(names, who)) == who; do put if who != "" and item(names, find(names, who)) != who
+do put : add names who; who = ""
+button Mix : clear order; mixing = count(names) > 0
+button Start again : clear names; clear order; mixing = 0
+every 0.1 if mixing : next = item(names, random(1, count(names))); add order next if item(order, find(order, next)) != next; mixing = count(order) < count(names)
+gap
+show names 4
+text IN THIS ORDER
+show order 6
+foot {if(mixing, "Mixing...", plural(count(names), "name"))}`,
+  },
+  {
     kind: "surprise", text: `app Musical chairs
 about Stops the music at a moment nobody can guess
 colours white on magenta
@@ -253,7 +276,7 @@ let who = ""
 let phone = ""
 list going
 calc free = 8 - count(going)
-head {plural(free, "SEAT")} LEFT
+head SEATS LEFT: {free}
 field who Name
 field phone Phone
 button Join : say "The trip is full" if free == 0 and who != ""; do join if free > 0 and who != ""

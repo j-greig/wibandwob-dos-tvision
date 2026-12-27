@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { pack } from "../site/js/pack.js";
+import { neurons, counted } from "../worker/cost.js";
 import { linkTo, fromLink } from "../site/js/link.js";
 
 const AT = "http://localhost:8787";
@@ -41,4 +42,12 @@ test("pack names the line to mend", async () => {
 test("pack says how to mend a slip", async () => {
   const no = await pack({ text: 'app A\nlet a = 0\nlet b = 0\ntext {if(a & b, "y", "n")}\nbutton B : a = 1', wish: "" }, AT);
   assert.match(no.reason, /^Line 4: .*write and/);
+});
+
+test("a call is priced by its tokens, and a stream tells its count without being changed", async () => {
+  assert.equal(neurons({ prompt_tokens: 1_000_000, completion_tokens: 0, prompt_tokens_details: { cached_tokens: 500_000 } }, "27273,545,109091"), 13909);
+  const words = 'data: {"choices":[]}\n\ndata: {"choices":[],"usage":{"prompt_tokens":7,"completion_tokens":2}}\n\ndata: [DONE]\n\n';
+  let told;
+  assert.equal(await new Response(counted(new Response(words).body, (u) => { told = u; })).text(), words);
+  assert.equal(told.prompt_tokens, 7);
 });
