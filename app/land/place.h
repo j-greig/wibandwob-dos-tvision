@@ -87,7 +87,7 @@ private:
     struct Round { std::vector<V> colours; float speed; double from, to; };                 // colours that change places
     struct Bow { double from, to; float over, wide; int line; };                            // a rainbow
     struct Eyes { V at; int line; };
-    struct Thread { std::vector<uint32_t> words; std::vector<V> through; V colour; float apart; double at, over; };     // words in one line through the world
+    struct Thread { std::vector<uint32_t> words; std::vector<V> through; V colour; float apart; double at, over; float tall {0}; bool fly {false}; };     // words in one line through the world
 
     std::vector<std::string> given;
     Stuffs stuffs;

@@ -71,6 +71,17 @@ for word, given in tries.items():
         b = land.World(FLAT + "seed 6\ngrow island 0 0 9 y=16 high=3")
     ok(f"{word}: changes the picture", not a.moans and not same(a.frame(t), b.frame(t)), a.moans)
 
+# what a word can be given besides
+for name, text, base, t in (("big letters that fly", 'thread "hello" 9 14 0 -9 14 0 over=4 fly=1 tall=3', 'thread "hello" 9 14 0 -9 14 0 over=4 fly=1', 2), ("a hole", "fill brick 0 10 0 5 5 5\nfill air 0 10 0 3 9 9", "fill brick 0 10 0 5 5 5", 0),
+                            ("a flat material", "stuff brick b #AA0000 #AA0000 _ _ flat grain=0\nfill brick 0 10 0 5 5 5\nhour 22", "stuff brick b #AA0000 #AA0000 _ _ grain=0\nfill brick 0 10 0 5 5 5\nhour 22", 0),
+                            ("sides of another colour", "stuff brick b #AA0000 #AA0000 _ _ east=#FFFF55\nfill brick 0 10 0 5 5 5\ncamera 20 14 -20 cut=1", "stuff brick b #AA0000 #AA0000 _ _\nfill brick 0 10 0 5 5 5\ncamera 20 14 -20 cut=1", 0)):
+    a, b = land.World(FLAT + text), land.World(FLAT + base)
+    ok(f"{name}: changes the picture", not a.moans and not b.moans and not same(a.frame(t), b.frame(t)), a.moans + b.moans)
+w = land.World(FLAT + 'thread "hi" 9 14 0 -9 14 0 over=2 fly=1 tall=3')
+ok("words that have flown are gone", same(w.frame(3), land.World(FLAT).frame(3)))
+far = "fill brick 0 10 0 30 30 5\ncamera 0 20 -500 look=0,20,0 lens=5 cut=1\n"
+ok("with fog beyond it, a far wall is seen", not same(land.World(FLAT + far + "fog 4000").frame(0), land.World(FLAT + far.split("\n", 1)[1] + "fog 4000").frame(0)))
+
 # what is wrong is said, with the word that was meant
 for text, says in (("grwo hill 0 0 4", "did you mean"), ("put hose 0 0", "did you mean house"), ("being wib 0 0 att=3", "did you mean at"), ("walk wib 3 3", "nobody called wib"),
                    ("block grss 0 0 0", "did you mean grass"), ("camera 0 1", "needs"), ("mode egg", "did you mean ega"), ("hour noon", "should be a number")):

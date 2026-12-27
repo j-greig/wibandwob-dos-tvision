@@ -101,6 +101,7 @@ A world in a window can know whether anybody is looking. The arrows turn the hea
 - `drawn faces at=20` changes back to colour on the way.
 - Smooth ground (`rough=0`) gives few, long lines. Rough ground gives many short ones.
 - `thread "a whole sentence" X Y Z X Y Z X Y Z at=1 over=18` runs words through the world in one line, behind trees and round the hill. It works in both looks. Try `app/land/worlds/thread.land`.
+- `thread ... tall=5 fly=1` is big letters, that many blocks high, which travel the path together, the first letter ahead. They read in order when they fly to the left of the picture. Dark letters get a light edge and light ones a dark edge.
 
 ## Good to know
 
@@ -126,6 +127,8 @@ A world in a window can know whether anybody is looking. The arrows turn the hea
 
 - A piece is typed: letters are materials, one drawing for each level. Copy one in `app/land/pieces/`.
 - A material is one line: `stuff mud m #6A4A30 #58402A .:__ :___`. It can be in the world file, so each place has its own marks.
+- `flat` after a material keeps its colour the same in any light, and `east=#FFFF55` gives the faces that look east and west another colour. Together they make a solid that reads as one flat drawing from the south and as another from the west.
+- A camera very far away with `lens=5` sees with almost no perspective. Set `fog` beyond the distance, or nothing further than 320 blocks is drawn.
 - A drawing is a card with sizes, small first: `app/land/cards/things.card` (things), `ours.card` (the family). `foot=` colours a trunk, `flag` flies its Ws, `glow` lights its o's at dusk.
 - After changing pieces, cards, letters or `stuff.txt`: `python3 app/land/embed.py`.
 

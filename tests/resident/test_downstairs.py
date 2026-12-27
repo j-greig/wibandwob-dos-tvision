@@ -56,6 +56,18 @@ def main():
         d.do("downstairs", walk=0)
         d.do("downstairs_put", x=80, y=14, face=180)
         run(0.2)
+        grey = d.step()[2]
+        d.do("downstairs_paint", id=left, colour="red")
+        run(0.2)
+        red = d.step()[2]
+        R.check((red == 4).sum() + (red == 12).sum() > (grey == 4).sum() + (grey == 12).sum() + 20, "a building painted red is red")
+        d.do("downstairs_put", x=80, y=14, face=180, wob_x=84.5, wob_y=14)
+        try:
+            d.do("downstairs_put", wob_x=35, wob_y=14)
+            refused = False
+        except RuntimeError:
+            refused = True
+        R.check(refused, "Wob is put on the street and never in a building")
         a = state()["sees"]
         d.do("close_window", id=left)
         run(0.3)

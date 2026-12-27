@@ -272,6 +272,22 @@ std::vector<std::pair<V, uint32_t>> Place::letters(const Thread& s, double t) co
         const V a = i ? p[i - 1] : p[0] * 2 - p[1], b = p[i], c = p[i + 1], e = i + 2 < n ? p[i + 2] : c * 2 - b;
         return (b * 2 + (c - a) * u + (a * 2 - b * 5 + c * 4 - e) * (u * u) + (b * 3 - a - c * 3 + e) * (u * u * u)) * .5f + V {.5f, .5f, .5f};
     };
+    if (s.fly) {                                                            // the whole of it is on its way, the first letter ahead
+        const float u = (float) ((t - s.at) / std::max(.01, s.over));
+        if (u >= 1) return all;
+        std::vector<std::pair<float, V>> road {{0.f, along(0, 0)}};
+        for (size_t i = 0; i + 1 < n; ++i) for (int k = 1; k <= 24; ++k) { const V to = along(i, k / 24.f); road.push_back({road.back().first + size(to - road.back().second), to}); }
+        const float far = road.back().first, head = clamp(u) * (far + s.words.size() * s.apart);
+        for (size_t k = 0; k < s.words.size(); ++k) {
+            const float at = head - k * s.apart;
+            if (at < 0 || at > far || s.words[k] == ' ') continue;
+            size_t i = 1;
+            while (i + 1 < road.size() && road[i].first < at) ++i;
+            const V sway {0, .25f * s.tall * std::sin(at * .35f + k * .5f), 0};
+            all.push_back({mix(road[i - 1].second, road[i].second, (at - road[i - 1].first) / std::max(1e-3f, road[i].first - road[i - 1].first)) + sway, s.words[k]});
+        }
+        return all;
+    }
     float owed = 0;
     V was = along(0, 0);
     for (size_t i = 0; i + 1 < n; ++i) {
@@ -364,7 +380,8 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
     auto ground = [&](const Hit& k, V at) {
         const Stuff& s = stuffs.all[k.stuff];
         const V sign = kOut[k.face] * ((k.face == 1 && at.x < k.x + .5f + (k.body >= 0 ? solid.loose[k.body].at.x : 0)) || (k.face == 3 && at.z < k.z + .5f + (k.body >= 0 ? solid.loose[k.body].at.z : 0)) ? -1.f : 1.f);
-        V c = k.face == 2 ? s.top : s.side;
+        V c = k.face == 2 ? s.top : k.face == 1 ? s.east : s.side;
+        if (s.flat) return c;
         if (s.lip && k.face != 2 && k.on.y > .68f) c = s.top * .9f;
         const float rough = s.grain * clamp(1.3f - k.far / 45);          // far off, a hill is one thing and not a thousand
         c = c * (1 + rough * (k.face == 2 ? .04f * chance(k.x, k.z, k.y) - .02f : .16f * chance(k.face == 1 ? k.z : k.x, k.y / 3, k.face) - .10f));     // a side is planks of earth, a top is one meadow
@@ -385,10 +402,11 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
     plainAir.stars = 0;
     float bow = 0, bowWide = 7;
     for (auto& b : bows) if (t >= b.from && t < b.to) { bow = .85f * clamp((float) ((t - b.from) / b.over)) * clamp((float) ((b.to - t) / b.over)); bowWide = b.wide; }
+    const float reach = far > 1e4f ? 320.f : far;                               // how far a look goes: the fog's end, or 320
     auto bare = [&](V from, V way) {
         Spot s;
         V lies;                                 // where on the flat ground it is
-        s.hit = bend.flat() ? cast(solid, from, way, std::min(far, 320.f)) : bend.cast(solid, from, way, std::min(far, 320.f), lies);
+        s.hit = bend.flat() ? cast(solid, from, way, reach) : bend.cast(solid, from, way, reach, lies);
         if (plain && way.y < -1e-5f) {
             const float at = (plain - from.y) / way.y;
             if (at > 0 && at < s.hit.far) {
@@ -717,7 +735,22 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
     }
     for (auto& s : threads) if (t >= s.at) for (auto& l : letters(s, t)) {
         float x, y, z;
-        if (place(l.first, x, y, z)) stamp((int) std::floor(x), (int) std::floor(y), z - .3f, l.second, mix(s.colour, black, .45f * clamp(z / 90)), lines ? &black : nullptr);
+        if (!place(l.first, x, y, z)) continue;
+        const int big = (int) (s.tall * eye.fy / z / 2.5f + .3f);           // half rows to a dot of the letter
+        if (big > 0 && big < 24 && l.second < 128) {
+            const Grid g = Pieces::word(std::string(1, (char) l.second), 1, 1);
+            const int left = (int) std::floor(x) - g.W * big / 2, top = (int) std::floor(y) - 5 * big / 4, off = std::max(1, big / 2);
+            const V ink = mix(s.colour, black, .25f * clamp(z / 200));
+            const V dark = ink.x + ink.y + ink.z < .9f ? V{.93f, .93f, .93f} : ink * .25f;                 // dark letters have a light edge instead
+            auto dot = [&](int c, int r) { return c >= 0 && r >= 0 && r < 5 * big && c < g.W * big && g.get(c / big - g.W / 2, 4 - r / big, 0); };
+            auto kind = [&](int c, int r) { return dot(c, r) ? 1 : dot(c - off, r - off) ? 2 : 0; };             // 2 is its shadow, so it reads on any sky
+            for (int r = 0; r <= 5 * big / 2 + off; ++r) for (int c = 0; c < g.W * big + off; ++c) {
+                const int u = kind(c, 2 * r), v = kind(c, 2 * r + 1);
+                const V &cu = u == 1 ? ink : dark, &cv = v == 1 ? ink : dark;
+                if (u && v) stamp(left + c, top + r, z - .3f, u == v ? ' ' : 0x2580, cu, &cv);
+                else if (u || v) stamp(left + c, top + r, z - .3f, u ? 0x2580 : 0x2584, u ? cu : cv, nullptr);
+            }
+        } else stamp((int) std::floor(x), (int) std::floor(y), z - .3f, l.second, mix(s.colour, black, .45f * clamp(z / 90)), lines ? &black : nullptr);
     }
     for (auto& e : eyes) {
         float x, y, z, near1 = 1e9f;

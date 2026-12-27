@@ -10,9 +10,9 @@ namespace land {
 struct Stuff {
     std::string name;
     char letter {0};
-    V top, side;
+    V top, side, east;                          // east: the faces that look east and west; as side when nothing is said
     std::vector<uint32_t> marks, sideMarks;     // characters scattered over a face; 0 is none
-    bool lip {false}, glow {false}, leaf {false};
+    bool lip {false}, glow {false}, leaf {false}, flat {false};      // flat: its own colour in any light, so one side of it looks like a drawing
     float grain {1};                            // how much one block differs from the next
 };
 

@@ -523,9 +523,9 @@ struct Words {
     }
     void birds() { p.flocks.push_back({{need(0, "X"), need(1, "Y"), need(2, "Z")}, (int) val("many", 5), val("wide", 8), p.number()}); }
     void thread() {
-        Place::Thread s {glyphs(say(0)), {}, colour(str("colour", "#FF5555")), std::max(.05f, val("apart", .45f)), at(), over(4)};
+        Place::Thread s {glyphs(say(0)), {}, colour(str("colour", "#FF5555")), std::max(.05f, val("apart", has("tall") ? val("tall", 1) * .85f : .45f)), at(), over(4), val("tall", 0), val("fly", 0) > 0};
         if (s.words.empty() || plain.size() < 7 || (plain.size() - 1) % 3) { fail("needs \"words\" and two places or more, X Y Z each"); return; }
-        s.words.push_back(' ');
+        if (!s.fly) s.words.push_back(' ');
         for (size_t i = 1; i < plain.size(); i += 3) s.through.push_back({num(i, 0), num(i + 1, 0), num(i + 2, 0)});
         p.threads.push_back(s);
     }
@@ -567,7 +567,7 @@ const std::vector<Verb>& table() {
         {"length", "SECONDS", "", "how long the film is; the last thing that happens, and 2 s, when left out", [](Words& w) { w.length(); }},
         {"size", "WIDE HIGH DEEP", "", "how many blocks the world may take: 128 56 128 when left out", [](Words& w) { w.size(); }},
         {"seed", "N", "", "another number is another world", [](Words& w) { w.seed(); }},
-        {"stuff", "NAME LETTER #TOP #SIDE MARKS SIDEMARKS lip|glow|leaf grain=N", "", "a new material, or an old one changed. Marks are typed on the face, _ is a blank one. grain= how much one block differs from the next: 1, or 0 for a calm wall", [](Words& w) { w.stuffLine(); }},
+        {"stuff", "NAME LETTER #TOP #SIDE MARKS SIDEMARKS lip|glow|leaf|flat grain=N east=#COLOUR", "", "a new material, or an old one changed. Marks are typed on the face, _ is a blank one. grain= how much one block differs from the next: 1, or 0 for a calm wall. flat: the same colour in any light, so one side of it looks like a drawing. east=: another colour for the faces that look east and west", [](Words& w) { w.stuffLine(); }},
 
         {"hour", "H", "at over west", "the hour of the day. Sunrise 6, sunset 20; two of these make the sun move", [](Words& w) { w.hour(); }},
         {"sky", "", "clouds stars west tint bands", "west= the bearing where the sun sets: 0 north, 90 east. clouds= 0 to .5", [](Words& w) { w.sky(); }},
@@ -601,7 +601,7 @@ const std::vector<Verb>& table() {
         {"move", "NAME X Y Z", "at over", "takes a raft there", [](Words& w) { w.move(); }},
         {"lamp", "X Y Z", "on colour reach at until", "a light. on=wib is carried. Pieces with lit blocks are lamps already: they come on at dusk one by one", [](Words& w) { w.lamp(); }},
         {"birds", "X Y Z", "many wide", "a flock going round", [](Words& w) { w.birds(); }},
-        {"thread", "\"WORDS\" X Y Z X Y Z ...", "at over apart colour", "words in one line through all these places, let out over so many seconds, said again until the end is reached. Things in front hide it. apart= how many blocks from letter to letter", [](Words& w) { w.thread(); }},
+        {"thread", "\"WORDS\" X Y Z X Y Z ...", "at over apart colour tall fly", "words in one line through all these places, let out over so many seconds, said again until the end is reached. Things in front hide it. apart= how many blocks from letter to letter. tall= big letters, that many blocks high. fly=1: said once, and the words travel the whole way together, the first letter ahead", [](Words& w) { w.thread(); }},
         {"eyes", "X Y Z", "", "eyes on a block, shut until somebody comes by", [](Words& w) { w.eyes(); }},
 
         {"being", "NAME X Z", "as y up at until sit pop", "somebody: wib, wob, scramble or the tower. The size follows the camera, from a dot to the whole figure", [](Words& w) { w.being(); }},
