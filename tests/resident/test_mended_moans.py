@@ -683,6 +683,16 @@ def studios():
             d.do("close_all")
         d.do("guestbook_sign", name="moth", text="nice lamp")
         R.check("26-12-2026 12:0" in str(d.do("get_guestbook")), "the guestbook keeps the desk's time")
+        d.do("open_text_editor", x=2, y=2, w=30, h=10)
+        for wait in (0, .1):                              # between two commands of one frame the desk may or may not look round
+            d.do("mosh_tempo", bpm=128)
+            d.do("mosh_on", way="tear")
+            time.sleep(wait)
+            d.do("mosh_tempo", bpm=0)
+            d.step(look=False)
+            R.check(d.do("mosh_status")["step"] == 1, f"a mosh told tempo 0 in its first frame has taken one step, every time ({wait} s between)")
+            d.do("mosh_off")
+        d.do("close_all")
         room = d.do("open_room_chat", x=2, y=2, w=50, h=20)["id"]
         d.do("room_presence", participants='["moth","wib"]')
         d.do("room_chat_receive", sender="moth", text="hello")
