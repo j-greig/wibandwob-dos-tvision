@@ -1,0 +1,110 @@
+// A place: everything in a world and when it happens, written as lines (words.cpp), and its picture at any time (picture.cpp).
+// frame(t) depends on nothing but the lines and t, so a film can be drawn in any order and on several machines.
+#pragma once
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "camera.h"
+#include "cards.h"
+#include "grid.h"
+#include "keys.h"
+#include "light.h"
+#include "paint.h"
+#include "pieces.h"
+#include "ray.h"
+#include "stuff.h"
+
+namespace land {
+
+struct Seen {                                   // somebody in the picture
+    std::string name, saying;
+    float x, y;                                 // the middle of the face, in cells
+    int face;                                   // how wide the face is, in cells
+    float hidden;                               // how much of the face something stands in front of, 0 to 1
+    bool out;                                   // the face is not in the picture
+};
+struct Frame { int w {0}, h {0}; std::vector<Cell> cells; std::vector<Seen> seen; std::vector<uint16_t> owners; };
+
+struct Moan { int line; std::string what; };    // line 0: about no line in particular
+
+class Place {
+public:
+    Place();
+    std::string line(const std::string& text);          // one line of the language; "" or what is wrong with it
+    void load(const std::string& text);                 // every line; what is wrong goes to moans
+    Frame frame(double t, int w = 80, int h = 50);
+    std::vector<Moan> check(int w = 80, int h = 50);    // look through the whole film for what a viewer would miss
+    double length() const;
+    std::string lines() const;                          // who says what and when: start, seconds, who, say or sing, words
+    static std::string language();                      // the page of words, made from the same table that reads them
+    static const std::vector<std::string>& verbs();
+    std::vector<Moan> moans;
+
+private:
+    friend struct Words;
+    struct Change { double at; size_t index; uint8_t stuff; uint16_t owner; };
+    struct Fall { double at, over; Grid piece; V to; float from; int who; };                // a piece on its way down
+    struct Raft { std::string name; Grid piece; Keys<V> at; float bob; int who; float deck(float dx, float dz) const; };
+    struct Step { double at, over; V to; int kind; std::string on; };                       // kind: 0 walk there, 1 be there, 2 ride
+    struct Being {
+        std::string name; const Card* card; int line; double from {0}, gone {1e9};
+        std::vector<Step> steps;
+        std::vector<std::pair<double, bool>> sits;
+        float lift {0};
+    };
+    struct Say { double at, over; std::string who, words; bool sung; int line; };
+    struct Fire { double from, to; V at; V colour; float reach; std::string on; int line; };
+    struct Sign { V at; std::vector<uint32_t> words; int line; };
+    struct Weather { char kind; double from, to; float many; };
+    struct Flock { V at; int many; float wide; int line; };
+    struct Eyes { V at; int line; };
+
+    std::vector<std::string> given;
+    Stuffs stuffs;
+    Pieces pieces;
+    Cards cards;
+    Grid base;                                  // the ground before anything happens
+    std::vector<int16_t> floor;                 // where one stands, for each column of the grid
+    std::vector<Change> changes;
+    bool sorted {true};
+    std::vector<Fall> falls;
+    std::vector<Raft> rafts;
+    std::vector<Being> beings;
+    std::vector<Say> says;
+    std::vector<Fire> fires;
+    std::vector<Sign> signs;
+    std::vector<Weather> weathers;
+    std::vector<Flock> flocks;
+    std::vector<Eyes> eyes;
+    std::vector<Shot> shots;
+    Air air;
+    Keys<float> hour {16.f}, sea {-1000.f}, fog {1e5f}, reach {1e5f};
+    V seaColour {.13f, .33f, .60f};
+    float arriveX {0}, arriveZ {0};
+    int seed {1}, captions {1};
+    double told {0};
+    std::string modeName {"ega"};
+    std::unique_ptr<Painter> painter;
+
+    Grid now;                                   // the ground at `nowAt`
+    double nowAt {-1};
+    size_t done {0};
+    void groundAt(double t);
+
+    int number() const { return (int) given.size(); }
+    size_t column(int x, int z) const { return (size_t) (z + base.D / 2) * base.W + (x + base.W / 2); }
+    int floorAt(float x, float z) const;
+    void put(int x, int y, int z, int stuff, double at = 0);        // a block, now or later; 0 takes it away
+    void lay(int x, int z, int height) { if (base.inside(x, 0, z)) floor[column(x, z)] = (int16_t) height; }
+    const Being* who(const std::string& name) const;
+    V stand(const Being& b, double t, bool& walking, bool& sitting) const;
+    V faceOf(const std::string& name, double t) const;
+    const Say* saying(const std::string& name, double t) const;
+    Solid solidAt(double t) const;
+};
+
+std::string near(const std::string& word, const std::vector<std::string>& known);   // ", did you mean ...?" or ""
+
+}  // namespace land
