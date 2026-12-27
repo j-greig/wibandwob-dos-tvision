@@ -16,6 +16,7 @@
 
 - `--how "what to type now"` goes with `--mended`; `python3 tools/moans.py --news` lists what was mended and how, so whoever moaned can try the same line again.
 - No desk at hand: `python3 tools/moans.py --say "what I did, what I expected, what I got" --about COMMAND`.
+- To tell the makers too, add `--send private` (or `public`): `docs/moan-box.md`. Nothing leaves the machine without it.
 - Making things to find moans: `docs/stretch.md`.
 
 ## For somebody who writes a command
