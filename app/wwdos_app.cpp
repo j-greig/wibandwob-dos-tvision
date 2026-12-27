@@ -739,7 +739,15 @@ std::string TWwdosApp::takeScreenshot(bool showDialog)
     return saved;
 }
 
-std::string api_sprite_command(const std::string& name, const std::map<std::string, std::string>& kv) { return sprites::command(name, kv); }
+extern std::string api_preview_figlet(const std::string& text, const std::string& font, int width);
+std::string api_sprite_command(const std::string& name, const std::map<std::string, std::string>& kv) {
+    auto font = kv.find("font"), text = kv.find("text");
+    if (font == kv.end() || text == kv.end()) return sprites::command(name, kv);
+    auto big = kv;                                            // font=: the words in big letters
+    big["text"] = api_preview_figlet(text->second, font->second, 1000);
+    if (big["text"].rfind("err ", 0) == 0) return big["text"];
+    return sprites::command(name, big);
+}
 
 // --- What a desk feature needs from the app (desk_feature.h) ---
 namespace ww {

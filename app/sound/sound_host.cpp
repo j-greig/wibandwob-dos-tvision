@@ -605,10 +605,10 @@ std::string command(const std::string& name, const KV& kv) {
         // of= (not source=, which names the caller's standing)
         const std::string src = kvGet(kv, "of", "all");
         if (src != "all" && src != "synth" && src != "tr808" && src != "voice" && src != "rain") return "err of is all|synth|tr808|voice|rain";
-        if (truthy(kvGet(kv, "last"))) return ears().newest(clockMs(), src == "all" ? "" : src, kvGet(kv, "window"), kvGet(kv, "who"));
+        if (truthy(kvGet(kv, "last"))) return ears().newest(clockMs(), src == "all" ? "" : src, kvGet(kv, "window"), kvGet(kv, "who"), kvGet(kv, "but"));
         const double secs = kvHas(kv, "seconds") ? std::atof(kvGet(kv, "seconds").c_str()) : 4.0;
         std::string rep = ears().report(clockMs(), secs, src == "all" ? "" : src, toInt(kvGet(kv, "row_ms"), 125),
-                                        kvGet(kv, "window"));
+                                        kvGet(kv, "window"), kvGet(kv, "but"));
         // A tracker's window: the rows as the tracker prints them, on its own row grid.
         if (kvHas(kv, "window") && g_host.find)
             if (auto* tw = dynamic_cast<TTrackerWindow*>(g_host.find(kvGet(kv, "window")))) {

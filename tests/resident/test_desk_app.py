@@ -56,9 +56,16 @@ def language(d):
     for body, words in (("", "nothing in the window"), ("fly me", "line 2: an app has no \"fly\""), ("text {nobody}", "nothing is called nobody"), ("text {1 +}", "missing at the end"),
                         ("text {(1}", "bracket is not closed"), ("text hi\nbutton Go : nobody = 1", "line 3: nothing is called nobody"), ("button Go", "what it does"),
                         ("let x = 1\nlet x = 2\ntext hi", "there already"), ("show nobody", "no list nobody"), ("art\n  o", "says end"), ("text {fly(1)}", "no fly()"),
-                        ("text " + "{" + "(" * 60 + "1" + ")" * 60 + "}", "too many brackets"), ("text hi\nevery 1 if nobody : ring", "line 3"), ("text x\n" * 900, "800 lines"), ("text hi\nevery 0.01 : ring", "0.04 is the fastest")):
+                        ("text " + "{" + "(" * 60 + "1" + ")" * 60 + "}", "too many brackets"), ("text hi\nevery 1 if nobody : ring", "line 3"), ("text x\n" * 900, "800 lines"), ("text hi\nevery 0.01 : ring", "0.04 is the fastest"),
+                        ("text hi\nevery 1 : run app_set id=w1 what=n to=1", "line 3: run app_set needs a line of its own: can desk"), ("can desk\nbutton Go : ring; run synth note=C-4", "can sound")):
         r = put(d, body, "bad")
         R.check(r.startswith("err") and words in r, f"a mistake is told: {words}" + ("" if words in r else f" / {r}"))
+    for body, seen in (('text {if(1, "/| |\\", "x")}', "/| |\\"), ('text {if(1, "/| |\\\\", "\\\\")}', "/| |\\"), ('text {if(1, "a \\"b\\"", "x")}', 'a "b"')):
+        r = put(d, body, "marks")
+        i = "" if r.startswith("err") else d.j("open_app", called="marks")["id"]
+        time.sleep(0.12)
+        R.check(i and d.text(i)[0].replace("\x01", '"') == seen, f"words may end in a backslash: {body}" + (r if not i else f" / {d.text(i)[0]!r}"))
+    R.check(put(d, "ground green", "bare").startswith("{"), "a ground is enough for a window")
     # Two lines that set each other off end by themselves.
     put(d, "let a = 0\nlet b = 0\ntext {a} {b}\nbutton Go : a = a + 1\nwhen a > b : b = b + 1; a = a + 1\nwhen b > a : a = a + 2", "loop")
     w = d.j("open_app", called="loop")["id"]
@@ -68,6 +75,19 @@ def language(d):
 
 
 def window(d):
+    d.ipc("app_write", called="floor", text="app {if(up, \"upstairs\", \"down\")}\nsize 30 6\nlet up = 0\nlet n = 5\ntext {n}\nat {n - 9} 2\nart\nabcdefgh\nend\n")
+    w = d.j("open_app", called="floor", up=1)["id"]
+    title = lambda: d.windows()[w]["title"]  # noqa: E731
+    R.check(title() == "upstairs", f"a title is worked out, with the values it is opened with: {title()}")
+    d.ipc("app_set", id=w, what="up", to=0)
+    R.check(wait(lambda: title() == "down", 2), "and follows them")
+    R.check(d.j("app_set", id=w, what="n", by=-1)["values"]["n"] == "4", "by=-1 is one less")
+    R.check(wait(lambda: any("efgh" in r and "defgh" not in r for r in d.screen()), 2), "what an expression puts left of the window is cut by its edge")
+    d.ipc("close_window", id=w)
+    put(d, "size 150 70\nat 0 0\nart\n" + "x" * 155 + "\nend", "wall")
+    r = d.j("open_app", called="wall")
+    R.check("155 wide has" in r["cut"] and "larger than the desk" in r["smaller"], f"what does not fit is said when it opens: {r}")
+    d.ipc("close_window", id=r["id"])
     put(d, "keep n = 1\nlist jobs\ncheck loud Loud\nfield what New : add jobs what; what = \"\"\nshow jobs 4 : n = at(jobs)\nbutton More : n = n + 1\ntext n is {n}\nkey z : n = 0", "all")
     w = d.j("open_app", called="all")["id"]
     st = lambda: d.j("app_state", id=w)  # noqa: E731

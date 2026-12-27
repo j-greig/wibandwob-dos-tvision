@@ -281,7 +281,7 @@ word is resampled by the ratio to the note's pitch; it is cut to the gate with a
 its time on the one clock. Resampling moves the timing with the pitch: a word sung higher is shorter. Measured with the
 real voices: Sandy's "hello" on A-3 comes out at 215 Hz (220 wanted), Grandpa's on A-2 at 104 Hz (110).
 
-    exec_command name=synth action=sing words="ma ri a" notes="C-4 E-4 G-4" step=300 [dur=] [stretch=1] who=wib|wob   # stretch: a word sung high lasts its dur
+    exec_command name=synth action=sing words="ma ri a" notes="C-4 E-4 G-4" step=300 [dur=] [vel=1-127] [stretch=1] who=wib|wob   # stretch: a word sung high lasts its dur
     exec_command name=voice action=state      # who sings as which voice, fallback, the say program, renders
     exec_command name=voice action=render who=wob word=hello note=A-2 [dur=] [stretch=1]   # renders, plays nothing: samples, Hz
 

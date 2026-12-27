@@ -12,6 +12,7 @@ A sprite is rows of text at a position. A space in the text is transparent.
 - Bound (`win=<id>`): x,y are cells inside that window's frame (0,0 is the first cell inside the frame).
   The sprite moves with the window and with the pan.
 - Unbound (`win=` empty): x,y are pan world cells.
+- On another sprite (`on=<name>`; a pointer is a sprite with its own name, `pointer`): x,y are cells of that one, and it goes where that goes.
 
 The app decides each cell of each sprite separately:
 
@@ -32,11 +33,13 @@ The IPC `screenshot` text does not include sprites; read the terminal (tmux `cap
 ## Commands (IPC)
 
 ```
-sprite name=<n> [text=..] [win=<id>|win=] [x= y=] [to_x= to_y= ms= arc=] [fps= loop=] [fg= bg=] [air=] [show=] [front=1] [clip=1] [solid=]
+sprite name=<n> [text=..] [win=<id>|win=|on=<n>] [x= y=] [to_x= to_y= ms= arc=] [fps= loop=] [fg= bg=] [air=] [show=] [front=1] [clip=1] [solid=] [tall= wide=] [font=]
 sprite_clear [name=<n>]
 sprite_state
 ```
 
+- `tall=40 wide=60` stretches the rows to that many cells by repeating them, `0` is its own size. `font=letters` writes `text` in big letters first: `text=UP font=letters tall=40`
+- `fg`: 0-15; `auto` is black or white, whichever can be read; `fg=0,14` is 14 where 0 cannot be read on what is under the cell
 - `text`: rows separated by newlines. Several frames: first line `FPS=<n>`, frames separated by a line `----`
   (the primer file form). Frames cycle while the sprite moves, or always with `loop=1`.
 - `to_x to_y ms`: move from the current position in `ms` milliseconds; the app advances it from its idle loop.

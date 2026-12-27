@@ -219,10 +219,13 @@ std::string Ears::summary(double now, double ms, const std::string& source) cons
     return o.str();
 }
 
-std::string Ears::newest(double now, const std::string& source, const std::string& window, const std::string& who) const {
+// Whether it is of this window, or of somebody of this name.
+static bool isOf(const Heard& h, const std::string& whose) { return !whose.empty() && (h.window == whose || h.who == whose); }
+
+std::string Ears::newest(double now, const std::string& source, const std::string& window, const std::string& who, const std::string& but) const {
     const Heard* h = nullptr;
     for (const auto& x : log_)
-        if (x.startMs <= now && (source.empty() || x.source == source) && (window.empty() || x.window == window) && (who.empty() || x.who == who) && (!h || x.startMs >= h->startMs)) h = &x;
+        if (x.startMs <= now && (source.empty() || x.source == source) && (window.empty() || x.window == window) && (who.empty() || x.who == who) && !isOf(x, but) && (!h || x.startMs >= h->startMs)) h = &x;
     if (!h) return "{}";
     std::ostringstream o;
     o << "{\"source\":\"" << h->source << "\",\"who\":\"" << esc(h->who) << "\",\"window\":\"" << esc(h->window) << "\",\"word\":\"" << esc(h->word)
@@ -232,17 +235,19 @@ std::string Ears::newest(double now, const std::string& source, const std::strin
 }
 
 std::string Ears::report(double now, double seconds, const std::string& source, double rowMs,
-                         const std::string& window) const {
+                         const std::string& window, const std::string& but) const {
     const double ms = std::max(0.05, std::min(120.0, seconds)) * 1000.0;
     rowMs = std::max(20.0, std::min(2000.0, rowMs));
     Ears sub(keep_);
     const Ears* e = this;
-    if (!window.empty()) {
-        for (const auto& h : log_) if (h.window == window) sub.log_.push_back(h);
+    if (!window.empty() || !but.empty()) {
+        for (const auto& h : log_) if ((window.empty() || h.window == window) && !isOf(h, but)) sub.log_.push_back(h);
         e = &sub;
     }
+    double sum = 0;                                           // the levels of all that sounded, added up, for as long as each did
+    for (const auto& h : e->log_) if (match(h, source)) sum += h.level * std::max(0.0, std::min(now, h.endMs) - std::max(now - ms, h.startMs));
     std::ostringstream o;
-    o << "{\"standing\":\"data\",\"now_ms\":" << (long long)now << ",\"seconds\":" << num(ms / 1000.0, 2)
+    o << "{\"standing\":\"data\",\"loud\":" << num(sum / ms) << ",\"now_ms\":" << (long long)now << ",\"seconds\":" << num(ms / 1000.0, 2)
       << ",\"source\":\"" << esc(source.empty() ? "all" : source) << "\",\"row_ms\":" << (long)rowMs;
     o << ",\"sounding\":[";
     const auto sn = e->sounding(now, source);

@@ -110,6 +110,20 @@ text {t}
 """
 
 
+def whisper(folder):
+    """A word is sung as loud as vel= says."""
+    with SteppedDesk("whisper", cols=80, rows=50) as d:
+        if "ready" not in str(d.do("voice", action="state")) and "err" in d.desk.ipc("synth", action="sing", words="ma", unseen=1):
+            return                                            # no voice on this machine
+        peaks = []
+        for vel in (127, 30, 127):                            # the first may meet what the desk says as it opens
+            d.do("synth", action="sing", words="ma", vel=vel, unseen=1)
+            for _ in range(20):
+                d.step(look=False)
+            peaks.append(d.sound(f"{folder}/whisper.wav", .7))
+        assert peaks[2] > 3 * peaks[1] > 0, peaks
+
+
 def alone(folder):
     """An app is heard with no synth window, twenty times a second is twenty, and a seed set later counts."""
     apps = Path(folder) / "alone"
@@ -211,6 +225,7 @@ def main():
             runs = list(pool.map(played, range(3), [folder] * 3))
         assert all((r[0] == runs[0][0]).all() and r[1] == runs[0][1] for r in runs), "the same seed, the same song"
         weather(folder)
+        whisper(folder)
         alone(folder)
         with ThreadPoolExecutor(3) as pool:
             plain, told, wall = pool.map(walled, range(3), [folder] * 3)

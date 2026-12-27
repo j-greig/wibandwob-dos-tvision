@@ -585,12 +585,21 @@ std::string App::parse(const std::string& text) {
         std::istringstream in(text);
         std::string raw;
         int k = 0;
+        bool plain = false;                                   // in a drawing or a map
         while (std::getline(in, raw)) {
             if (++k > (int)kMostLines) return said(k, "an app is at most 800 lines: `for` and `part` write lines that are alike once");
             while (!raw.empty() && raw.back() == '\r') raw.pop_back();
             if (std::string t = raw; word(t) == "tile")       // a tile that is a \, or looks like one
                 for (const char* b : {"\"\\\\\"", "\"\\\""}) if (const size_t q = raw.find(b), z = q + std::string(b).size(); q != std::string::npos && q < raw.find(" : ") && (z >= raw.size() || raw[z] == ' ')) { raw.replace(q, std::string(b).size(), "\"\x02\""); break; }
-            for (size_t q; (q = raw.find("\\\"")) != std::string::npos;) raw.replace(q, 2, "\x01");        // \" in words, until it is shown
+            std::string t = raw;
+            const std::string first = word(t);
+            if (plain ? trim(raw) == "end" : first == "art" || first == "map") plain = !plain;
+            // \" in words is a quote, kept as \x01 until it is shown. Words may end in a \ too: "/| |\\", or "/| |\" when a quote would be missing.
+            if (!plain) for (size_t q = 0; (q = raw.find("\\\\\"", q)) != std::string::npos;) raw.replace(q, 3, "\\\x03");
+            size_t last = std::string::npos;
+            for (size_t q; (q = raw.find("\\\"")) != std::string::npos; last = q) raw.replace(q, 2, "\x01");
+            std::replace(raw.begin(), raw.end(), '\x03', '"');
+            if (!plain && last != std::string::npos && first != "#" && std::count(raw.begin(), raw.end(), '"') % 2) raw.replace(last, 1, "\\\"");
             all.push_back({k, raw});
         }
         std::map<std::string, std::pair<std::vector<std::string>, std::vector<Row>>> parts;
@@ -663,7 +672,7 @@ std::string App::parse(const std::string& text) {
             blocks.pop_back();
             if (at.on) return bad("at is for the thing on the next line, and there is none");
         }
-        else if (what == "app") title = ww::clipText(bare(rest), 40);
+        else if (what == "app") title = rest.find('{') == std::string::npos ? ww::clipText(bare(rest), 40) : bare(rest);
         else if (what == "about") about = ww::clipText(rest, 200);
         else if (what == "by") by = ww::clipText(rest, 40);
         else if (what == "from") from = ww::clipText(rest, 40);
@@ -989,7 +998,21 @@ std::string App::parse(const std::string& text) {
     }
     if (!blocks.empty()) return said(blocks.back().line, "this " + blocks.back().what + " has no end" + swallowed);
     if (title.empty()) return "an app starts with: app ITS NAME";
-    if (items.empty()) return "there is nothing in the window";
+    if (items.empty() && ground.empty() && !coloured) return "there is nothing in the window: write what is seen, or ground for an empty one with a colour";
+    for (const auto& l : rows) {                              // a command it may never run would only be missed when nothing happens
+        bool quoted = false, begins = false;
+        for (size_t p = 0; p < l.text.size(); ++p) {
+            const char c = l.text[p];
+            if (c == '"') quoted = !quoted;
+            if (!quoted && begins && l.text.compare(p, 4, "run ") == 0) {
+                std::string words = l.text.substr(p + 4);
+                const std::string command = word(words);
+                const ww::Scope s = ww::scopeOf(command);
+                if (s != ww::Scope::Out && !can.has(s)) return said(l.n, "run " + command + " needs a line of its own: can " + ww::scopeName(s));
+            }
+            if (c != ' ') begins = !quoted && (c == ':' || c == ';');
+        }
+    }
     for (auto& s : signs) maps[s.first].signs = s.second;
     for (auto& m : maps)                                      // what moves stands on the floor
         for (int y = 0; y < m.second.h; ++y) for (int x = 0; x < m.second.w; ++x) {
@@ -1464,16 +1487,17 @@ app NAME                    first, always
 about ONE SENTENCE
 size WIDTH                  in letters, up to 160; it is as tall as what is in it. size WIDTH HEIGHT (up to 60) when it must be taller:
                             WIDTH is inside the frame, HEIGHT is with the frame, so 13 rows of drawing need 15;
-                            size full is the whole desk
+                            size full is the whole desk; a window larger than the desk: open_app called=.. x=-1 y=-1 w=84 h=54
+                            no frame to be seen: start : run window_frame id=self ink=0 title_ink=0 icons=0   (ink is the colour of the ground)
 colours green               the look of it all, on a ground of that colour: green cyan magenta red yellow brown blue grey; blues is blue
                             with cyan letters; phosphor, amber and night are green, amber and many colours on black (one name only). Or your own
                             two, letters on ground: colours yellow on brown
 colour white on red         for the things after it in this block, a menu bar and head and foot too; `colour yellow` is the letters alone; a bare `colour` ends it. A box
                             is filled with it, a field has it where you type. The 16 are black blue green cyan red magenta
                             brown grey, dark grey, bright blue ... bright magenta, yellow, white
-ground green                behind everything instead; or a pattern: ground ░ blue on cyan
+ground green                behind everything instead, letters too; or a pattern: ground ░ blue on cyan
                             Any of these can change as it runs: colour {if(open, "red", "white on blue")}
-# WORDS                     a note to yourself. A " inside "words" is \"
+# WORDS                     a note to yourself. A " inside "words" is \", and a \ at their end is \\
 
 VALUES
 let NAME = VALUE            new each time; keep NAME = VALUE is remembered when the window closes
@@ -1558,7 +1582,7 @@ restart (all as it was at first)   do NAME: yours, from a line  do NAME : ACTION
 add LIST X   top LIST X (at its head)   drop LIST (the chosen line)   drop LIST 2   drop LIST last   clear NAME   put LIST, 3, X (its third line)
 put LIST, LINE, COLUMN, X   limit LIST 40 (the oldest go)   sort LIST   sort LIST 2 down (by column 2)   tick LIST 2   run COMMAND name=value (of the desk; needs `can desk`)
                     id=self is the app's own window: run glide id=self x={x} y=4 ms=500; another is known by its id or its title.
-                    Two of one app that talk: open_app called=chat who=wib other=wob title=wib another=1 opens it with values
+                    The name after `app` is the window's title and may hold {expressions}. Two of one app that talk: open_app called=chat who=wib other=wob title=wib another=1 opens it with values
                     five a second for ever, or eight at once; one that only looks or hears hardly counts,
                     nor does a click: run synth action=note midi=90 dur=15 vel=30 window=0. Of those too soon the last of a
                     kind waits and is done; the others are in `trouble` of app_state

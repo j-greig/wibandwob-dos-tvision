@@ -375,8 +375,15 @@ public:
             ink = both(app.scheme.page); lit = both(app.scheme.lit); dim = both(app.scheme.dim); face = both(app.scheme.button);
             shade = both({app.scheme.page.paper == 0 ? 8 : 0, app.scheme.page.paper});
         }
+        const ww::WinColour worn = ww::windowColour(owner);
+        const bool given = worn.bg >= 0 && (worn.bg != dressed.bg || worn.ink != dressed.ink);
+        const bool plain = app.ground == " " && app.groundInk.paper >= 0;
+        if (given && (app.coloured || plain)) {
+            const int on = worn.ink >= 0 ? worn.ink : ww::plainInk(worn.bg);
+            ink = lit = dim = both({on, worn.bg});
+        } else if (plain) for (TColorAttr* c : {&ink, &lit, &dim}) *c = over(*c, {-1, app.groundInk.paper});      // letters stand on it
         for (auto& c : cells) c = TScreenCell(' ', ink);
-        if (!app.ground.empty()) {
+        if (!app.ground.empty() && !(given && plain)) {
             const TColorAttr g = over(app.coloured ? both(app.scheme.dim) : dim, app.groundInk);
             std::string line;
             while (wide(line) < size.x) line += app.ground;
@@ -488,6 +495,9 @@ private:
     std::vector<Spot> spots;
     std::vector<TScreenCell> cells;
     TColorAttr ink, face, lit, dim, shade;
+public:
+    ww::WinColour dressed;                    // the colour the app gave its window; another one is somebody's, and goes inside too
+private:
     ww::LineEdit typed;                       // the field with the focus
     bool quiet = false;                       // `focus none`: nothing has it until somebody chooses
     int focus = -1, top = 0;
@@ -698,10 +708,11 @@ private:
             const auto [i, f, page] = later[n];
             const Item& it = app.items[(size_t)i];
             int w = it.pw ? it.pw : it.middle ? std::min(f.w, it.kind == Item::Text ? wide(app.fill(it.text)) : 44) : it.kind == Item::Text ? wide(app.fill(it.text)) : it.kind == Item::Button ? wide(app.fill(it.text)) + 4 : it.kind == Item::Place ? app.maps[it.name].w : it.kind == Item::Art ? artWide(i) : f.w - it.px;
-            w = std::max(1, std::min(w, f.w));
+            if (it.kind == Item::Big && !it.pw && !it.pxBy.empty()) w = std::max(f.w - it.px, std::min(f.w, Large::wide(app.fill(it.text), true)));      // on its way past an edge it stays large
+            w = std::max(1, it.kind == Item::Big && !it.pxBy.empty() ? w : std::min(w, f.w));
             int h = it.ph ? it.ph : measure(i, w), px = it.px, py = it.py;
             if (it.middle) { px = (f.w - w) / 2; py = std::max(0, ((room ? f.h : 14) - h) / 2); }
-            else { if (px < 0) px += f.w - w + 1; if (py < 0) py += f.h - h + 1; }
+            else { if (px < 0 && it.pxBy.empty()) px += f.w - w + 1; if (py < 0 && it.pyBy.empty()) py += f.h - h + 1; }      // -1 is the far edge; an {expression} below 0 is outside
             settleAt(i, f.x + px, f.y + py, w, h, f, page);
             if (f.y == all.y) tall = std::max(tall, up + py + h + down);
         }
@@ -902,8 +913,9 @@ private:
 
     void put(int x, int y, int most, std::string s, TColorAttr a) {
         for (char& c : s) if (c == '\x01') c = '"';           // it was \" in the text of the app
-        if (y < 0 || y >= size.y || x < 0 || x >= size.x || most <= 0) return;
-        TText::drawStr(TSpan<TScreenCell>(&cells[(size_t)y * size.x + x], (size_t)std::min(most, size.x - x)), 0, s, 0, a);
+        const int off = std::max(0, -x);                      // cut by the left edge
+        if (y < 0 || y >= size.y || x >= size.x || most <= off) return;
+        TText::drawStr(TSpan<TScreenCell>(&cells[(size_t)y * size.x + x + off], (size_t)std::min(most - off, size.x - x - off)), 0, s, off, a);
     }
 
     void paint(const Spot& s) {
@@ -1020,7 +1032,7 @@ private:
                 }
                 break;
             }
-            case Item::Big: big(s, y, t, lit); break;
+            case Item::Big: big(s, y, t, app.coloured && app.scheme.pair && app.scheme.lit.ink == 4 && it.colour.ink < 0 ? ink : lit); break;      // black on grey is black
             case Item::Button: {
                 put(s.x, y, s.w, (here ? "\xE2\x96\xBA " : "  ") + t + std::string(20, ' '), here ? lit : face);
                 if (here) { for (int x = 0; x < s.w; ++x) if (y >= 0 && y < size.y) { auto& c = cells[(size_t)y * size.x + s.x + x]; TColorAttr a = face; a.setForeground(app.coloured ? TColor(readable(face)) : ink.getBackground()); c.attribute = a; } }
@@ -1170,6 +1182,7 @@ public:
         const int c = frameOf();
         if (c >= 0) ww::setWindowColour(this, {c / 16, c % 16});
         else ww::forgetWindow(this);
+        view->dressed = ww::windowColour(this);
     }
     void redress() {                          // when `colours {...}` came out different
         const int now = frameOf();
@@ -1183,12 +1196,18 @@ public:
                 TProgram::deskTop->drawView();
             }
         }
+        if (view->app.title.find('{') != std::string::npos) {     // app {if(up, "upstairs", "downstairs")}
+            const std::string t = view->app.fill(view->app.title);
+            if (t != named && (named.empty() || (title && named == title))) setTitle(t);        // one that somebody gave it stays
+            named = t;
+        }
         if (now == worn) return;
         worn = now;
         dress();
         ww::redrawDeep(this);
     }
     int worn = -1;
+    std::string named;                        // the title as last worked out
     bool grows = false;                       // it has no HEIGHT of its own
     TAppWindow(const TRect& r, const std::string& name) : TWindowInit(&TWindow::initFrame), TTileWindow(r, "") { insert(view = new TAppView(inside(), name)); }
     void sizeLimits(TPoint& lo, TPoint& hi) override { TWindow::sizeLimits(lo, hi); lo = TPoint{16, 5}; }
@@ -1234,7 +1253,9 @@ std::string openText(TWwdosApp& app, const std::string& name, const std::string&
     w->view->load(text, false, givenTo(look, kv));
     w->dress();
     if (p.has("kept")) w->view->app.restore(p.str("kept"));
-    w->setTitle(p.str("title", look.title.c_str()));
+    const std::string its = w->view->app.fill(look.title);
+    w->setTitle(p.str("title", its.c_str()));
+    w->named = its;
     if (!given) {
         if (const int more = w->view->wants(look.width); !look.whole && (!look.sized || more <= look.width + 8)) look.width = more;       // a drawing or map is seen whole
         const TPoint desk = TProgram::deskTop->size;
@@ -1251,6 +1272,9 @@ std::string openText(TWwdosApp& app, const std::string& name, const std::string&
     std::string more;
     if (w->view->asks) more += ",\"waits_for\":\"a person's Y in it, before it is heard or leaves words: it came from " + json_escape(look.from) + "\"";
     if (const int n = w->view->hidden(); n > 0) more += ",\"hidden_rows\":" + std::to_string(n);
+    if (const std::string c = w->view->cut(); !c.empty()) more += ",\"cut\":" + json_quote(c);
+    if (!given && !look.whole && (look.width + 2 > w->size.x || look.height > w->size.y))
+        more += ",\"smaller\":" + json_quote("the desk has room for " + std::to_string(w->size.x) + " x " + std::to_string(w->size.y) + "; w= h= x= y= make it larger than the desk");
     return "{\"ok\":true,\"id\":" + json_quote(w->view->id) + more + "}";
 }
 
@@ -1378,6 +1402,8 @@ void tick(TWwdosApp& app) {
         auto* w = dynamic_cast<TAppWindow*>(ww::deskFind(app, a.window));
         if (!w) continue;                     // it closed before its turn
         KV kv = a.kv;
+        for (const char* k : {"window", "but"}) if (kv.count(k) && kv[k] == "self") kv[k] = a.window;
+        if (a.command == "synth") kv["heard_from"] = a.window;       // `hear` can tell the windows of one app apart
         for (const char* k : {"id", "win"}) if (kv.count(k) && (kv[k] == "self" || kv[k] == "me")) kv[k] = a.window;
             else if (kv.count(k) && !kv[k].empty() && !ww::deskFind(app, kv[k])) if (TWindow* t = arrange::called(kv[k])) kv[k] = ww::deskIdOf(app, t);      // by its title
         if (kv.count("line")) for (size_t p = 0; (p = kv["line"].find("id=self", p)) != std::string::npos; p += 3) kv["line"].replace(p + 3, 4, a.window);
@@ -1506,7 +1532,8 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
     if (name == "app_set") {
         const std::string v = p.str("what");
         if (!w->view->app.values.count(v) || v == "said") return "err the app has no value " + v;
-        const std::string to = p.str("to");
+        const bool by = p.has("by") && !p.has("to");
+        const std::string to = by ? "+" + p.str("by") : p.str("to");
         const bool more = to.size() > 1 && to[0] == '+' && w->view->app.values[v].numeric();
         w->view->app.values[v] = more ? deskapp::Value(w->view->app.values[v].number() + std::atof(to.c_str() + 1)) : deskapp::Value(to);
         w->view->app.changed = true;
@@ -1557,7 +1584,7 @@ WW_DESK_FEATURE(desk_app) {
         {"app_fill", "Type in a field of an app by its label: id= what=\"Your name\" text=Moth", false},
         {"app_key", "Press a key in an app: id= key=f6 (a letter, enter esc tab space left right up down f1 to f10)", false},
         {"app_walk", "Walk in the map of an app: id= way=left|right|up|down [steps=]", false},
-        {"app_set", "Give a value of an app: id= what=minutes to=5, or to=+1 for one more than it has", false},
+        {"app_set", "Give a value of an app: id= what=minutes to=5, or by=-1 for one less than it has (to=-1 is minus one)", false},
         {"app_import", "Take an app from a file: path= [from= called=]. It asks the person before it is heard or leaves words", false},
         {"app_export", "Write an app to a file to give away: called= path=", false},
     };

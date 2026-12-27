@@ -65,11 +65,12 @@ public:
     std::vector<std::string> cellRows(double now, double ms, const std::string& window) const;
     // One plain sentence of what was heard and what sounds now.
     std::string summary(double now, double ms, const std::string& source = "") const;
-    // The whole answer of the hear command, as JSON. window filters by window id.
+    // The whole answer of the hear command, as JSON. window filters by window id; but leaves out a window, or somebody by name.
+    // "loud": the levels of all that sounded added up, as a mean over the seconds.
     // The newest sound that has begun, as one object: {"word":"soup","note":"D-3",...}; {} for none.
-    std::string newest(double now, const std::string& source, const std::string& window, const std::string& who) const;
+    std::string newest(double now, const std::string& source, const std::string& window, const std::string& who, const std::string& but = "") const;
     std::string report(double now, double seconds, const std::string& source, double rowMs,
-                       const std::string& window = "") const;
+                       const std::string& window = "", const std::string& but = "") const;
 
 private:
     size_t keep_;

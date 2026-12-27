@@ -62,6 +62,7 @@ private:
     int octave_ = 4;
     int gateMs_ = 250;
     std::deque<Played> recent_;
+    std::string from_;                  // the window that has it play when it has none of its own
     struct Held { uint64_t id; double startMs; };
     std::vector<uint64_t> last_;  // the notes sent and not known to be over, for over=1
     std::map<int, Held> held_;   // MIDI keys down

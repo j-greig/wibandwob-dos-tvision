@@ -110,6 +110,14 @@ def main():
         ok("pointer", by_x=-20, by_y=-10, ms=200, do="up")
         step(220)
         assert at(b)[:2] == (50, 10), at(b)
+        ok("pointer", to=b, at="title", ms=0)
+        step(20)
+        assert d.ipc("pointer", do="down") == f"ok it has hold of {b}", "where it stands already it acts at once, and says what it holds"
+        ok("pointer", by_x=4, ms=100, do="up")
+        step(120)
+        assert at(b)[:2] == (54, 10), at(b)
+        assert d.ipc("pointer", name="lost", x=1, y=33, do="down").startswith("err there is no window at 1 33")
+        ok("pointer", name="lost", show=0)
         ok("pointer", to=b, at="close", ms=100, do="click")
         step(120)
         for _ in range(20):

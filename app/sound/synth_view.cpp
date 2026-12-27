@@ -69,7 +69,7 @@ void TSynthView::playNotes(const std::vector<Note>& notes, const std::string& wh
     const double asked = clockMs();
     const double now = asked + leadMs();   // where the stream places a sound asked for now
     TWindow* win = dynamic_cast<TWindow*>(owner);
-    const std::string wid = (win && host().idOf) ? host().idOf(win) : "";
+    const std::string wid = (win && host().idOf) ? host().idOf(win) : from_;
     for (const auto& n : notes) {
         Played p{n.midi, n.voice, n.voice == Voice::Fm ? n.patch.name : std::string("square"), n.vel,
                  now + n.atMs, n.durMs, now + n.atMs + soundingMs(n), who};
@@ -355,6 +355,7 @@ std::string TSynthView::sentence() const {
 }
 
 std::string TSynthView::apiAction(const std::string& action, const std::map<std::string, std::string>& kv) {
+    from_ = kvGet(kv, "heard_from");
     Voice v = voice_;
     if (kvHas(kv, "voice") && !parseVoice(kvGet(kv, "voice"), v)) return "err voice is pcspk|fm";
     int pi = patch_;
@@ -419,13 +420,15 @@ std::string TSynthView::apiAction(const std::string& action, const std::map<std:
         const double asked = clockMs();
         const double now = asked + leadMs();
         TWindow* win = dynamic_cast<TWindow*>(owner);
-        const std::string wid = (win && host().idOf) ? host().idOf(win) : "";
+        const std::string wid = (win && host().idOf) ? host().idOf(win) : from_;
         const voice::Singer sg = voice::singer(who);
+        const int vel = std::max(1, std::min(127, toInt(kvGet(kv, "vel"), 127)));       // as loud as it can, unless asked
+        const double loud = 0.9 * sg.gain * vel / 127.0;
         for (size_t i = 0; i < w.size(); ++i) {
             const int midi = midis[i];
             Pcm p = pcms[i];
             if (synthAudioEnabled() && streamRunning())
-                mixer().scheduleSample(p, 0.9 * sg.gain, sampleForClock(asked) + msToSample(i * (double)step));
+                mixer().scheduleSample(p, loud, sampleForClock(asked) + msToSample(i * (double)step));
             Heard h;
             h.startMs = now + i * (double)step;
             h.durMs = (double)p->size() * 1000.0 / kRate;
@@ -435,10 +438,10 @@ std::string TSynthView::apiAction(const std::string& action, const std::map<std:
             h.voice = who;
             h.word = w[i];
             h.midi = midi;
-            h.level = 0.9 * sg.gain;
+            h.level = loud;
             h.who = who;
             ears().hear(h);
-            Played pl{midi, voice_, "voice:" + who, 100, h.startMs, h.durMs, h.endMs, who + " \"" + w[i] + "\""};
+            Played pl{midi, voice_, "voice:" + who, vel, h.startMs, h.durMs, h.endMs, who + " \"" + w[i] + "\""};
             recent_.push_back(pl);
             while (recent_.size() > 32) recent_.pop_front();
         }

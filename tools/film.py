@@ -161,15 +161,19 @@ def still(a):
     out, pics, at = FILM.dir / "stills", [], 0
     out.mkdir(exist_ok=True)
     paint = Painter()
+    times = sorted(a.at or [0, FILM.seconds / 2, FILM.seconds - 1 / FPS])
+    if times[0] < 0 or times[-1] > FILM.seconds:
+        sys.exit(f"{times[0] if times[0] < 0 else times[-1]} s is not in the film, which is {FILM.seconds} s long")
+    (out / "sheet.png").unlink(missing_ok=True)
     with SteppedDesk("still", **FILM.desk) as d:
-        for t in sorted(a.at or [0, FILM.seconds / 2, FILM.seconds - 1 / FPS]):
-            f = round(t * FPS)
-            if not 0 <= f < round(FILM.seconds * FPS):
-                sys.exit(f"{t} s is not in the film, which is {FILM.seconds} s long")
-            played(d, at, f)
-            FILM.play(d, f)
-            at = f + 1
-            pics.append(FILM.picture(d, paint, d.step()))
+        for t in times:
+            f = min(round(t * FPS), round(FILM.seconds * FPS) - 1)      # the end is its last frame
+            if f >= at:
+                played(d, at, f)
+                FILM.play(d, f)
+                at = f + 1
+                pic = FILM.picture(d, paint, d.step())
+            pics.append(pic)
             pics[-1].save(out / f"{t:07.2f}.png")
             print(out / f"{t:07.2f}.png")
     if len(pics) > 1:

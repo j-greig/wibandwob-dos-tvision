@@ -242,8 +242,8 @@ Stream* streamNamed(const std::string& name) {
 }
 TPourWindow* asPour(TWindow* w) { return dynamic_cast<TPourWindow*>(w); }
 
-TPourWindow* openInto(TWwdosApp& app, Stream* s, const TRect& r, const std::string& title, double n) {
-    auto* w = new TPourWindow(r, title.empty() ? "page " + std::to_string(s->to.size() + 1) : title, s, n);
+TPourWindow* openInto(TWwdosApp& app, Stream* s, const TRect& r, const Params& p, double n) {
+    auto* w = new TPourWindow(r, p.has("title") ? p.str("title") : "page " + std::to_string(s->to.size() + 1), s, n);      // title= with nothing: none
     s->add(w);
     ww::deskInsert(app, w);
     if (ww::windowColour(w).bg < 0 && s->to.size() > 1) {            // the same paper as its neighbours
@@ -270,7 +270,7 @@ TPourWindow* openMore(TWwdosApp& app, Stream* s, const KV& kv) {
     const int w = std::max(12, p.num("w", r.b.x - r.a.x)), h = std::max(3, p.num("h", r.b.y - r.a.y));
     r.a = {p.num("x", r.a.x), p.num("y", r.a.y)};
     r.b = {r.a.x + w, r.a.y + h};
-    return openInto(app, s, r, p.str("title"), s->to.back()->n + 1);
+    return openInto(app, s, r, p, s->to.back()->n + 1);
 }
 
 TWwdosApp* g_app = nullptr;
@@ -490,7 +490,7 @@ const char* spawn(TWwdosApp& app, const KV& kv) {
     TRect r;
     const TRect* b = p.bounds(r);
     if (!b) { r = s->to.empty() ? TRect(4, 3, 40, 12) : beside(s->to.back()); }
-    openInto(app, s, r, p.str("title"), p.str("n").empty() ? (s->to.empty() ? 1 : s->to.back()->n + 1) : std::atof(p.str("n").c_str()));
+    openInto(app, s, r, p, p.str("n").empty() ? (s->to.empty() ? 1 : s->to.back()->n + 1) : std::atof(p.str("n").c_str()));
     return nullptr;
 }
 

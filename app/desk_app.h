@@ -106,7 +106,7 @@ struct Map {
 };
 
 // The colours of a window: one of the named schemes, or worked out from two colours.
-struct Scheme { Ink page, lit, dim, bar, button, field, pick, pop; };
+struct Scheme { Ink page, lit, dim, bar, button, field, pick, pop; bool pair = false; };      // pair: worked out from two
 bool schemeOf(const std::string& words, Scheme& out);         // "green", "yellow on brown"
 bool inkOf(const std::string& words, Ink& out);               // "bright green on black"; true when all of it was read
 struct Every { double seconds = 1; std::string when, act; double next = 0; int line = 0; };
