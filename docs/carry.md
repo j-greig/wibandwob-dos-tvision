@@ -11,11 +11,11 @@ Wib and Wob carry every open window on a plank between them, through eight place
 
 ## Commands
 
-- `carry on= wib= wob= level= pace= at= auto= down= asleep=`: `level=1` keeps the plank flat over the hills by itself, as far as 14 rows of difference. `wib` and `wob` are how high each holds their end, 0 to 14 rows. `pace` is cells in a second. `at` is where in the country. `auto=0` stops time, so they only move by `carry_step`. `down=1` puts the plank on the floor.
+- `carry on= wib= wob= level= pace= at= auto= down= asleep=`: `level=1` keeps the plank flat over the hills by itself, as far as 14 rows of difference. `wib` and `wob` are how high each holds their end, 0 to 14 rows. `pace` is cells in a second. `at` is where in the country. `auto=0` stops time, so they only move by `carry_step`. `down=1` puts the plank on the floor. `bright=1` fills their heads with pink and yellow, to be seen in a film.
 - `carry_state`: where they are, both ends, the slope, `sees` (nothing is between them), and for each window whether it `is` carried, falling, behind or ahead.
 - `carry_step n=`: moves on by n twenty-fifths of a second. With `pace=0 auto=0` a script gets the same journey every time.
 - `carry_push id= vx= vy= drop=1`: a shove, or off the front.
-- `carry_say who=wib|wob|cat says=`.
+- `carry_say who=wib|wob|cat says=`. `mouth=O` (wib or wob) moves a mouth and leaves the words.
 
 ## How it works
 
