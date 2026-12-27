@@ -414,6 +414,47 @@ def third():
         t = d.do("app_state", id=i)["trouble"]
         R.check("waits" in t and "said Y" in t, t)
 
+        print("\n[letters] a letter outside plain English is a letter, wherever words are typed (issue 130)")
+        words = "ystävää ─つ ok"
+
+        def typed(i, **kv):
+            d.do("resident_key", id=i, actor="visitor", **kv)
+            time.sleep(0.4)
+            for _ in range(24):
+                d.step(look=False)
+
+        def seen(i):
+            return "\n".join(map(row, shown(i)[0]))
+
+        e = d.do("open_text_editor", x=2, y=2, w=60, h=12)["id"]
+        typed(e, text=words)
+        R.check(" ".join(d.do("window_text", id=e)["lines"]).strip() == words, f"the text editor: {d.do('window_text', id=e)['lines']}")
+        typed(e, keys="Home Right Right Right Right Del End Left Left Left Backspace")
+        R.check(" ".join(d.do("window_text", id=e)["lines"]).strip() == "ystäää ─ ok", f"keys move and delete whole letters: {d.do('window_text', id=e)['lines']}")
+        d.do("close_window", id=e)
+        for kind in ("open_wibwob", "open_scramble", "open_room_chat"):
+            before = {w["id"] for w in d.do("get_state")["windows"]}
+            d.do(kind)
+            if kind == "open_scramble":
+                d.do("scramble_expand")         # the small cat has no line to type on
+            i = next((w["id"] for w in d.do("get_state")["windows"] if w["id"] not in before), None)
+            if i is None:
+                R.check(False, f"{kind} opened no window")
+                continue
+            typed(i, text=words)
+            R.check("ystävää ─つ" in seen(i), f"{kind}: {[l for l in seen(i).splitlines() if 'yst' in l]}")
+            d.do("close_window", id=i)
+        papers = tempfile.mkdtemp()
+        p = d.do("new_paint_canvas", x=2, y=2, w=60, h=20)["id"]
+        typed(p, text="t" + words)
+        d.do("paint_text", id=p, x=0, y=3, text="höpö つ│", fg=14)
+        R.check("ystävää ─つ ok" in seen(p) and "höpö つ│" in seen(p), "Paint: typed and by paint_text")
+        d.do("paint_save", id=p, path=f"{papers}/letters.wwp")
+        d.do("paint_clear", id=p)
+        d.do("paint_load", id=p, path=f"{papers}/letters.wwp")
+        R.check("ystävää ─つ ok" in seen(p) and "höpö つ│" in seen(p), "a saved picture comes back with its letters")
+        R.check("höpö つ│" in str(d.do("paint_export", id=p)), "and its text has them")
+
 
 def voices():
     """Four desks say the same new word at once."""

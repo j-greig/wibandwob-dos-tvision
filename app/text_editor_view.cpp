@@ -1,4 +1,5 @@
 #define Uses_TKeys
+#define Uses_TText
 #include "text_editor_view.h"
 
 #include "figlet_utils.h"
@@ -19,7 +20,9 @@ void TTextEditorView::rebuildRows() {
     for (size_t li = 0; li < lines.size(); ++li) {
         size_t pos = 0;
         do {
-            size_t len = std::min(width, lines[li].size() - pos);
+            const TStringView rest = TStringView(lines[li]).substr(pos);
+            size_t len = TText::scroll(rest, (int)width, False);        // whole letters: some take two bytes, some two cells
+            if (!len && !rest.empty()) len = TText::next(rest);
             rows.push_back({li, pos, len});
             pos += len;
         } while (pos < lines[li].size());
@@ -38,10 +41,11 @@ size_t TTextEditorView::cursorRow() const {
 }
 
 void TTextEditorView::moveRows(int by) {
-    const size_t from = cursorRow(), col = cursorCol - rows[from].start;
+    const size_t from = cursorRow();
+    const int col = strwidth(TStringView(lines[cursorLine]).substr(rows[from].start, cursorCol - rows[from].start));
     const Row& r = rows[std::max(0, std::min((int)rows.size() - 1, (int)from + by))];
     cursorLine = r.line;
-    cursorCol = r.start + std::min(col, r.len);
+    cursorCol = r.start + TText::scroll(TStringView(lines[r.line]).substr(r.start, r.len), col, False);
 }
 
 void TTextEditorView::draw() {
@@ -61,7 +65,7 @@ void TTextEditorView::draw() {
 
     if (state & sfFocused) {
         const size_t row = cursorRow();
-        const int x = (int)(cursorCol - rows[row].start), y = (int)row - (int)scrollTop;
+        const int x = strwidth(TStringView(lines[cursorLine]).substr(rows[row].start, cursorCol - rows[row].start)), y = (int)row - (int)scrollTop;
         if (x < size.x && y >= 0 && y < size.y) setCursor(x, y);
     }
 }
@@ -89,11 +93,11 @@ void TTextEditorView::handleEvent(TEvent& ev) {
             break;
         }
         case kbLeft:
-            if (cursorCol > 0) --cursorCol;
+            if (cursorCol > 0) cursorCol -= TText::prev(line, cursorCol);
             else if (cursorLine > 0) cursorCol = lines[--cursorLine].size();
             break;
         case kbRight:
-            if (cursorCol < line.size()) ++cursorCol;
+            if (cursorCol < line.size()) cursorCol += TText::next(TStringView(line).substr(cursorCol));
             else if (!lastLine) { ++cursorLine; cursorCol = 0; }
             break;
         case kbEnter: {
@@ -105,7 +109,8 @@ void TTextEditorView::handleEvent(TEvent& ev) {
         }
         case kbBack:
             if (cursorCol > 0) {
-                line.erase(--cursorCol, 1);
+                const size_t back = TText::prev(line, cursorCol);
+                line.erase(cursorCol -= back, back);
             } else if (cursorLine > 0) {
                 std::string& above = lines[cursorLine - 1];
                 cursorCol = above.size();
@@ -115,13 +120,18 @@ void TTextEditorView::handleEvent(TEvent& ev) {
             break;
         case kbDel:
             if (cursorCol < line.size()) {
-                line.erase(cursorCol, 1);
+                line.erase(cursorCol, TText::next(TStringView(line).substr(cursorCol)));
             } else if (!lastLine) {
                 line += lines[cursorLine + 1];
                 lines.erase(lines.begin() + cursorLine + 1);
             }
             break;
         default: {
+            if (ev.keyDown.textLength > 1) {                    // Ã¤, â, ã¤: a letter of several bytes
+                line.insert(cursorCol, ev.keyDown.text, ev.keyDown.textLength);
+                cursorCol += ev.keyDown.textLength;
+                break;
+            }
             const uchar ch = ev.keyDown.charScan.charCode;
             if (ch < 32 || ch >= 127) return;
             line.insert(cursorCol++, 1, (char)ch);

@@ -190,19 +190,10 @@ void TPaintWindow::stampFiglet() {
 
     const auto lines = figlet::renderLines(text, font, canvas->getCols());
     if (lines.empty()) return fail("FIGlet render failed (bad font name?).");
-    // Its blanks let what is under them show.
-    for (int y = 0; y < (int)lines.size() && canvas->getY() + y < canvas->getRows(); ++y)
-        for (int x = 0; x < (int)lines[y].size() && canvas->getX() + x < canvas->getCols(); ++x) {
-            if (lines[y][x] == ' ') continue;
-            PaintCell& c = canvas->cellAt(canvas->getX() + x, canvas->getY() + y);
-            c.textChar = lines[y][x];
-            c.textFg = canvas->getFg();
-            c.textBg = canvas->getBg();
-        }
+    canvas->stamp(canvas->getX(), canvas->getY(), lines, canvas->getFg(), canvas->getBg());
     figletText = text;
     figletFont = font;
     changed = true;
-    canvas->drawView();
 }
 
 TWindow* createPaintWindow(const TRect& bounds) { return new TPaintWindow(bounds); }
