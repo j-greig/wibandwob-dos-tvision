@@ -107,7 +107,8 @@ A world in a window can know whether anybody is looking. The arrows turn the hea
 - Tools > Desk things > Land, or `open_land world=hill|edge|small|bow|away`. It plays by the desk's clock and goes round again.
 - Keys: space holds it, arrows go round, `+` `-` nearer and further, `c` the film's own camera, `m` the display, `,` `.` two seconds, `r` from the start, `w` the next world. Drag and wheel work too.
 - `open_land text="grow flat 0 0 40 40 y=5|put tower 6 6|being wib 0 0"`: your own world, `|` between the lines.
-- `land_line line="put tree 4 9"` adds a line while it plays. A wrong line is refused and changes nothing.
+- `land_line line="put tree 4 9"` adds a line while it plays. A wrong line is refused and changes nothing. `at=now` is the second it is at, `until=now+20` is 20 later.
+- A desk app with `can desk` can do all of this: `docs/screens.md`, "A screen that works a place in 3D".
 - `land_show mode= t= play=`, `land_camera turn= up= away= film=1`, `land_new world=|text=`, `land_words`. `open_land` answers with the window's id.
 - `land_state`: the second, where each face is on the screen, and `moans` about this picture. `land_check`: the same for the whole film.
 - A `desk_frame` file ends in `P256` and a table of 256 colours when a window shows more than sixteen; `tools/deskstep.py` films them. `open_cells` and `tools/widefilm.py` still read sixteen.
