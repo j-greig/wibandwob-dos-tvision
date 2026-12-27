@@ -676,7 +676,7 @@ std::string TTR808View::apiAction(const std::string& action,
         err = textCommand(get(kv, "text"));
         if (!err.empty()) return err;
     } else {
-        return "err unknown action";
+        return "err action is play, stop, toggle, tempo, select, toggle_step, set_step, set_param, load_preset, clear, set_pattern, swing, scale, accent, master, last_step, mute, solo, audio, random, copy, paste, cursor, text or state";
     }
     drawView();
     return stateJson();

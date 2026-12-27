@@ -34,7 +34,7 @@ The IPC `screenshot` text does not include sprites; read the terminal (tmux `cap
 
 ```
 sprite name=<n> [text=..] [win=<id>|win=|on=<n>] [x= y=] [to_x= to_y= ms= arc=] [fps= loop=] [fg= bg=] [air=] [show=] [front=1] [clip=1] [solid=] [tall= wide=] [font=]
-sprite_clear [name=<n>]
+sprite_clear [name=<n>]          (or: sprite name=<n> gone=1)
 sprite_state
 ```
 

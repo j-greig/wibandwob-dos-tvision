@@ -384,7 +384,7 @@ const Command kCommands[] = {
         "Set the camera's world offset to x=, y= (0,0 is home), at once, or travelling in ms= with ease= as glide has them; returns pan_state"},
     {"pan_home", "", [](Call& c) { return ww::panTo(c.kv, 0, 0); }, true,
         "Return the camera to world offset 0,0 (ms= ease=); returns pan_state"},
-    {"sprite", "", named<api_sprite_command>, true, "Put or change a desk sprite (docs/desk-sprites.md): name=, text= rows (primer form: optional FPS=n line, frames split by a ---- line), win= window id (x,y are then cells inside its frame) or none (world cells), on= another sprite, or a pointer by its name, that it sits on and goes with (x,y are cells of that one), x= y=, to_x= to_y= ms= arc= to move, fg= (0,14: 14 where 0 cannot be read; auto: black or white) bg=, air=0|1|2 (1 with no window, so it is seen on the bare desk; 0 on a window), loop=, show=, front=1, clip=1 (cut at the frame of its window), solid=1 (spaces are drawn too), tall= wide= (stretched to that many cells), font= (text in big letters: letters, letters-big or a figlet font); returns sprite_state"},
+    {"sprite", "", named<api_sprite_command>, true, "Put or change a desk sprite (docs/desk-sprites.md): name=, text= rows (primer form: optional FPS=n line, frames split by a ---- line), win= window id (x,y are then cells inside its frame) or none (world cells), on= another sprite, or a pointer by its name, that it sits on and goes with (x,y are cells of that one), x= y=, to_x= to_y= ms= arc= to move, fg= (0,14: 14 where 0 cannot be read; auto: black or white) bg=, air= where it is seen: 0 inside windows only (inside its own with win=), 1 on the bare desk too, 2 over frames and all, -1 on the bare desk only (without air=: 1 with no window, 0 with one), loop=, show=, front=1, clip=1 (cut at the frame of its window), solid=1 (spaces are drawn too), tall= wide= (stretched to that many cells), font= (text in big letters: letters, letters-big or a figlet font); gone=1 takes it away (sprite_clear); returns sprite_state"},
     {"sprite_clear", "", named<api_sprite_command>, false, "Remove the desk sprite name=, or every sprite"},
     {"sprite_state", "", named<api_sprite_command>, false, "Every desk sprite: name, win, x, y, w, h, frames, moving, air"},
     {"sun", "", named<sun::command>, false, "The sun (docs/sun.md): every window casts a shadow that swings and stretches with the hour. on=1|0, hour=0..24, rate=hours a second, walk=1 (the snowman goes home by himself), home_x= home_y=, label=0 hides the time, words=0 what is said in the shade; returns sun_state"},
@@ -605,6 +605,10 @@ std::string exec_registry_command(TWwdosApp& app, const std::string& name, const
         std::string id = api_take_last_registered_window_id(app);
         if (!id.empty() && kv.count("title") && !Params::wasRead("title")) api_window_title(app, id, Params(kv).str("title"));     // a type that takes no title of its own
         if (!id.empty()) return "{\"ok\":true,\"id\":\"" + id + "\"}";
+    }
+    if (r.compare(0, 10, "{\"ok\":true") == 0 && r.back() == '}' && r.find("\"id\":") == std::string::npos) {      // it opened one, and says something else
+        const std::string id = api_take_last_registered_window_id(app);
+        if (!id.empty()) return r.insert(r.size() - 1, ",\"id\":\"" + id + "\"");
     }
     return r;
 }

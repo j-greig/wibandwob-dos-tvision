@@ -517,7 +517,7 @@ std::string command(const std::string& name, const std::map<std::string, std::st
     auto str = [&](const char* k) { auto it = kv.find(k); return it == kv.end() ? std::string() : it->second; };
     auto num = [&](const char* k, double def) { auto it = kv.find(k); return it == kv.end() ? def : std::atof(it->second.c_str()); };
     if (name == "sprite_state") return stateJson();
-    if (name == "sprite_clear") {
+    if (name == "sprite_clear" || (name == "sprite" && has("name") && num("gone", 0) != 0)) {
         if (has("name")) {
             std::string n = str("name");
             g_sprites.erase(std::remove_if(g_sprites.begin(), g_sprites.end(), [&](const Sprite& s) { return s.name == n; }), g_sprites.end());
@@ -597,7 +597,14 @@ std::string command(const std::string& name, const std::map<std::string, std::st
         g_sprites.push_back(copy);
     }
     place(true);
-    return stateJson();
+    std::string now1 = stateJson();
+    if (has("air") && !s->win && !s->air && now1.back() == '}')      // asked for, and on the bare desk it is not there
+        now1.insert(now1.size() - 1, ",\"note\":\"air=0 is seen inside windows only; air=1 on the bare desk too\"");
+    static const std::string known = " air arc bg clip fg font fps front gone ink loop ms name on paper show solid tall text to_x to_y wide win x y actor source may id ";
+    std::string unread;
+    for (const auto& v : kv) if (known.find(" " + v.first + " ") == std::string::npos) unread += (unread.empty() ? "" : ",") + v.first;
+    if (!unread.empty() && now1.back() == '}') now1.insert(now1.size() - 1, ",\"not_read\":\"" + unread + "\"");
+    return now1;
 }
 
 }  // namespace sprites

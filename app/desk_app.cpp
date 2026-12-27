@@ -483,6 +483,34 @@ struct Row { int n; std::string text; };      // a line, and which it was in the
 
 std::string said(int n, const std::string& why) { return "line " + std::to_string(n) + ": " + why; }
 
+// `text at 6 1 "words"` and `at 6 1 text "words"` are `at 6 1` and the thing on the next line.
+bool twoInOne(const std::string& line, std::string& place, std::string& thing) {
+    std::istringstream in(line);
+    std::string what, at, x, y, left;
+    const auto whole = [](const std::string& s) { char* end = nullptr; return !s.empty() && (std::strtol(s.c_str(), &end, 10), !*end); };
+    in >> what;
+    if (what == "at") {
+        place = what;
+        int numbers = 0;
+        std::streampos here = in.tellg();
+        while (in >> x && whole(x)) { place += " " + x; ++numbers; here = in.tellg(); }
+        if (numbers < 2 || numbers > 4 || !in || !std::isalpha((unsigned char)x[0]) || x == "x") return false;
+        in.clear();
+        in.seekg(here);
+        std::getline(in, left);
+        thing = trim(left);
+        return true;
+    }
+    if (what != "text" && what != "centre" && what != "big" && what != "button" && what != "box") return false;
+    if (!(in >> at >> x >> y) || at != "at" || !whole(x) || !whole(y)) return false;
+    std::getline(in, left);
+    left = trim(left);
+    if (left.empty() || (what != "button" && what != "box" && left[0] != '"' && left[0] != '{')) return false;      // the words "at 6 1 today"
+    place = "at " + x + " " + y;
+    thing = what + " " + left;
+    return true;
+}
+
 // A label written "like this" means the words.
 std::string bare(const std::string& s) {
     return s.size() > 1 && s[0] == '"' && s.back() == '"' && std::count(s.begin(), s.end(), '"') == 2 ? s.substr(1, s.size() - 2) : s;
@@ -648,6 +676,8 @@ std::string App::parse(const std::string& text) {
     };
     for (size_t r = 0; r < rows.size(); ++r) {
         n = rows[r].n;
+        std::string place, thing;
+        if (twoInOne(rows[r].text, place, thing)) { rows[r].text = place; rows.insert(rows.begin() + r + 1, Row{n, thing}); }
         std::string rest = trim(rows[r].text);
         if (rest.empty() || rest[0] == '#') continue;
         const std::string what = word(rest);
@@ -1533,7 +1563,7 @@ box TITLE ... end           a frame round what is in it. Room that is left over 
                             `snug` inside a box keeps it as tall as what is in it. `edge yellow` colours the frames of the boxes after it
 row ... end                 side by side, in equal shares; row 20 * 30 gives widths, * is the rest
 if CONDITION ... else ... end     seen only while it is true, and takes no room when it is not: pages, tabs, answers
-at X Y   at X Y WIDE TALL   the thing on the next line goes there, over the rest; at centre 40 with a box is a dialog. {expressions}
+at X Y   at X Y WIDE TALL   the thing on the next line (or after it: at 6 1 text "hi") goes there, over the rest; at centre 40 with a box is a dialog. {expressions}
                             make it move: at {x} {17 - floor * 3} and then art ... end, and its blanks let the rest show, and its
                             letters stand on what is behind them unless they have a ground of their own
 

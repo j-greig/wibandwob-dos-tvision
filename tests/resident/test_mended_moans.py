@@ -375,6 +375,42 @@ def third():
             R.check(say in d.refused(name, **words), f"{name} says what is wrong")
         for name in ("screenshot", "save_workspace"):
             R.check("ok saved" in str(d.do(name)), f"{name} answers with the file")
+        d.do("close_all")
+
+        print("\n[answers] nothing is passed over in silence")
+        i = d.do("open_text_editor", x=2, y=1, w=30, h=8)["id"]
+        R.check("x= is not a number" in str(d.do("move_window", id=i, x="left", y=3)), "a word where a number belongs is told")
+        d.refused("move_window", id="nobody", x=1, y=1)
+        R.check(any(m["about"] == "move_window" for m in d.do("moans")["moans"]), "a refusal in braces is counted among the moans")
+        R.check(d.do("guestbook_open").get("id"), "the guestbook gives the id of its window")
+        d.do("sprite", name="s", text="hello", x=60, y=30, fg=0, bg=11, air=0)
+        R.check("air=1" in d.do("sprite", name="s", air=0).get("note", ""), "a sprite the bare desk does not show says so")
+        R.check(d.do("sprite", name="s", wobble=1).get("not_read") == "wobble", "a word a sprite does not know is named")
+        R.check(not any(x["name"] == "s" for x in d.do("sprite", name="s", gone=1)["sprites"]), "gone=1 takes it away")
+        R.check(not d.refused("mosh_seed", seed=7) and "number" in d.refused("mosh_seed", seed="x"), "mosh_seed seed=")
+        R.check("0..100" in d.refused("mosh_amount", value="x"), "an amount that is a word is not 0")
+        R.check("way must be" in d.refused("mosh_on", way="nope"), "mosh_on has no such way")
+        R.check("pcspk|fm" in d.refused("open_synth", voice="kazoo"), "open_synth has no such voice")
+        d.refused("jam", action="start", **{"as": "niff"})
+        R.check(d.do("jam")["on"] is False, "a jam that was refused has not begun")
+        d.do("close_all")
+
+        print("\n[place] at and what goes there on one line")
+        said = []
+        for how in ('at 6 1\ntext "here"', 'at 6 1 text "here"', 'text at 6 1 "here"'):
+            i = app("one", how + '\ntext "below"')
+            said.append(shown(i)[0])
+            d.do("close_window", id=i)
+        R.check((said[0] == said[1]).all() and (said[0] == said[2]).all(), "three ways to write it, one picture")
+        i = app("two", "text at 6 1 today")
+        R.check("at 6 1 today" in " ".join(map(row, shown(i)[0])), "words that are only words stay as they are")
+
+        print("\n[waits] an app that may not be heard yet says what it waits for")
+        d.do("app_write", called="loud", text='app loud\ncan sound\nbutton Go : run synth action=note note=60 ms=100', actor="mallory")
+        i = d.do("open_app", called="loud")["id"]
+        d.refused("app_press", id=i, what="Go")
+        t = d.do("app_state", id=i)["trouble"]
+        R.check("waits" in t and "said Y" in t, t)
 
 
 def voices():

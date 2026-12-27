@@ -107,7 +107,7 @@ std::string moanAbout(const std::string& name, const KV& kv, const std::string& 
     std::string says;
     const bool is = known(name, says);
     if (name == "moan" || name == "moans") return "";
-    if (answer.compare(0, 3, "err") == 0) {
+    if (answer.compare(0, 3, "err") == 0 || answer.compare(0, 8, "{\"error\"") == 0) {
         std::string why = answer.substr(0, answer.find('\n'));
         for (const auto& v : kv) {              // what they wrote is theirs
             if (v.second.size() < 2) continue;
@@ -117,11 +117,15 @@ std::string moanAbout(const std::string& name, const KV& kv, const std::string& 
         count("refused", is || plain(name) || name.compare(0, 5, "open_") == 0 ? oneLine(name, 40) : "?", oneLine(why, 200));
         return "";
     }
+    std::string unread;
+    for (const auto& v : kv) if (plain(v.first) && Params::noNumber(v.first)) {
+        count("not a number", oneLine(name, 40), v.first + "=");
+        unread += (unread.empty() ? "" : ",") + v.first + "= is not a number";
+    }
     // Only commands that open a window: they all read their words through Params, and a size that was passed over shows nowhere else.
     const bool made = name == "create_window";
-    if (!made && name.compare(0, 5, "open_") != 0) return "";
+    if (!made && name.compare(0, 5, "open_") != 0) return unread;
     if (made && kv.count("type")) { std::string more; if (known("open_" + kv.at("type"), more)) says += " " + more; }
-    std::string unread;
     for (const auto& v : kv) {
         if (!plain(v.first) || Params::wasRead(v.first)) continue;
         if (v.first == "actor" || v.first == "source" || v.first == "may" || v.first == "id" || v.first == "name") continue;
