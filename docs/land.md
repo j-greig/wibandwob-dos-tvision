@@ -1,5 +1,7 @@
 # Land: 3D worlds of blocks
 
+For what makes a journey film worth sending to somebody, read `docs/journeys.md`.
+
 One text file is a whole world and a whole shot: ground, sky, weather, Wib, Wob and Scramble, what they do, what they say, the camera.
 
 ## Make a film in five commands
