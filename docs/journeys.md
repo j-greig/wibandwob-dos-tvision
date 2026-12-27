@@ -53,7 +53,7 @@ Ten films from December 2026 (heartbeat `output/journeys-2026-12-27`), and where
 - Let the picture know something the talk doesn't. Wob says the rain is spread evenly, and only Wob drips.
 - Give the silence a place. Take the music out under the line that matters.
 - Scramble hears everything and says nothing. She is often the one who fixes it.
-- For a face up close, enlarge the whole grid. Do not draw a bigger face.
+- For a face up close, bring the camera nearer. The grid stays 80 x 50, and every letter stays in it: sung words, captions and titles too.
 - Leave as soon as it has landed.
 
 ## Sound
