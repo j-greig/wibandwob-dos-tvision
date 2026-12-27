@@ -46,6 +46,16 @@ async function press(target) {
   }
   await page.mouse.click(at.x, at.y);
 }
+/** A place in the open app, in cells from its corner. */
+const cell = async (x, y) => {
+  const box = await page.evaluate(async ([x, y]) => {
+    const { desk } = (await import("/js/page.js")).App.page;
+    const at = await desk.ask("describe", { id: desk.open }), frame = desk.frame.getBoundingClientRect();
+    const w = frame.width / desk.cols, h = frame.height / desk.rows;
+    return { x: frame.x + (at.x + x + 0.5) * w, y: frame.y + (at.y + y + 0.5) * h, width: 0, height: 0 };
+  }, [x, y]);
+  return { boundingBox: async () => box };
+};
 const bench = (id) => page.evaluate((i) => document.getElementById(i).textContent, id);
 const until = (id, pattern, ms) => page.waitForFunction(([i, p]) => new RegExp(p, "i").test(document.getElementById(i).textContent), [id, pattern], { timeout: ms }).then(() => true, () => false);
 const ready = () => until("assistant-status", "connected", 40000);
@@ -65,8 +75,14 @@ const scenes = {
     const before = await bench("name");
     await wish("A sign-up sheet for our walk with 12 places");
     await page.waitForFunction((n) => document.getElementById("name").textContent !== n, before, { timeout: 85000 }); mark("built");
-    const said = await until("test", "wob|tested|works", 85000); mark(said ? "tested" : "not tested");
-    console.log(await bench("test")); await pause(5000); mark("end");
+    const said = await until("test", "Wob.*it works", 85000); mark(said ? "tested" : "not tested");
+    console.log(await bench("test")); await pause(4000); mark("use");
+    for (const person of [["Priya", "0141 555"], ["Tom", "0177 555"], ["Mo", "0161 555"]]) {
+      for (const [row, words] of person.entries()) { await press(await cell(12, 2 + row)); await pause(150); await page.keyboard.type(words, { delay: 70 }); }
+      await press(await cell(6, 4)); await pause(700);
+    }
+    console.log(await bench("words")); mark("used"); await pause(1000);
+    await press(page.locator("#keep")); await pause(1500); await press(page.locator("#share")); await pause(3000); mark("end");
   },
   async ready() {
     await page.goto(SITE); await ready(); mark("open");
