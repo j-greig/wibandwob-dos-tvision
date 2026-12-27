@@ -17,6 +17,7 @@ Every window is the roof of a building, and the floor of the desk is the street 
 - `downstairs_walk go= turn= look=`: walks Wib as the arrow keys do: columns forward, degrees right, degrees up.
 - `downstairs_put x= y= face=`: stands them somewhere. An error when a building is there.
 - `downstairs_paint id=w3 colour=red`: the walls of that window's building; also `stone`, `blue`, `green`, `cyan`, `magenta`, `yellow`. The same colour in the window makes the two easy to match.
+- `downstairs pen=1`: the street from above drawn with characters on black: dots where the sun is, strokes in the shade. `people=0`: nobody down there, and no lamp, for a film with its own figures.
 - `downstairs hush=1`: they say nothing of their own. `downstairs_put wob_x= wob_y=`: Wob stands apart. Places may be between two cells, for a walk made by a script.
 - `open_eyes x= y= w= h=`.
 

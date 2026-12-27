@@ -46,7 +46,7 @@ struct Spot { float lum {0}; int hue {0}, id {-9}; Vec at {}, out {}; float pale
 struct Line { int who; std::string text; double left; };
 
 struct State {
-    bool on {false}, walk {true}, hush {false}, boxed {false}, indoors {false};
+    bool on {false}, walk {true}, hush {false}, pen {false}, empty {false}, boxed {false}, indoors {false};
     int talk {-1};                                                          // whose mouth a script moves
     double hour {15}, rate {0};
     int W {0}, H {0}, panX {0}, panY {0};
@@ -166,7 +166,7 @@ Vec eye() { return {g.p[0].x, g.p[0].y, 1.9f}; }
 // Their lamp: ahead of them, as far as it goes, and never through a wall.
 void lamp(Spot& o, const Sky& s, float lum, float& out, int& hue) {
     out = lum; hue = o.hue;
-    if (g.indoors || (!o.pale)) return;
+    if (g.indoors || g.empty || !o.pale) return;
     const Vec v = o.at + eye() * -1;
     const float far = size(v) + 1e-5f;
     if (far > kReach) return;
@@ -202,20 +202,24 @@ struct Shot {
     std::vector<int> hue, id;
     Shot(int w, int h) : W(w), H(h), lum((size_t) w * h), hue(lum.size()), id(lum.size(), -9) {}
     int name(int x, int y) const { return id[(size_t) std::min(y, H - 1) * W + std::min(x, W - 1)]; }
-    void draw(Canvas& c) const {
+    // The piece of line in a cell, or none: where one thing stops and the next begins.
+    const char* line(int x, int y) const {
         static const char* const join[16] = {"", "─", "│", "┐", "─", "─", "┌", "┬", "│", "┘", "│", "┤", "└", "┴", "├", "┼"};
         auto right = [&](int x, int y) { return x + 1 < W && y < H && name(x, y) != name(x + 1, y) && !(x && name(x - 1, y) != name(x, y)); };
         auto under = [&](int x, int y) { return y + 1 < H && x < W && name(x, y) != name(x, y + 1) && !(y && name(x, y - 1) != name(x, y)); };
+        const int k = name(x, y) == -5 ? 0 : right(x, y) * 8 + under(x + 1, y) * 4 + right(x, y + 1) * 2 + under(x, y);
+        return k == 1 || k == 8 || (k & (k - 1)) ? join[k] : nullptr;
+    }
+    void draw(Canvas& c) const {
         for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
             const size_t i = (size_t) y * W + x;
             const auto& tones = kTones[hue[i]];
             const int n = (int) tones.size();
             Tone t = tones[(int) clamp(lum[i] * (n - 1) + .5f + grain(x, y) * .45f, 0, n - 1)];
             if (id[i] == -9) { c.put(x, y, " ", 1, 1); continue; }
-            const int k = id[i] == -5 ? 0 : right(x, y) * 8 + under(x + 1, y) * 4 + right(x, y + 1) * 2 + under(x, y);
-            if (k == 1 || k == 8 || (k & (k - 1))) {
+            if (const char* mark = line(x, y)) {
                 if (*t.mark == '\xE2' && (!strcmp(t.mark, "▓") || !strcmp(t.mark, "▒"))) t.paper = t.ink;
-                t.mark = join[k];
+                t.mark = mark;
                 t.ink = t.paper == 1 ? 9 : t.paper == 8 || t.paper == 15 ? 7 : t.paper == 6 ? 14 : t.paper == 9 ? 1 : t.paper > 9 && t.paper < 15 ? t.paper - 8 : t.paper > 1 && t.paper < 6 ? t.paper + 8 : 8;
             }
             c.put(x, y, t.mark, t.ink, t.paper);
@@ -464,6 +468,27 @@ void live(double dt) {
     g.pitch += (g.wantPitch - g.pitch) * .15f;
 }
 
+// The street as somebody with a pen would draw it: lines on black, dots where the sun is, strokes where it is not.
+void inPen(Canvas& c, const Shot& shot) {
+    for (int y = 0; y < g.H; ++y) for (int x = 0; x < g.W; ++x) {
+        const size_t i = (size_t) y * g.W + x;
+        const Spot& o = g.spots[i];
+        const int n = shot.id[i], across = x + g.panX, down = y + g.panY;
+        if (n == -9) { c.put(x, y, " ", 7, 0); continue; }
+        if (const char* line = shot.line(x, y)) { c.put(x, y, line, o.sunny ? 7 : 8, 0); continue; }
+        const char* mark = " ";
+        int ink = 1;
+        if (n >= 1000) {                                                    // a wall and its windows
+            if (o.pale < .2f || shot.hue[i] == 2) { mark = "#"; ink = shot.hue[i] == 2 ? 14 : 9; }
+        } else if (o.sunny || shot.hue[i] == 2) {
+            static const char* const dust[] = {".", " ", " ", ",", " ", "'", " ", " ", ".", " ", " "};
+            mark = dust[(unsigned) (across * 7 + down * 13 + (across * down) % 5) % 11];
+            ink = shot.lum[i] > .45f ? 14 : 6;
+        } else if (((across + down) % 12 + 12) % (shot.lum[i] > .12f ? 3 : 6) == 0) { mark = "╱"; ink = shot.lum[i] > .12f ? 9 : 1; }
+        c.put(x, y, mark, ink, 0);
+    }
+}
+
 void draw() {
     const Sky s = sky();
     Shot shot(g.W, g.H);
@@ -476,8 +501,8 @@ void draw() {
         lamp(o, s, o.lum, shot.lum[i], shot.hue[i]);
         shot.id[i] = o.id;
     }
-    shot.draw(*g.floor);
-    if (g.indoors || !g.here) return;
+    if (g.pen) inPen(*g.floor, shot); else shot.draw(*g.floor);
+    if (g.indoors || g.empty || !g.here) return;
     for (const Person& p : g.p) {
         const int c = cellAt(p.x, p.y);
         if (c >= 0 && size(g.spots[c].out) > 0) g.floor->text((int) p.x, (int) (p.y / 2), p.face, 0, p.ink);
@@ -697,6 +722,8 @@ std::string exec(TWwdosApp& app, const std::string& name, const std::map<std::st
         g.rate = num("rate", g.rate);
         g.walk = num("walk", g.walk) != 0;
         g.hush = num("hush", g.hush) != 0;
+        g.pen = num("pen", g.pen) != 0;
+        g.empty = num("people", !g.empty) == 0;
         if (g.hush) g.lines.clear();
         if (kv.count("talk")) g.talk = kv.at("talk") == "wob" ? 1 : -1;
         turn(kv.count("toggle") ? !g.on : num("on", 1) != 0);
@@ -740,7 +767,7 @@ std::string exec(TWwdosApp& app, const std::string& name, const std::map<std::st
 
 WW_DESK_FEATURE(downstairs) {
     f.commands = {
-        {"downstairs", "Downstairs (docs/downstairs.md): every window is the roof of a building and the floor of the desk is the street between them, where Wib and Wob walk. on=1|0 or toggle=1, hour=0..24, rate=hours a second, walk=0 to have them stand, hush=1 to have them say nothing, talk=wob moves Wob's mouth while a script speaks (talk=none ends it). open_eyes shows what Wib sees", false},
+        {"downstairs", "Downstairs (docs/downstairs.md): every window is the roof of a building and the floor of the desk is the street between them, where Wib and Wob walk. on=1|0 or toggle=1, hour=0..24, rate=hours a second, walk=0 to have them stand, hush=1 to have them say nothing, people=0 for an empty street, pen=1 to have it drawn in lines, dots and strokes on black, talk=wob moves Wob's mouth while a script speaks (talk=none ends it). open_eyes shows what Wib sees", false},
         {"downstairs_state", "Where Wib and Wob are on the street, which way Wib faces, the windows Wib can see from there (sees), and whether the windows have shut them in (boxed)", false},
         {"downstairs_walk", "Walk Wib yourself, as the arrow keys of an eyes window do: go= columns forward (less than 0 is back), turn= degrees to the right, look= degrees up. Walls stop Wib. Wob follows", false},
         {"downstairs_put", "Stand them on the street at x= y=, facing face= degrees (0 is right, 90 is down the screen); wob_x= wob_y= stands Wob somewhere else", false},
