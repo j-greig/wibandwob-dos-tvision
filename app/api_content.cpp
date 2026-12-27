@@ -1,6 +1,7 @@
 // The api_* functions that work on what is inside a window: the text editor, the chats, terminals, the browser,
 // figlet text, the TR-808. Those that take no id use the front-most window of their kind.
 
+#include "desk_feature.h"
 #include "wwdos_app.h"
 
 #include "browser_view.h"
@@ -203,12 +204,13 @@ std::string api_browser_fetch(TWwdosApp&, const std::string& url)
 
 // --- FIGlet text ---
 
-// id is "auto", empty or a window's title.
-static TFigletTextView* figletFor(const std::string& id)
+// id is a window's, "auto", empty or a window's title.
+static TFigletTextView* figletFor(TWwdosApp& app, const std::string& id)
 {
     for (TWindow* w : ww::deskWindows()) {
         auto* fig = dynamic_cast<TFigletTextWindow*>(w);
         if (!fig) continue;
+        if (ww::deskIdOf(app, w) == id) return fig->getFigletView();
         const char* title = fig->getTitle(256);
         if (id == "auto" || id.empty() || (title && id == title)) return fig->getFigletView();
     }
@@ -216,17 +218,17 @@ static TFigletTextView* figletFor(const std::string& id)
 }
 static const char* const kNoFiglet = "err no figlet window found";
 
-std::string api_figlet_set_text(TWwdosApp&, const std::string& id, const std::string& text)
+std::string api_figlet_set_text(TWwdosApp& app, const std::string& id, const std::string& text)
 {
-    auto* v = figletFor(id);
+    auto* v = figletFor(app, id);
     if (!v) return kNoFiglet;
     v->setText(text);
     return "ok";
 }
 
-std::string api_figlet_set_font(TWwdosApp&, const std::string& id, const std::string& font)
+std::string api_figlet_set_font(TWwdosApp& app, const std::string& id, const std::string& font)
 {
-    auto* v = figletFor(id);
+    auto* v = figletFor(app, id);
     if (!v) return kNoFiglet;
     v->setFont(font);
     return "ok";
@@ -238,9 +240,9 @@ static TColorRGB hexColour(const std::string& s)   // "#RRGGBB" or "RRGGBB"; bla
     return TColorRGB(hex.size() == 6 ? (uint32_t) std::strtoul(hex.c_str(), nullptr, 16) & 0xFFFFFF : 0);
 }
 
-std::string api_figlet_set_color(TWwdosApp&, const std::string& id, const std::string& fg, const std::string& bg)
+std::string api_figlet_set_color(TWwdosApp& app, const std::string& id, const std::string& fg, const std::string& bg)
 {
-    auto* v = figletFor(id);
+    auto* v = figletFor(app, id);
     if (!v) return kNoFiglet;
     if (!fg.empty()) v->setFgColor(hexColour(fg));
     if (!bg.empty()) v->setBgColor(hexColour(bg));

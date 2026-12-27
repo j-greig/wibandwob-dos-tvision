@@ -745,7 +745,11 @@ void TWwdosApp::manageWorkspaces()
 
 // --- For the socket and the command registry: the same without dialogs, which would hold the event loop ---
 
-void api_save_workspace(TWwdosApp& app) { saveLast(app); }
+std::string api_save_workspace(TWwdosApp& app)
+{
+    const std::string snapshot = saveLast(app);
+    return snapshot.empty() ? std::string("err cannot write ") + kLastWorkspace : std::string("ok saved ") + kLastWorkspace + " " + snapshot;
+}
 bool api_save_workspace_path(TWwdosApp& app, const std::string& path) { return app.saveWorkspacePath(path); }
 
 bool api_open_workspace_path(TWwdosApp& app, const std::string& path)

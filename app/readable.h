@@ -17,9 +17,10 @@ inline const char* wordOf(int colour) {
                                           "dark grey", "light blue", "light green", "light cyan", "light red", "pink", "yellow", "white"};
     return words[colour & 15];
 }
-inline int colourOf(std::string word) {          // -1: no colour of ours
+inline int colourOf(std::string word) {          // by its name or number; -1: no colour of ours
     for (char& c : word) c = c == '_' || c == '-' ? ' ' : (char)std::tolower((unsigned char)c);
     if (word == "gray") word = "grey";
+    if (!word.empty() && word.size() < 3 && word.find_first_not_of("0123456789") == std::string::npos) return std::stoi(word) < 16 ? std::stoi(word) : -1;
     for (int i = 0; i < 16; ++i) if (word == wordOf(i)) return i;
     return -1;
 }

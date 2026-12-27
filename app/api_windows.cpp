@@ -279,7 +279,11 @@ std::string api_close_window(TWwdosApp& app, const std::string& id)
 void api_cascade(TWwdosApp& app) { app.cascade(); }
 void api_tile(TWwdosApp& app) { app.tile(); }
 void api_close_all(TWwdosApp& app) { app.closeAll(); }
-void api_screenshot(TWwdosApp& app) { app.takeScreenshot(false); }
+std::string api_screenshot(TWwdosApp& app)
+{
+    const std::string saved = app.takeScreenshot(false);
+    return saved.empty() ? "err logs/screenshots cannot be written" : "ok saved" + saved;
+}
 void api_set_pattern_mode(TWwdosApp&, const std::string& mode) { USE_CONTINUOUS_PATTERN = mode == "continuous"; }
 
 // --- Looks ---
@@ -411,15 +415,13 @@ std::string api_window_colour(TWwdosApp& app, const std::string& id,
         c = ww::WinColour{};
     } else if (!colour.empty()) {
         const int bg = ww::colourOf(colour);
-        if (bg < 0) return "err unknown colour (blue|cyan|grey|black|magenta|red|green|brown|dark grey|light blue|light green|light cyan|light red|pink|yellow|white)";
+        if (bg < 0) return "err unknown colour (blue|cyan|grey|black|magenta|red|green|brown|dark grey|light blue|light green|light cyan|light red|pink|yellow|white, or 0-15)";
         if (ink.empty() && c.bg > 7 && c.ink == ww::plainInk(c.bg)) c.ink = -1;      // the ink that came with a bright colour goes with it
         c.bg = bg;
     }
     if (!ink.empty()) {
-        char* end = nullptr;
-        long v = std::strtol(ink.c_str(), &end, 10);
-        if (!end || *end || v < 0 || v > 15) return "err ink must be 0-15";
-        c.ink = (int)v;
+        c.ink = ww::colourOf(ink);
+        if (c.ink < 0) return "err ink must be 0-15 or a colour's name";
     }
     bool rich = dynamic_cast<TFrameAnimationWindow*>(w) || dynamic_cast<TFigletTextWindow*>(w)
              || dynamic_cast<TTransparentTextWindow*>(w) || dynamic_cast<TTextEditorWindow*>(w)

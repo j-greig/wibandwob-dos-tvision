@@ -73,7 +73,7 @@ public:
     bool pickFile(const char* pattern, const char* title, ushort history, std::string& path);
     void openMonodrawFile(const std::string& fileName);
     void closeAll();
-    void takeScreenshot(bool showDialog = true);
+    std::string takeScreenshot(bool showDialog = true);
     void setPatternMode(bool continuous);
     void showApiKeyDialog();
     int windowNumber = 0;

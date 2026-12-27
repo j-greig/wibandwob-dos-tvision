@@ -357,6 +357,24 @@ def third():
             d.step(look=False)
         same = (first == shown(w)[0]).mean()
         R.check(same > .97, f"the first frame is as it is two seconds later: {same:.2f} of its cells")
+        d.do("close_all")
+
+        print("\n[words] a word that was tried works, or the answer says what to write")
+        i = d.do("open_text_editor", x=2, y=1, w=30, h=8)["id"]
+        d.do("window_colour", id=i, colour="yellow", ink="black")
+        named = shown(i)
+        d.do("window_colour", id=i, colour="blue", ink="white")
+        d.do("window_colour", id=i, bg=14, ink=0)
+        R.check(all((a == b).all() for a, b in zip(named, shown(i))), "bg=14 is colour=yellow, ink=0 is ink=black")
+        R.check("0-15" in d.refused("window_colour", id=i, bg=16), "there is no colour 16")
+        f = d.do("open_figlet_text", text="ab", font="letters", x=2, y=12, w=40, h=10)["id"]
+        d.do("figlet_set_text", id=f, text="cd")
+        R.check(d.do("window_text", id=f)["lines"] == ["cd"], "figlet_set_text takes the window's id")
+        for name, words, say in (("pattern_mode", {"mode": "x"}, "tiled"), ("desktop_preset", {"preset": "nope"}, "("),
+                                 ("open_paint_file", {"path": "/tmp/no-such.wwp"}, "cannot open")):
+            R.check(say in d.refused(name, **words), f"{name} says what is wrong")
+        for name in ("screenshot", "save_workspace"):
+            R.check("ok saved" in str(d.do(name)), f"{name} answers with the file")
 
 
 def voices():
