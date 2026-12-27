@@ -32,6 +32,11 @@ def main():
         def state():
             return d.do("land_state")
 
+        print("\n[lines] | ends a line on a command line, and is a sign where it is meant to be one")
+        for text in ("stuff granite G #D8D0C0 #B4AA98 _.__ ___\\|___|grow flat 0 0 40 40 y=5", "stuff granite G #D8D0C0 #B4AA98 _.__ ___|___\ngrow flat 0 0 40 40 y=5"):
+            R.check(not refused("open_land", text=text, x=0, y=0, w=40, h=20), text[:52])
+        d.do("close_all")
+
         print("\n[play] the world goes on by the desk's clock")
         d.do("open_land", world="hill", x=0, y=0, w=82, h=50)
         a = state()

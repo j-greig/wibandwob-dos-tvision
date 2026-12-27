@@ -96,7 +96,8 @@ def flashes(path):
 
 
 GRID = 80, 50
-LIKE, STRAY, LOUD = 0.9, 5, 14            # how like a character a cell must be; how many cells may fail; how much light counts as drawn
+LIKE, STRAY, LOUD = 0.9, 5, 60            # how like a character a cell must be; how many cells may fail; how much light counts as drawn (less is
+                                          # what the film's compression leaves where something has just been)
 
 
 def _alphabet(cell):
@@ -106,11 +107,16 @@ def _alphabet(cell):
     chars = {chr(c) for a, b in ((33, 127), (161, 384), (0x2B0, 0x400), (0x2010, 0x2040), (0x2190, 0x2300), (0x2500, 0x2700)) for c in range(a, b)}
     for q in [*here.glob("app/land/cards/*.card"), *here.glob("app/land/*.txt"), *here.glob("app/land/worlds/*.land"), here / "app/land/picture.cpp", here / "app/land/paint.cpp"]:
         chars |= {c for c in q.read_text() if ord(c) > 126 and ord(c) < 0x1FFFF}
+    for q in here.glob("app/**/*.cpp"):        # the faces, and all else the desk says
+        chars |= {c for c in q.read_text(errors="ignore") if ord(c) > 126 and ord(c) < 0x1FFFF}
     atlas = _Atlas(cell)
     drawn = []
     for c in sorted(c for c in chars if unicodedata.category(c)[0] not in "CMZ"):
         try:
             drawn.append(atlas.draw(c))
+            if unicodedata.east_asian_width(c) in "WF":      # it has two cells: each holds half of it
+                both = atlas.draw(c, 2)
+                drawn += [both[:, :cell], both[:, cell:]]
         except (IndexError, RuntimeError):     # a character that leaves no mark, or that no font here has
             pass
     m = np.stack(drawn).reshape(len(drawn), -1).astype(np.float32)
@@ -121,27 +127,30 @@ def _alphabet(cell):
 
 
 def off_grid(path, cols=80, rows=50, every=0.25):
-    """[(first second, last second, the most cells that hold no whole character)]: the stretches where something is off the grid."""
+    """[(first second, last second, the most cells that hold no whole character, where they are)]: the stretches where something is off the
+    grid. Where: (column, row) of each at the worst moment."""
     w, h, fps = shape(path)
     if w % cols or h % rows or h // rows != 2 * (w // cols):
-        return [(0.0, 0.0, cols * rows)]
+        return [(0.0, 0.0, cols * rows, [])]
     cell, step = w // cols, max(1, round(fps * every))
     known = _alphabet(cell)
     ff = subprocess.Popen(["ffmpeg", "-v", "error", "-i", str(path), "-vf", f"select=not(mod(n\\,{step})),format=gray", "-fps_mode", "passthrough", "-f", "rawvideo", "-"], stdout=subprocess.PIPE)
     bad, n = [], 0
     while len(raw := ff.stdout.read(w * h)) == w * h:
         a = np.frombuffer(raw, np.uint8).reshape(rows, 2 * cell, cols, cell).transpose(0, 2, 1, 3).reshape(rows * cols, -1)
-        a = a[np.ptp(a, axis=1) > LOUD * 2].astype(np.float32)
+        loud = np.flatnonzero(np.ptp(a, axis=1) > LOUD)
+        a = a[loud].astype(np.float32)
         a -= a.mean(1, keepdims=True)
         size = np.linalg.norm(a, axis=1, keepdims=True)
         a = a / np.maximum(size, 1e-6)
-        stray = int((np.abs(a @ known.T).max(1) < LIKE).sum()) if len(a) else 0
+        where = [(int(i % cols), int(i // cols)) for i in loud[np.abs(a @ known.T).max(1) < LIKE]] if len(a) else []
+        stray = len(where)
         t = n * step / fps
         if stray > STRAY:
             if bad and t - bad[-1][1] < 2 * step / fps + 1e-6:
-                bad[-1] = bad[-1][0], t, max(stray, bad[-1][2])
+                bad[-1] = bad[-1][0], t, *max((stray, where), bad[-1][2:])
             else:
-                bad.append((t, t, stray))
+                bad.append((t, t, stray, where))
         n += 1
     if ff.wait() or not n:
         raise RuntimeError(f"ffmpeg could not read {path}")
@@ -151,8 +160,9 @@ def off_grid(path, cols=80, rows=50, every=0.25):
 def on_grid(path, cols=80, rows=50, name=None):
     """Says where the film leaves the grid. -> True when it never does"""
     bad = off_grid(path, cols, rows)
-    for a, b, k in bad:
-        print(f"{name or path}: {a:.2f} to {b:.2f} s: up to {k} cells hold something that is not a character in its cell. Every letter goes in the {cols} x {rows} grid", file=sys.stderr)
+    for a, b, k, where in bad:
+        print(f"{name or path}: {a:.2f} to {b:.2f} s: up to {k} cells hold something that is not a character in its cell. Every letter goes in the {cols} x {rows} grid. "
+              f"At column, row: {'  '.join(f'{x},{y}' for x, y in where[:8])}{' ...' if k > 8 else ''}", file=sys.stderr)
     return not bad
 
 

@@ -812,11 +812,11 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
                 from = to + (to < all.size() && all[to] == ' ');
             }
         }
-        const auto high = [&](const Row& r) { return captions == 2 || (captions == 3 && !covers(*r.say, false, w, h).empty() && covers(*r.say, true, w, h).empty()); };
-        std::stable_partition(rows.begin(), rows.end(), high);
-        const int ups = (int) std::count_if(rows.begin(), rows.end(), high), low = h - 3 - (int) rows.size();
+        const auto up = [&](const Row& r) { return captions == 2 || (captions == 3 && high(*r.say, w, h)); };
+        std::stable_partition(rows.begin(), rows.end(), up);
+        const int above = (int) std::count_if(rows.begin(), rows.end(), up), low = h - 3 - (int) rows.size();
         for (size_t r = 0; r < rows.size(); ++r) {
-            const int first = (int) r < ups ? 2 : low;
+            const int first = (int) r < above ? 2 : low;
             const Being* b = who(rows[r].say->who);
             const auto voice = voices.find(rows[r].say->who);
             const V colour = voice != voices.end() ? voice->second : !b ? V {1, 1, 1} : sixteen && b->card->ega.x >= 0 ? b->card->ega : b->card->colour, black {};
@@ -862,26 +862,24 @@ std::string Place::lines() const {
     return o;
 }
 
-std::string Place::covers(const Say& s, bool top, int w, int h) const {
+bool Place::covers(const Say& s, const Seen& on, bool top, int w, int h) {
+    if (on.thing || on.out || on.face < 1) return false;
     const int n = (int) glyphs(s.words).size(), wide = std::max(12, w - 14), rows = (n + wide - 1) / wide;
-    const float a = top ? 2.f : h - 3.f - rows, b = a + rows, half = std::min(n, wide) * .5f + 1;
-    for (double u : {.1, .5, .9}) {
-        const double t = s.at + s.over * u;
-        const Eye eye = camera(t, w, h);
-        for (auto& o : beings) {
-            if (o.thing || o.card->solid || t < o.from || t >= o.gone) continue;
-            bool walks, sits;
-            const V feet = stand(o, t, walks, sits);
-            float x, y, z, hx, hy, hz;
-            if (!eye.place(feet, x, y, z) || !eye.place(feet + V {0, o.card->tall, 0}, hx, hy, hz)) continue;
-            const Say* q = saying(o.name, t);
-            const float tall = std::max(y - hy, q ? 6.2f : 0.f);
-            const Drawing& g = o.card->sizes[fitting(*o.card, tall).a];
-            const float up = y - g.rows + 1;
-            if (up < b && up + g.head > a && std::abs(x - w * .5f) < half + g.face * .5f) return o.name;
-        }
-    }
-    return "";
+    const float a = top ? 2.f : h - 3.f - rows, tall = std::max(.5f, on.face * .3f);
+    return on.y + tall > a && on.y - tall < a + rows && std::abs(on.x - w * .5f) < std::min(n, wide) * .5f + 1 + on.face * .5f;
+}
+
+bool Place::high(const Say& s, int w, int h) {
+    const auto key = std::make_tuple(s.at, s.who, w, h);
+    if (const auto known = ups.find(key); known != ups.end()) return known->second;
+    const int held = captions;
+    const double when = nowAt;
+    captions = 0;
+    bool foot = false, top = false;
+    for (double u : {.1, .5, .9}) for (auto& on : frame(s.at + s.over * u, w, h).seen) { foot |= covers(s, on, false, w, h); top |= covers(s, on, true, w, h); }
+    captions = held;
+    groundAt(when);
+    return ups[key] = foot && !top;
 }
 
 std::vector<Moan> Place::check(int w, int h) {
@@ -897,11 +895,13 @@ std::vector<Moan> Place::check(int w, int h) {
     for (auto& u : unseens) for (double d1 = .05; d1 < u.over; d1 += .1) when.push_back(u.at + d1);
     std::sort(when.begin(), when.end());
     const int held = captions;
+    std::map<int, std::string> on;              // whose face the words of a line lie on
     V was {};
     double before = -1;
     int behind = 0;
     for (double t : when) {
         const Frame f = frame(t, w, h);
+        if (held == 1 || held == 2) for (auto& s : says) if (t > s.at && t < s.at + s.over) for (auto& q : f.seen) if (covers(s, q, held == 2, w, h)) on.emplace(s.line, q.name);
         for (uint16_t o : f.owners) if (o < looks.size()) ++looks[o];
         for (auto& s : f.seen) {
             const Being* b = who(s.name);
@@ -943,7 +943,7 @@ std::vector<Moan> Place::check(int w, int h) {
     for (auto& u : unseens) if (u.first) { out.push_back({u.line, u.who + " is in view from " + secs(u.first) + " to " + secs(u.last)}); u.first = u.last = 0; }
     for (auto& s : says) {
         const std::string words = s.who + "'s \"" + s.words.substr(0, 24) + "\" at " + secs(s.at);
-        if (captions == 1 || captions == 2) if (const std::string on = covers(s, captions == 2, w, h); !on.empty()) out.push_back({s.line, words + ": the words lie on " + on + "'s face (captions clear)"});
+        if (on.count(s.line)) out.push_back({s.line, words + ": the words lie on " + on[s.line] + "'s face (captions clear)"});
         if (away[s.line]) out.push_back({s.line, words + ": the face is not in the picture"});
         if (hidden[s.line]) out.push_back({s.line, words + ": something stands in front of the face"});
         if (unread[s.line]) out.push_back({s.line, words + ": the face is less than 7 cells wide"});

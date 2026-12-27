@@ -382,6 +382,7 @@ def third():
         R.check("x= is not a number" in str(d.do("move_window", id=i, x="left", y=3)), "a word where a number belongs is told")
         d.refused("move_window", id="nobody", x=1, y=1)
         R.check(any(m["about"] == "move_window" for m in d.do("moans")["moans"]), "a refusal in braces is counted among the moans")
+        R.check(d.do("wild", days=30).get("not_read") == "days", "wild days=30 says that days is not a word of its own")
         R.check(d.do("guestbook_open").get("id"), "the guestbook gives the id of its window")
         d.do("sprite", name="s", text="hello", x=60, y=30, fg=0, bg=11, air=0)
         R.check("air=1" in d.do("sprite", name="s", air=0).get("note", ""), "a sprite the bare desk does not show says so")

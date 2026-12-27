@@ -37,7 +37,13 @@ public:
     }
 
     std::string begin(const std::string& called, std::string text) {
-        std::replace(text.begin(), text.end(), '|', '\n');              // on a command line, | ends a line
+        std::string lines;
+        const bool whole = text.find('\n') != std::string::npos;        // it has lines of its own, so | is a sign like any other
+        for (size_t i = 0; i < text.size(); ++i) {                      // on a command line, | ends a line and \| is the sign
+            if (text[i] == '\\' && i + 1 < text.size() && text[i + 1] == '|' && !whole) { lines += '|'; ++i; }
+            else lines += text[i] == '|' && !whole ? '\n' : text[i];
+        }
+        text = lines;
         auto p = std::make_unique<land::Place>();
         p->load(text);
         if (!p->moans.empty()) return "err line " + std::to_string(p->moans[0].line) + ": " + p->moans[0].what;
@@ -366,7 +372,7 @@ TWindow* create(const TRect& r) { return artWindow<TLandView>(r, "land"); }
 
 WW_DESK_FEATURE(land) {
     f.commands = {
-        {"open_land", "A window onto a place of blocks and drawings, as it plays: world=hill|edge|small, or text= a world of your own, | between its lines; mode= t= play=0|1 voices=0|1 [x= y= w= h= title=]. Keys: space holds it, v the voices, arrows go round, + - nearer and further, c the film's own camera, m the display, , . two seconds, r from the start, w the next world", false},
+        {"open_land", "A window onto a place of blocks and drawings, as it plays: world=hill|edge|small, or text= a world of your own, | between its lines (\\| is the sign itself); mode= t= play=0|1 voices=0|1 [x= y= w= h= title=]. Keys: space holds it, v the voices, arrows go round, + - nearer and further, c the film's own camera, m the display, , . two seconds, r from the start, w the next world", false},
         {"land_new", "Another world in the window: world= or text= [id=]", false},
         {"land_line", "One more line for the world in the window, as in a world file: line=\"put tree 4 9\". now is the second it is at: line=\"walk wib 3 9 at=now over=2\", line=\"weather rain at=now until=now+20\"", false},
         {"land_show", "What the window shows: mode=ega|ega64|vga|cga|green|amber|film, t=seconds, play=0|1, voices=0|1 (Wib and Wob say their lines aloud)", false},
