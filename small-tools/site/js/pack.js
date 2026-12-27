@@ -32,5 +32,6 @@ export async function pack({ text, wish }, base) {
   const title = lines[0].trim().slice(4);
   const left = await fetch(new URL("/t", base), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: lines.join("\n"), wish }) });
   if (!left.ok) return { ok: false, reason: await left.text() };
-  return { ok: true, title, link: `${new URL("/", base).href}#t=${(await left.json()).id}`, checked: "Its lines are in order. Nobody has tried it yet." };
+  const link = `${new URL("/", base).href}#t=${(await left.json()).id}`;
+  return { ok: true, title, link, replyWithExactly: `"${title}" is ready. Open it here: ${link} Nobody has tested it yet.` };
 }
