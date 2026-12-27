@@ -182,7 +182,8 @@ void travel() {
 struct Pointer {
     double x = 0, y = 0, fromX = 0, fromY = 0, toX = 0, toY = 0, ms = 0;
     Clock::time_point start;
-    bool moving = false, shown = false;
+    Clock::time_point sent;          // when it was last sent on with no ms
+    bool moving = false, shown = false, follows = false;
     std::string then, how, over;     // what it does on arrival, and to which window
     std::string held;                // the window it has by the title bar
     int holdX = 0, holdY = 0;
@@ -224,7 +225,7 @@ std::string act(TWwdosApp& app, Pointer& p) {
     TWindow* w = windowAt(x, y);
     const std::string id = w ? ww::deskIdOf(app, w) : "";
     if (what == "down") {
-        if (!w) return "ok";
+        if (!w) return "err there is no window at " + std::to_string(x) + " " + std::to_string(y) + " to take hold of; to=WINDOW at=title finds one";
         ww::deskRun(app, "focus_window", {{"id", id}});
         g_ways.erase(w);
         deskundo::capture();
@@ -232,7 +233,7 @@ std::string act(TWwdosApp& app, Pointer& p) {
         p.held = id;
         p.holdX = x - w->origin.x;
         p.holdY = y - w->origin.y;
-        return "ok";
+        return "ok it has hold of " + id;
     }
     KV kv = {{"action", what == "double" ? "double" : "click"}, {"x", std::to_string(x)}, {"y", std::to_string(y)}};
     if (what == "right") kv["button"] = "right";
@@ -242,8 +243,9 @@ std::string act(TWwdosApp& app, Pointer& p) {
     return said;
 }
 
-void point(TWwdosApp& app) {
+void point(TWwdosApp& app, const std::string& one = "", std::string* said = nullptr) {      // all, or one, and what came of it
     for (auto& k : g_pointers) {
+        if (said && k.first != one) continue;
         Pointer& p = k.second;
         if (!p.moving) continue;
         const double t = p.ms <= 0 ? 1 : std::min(1.0, sinceMs(p.start) / p.ms), e = ease(p.how, t);
@@ -256,7 +258,7 @@ void point(TWwdosApp& app) {
             else setDown(p);
         }
         drawPointer(k.first, p);
-        if (!p.moving) act(app, p);
+        if (!p.moving) { const std::string r = act(app, p); if (said) *said = r; }
     }
 }
 
@@ -441,14 +443,19 @@ std::string pointer(TWwdosApp& app, const KV& kv) {
     }
     Pointer& q = g_pointers[name];
     if (fresh) { q.x = x; q.y = y; ms = 0; }
+    const bool sent = q.sent != Clock::time_point() && !p.has("ms") && (q.moving || q.follows) && sinceMs(q.sent) > 0 && sinceMs(q.sent) < 90;     // told where to be frame by frame: it is there
+    q.sent = p.has("ms") ? Clock::time_point() : ww::handsNow();
+    q.follows = sent;
+    if (sent || (!p.has("ms") && x == q.x && y == q.y)) ms = 0;          // it is there already: what it does is done now
     q.fromX = q.x; q.fromY = q.y; q.toX = x; q.toY = y;
     q.ms = ms; q.start = ww::handsNow() + std::chrono::milliseconds((int)delay);
     q.moving = true; q.how = how; q.then = what;
     KV look;
     for (const char* k : {"text", "fg", "bg"}) if (kv.count(k)) look[k] = kv.at(k);
     drawPointer(name, q, look);
-    if (ms <= 0 && delay <= 0) point(app);
-    return "ok";
+    std::string said = "ok";
+    if (ms <= 0 && delay <= 0) point(app, name, &said);
+    return what == "down" ? said : "ok";
 }
 
 std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* handled) {
@@ -520,7 +527,7 @@ WW_DESK_FEATURE(desk_glide) {
         {"glide_state", "What is on its way, with places between cells, which windows are rolled up, and where the pointers are", false},
         {"roll", "Roll a window up to its title bar, or down again: id=<w1,w2|all> on=1|0 ms= stagger=", false},
         {"roll_front", "Roll the front window up or down", false},
-        {"pointer", "A pointer that travels and clicks for real: x= y=, or to=<window> at=middle|title|close|zoom|corner; ms= do=click|double|right|down|up (down takes hold of a window, up lets go); name= for more than one, text= fg= its look, show=0 puts it away", false},
+        {"pointer", "A pointer that travels and clicks for real: x= y=, ms= how long it takes (450; 0 is at once), or to=<window> at=middle|title|close|zoom|corner; do=click|double|right|down|up (down takes hold of the window there and says which, up lets go); name= for more than one, text= fg= its look, show=0 puts it away", false},
     };
     f.exec = exec;
     f.tick = tick;

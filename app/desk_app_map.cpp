@@ -136,7 +136,7 @@ bool schemeOf(const std::string& text, Scheme& s) {
     const bool d = dark(p.paper);
     const int lit = p.ink == 15 ? 14 : d ? 15 : p.paper == 7 || p.paper == 14 || p.paper == 15 ? 4 : 15;
     const int faint = p.paper == 0 ? 8 : p.paper < 7 ? p.paper + 8 : d ? 7 : 8;
-    s = {p, {lit, p.paper}, {faint == p.ink ? 0 : faint, p.paper}, {p.paper, p.ink}, {p.paper, p.ink}, {p.paper == 0 ? 15 : p.ink == 0 ? 15 : p.ink, p.paper == 0 ? 8 : 0}, {p.paper, lit}, {p.paper, p.ink}};
+    s = {p, {lit, p.paper}, {faint == p.ink ? 0 : faint, p.paper}, {p.paper, p.ink}, {p.paper, p.ink}, {p.paper == 0 ? 15 : p.ink == 0 ? 15 : p.ink, p.paper == 0 ? 8 : 0}, {p.paper, lit}, {p.paper, p.ink}, true};
     clear(s);
     return true;
 }
