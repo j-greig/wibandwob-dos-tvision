@@ -1309,6 +1309,35 @@ camera follow=wib away=14 up=3 around=-65 at=34
 camera follow=wib away=30 up=9 around=-60 at=44
 length 44
 )~~~"},
+    {"thread",
+    R"~~~(# A garden at night in lines on black. One sentence goes through it as a thread.
+drawn lines
+sky west=0 clouds=0
+hour 22
+sea 3
+grow island 0 0 30 y=5 high=1 rough=.3
+grow hill 4 10 18 high=10 rough=0
+grow path 0 -28 0 2 wide=2
+put house -12 -6
+put tower 6 11
+put castle 18 6
+put lamp 3 -14
+put lamp -5 0
+grow wood 0 0 27 many=16 piece=tree,pine,flower clear=9
+birds 0 24 10 many=5
+being wib -2 -24
+being wob 1 -25
+being scramble -3 -10
+walk wib -2 4 at=2 over=16
+walk wob 2 3 at=2.6 over=16
+thread "the light came in this morning and went along the table and stopped at the cup and we thought, who put the cup there, and nobody had" -10 12 -6 -14 17 -10 -8 12 -16 0 8 -18 6 11 -12 2 14 -4 8 18 4 6 26 11 14 24 14 30 20 20 at=1 over=18 
+say wib "is that ours?" at=4 over=2
+say wob "it has our handwriting." at=7 over=2.4
+camera -14 20 -52 look=0,9,0
+camera follow=wib away=17 up=5 around=-20 at=11
+camera 10 26 -30 look=4,14,8 at=20
+length 21
+)~~~"},
     };
     return all;
 }

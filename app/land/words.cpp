@@ -353,6 +353,18 @@ struct Words {
         p.weathers.push_back({k == "sparks" ? 'k' : k[0], at(), val("until", 1e9), val("many", 1)});
     }
     void birds() { p.flocks.push_back({{need(0, "X"), need(1, "Y"), need(2, "Z")}, (int) val("many", 5), val("wide", 8), p.number()}); }
+    void thread() {
+        Place::Thread s {glyphs(say(0)), {}, colour(str("colour", "#FF5555")), std::max(.05f, val("apart", .45f)), at(), over(4)};
+        if (s.words.empty() || plain.size() < 7 || (plain.size() - 1) % 3) { fail("needs \"words\" and two places or more, X Y Z each"); return; }
+        s.words.push_back(' ');
+        for (size_t i = 1; i < plain.size(); i += 3) s.through.push_back({num(i, 0), num(i + 1, 0), num(i + 2, 0)});
+        p.threads.push_back(s);
+    }
+    void drawn() {
+        const std::string how = say(0);
+        if (how != "lines" && how != "faces") { fail("drawn lines or faces"); return; }
+        p.drawn.push_back({at(), how == "lines"});
+    }
     void eyes() { p.eyes.push_back({{need(0, "X"), need(1, "Y"), need(2, "Z")}, p.number()}); }
     void sign() { p.signs.push_back({{need(1, "X"), has("y") ? val("y", 0) : p.floorAt(num(1, 0), num(2, 0)) + 2.f, need(2, "Z")}, glyphs(say(0)), p.number()}); }
     void size() {
@@ -381,6 +393,7 @@ struct Verb { const char* name; const char* takes; const char* keys; const char*
 const std::vector<Verb>& table() {
     static const std::vector<Verb> t = {
         {"mode", "ega|ega64|vga|cga|green|amber", "at", "the display: ega when this line is left out. With at= it changes on the way", [](Words& w) { w.mode(); }},
+        {"drawn", "lines|faces", "at", "lines: edges typed on black, like a drawing in a notebook. faces: flat colour, when this line is left out", [](Words& w) { w.drawn(); }},
         {"cycle", "#COLOUR #COLOUR ...", "speed at until", "palette rotation: whatever shows one of these colours shows the next, speed= times a second. In ega, #0000AA #5555FF #00AAAA makes the sea run", [](Words& w) { w.cycle(); }},
         {"length", "SECONDS", "", "how long the film is; the last thing that happens, and 2 s, when left out", [](Words& w) { w.length(); }},
         {"size", "WIDE HIGH DEEP", "", "how many blocks the world may take: 128 56 128 when left out", [](Words& w) { w.size(); }},
@@ -413,6 +426,7 @@ const std::vector<Verb>& table() {
         {"move", "NAME X Y Z", "at over", "takes a raft there", [](Words& w) { w.move(); }},
         {"lamp", "X Y Z", "on colour reach at until", "a light. on=wib is carried. Pieces with lit blocks are lamps already: they come on at dusk one by one", [](Words& w) { w.lamp(); }},
         {"birds", "X Y Z", "many wide", "a flock going round", [](Words& w) { w.birds(); }},
+        {"thread", "\"WORDS\" X Y Z X Y Z ...", "at over apart colour", "words in one line through all these places, let out over so many seconds, said again until the end is reached. Things in front hide it. apart= how many blocks from letter to letter", [](Words& w) { w.thread(); }},
         {"eyes", "X Y Z", "", "eyes on a block, shut until somebody comes by", [](Words& w) { w.eyes(); }},
 
         {"being", "NAME X Z", "as y up at until sit", "somebody: wib, wob, scramble or the tower. The size follows the camera, from a dot to the whole figure", [](Words& w) { w.being(); }},

@@ -52,6 +52,7 @@ tries = {
     "being": ("being wib 0 0", 0), "walk": ("being wib 0 0\nwalk wib 9 0", 3), "stand": ("being wib 0 0\nstand wib 9 0 at=1", 3), "sit": ("being wib 0 -9\nsit wib", 1),
     "ride": ("being wib 0 0\nraft r boat 9 14 0\nride wib r at=1", 2), "leave": ("being wib 0 0\nleave wib at=1", 2), "say": ('being wib 0 0\nsay wib "hello"', .9), "sing": ('being wib 0 0\nsing wib "hello"', .5),
     "captions": ('being wib 0 0\nsay wib "hello"\ncaptions top', .5), "camera": ("camera 9 30 -9 cut=1", 0), "stuff": ("stuff grass g #FF00FF #FF00FF _ _\ngrow flat 0 0 9 9 y=15", 0),
+    "drawn": ("drawn lines", 0), "thread": ("thread \"hello\" -9 11 0 0 14 0 9 11 0 over=1", 2),
     "mode": ("mode vga at=1", 2), "cycle": ("sea 12\ncycle #0000AA #5555FF #00AAAA speed=4", .3), "voice": ("voice echo colour=#AAAAAA\nsay echo \"far?\"", .5), "unseen": None, "seed": ("seed 5\ngrow island 0 0 9 y=16 high=3", 0), "size": None, "length": None,
 }
 verbs = [l.split(" ")[:2] for l in land.lib().land_language().decode().split("\n\n")[1:3] for l in l.splitlines() if l and l[0] != " " and not l.split(" ")[0].endswith(":")]

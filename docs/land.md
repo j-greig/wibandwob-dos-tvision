@@ -41,6 +41,13 @@ python3 tools/land.py film walk.land walk.mp4 --sound song.wav
 - `cycle #0000AA #5555FF #00AAAA speed=3` is palette rotation: whatever shows one of these colours shows the next, so the sea runs and nothing is redrawn.
 - Another mode is one line in `kModes` (`app/land/paint.cpp`).
 
+## Lines on black
+
+- `drawn lines` draws the same world as edges typed on black, with nothing filled. Wib, Wob and Scramble are white; things keep their colours. James on the film it comes from ("one long thread", 27 Dec 2026): "wibwob weird but 3d and lovingly drawn and weird and 1990 feeling".
+- `drawn faces at=20` changes back to colour on the way.
+- Smooth ground (`rough=0`) gives few, long lines. Rough ground gives many short ones.
+- `thread "a whole sentence" X Y Z X Y Z X Y Z at=1 over=18` runs words through the world in one line, behind trees and round the hill. It works in both looks. Try `app/land/worlds/thread.land`.
+
 ## Good to know
 
 - x is east, z is north, y is up. One block is one step. Wib and Wob are 3.4 blocks tall.

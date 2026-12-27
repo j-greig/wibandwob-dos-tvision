@@ -69,6 +69,7 @@ private:
     struct Unseen { std::string who; double at, over; int line; double first {0}, last {0}; };
     struct Round { std::vector<V> colours; float speed; double from, to; };                 // colours that change places
     struct Eyes { V at; int line; };
+    struct Thread { std::vector<uint32_t> words; std::vector<V> through; V colour; float apart; double at, over; };     // words in one line through the world
 
     std::vector<std::string> given;
     Stuffs stuffs;
@@ -87,6 +88,8 @@ private:
     std::vector<Weather> weathers;
     std::vector<Flock> flocks;
     std::vector<Eyes> eyes;
+    std::vector<Thread> threads;
+    std::vector<std::pair<double, bool>> drawn; // true: in lines on black, false: in faces of colour
     std::vector<Unseen> unseens;
     std::vector<Round> rounds;
     std::map<std::string, V> voices;            // somebody who is only heard
@@ -115,6 +118,7 @@ private:
     V stand(const Being& b, double t, bool& walking, bool& sitting) const;
     V faceOf(const std::string& name, double t) const;
     const Say* saying(const std::string& name, double t) const;
+    std::vector<std::pair<V, uint32_t>> letters(const Thread& s, double t) const;
     Solid solidAt(double t) const;
 };
 
