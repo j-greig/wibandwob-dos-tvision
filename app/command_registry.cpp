@@ -399,7 +399,7 @@ const Command kCommands[] = {
     {"dive", "", named<dive::command>, false, "Breathe in (docs/dive.md): the sea, and a window of air going down in it that gets smaller by Boyle's law. on=1|0, to= metres to go to, rate= metres a second, stay=1 stops about here, at= be there now, air=how many roomfuls, eye=0..1 the enormous one's eye, inside=1 it is in the room, breath=1 it breathes out, asleep=0|1 the cat, big=1 large letters (one of them speaks at a time), light=0..15 the paper of the room, auto=0 waits for dive_step; returns dive_state"},
     {"dive_state", "", named<dive::command>, false, "How deep, how much air, the room's place and size, and the words of each that still fit"},
     {"dive_step", "", named<dive::command>, false, "Move everything on by n= steps of a 25th of a second"},
-    {"still", "", named<still::command>, false, "Stand still very fast (docs/still.md): the floor is a picture that only changes where a window has covered it. on=1|0, picture= start at this one, auto=0 keeps the bus away"},
+    {"still", "", named<still::command>, false, "Stand still very fast (docs/still.md): the floor is a picture that only changes where a window has covered it. on=1|0, picture= start at this one, auto=0 keeps the bus away, folk=0 leaves the two and the cat out, words=0 what they say"},
     {"still_state", "", named<still::command>, false, "Which picture they are in, what they say, and how much of the desk is the next one already"},
     {"still_pass", "", named<still::command>, false, "Send the number 9 bus past: w= columns, way=1 to the right or -1, rate= columns a second"},
     {"still_blink", "", named<still::command>, false, "Shut the eyes of whoever is looking, for a moment: everything is covered at once"},
