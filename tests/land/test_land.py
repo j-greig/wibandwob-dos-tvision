@@ -92,6 +92,15 @@ ok("words that have flown are gone", same(w.frame(3), land.World(FLAT).frame(3))
 far = "fill brick 0 10 0 30 30 5\ncamera 0 20 -500 look=0,20,0 lens=5 cut=1\n"
 ok("with fog beyond it, a far wall is seen", not same(land.World(FLAT + far + "fog 4000").frame(0), land.World(FLAT + far.split("\n", 1)[1] + "fog 4000").frame(0)))
 
+behind = FLAT + 'being wib 0 20\nfill brick 0 10 10 30 12 2\nsay wib "in here" at=1 over=2'
+for more, told in (("", True), (" unseen=1", False)):
+    m = land.World(behind + more).check()
+    ok(f"a face behind a wall is {'told' if told else 'left alone when it is meant'}", any("front of the face" in x[1] or "not in the picture" in x[1] for x in m) == told, m)
+for text, told in (("fill brick 0 10 0 3 3 3\nfill stone 0 10 0 9 9 9", True), ("fill stone 0 10 0 9 9 9\nfill brick 0 10 0 3 3 3", False), ("fill brick 0 10 0 3 3 3\nfill air 0 10 0 9 9 9", True),
+                   ("fill brick 0 10 0 3 3 3\nfill air 0 10 0 9 9 9 at=2", False), ("fill brick 0 10 0 3 3 3\nfill stone 2 10 0 3 3 3", False)):
+    m = [x for x in land.World(FLAT + text).check() if "nothing is left" in x[1]]
+    ok(f"a box laid over another: {text!r}", bool(m) == told and (not told or m[0][0] == 3), m)
+
 # what is wrong is said, with the word that was meant
 for text, says in (("grwo hill 0 0 4", "did you mean"), ("put hose 0 0", "did you mean house"), ("being wib 0 0 att=3", "did you mean at"), ("walk wib 3 3", "nobody called wib"),
                    ("block grss 0 0 0", "did you mean grass"), ("camera 0 1", "needs"), ("mode egg", "did you mean ega"), ("hour noon", "should be a number")):

@@ -216,6 +216,7 @@ struct Words {
         const int s = air ? 0 : stuff(say(0)), y = (int) need(2, "Y"), w = (int) need(4, "WIDE"), h = (int) need(5, "HIGH"), d = (int) need(6, "DEEP");
         if (named.count("from") && str("from") != "corner") fail("fill from=corner, or leave it out: X and Z are the middle");
         if (named.count("from")) { x += w / 2; z += d / 2; }
+        p.boxes.push_back({p.number(), x - w / 2, y, z - d / 2, w, h, d, at(), air});
         if (air) {                                          // from the top down
             const double when = at(), span = val("over", 0);
             for (int j = 0; j < h; ++j) for (int k = 0; k < d; ++k) for (int i = 0; i < w; ++i)
@@ -410,7 +411,7 @@ struct Words {
         if (!p.voices.count(say(0)) && !being(say(0))) return;
         if (say(1).empty()) { fail("needs the words, in \"quotes\""); return; }
         const double when = at(), takes = val("over", std::max(1.f, say(1).size() * (sung ? .11f : .06f)));
-        p.says.push_back({when, takes, say(0), say(1), sung, p.number()});
+        p.says.push_back({when, takes, say(0), say(1), sung, p.number(), val("unseen", 0) != 0});
         p.told = std::max(p.told, when + takes);
     }
 
@@ -636,8 +637,8 @@ const std::vector<Verb>& table() {
         {"sit", "NAME", "at", "sits down", [](Words& w) { w.sit(); }},
         {"ride", "NAME RAFT|WHO DX DZ", "at y", "stands on a raft, or goes along with somebody, this far from their middle and y= above their feet, until the next step. So somebody carries a thing: being cup 0 0 as=flower, then ride cup wib y=3.4 is over Wib's head", [](Words& w) { w.ride(); }},
         {"leave", "NAME", "at", "is gone", [](Words& w) { w.leave(); }},
-        {"say", "NAME \"words\"", "at over", "the mouth moves and the words are typed below", [](Words& w) { w.speak(false); }},
-        {"sing", "NAME \"words\"", "at over", "the same, with a singing mouth", [](Words& w) { w.speak(true); }},
+        {"say", "NAME \"words\"", "at over unseen", "the mouth moves and the words are typed below. unseen=1: said out of sight on purpose", [](Words& w) { w.speak(false); }},
+        {"sing", "NAME \"words\"", "at over unseen", "the same, with a singing mouth", [](Words& w) { w.speak(true); }},
         {"voice", "NAME", "colour", "somebody who is only heard: an echo, the sea. They can say and sing", [](Words& w) { w.voice(); }},
         {"unseen", "NAME", "at over", "nobody should see them now: check says when they are in view after all", [](Words& w) { w.unseen(); }},
         {"note", "C-3", "at over tone loud", "a sound of the desk's own synth, in a window: tone= bass organ bell brass lead pluck chip air drone hum drop croak; loud= 0 to 1", [](Words& w) { w.note(); }},

@@ -448,7 +448,7 @@ bool ApiIpcServer::pollOne() {
 
 // ── The socket's own verbs ───────────────────────────────────────────────────
 // Those the registry does not have, and those that answer differently here than by exec_command: other parameter
-// names, "ok" instead of a new window's id, or paint cells taken as they are. Every other registry command is
+// names, or "ok" instead of a new window's id. Every other registry command is
 // reached by its own name through the registry.
 
 namespace {
@@ -560,19 +560,6 @@ std::string onCanvas(Call& c, Draw draw) {
     return "ok";
 }
 
-std::string paintCell(Call& c) {
-    return onCanvas(c, [&](TPaintCanvasView& v) { v.putCell(c.num("x"), c.num("y"), c.num("fg", 15), c.num("bg")); });
-}
-std::string paintText(Call& c) {
-    return onCanvas(c, [&](TPaintCanvasView& v) { v.putText(c.num("x"), c.num("y"), c.str("text"), c.num("fg", 15), c.num("bg")); });
-}
-template <void (TPaintCanvasView::*Shape)(int, int, int, int, bool)>
-std::string paintShape(Call& c) {
-    return onCanvas(c, [&](TPaintCanvasView& v) {
-        (v.*Shape)(c.num("x0"), c.num("y0"), c.num("x1"), c.num("y1"), c.str("erase") == "1");
-    });
-}
-
 std::string paintExport(Call& c) {   // into path=, or in the answer
     std::string text, path = c.str("path");
     std::string r = onCanvas(c, [&](TPaintCanvasView& v) { text = v.exportText(); });
@@ -613,10 +600,6 @@ const Verb kVerbs[] = {
     {"room_chat_pending", "", says<api_get_room_chat_pending>},
     {"room_chat_display_name", "", says<api_get_room_chat_display_name>},
     {"browser_fetch", "url", [](Call& c) { return api_browser_fetch(c.app, c.str("url")); }},
-    {"paint_cell", "id/x/y", paintCell},
-    {"paint_text", "id/x/y/text", paintText},
-    {"paint_line", "id/x0/y0/x1/y1", paintShape<&TPaintCanvasView::putLine>},
-    {"paint_rect", "id/x0/y0/x1/y1", paintShape<&TPaintCanvasView::putRect>},
     {"paint_export", "id", paintExport},
     {"gen_lab", "id or action", genLab},
 };

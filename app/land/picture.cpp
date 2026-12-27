@@ -989,6 +989,7 @@ std::vector<Moan> Place::check(int w, int h) {
     for (auto& u : unseens) if (u.first) { out.push_back({u.line, u.who + " is in view from " + secs(u.first) + " to " + secs(u.last)}); u.first = u.last = 0; }
     for (auto& s : says) {
         const std::string words = s.who + "'s \"" + s.words.substr(0, 24) + "\" at " + secs(s.at);
+        if (s.unseen) away[s.line] = hidden[s.line] = unread[s.line] = 0;
         if (on.count(s.line)) out.push_back({s.line, words + ": the words lie on " + on[s.line] + "'s face (captions clear)"});
         if (away[s.line]) out.push_back({s.line, words + ": the face is not in the picture"});
         if (hidden[s.line]) out.push_back({s.line, words + ": something stands in front of the face"});
@@ -1005,6 +1006,12 @@ std::vector<Moan> Place::check(int w, int h) {
     }
     for (auto& p : lost) out.push_back({who(p.first)->line, p.first + " stands on nothing at " + secs(p.second)});
     for (auto& p : wet) out.push_back({who(p.first)->line, p.first + " is under water at " + secs(p.second)});
+    for (size_t i = 0; i < boxes.size(); ++i) for (size_t j = i + 1; j < boxes.size(); ++j) {
+        const Box &a = boxes[i], &b = boxes[j];
+        if (a.air || a.at > 0 || b.at > 0 || a.x < b.x || a.y < b.y || a.z < b.z || a.x + a.w > b.x + b.w || a.y + a.h > b.y + b.h || a.z + a.d > b.z + b.d) continue;
+        out.push_back({a.line, "nothing is left of this box: line " + std::to_string(b.line) + (b.air ? " takes all of it away" : " fills the whole of it") + ". The later line wins"});
+        break;
+    }
     for (size_t i = 1; i <= given.size(); ++i) {
         const std::string& l = given[i - 1];
         if ((!l.compare(0, 4, "put ") || !l.compare(0, 6, "being ") || !l.compare(0, 5, "raft ") || !l.compare(0, 6, "write ")) && !looks[i]) {
