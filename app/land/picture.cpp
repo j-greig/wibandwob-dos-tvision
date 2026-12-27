@@ -503,6 +503,21 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
             }
             gone = behind > .7f * all;
         }
+        // With few colours somebody can stand before a sky of their own colour: then they are drawn in it on the dark.
+        bool lost = false;
+        if (const auto& palette = mode(modeName)->palette; !palette.empty() && palette.size() <= 16 && !one && !s.b->thing && !lines) {
+            const Drawing& g = card.sizes[pick.into < .5f ? pick.a : pick.b];
+            const uint32_t own = painter->mark(' ', dark, colour).paper;
+            const int left = mid - g.cols / 2, top = bottom - g.rows + 1;
+            float all = 0, same = 0;
+            for (int cy = top - 1; cy < top + g.head; ++cy) for (int cx = left - 2; cx < left + g.cols + 2; ++cx) {
+                if (cx < 0 || cy < 0 || cx >= w || cy >= h || (cy >= top && cx >= left && cx < left + g.cols)) continue;
+                const Cell& c = f.cells[(size_t) cy * w + cx];
+                ++all;
+                same += c.ch == ' ' ? c.paper == own : .5f * ((c.paper == own) + (c.ink == own));
+            }
+            lost = same > .7f * all;
+        }
         for (int which = 0; which < 2; ++which) {
             const Drawing& g = card.sizes[which ? pick.b : pick.a];
             if (which && pick.into <= 0) continue;
@@ -526,6 +541,7 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
                 if (ch == 0x25D5 && blink) ch = 0x2500;
                 if (gone) continue;
                 V paper = colour, ink = in ? dark : colour;
+                if (lost && in) std::swap(paper, ink);
                 if (lines) ink = s.b->thing ? mix(ink, card.colour, .5f) : V {1, 1, 1};
                 if (lines && in) { ink = s.b->thing ? mix(colour, card.colour, .5f) : V {1, 1, 1}; paper = black; }
                 else if (card.footPart > 0 && r >= g.rows * (1 - card.footPart)) { paper = shade(card.foot); ink = in ? paper * .3f : paper; }
