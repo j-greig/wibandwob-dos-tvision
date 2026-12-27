@@ -18,10 +18,12 @@ test("both sites", { timeout: 110000 }, async (t) => {
     const faults = await page.evaluate(async () => {
       const [{ App }, { READY, MORE }] = [await import("/js/page.js"), await import("/js/ready.js")];
       const out = [];
+      const reading = setInterval(() => App.page.follow(), 150);      // the page reads the open tool while the next one opens
       for (const r of [...READY, ...MORE]) {
         const made = await App.page.make({ text: r.text, wish: r.wish || r.kind });
         if (!made.ok || made.faults.length || !made.everyButtonPressed.length) out.push([r.kind, made.reason || made.faults]);
       }
+      clearInterval(reading);
       return out;
     });
     assert.deepEqual(faults, []);
