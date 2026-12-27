@@ -73,6 +73,8 @@ async function desk(req, env, url, box) {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), path = url.pathname;
+    // X turns a bare address into http://, and what people write here may be private.
+    if (url.protocol === "http:" && url.hostname === new URL(env.SITE).hostname) return Response.redirect("https://" + url.host + path + url.search, 308);
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: OPEN });
     const address = addressOf(req);
 
