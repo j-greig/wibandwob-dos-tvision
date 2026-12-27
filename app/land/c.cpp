@@ -30,6 +30,7 @@ const char* land_frame(Door* d, double t, int w, int h, uint32_t* cells) {
     std::memcpy(cells, f.cells.data(), f.cells.size() * sizeof(land::Cell));
     std::string o = "[";
     for (auto& s : f.seen) {
+        if (s.thing) continue;
         char b[160];
         std::snprintf(b, sizeof b, ",\"x\":%.1f,\"y\":%.1f,\"face\":%d,\"hidden\":%.2f,\"out\":%s}", s.x, s.y, s.face, s.hidden, s.out ? "true" : "false");
         o += (o.size() > 1 ? "," : "") + std::string("{\"name\":") + quoted1(s.name) + ",\"saying\":" + quoted1(s.saying) + b;

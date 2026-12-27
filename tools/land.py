@@ -12,7 +12,7 @@ From Python:  import land; world = land.World(open("a.land").read()); f = world.
 f.ch, f.ink, f.paper are 50 x 80 arrays (characters, 0xRRGGBB colours) to draw your own things over; land.picture(f) is
 an RGB array; f.seen says where each face is.
 """
-import argparse, concurrent.futures, ctypes, hashlib, json, os, pathlib, shutil, subprocess, sys, tempfile, threading
+import argparse, concurrent.futures, ctypes, hashlib, json, os, pathlib, re, shutil, subprocess, sys, tempfile, threading
 from dataclasses import dataclass
 
 import numpy as np
@@ -198,7 +198,7 @@ def main():
     a.add_argument("--to", dest="end", type=float)
     a.add_argument("--size", default="80x50", help="cells, 80x50 is a 4:5 picture, 80x71 is 9:16")
     a.add_argument("--cell", type=int, default=16, help="pixels across one character")
-    a.add_argument("--mode", help="another display for the same world: ega vga green amber")
+    a.add_argument("--mode", help="another display for the same world: ega ega64 vga cga green amber")
     o = a.parse_args()
     if o.do == "words":
         return print(lib().land_language().decode())
@@ -210,7 +210,9 @@ def main():
             sys.exit(f"{path} is there already")
         path.write_text(START.read_text())
         return print(f"{path}: change it, then tools/land.py still {path} out.png")
-    text = path.read_text() + (f"\nmode {o.mode}" if o.mode else "")
+    text = path.read_text()
+    if o.mode:                                          # in place of what the file says, and every line keeps its number
+        text = re.sub(r"(?m)^\s*mode\b.*$", "", text) + f"\nmode {o.mode}"
     w, h = map(int, o.size.split("x"))
     world = World(text)
     if o.do == "check":

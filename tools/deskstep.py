@@ -25,7 +25,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "tests" / "resident")]
-from cells_paint import Painter, read_cells, read_layers  # noqa: E402
+from cells_paint import Painter, read_cells, read_deep, read_layers  # noqa: E402
 from resident_lib import Desk  # noqa: E402
 
 BINARY = os.environ.get("WWDOS_BIN", str(HERE.parent / "build" / "app" / "wwdos"))
@@ -36,6 +36,7 @@ class SteppedDesk:
                  texture=" ", ground=(1, 0), env=None):
         self.ms = 1000 / fps
         self.n = 0
+        self.deep = None
         self.dir = tempfile.mkdtemp(prefix=f"deskstep-{name}-", dir="/dev/shm" if os.path.isdir("/dev/shm") else None)
         self.desk = Desk(f"{name}{os.getpid()}", str(Path(binary).resolve()), cols=cols, rows=rows,
                          env={"WWDOS_SOUND_OUT": "null", "PATH": "/usr/bin:/bin", "WWDOS_RATE": "0", "WWDOS_SEED": str(seed), "WWDOS_WARM": "0", **(env or {})})
@@ -64,6 +65,7 @@ class SteppedDesk:
             self.do("desk_step", ms=ms)
             return None
         self.do("desk_step", ms=ms, file=f"{self.dir}/f")
+        self.deep = read_deep(f"{self.dir}/f")      # ink, paper and colours of 256, when a window shows more than the sixteen
         return read_cells(f"{self.dir}/f")
 
     def layers(self):
@@ -128,7 +130,7 @@ def _part(job):
                                        "-r", str(kw.get("fps", 25)), "-colorspace", "bt709", "-color_range", "tv", "-i", "-", "-c:v", "libx264",
                                        "-preset", "veryfast", "-crf", str(crf), "-threads", "1", "-pix_fmt", "yuv420p", "-colorspace", "bt709",
                                        "-color_primaries", "bt709", "-color_trc", "bt709", out], stdin=subprocess.PIPE)
-            ff.stdin.write(paint.layers(d.layers(), cell=cell) if smooth else paint.yuv(*got, cell=cell))
+            ff.stdin.write(paint.deep(got[0], *d.deep, cell=cell, yuv=True) if d.deep else paint.layers(d.layers(), cell=cell) if smooth else paint.yuv(*got, cell=cell))
         ff.stdin.close()
         if ff.wait():
             raise RuntimeError(f"ffmpeg failed on {out}")

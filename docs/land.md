@@ -1,8 +1,17 @@
-# Land: 3D worlds of blocks
+# Land: places of blocks and drawings
 
 For what makes a journey film worth sending to somebody, read `docs/journeys.md`.
 
 One text file is a whole world and a whole shot: ground, sky, weather, Wib, Wob and Scramble, what they do, what they say, the camera.
+
+## The look
+
+James's rule, 27 Dec 2026: the ground is 3D, everything that stands on it is a flat ASCII drawing that faces us, as in the first hill film (heartbeat `output/melancholy-hill-2026-09-24`). A world made only of solid blocks stops feeling like Wib and Wob.
+
+- The ground is drawn one whole character at a time: a flat colour for each face, with the material's marks typed on it. No half blocks.
+- `put tree`, `put tower`, `put wibhouse` stand a drawing (a card). `grow wood` scatters them.
+- The big sizes of the castle, houses, tower, eyed tree and flower are copied from the brand kit (heartbeat `.claude/skills/termsong-v3/brand/parts`). Copy, never redraw.
+- `raft` and `write` are still made of blocks.
 
 ## Make a film in five commands
 
@@ -23,8 +32,12 @@ python3 tools/land.py film walk.land walk.mp4 --sound song.wav
 ## Colour modes
 
 - `mode ega`: the 16 standard colours, mixed with ░▒▓. Used when the file says nothing.
-- `mode vga`: 262,144 colours, soft skies and dusk.
-- `mode green`, `mode amber`: one phosphor in four strengths.
+- `mode ega64`: 16 of EGA's 64, picked once for the whole world.
+- `mode vga`: 256 of VGA's 262,144, picked for each picture. 240 are the world's, so the desk round a window keeps its sixteen.
+- `mode cga`: black, cyan, magenta, white.
+- `mode green`, `mode amber`: one phosphor in four strengths. Wib, Wob and Scramble are its brightest.
+- `mode cga at=4` changes the display on the way.
+- Nothing newer than 1993: there is no full colour.
 - `cycle #0000AA #5555FF #00AAAA speed=3` is palette rotation: whatever shows one of these colours shows the next, so the sea runs and nothing is redrawn.
 - Another mode is one line in `kModes` (`app/land/paint.cpp`).
 
@@ -47,8 +60,19 @@ python3 tools/land.py film walk.land walk.mp4 --sound song.wav
 
 - A piece is typed: letters are materials, one drawing for each level. Copy one in `app/land/pieces/`.
 - A material is one line: `stuff mud m #6A4A30 #58402A .:__ :___`. It can be in the world file, so each place has its own marks.
-- A figure is a card with sizes: `app/land/cards/ours.card`.
+- A drawing is a card with sizes, small first: `app/land/cards/things.card` (things), `ours.card` (the family). `foot=` colours a trunk, `flag` flies its Ws, `glow` lights its o's at dusk.
 - After changing pieces, cards, letters or `stuff.txt`: `python3 app/land/embed.py`.
+
+## On the desk
+
+- Tools > Desk things > Land, or `open_land world=hill|edge|small`. It plays by the desk's clock and goes round again.
+- Keys: space holds it, arrows go round, `+` `-` nearer and further, `c` the film's own camera, `m` the display, `,` `.` two seconds, `r` from the start, `w` the next world. Drag and wheel work too.
+- `open_land text="grow flat 0 0 40 40 y=5|put tower 6 6|being wib 0 0"`: your own world, `|` between the lines.
+- `land_line line="put tree 4 9"` adds a line while it plays. A wrong line is refused and changes nothing.
+- `land_show mode= t= play=`, `land_camera turn= up= away= film=1`, `land_new world=|text=`, `land_words`.
+- `land_state`: the second, where each face is on the screen, and `moans` about this picture. `land_check`: the same for the whole film.
+- A `desk_frame` file ends in `P256` and a table of 256 colours when a window shows more than sixteen; `tools/deskstep.py` films them. `open_cells` and `tools/widefilm.py` still read sixteen.
+- `app/land_window.cpp`; test: `python3 tests/resident/test_land.py` (5 s).
 
 ## Your own things over the top (Python)
 

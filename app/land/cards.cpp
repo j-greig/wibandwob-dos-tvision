@@ -63,6 +63,9 @@ std::string Cards::add(const std::string& text) {
             card.colour = hex((uint32_t) std::strtoul(colour.c_str() + 1, nullptr, 16));
             while (head >> extra) {
                 card.solid |= extra == "solid";
+                card.flag |= extra == "flag";
+                card.glow |= extra == "glow";
+                if (!extra.compare(0, 6, "foot=#") && extra.size() > 13) { card.foot = hex((uint32_t) std::strtoul(extra.substr(6, 6).c_str(), nullptr, 16)); card.footPart = std::strtof(extra.c_str() + 13, nullptr); }
                 if (!extra.compare(0, 5, "ega=#")) card.ega = hex((uint32_t) std::strtoul(extra.c_str() + 5, nullptr, 16));
             }
         } else if (word == "size") {
@@ -84,7 +87,7 @@ Pick fitting(const Card& c, float rows) {
     const int n = (int) c.sizes.size();
     for (int i = 0; i + 1 < n; ++i) {
         const float a = c.sizes[i].rows + (i == 0 && c.sizes[1].rows == c.sizes[0].rows ? -.5f : 0), b = (float) c.sizes[i + 1].rows, half = std::sqrt(std::max(a, .3f) * b);
-        if (rows < half * 1.02f) return {i, i + 1, clamp((rows / half - .98f) / .04f)};
+        if (rows < half * 1.005f) return {i, i + 1, clamp((rows / half - .995f) / .01f)};
     }
     return {n - 1, n - 1, 0};
 }
