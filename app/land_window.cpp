@@ -211,6 +211,7 @@ std::string begin(TLandView& v, const KV& kv) {
     return text ? v.begin(p.str("world"), *text) : "err world is one of" + all + ", or give text=";
 }
 
+std::string opened;                                                     // the id of the window that came last
 const char* spawn(TWwdosApp& app, const KV& kv) {
     static std::string said;
     said = strange("open_land", kv, " world text mode t play title ");
@@ -223,7 +224,7 @@ const char* spawn(TWwdosApp& app, const KV& kv) {
     if (p.has("world") || p.has("text")) said = begin(*v, kv);
     if (said.empty()) said = show(*v, kv);
     if (!said.empty()) { TObject::destroy(w); return said.c_str(); }
-    ww::deskInsert(app, w);
+    opened = ww::deskInsert(app, w);
     return nullptr;
 }
 
@@ -254,7 +255,7 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
     *handled = true;
     const Params p(kv);
     if (name == "land_words") return "{\"words\":" + json_quote(land::Place::language()) + "}";
-    if (name == "open_land") { const char* err = spawn(app, kv); return err ? err : "ok"; }
+    if (name == "open_land") { const char* err = spawn(app, kv); return err ? err : "{\"ok\":true,\"id\":" + json_quote(opened) + "}"; }
     if (name.rfind("land_", 0) != 0) { *handled = false; return ""; }
     TLandView* v = find(app, kv);
     if (!v) return "err no land window (open_land)";

@@ -1163,6 +1163,38 @@ size 22
 )~~~";
 const std::vector<std::pair<std::string, std::string>>& worlds() {
     static const std::vector<std::pair<std::string, std::string>> all = {
+    {"bow",
+    R"~~~(# A rainbow, two of them looking at it, and whoever watches. Each has a rainbow of their own (docs/land.md).
+# To see Wib's, take the camera lines out and write: camera from=wib look=0,330,990 lens=84
+mode vga
+sky west=159 clouds=0 tint=#9098B8
+hour 18
+grow flat 0 0 124 124 y=9 rough=0
+grow hill -50 60 34 high=9 rough=0
+grow hill 40 64 40 high=11 rough=0
+put tree -26 12
+put wibhouse -6 12
+put pine 26 36
+weather rain many=.55
+rainbow at=0 over=3
+
+being wib -11 -10
+being wob 9 -10
+look wib 0,20,60
+look wob 0,20,60
+sing wib "oh, look at it" at=4 over=3
+say wob "Which one?" at=8.5 over=1.4
+walk wib 6 -10 at=11 over=8
+look wib us at=21
+look wob us at=21.6
+sing wib "oh, hello" at=23 over=2.5
+say wob "What is yours by?" at=27 over=1.8
+
+camera 0 15.5 -25 look=0,16,20 lens=88 drift=.05
+camera 0 15.5 -25 look=0,16,20 at=20
+camera 7.5 12.8 -18 look=7.5,12.6,0 at=27
+length 32
+)~~~"},
     {"edge",
     R"~~~(# The ground breaks up as they walk north, until a raft is all that is left. Snow, falling pieces, a bridge that builds itself.
 sky west=0 clouds=.12

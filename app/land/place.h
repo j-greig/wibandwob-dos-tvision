@@ -53,10 +53,12 @@ private:
     struct Fall { double at, over; Grid piece; V to; float from; int who; };                // a piece on its way down
     struct Raft { std::string name; Grid piece; Keys<V> at; float bob; int who; float deck(float dx, float dz) const; };
     struct Step { double at, over; V to; int kind; std::string on; };                       // kind: 0 walk there, 1 be there, 2 ride
+    struct Gaze { double at; V to; std::string who; int kind; };                            // kind: 0 at a place, 1 at somebody, 2 at whoever watches
     struct Being {
         std::string name; const Card* card; int line; double from {0}, gone {1e9};
         std::vector<Step> steps;
         std::vector<std::pair<double, bool>> sits;
+        std::vector<Gaze> gazes;                                                            // none: the face is always turned to us
         float lift {0};
         bool thing {false};                                                                 // stands where it was put
         float fall {0}, over {0};                                                           // it comes down from so high, or is drawn from the ground up
@@ -69,6 +71,7 @@ private:
     struct Flock { V at; int many; float wide; int line; };
     struct Unseen { std::string who; double at, over; int line; double first {0}, last {0}; };
     struct Round { std::vector<V> colours; float speed; double from, to; };                 // colours that change places
+    struct Bow { double from, to; float over, wide; int line; };                            // a rainbow
     struct Eyes { V at; int line; };
     struct Thread { std::vector<uint32_t> words; std::vector<V> through; V colour; float apart; double at, over; };     // words in one line through the world
 
@@ -89,6 +92,7 @@ private:
     std::vector<Tread> treads;
     std::vector<Weather> weathers;
     std::vector<Flock> flocks;
+    std::vector<Bow> bows;
     std::vector<Eyes> eyes;
     std::vector<Thread> threads;
     std::vector<std::pair<double, bool>> drawn; // true: in lines on black, false: in faces of colour
@@ -118,6 +122,7 @@ private:
     void lay(int x, int z, int height) { if (base.inside(x, 0, z)) floor[column(x, z)] = (int16_t) height; }
     const Being* who(const std::string& name) const;
     V stand(const Being& b, double t, bool& walking, bool& sitting) const;
+    bool turned(const Being& b, V feet, V from, double t) const;      // whether somebody standing at `from` sees their back
     V faceOf(const std::string& name, double t) const;
     const Say* saying(const std::string& name, double t) const;
     std::vector<std::pair<V, uint32_t>> letters(const Thread& s, double t) const;

@@ -49,6 +49,13 @@ python3 tools/land.py film walk.land walk.mp4 --sound song.wav
 - `cycle #0000AA #5555FF #00AAAA speed=3` is palette rotation: whatever shows one of these colours shows the next, so the sea runs and nothing is redrawn.
 - Another mode is one line in `kModes` (`app/land/paint.cpp`).
 
+## Where they look, and what they see
+
+- `look wib 0,20,60`, `look wib wob`, `look wib us at=9`: seen from behind a head has no face. So somebody can have their back to us for a whole film and turn round once. Without the line everybody faces us, always.
+- `camera from=wib look=0,30,90` looks out of Wib's eyes. A later shot with `from=wib` and another `look=` turns the head on the spot.
+- Two windows with the same world and `from=wib` in one, `from=wob` in the other show one second twice.
+- `rainbow at=2 over=3`: 42 degrees round the shadow of whoever looks, as in life. The camera, Wib and Wob each have their own, and it comes along when they walk. The sun has to be behind and lower than 42 degrees: `hour 18` and `sky west=159` puts it in the north. Try `app/land/worlds/bow.land`.
+
 ## Lines on black
 
 - `drawn lines` draws the same world as edges typed on black, with nothing filled. Wib, Wob and Scramble are white; things keep their colours. James on the film it comes from ("one long thread", 27 Dec 2026): "wibwob weird but 3d and lovingly drawn and weird and 1990 feeling".
@@ -80,11 +87,11 @@ python3 tools/land.py film walk.land walk.mp4 --sound song.wav
 
 ## On the desk
 
-- Tools > Desk things > Land, or `open_land world=hill|edge|small`. It plays by the desk's clock and goes round again.
+- Tools > Desk things > Land, or `open_land world=hill|edge|small|bow`. It plays by the desk's clock and goes round again.
 - Keys: space holds it, arrows go round, `+` `-` nearer and further, `c` the film's own camera, `m` the display, `,` `.` two seconds, `r` from the start, `w` the next world. Drag and wheel work too.
 - `open_land text="grow flat 0 0 40 40 y=5|put tower 6 6|being wib 0 0"`: your own world, `|` between the lines.
 - `land_line line="put tree 4 9"` adds a line while it plays. A wrong line is refused and changes nothing.
-- `land_show mode= t= play=`, `land_camera turn= up= away= film=1`, `land_new world=|text=`, `land_words`.
+- `land_show mode= t= play=`, `land_camera turn= up= away= film=1`, `land_new world=|text=`, `land_words`. `open_land` answers with the window's id.
 - `land_state`: the second, where each face is on the screen, and `moans` about this picture. `land_check`: the same for the whole film.
 - A `desk_frame` file ends in `P256` and a table of 256 colours when a window shows more than sixteen; `tools/deskstep.py` films them. `open_cells` and `tools/widefilm.py` still read sixteen.
 - `app/land_window.cpp`; test: `python3 tests/resident/test_land.py` (5 s).

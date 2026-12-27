@@ -322,6 +322,18 @@ struct Words {
         if (!there) { fail("no raft called " + say(1)); return; }
         add(being(say(0)), {at(), 0, {num(2, 0), 0, num(3, 0)}, 2, say(1)});
     }
+    void look() {
+        auto* b = being(say(0));
+        if (!b) return;
+        Place::Gaze g {at(), {}, say(1), 1};
+        if (g.who == "us") g.kind = 2;
+        else if (g.who.find(',') != std::string::npos) { g.kind = 0; g.to = triple(g.who); }
+        else if (g.who.empty()) { fail("needs what to look at: us, a name, or x,y,z"); return; }
+        else being(g.who);
+        b->gazes.push_back(g);
+        std::stable_sort(b->gazes.begin(), b->gazes.end(), [](auto& x, auto& y) { return x.at < y.at; });
+    }
+    void rainbow() { p.bows.push_back({at(), val("until", 1e9), std::max(.05f, val("over", 3)), clamp(val("wide", 7), 1, 40), p.number()}); }
     void sit() { if (auto* b = being(say(0))) b->sits.push_back({at(), true}); }
     void stand() {
         auto* b = being(say(0));
@@ -359,6 +371,11 @@ struct Words {
         if (has("follow")) {
             s.follow = str("follow");
             s.away = val("away", s.away); s.up = val("up", s.up); s.around = val("around", 0); s.turn = val("turn", 0);
+        } else if (has("from")) {
+            s.from = str("from");
+            being(s.from);
+            if (!has("look")) { fail("from=" + s.from + " needs look=: x,y,z or a name"); return; }
+            if (!has("drift")) s.drift = .02f;
         } else s.eye = {need(0, "X Y Z, or follow=SOMEBODY"), need(1, "Y"), need(2, "Z")};
         const std::string look = str("look");
         if (look.find(',') != std::string::npos) { s.look = triple(look); if (has("follow")) fail("with follow=, look= takes a name"); }
@@ -442,6 +459,7 @@ const std::vector<Verb>& table() {
         {"sea", "Y", "at over colour", "water up to this height; two of these make it rise or fall. No line, no sea: the world hangs in the sky", [](Words& w) { w.sea(); }},
         {"fog", "FAR", "at over", "nothing can be seen beyond this many blocks", [](Words& w) { w.fog(); }},
         {"weather", "snow|rain|petals|sparks", "at until many", "over the whole view", [](Words& w) { w.weather(); }},
+        {"rainbow", "", "at until over wide", "round the shadow of whoever looks, 42 degrees out, so the camera and each pair of eyes have their own. Needs a sun that is up and lower than 42 degrees; the lower, the bigger. over= to come and to go; wide= degrees", [](Words& w) { w.rainbow(); }},
         {"arrive", "X Z", "at over from to", "the ground appears block by block, outwards from here", [](Words& w) { w.arrive(); }},
 
         {"grow island", "X Z R", "y high thick rough stuff under", "ground that hangs in the air, or stands in a sea", [](Words& w) { w.grow(); }},
@@ -470,6 +488,7 @@ const std::vector<Verb>& table() {
         {"being", "NAME X Z", "as y up at until sit", "somebody: wib, wob, scramble or the tower. The size follows the camera, from a dot to the whole figure", [](Words& w) { w.being(); }},
         {"walk", "NAME X Z", "at over speed y", "over the ground. With no at=, straight on from the last step", [](Words& w) { w.walk(); }},
         {"stand", "NAME X Z", "at y", "gets up; with a place, is there at once", [](Words& w) { w.stand(); }},
+        {"look", "NAME us|WHO|X,Y,Z", "at", "where they look from now on: at us, at somebody, at a place. Seen from behind they have no face. Without this line everybody looks at us", [](Words& w) { w.look(); }},
         {"sit", "NAME", "at", "sits down", [](Words& w) { w.sit(); }},
         {"ride", "NAME RAFT DX DZ", "at", "stands on a raft, this far from its middle, until the next step", [](Words& w) { w.ride(); }},
         {"leave", "NAME", "at", "is gone", [](Words& w) { w.leave(); }},
@@ -479,7 +498,7 @@ const std::vector<Verb>& table() {
         {"unseen", "NAME", "at over", "nobody should see them now: check says when they are in view after all", [](Words& w) { w.unseen(); }},
         {"captions", "off|bottom|top", "", "where the words go", [](Words& w) { w.captions(); }},
 
-        {"camera", "X Y Z", "look follow away up around turn lens drift cut at", "a shot. look=X,Y,Z or a name. follow=wib away=9 up=3 around=40 turn=2 keeps near them (around: 0 is south, 90 west; turn: degrees a second). Shots flow into each other unless cut=1", [](Words& w) { w.camera(); }},
+        {"camera", "X Y Z", "look follow from away up around turn lens drift cut at", "a shot. look=X,Y,Z or a name. follow=wib away=9 up=3 around=40 turn=2 keeps near them (around: 0 is south, 90 west; turn: degrees a second). from=wib look=0,20,50 looks out of their eyes. Shots flow into each other unless cut=1", [](Words& w) { w.camera(); }},
     };
     return t;
 }
@@ -522,7 +541,7 @@ std::string Place::line(const std::string& text) {
         std::string w;
         bool q = false;
         while (i < text.size() && text[i] != ' ' && text[i] != '\t' && text[i] != '\r') {
-            if (text[i] == '"') {
+            if (text[i] == '"' && !(words.size() && words[0] == "stuff")) {      // a mark of a material can be a "
                 q = true;
                 const size_t e = text.find('"', i + 1);
                 if (e == std::string::npos) return "a \" is never closed";

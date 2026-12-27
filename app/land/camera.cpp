@@ -30,7 +30,9 @@ Pose posed(const Shot& s, double t, const Where& where) {
         const float a = (180 + s.around + s.turn * (float) (t - s.at)) * kTurn;
         eye = look + V {std::sin(a) * s.away, s.up, std::cos(a) * s.away};
     }
+    if (!s.from.empty()) eye = where(s.from, t);
     if (!s.lookAt.empty()) look = where(s.lookAt, t);
+    if (!s.from.empty()) look = eye + unit(look - eye) * .5f;       // a head turns where it is, it does not swing round what it saw
     const V d = eye - look;
     const float n = std::max(size(d), .05f);
     return {{look.x, look.y, look.z, std::log(n), std::atan2(d.x, d.z) / kTurn, std::asin(clamp(d.y / n, -1, 1)) / kTurn, s.lens}};
