@@ -18,6 +18,12 @@ const changed = (before, words) => {
 };
 const OURS = "Wib&Wob";
 
+/** An app opened from a card lower down the page would open out of sight. */
+function showDesk() {
+  const box = $("desk").getBoundingClientRect();
+  if (box.top < 0 || box.bottom > innerHeight) $("desk").scrollIntoView({ block: innerWidth < 900 ? "start" : "center" });
+}
+
 export class App {
   static page = null;
 
@@ -32,6 +38,7 @@ export class App {
     this.shelf = new Shelf();
     this.tool = null;
     this.version = 0;
+    this.showing = Promise.resolve();
     this.ready = new Promise((resolve) => { this.isReady = resolve; });
   }
 
@@ -49,7 +56,8 @@ export class App {
       return;
     }
     this.isReady(true);
-    if (!(await this.showLink())) await this.show({ ...READY[0], from: OURS });
+    const first = !this.asked;      // a card may have been pressed while the desk was loading
+    if (!(await this.showLink()) && first) await this.show({ ...READY[0], from: OURS });
     addEventListener("hashchange", () => this.showLink());
     setInterval(() => this.follow(), 1500);
     addEventListener("pagehide", () => this.keepContents());
@@ -64,7 +72,13 @@ export class App {
   say(words) { $("said").textContent = words; }
 
   /** Open a tool. A tool that will not start leaves the last one where it was. */
-  async show(next) {
+  show(next) {
+    this.asked = true;
+    this.showing = this.showing.then(() => this.open(next), () => this.open(next));      // one at a time, or two cards pressed quickly open two windows
+    return this.showing;
+  }
+
+  async open(next) {
     if (!(await this.ready)) return { ok: false, reason: "The desk is not running in this browser." };
     await this.keepContents();
     const before = this.tool;
@@ -228,7 +242,7 @@ export class App {
     const says = document.createElement("span");
     says.textContent = wish;
     b.append(name, says);
-    b.onclick = () => { open(); if (innerWidth < 900) $("desk").scrollIntoView({ block: "start" }); };
+    b.onclick = () => { open(); showDesk(); };
     li.append(b);
     return li;
   }
