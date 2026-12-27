@@ -49,6 +49,14 @@ void Mixer::release(uint64_t id, int64_t at) {
         }
 }
 
+void Mixer::drop(const std::vector<uint64_t>& ids) {
+    {
+        std::lock_guard<std::mutex> lk(mu_);
+        pending_.erase(std::remove_if(pending_.begin(), pending_.end(), [&](const Pending& p) { return p.isNote && std::count(ids.begin(), ids.end(), p.seq); }), pending_.end());
+    }
+    for (uint64_t id : ids) release(id, 0);
+}
+
 void Mixer::scheduleSample(Pcm pcm, double gain, int64_t at) {
     if (!pcm || pcm->empty()) return;
     Pending p{at, 0, false, Note(), std::move(pcm), gain};

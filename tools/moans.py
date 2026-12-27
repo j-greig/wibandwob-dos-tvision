@@ -12,6 +12,7 @@ import argparse
 import json
 import os
 import pathlib
+import signal
 import time
 
 KIT = pathlib.Path(os.environ.get("WWDOS_KIT_HOME") or pathlib.Path.home() / ".wwdos-kit")
@@ -62,6 +63,8 @@ def main():
     a.add_argument("--how", default="")
     a.add_argument("--news", action="store_true")
     o = a.parse_args()
+    if hasattr(signal, "SIGPIPE"):
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)      # | head
     if o.say:
         return say(o.say, o.about)
     if o.news:

@@ -164,10 +164,3 @@ void api_spawn_figlet_text(TWwdosApp& app, const TRect* bounds, const std::strin
     const int x = (desk.b.x - size.x) / 2, y = (desk.b.y - size.y) / 2;
     openFiglet(app, TRect(x, y, x + size.x, y + size.y), text, font, frameless, shadowless);
 }
-
-void api_spawn_figlet_text_at(TWwdosApp& app, const std::string& text, const std::string& font, int x, int y,
-                              bool frameless, bool shadowless)
-{
-    const TPoint size = figletWindowSize(app.deskTop->getExtent(), text, font);
-    openFiglet(app, TRect(x, y, x + size.x, y + size.y), text, font, frameless, shadowless);
-}

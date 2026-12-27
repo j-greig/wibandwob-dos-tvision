@@ -26,14 +26,6 @@ std::string output(const std::string& command, bool* ok = nullptr) {
     return out;
 }
 
-bool isAvailable() {
-    static const bool found = [] {
-        bool ok;
-        return !output("figlet -v </dev/null 2>/dev/null", &ok).empty() && ok;
-    }();
-    return found;
-}
-
 const std::string& fontDir() {
     static const std::string dir = [] {
         std::string s = output("figlet -I2 2>/dev/null");
@@ -124,6 +116,16 @@ FontCatalogue readCatalogue() {
 }
 
 } // namespace
+
+const char* const kNone = "err the figlet program is not on this machine: apt-get install figlet, or brew install figlet. Large letters without it: big WORDS in an app (app_language)";
+
+bool isAvailable() {
+    static const bool found = [] {
+        bool ok;
+        return !output("figlet -v </dev/null 2>/dev/null", &ok).empty() && ok;
+    }();
+    return found;
+}
 
 std::string render(const std::string& text, const std::string& font, int width) {
     if (!isAvailable()) return {};

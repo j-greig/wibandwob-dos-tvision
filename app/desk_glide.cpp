@@ -20,6 +20,8 @@
 #include "desk_sprites.h"
 #include "desk_undo.h"
 #include "desk_windows.h"
+#include "resident_input.h"
+#include "app_api.h"
 #include "core/json_utils.h"
 
 #include <algorithm>
@@ -98,7 +100,24 @@ void unroll(TWindow* w) {
     w->redraw();
 }
 
+// A camera that travels, and windows on their way while it does (or while anybody pans): their way moves with the ground.
+struct Camera { double x0, y0, x1, y1, ms; Clock::time_point start; std::string how; bool on = false; } g_camera;
+TPoint g_panned{0, 0};
+void withPan() {
+    const TPoint now{api_pan_x(), api_pan_y()}, by{now.x - g_panned.x, now.y - g_panned.y};
+    g_panned = now;
+    if (by.x || by.y) for (auto& k : g_ways) { k.second.from.move(-by.x, -by.y); k.second.to.move(-by.x, -by.y); k.second.at[0] -= by.x; k.second.at[1] -= by.y; }
+}
+void ride() {
+    if (!g_camera.on) return;
+    const double t = g_camera.ms <= 0 ? 1 : std::max(0., std::min(1., sinceMs(g_camera.start) / g_camera.ms)), e = ease(g_camera.how, t);
+    if (t >= 1) g_camera.on = false;
+    const int x = (int)std::lround(g_camera.x0 + (g_camera.x1 - g_camera.x0) * e), y = (int)std::lround(g_camera.y0 + (g_camera.y1 - g_camera.y0) * e);
+    if (x != api_pan_x() || y != api_pan_y()) api_pan_to(x, y);
+}
+
 void setOut(TWindow* w, const TRect& to, double ms, double delay, double arc, const std::string& how, bool roll = false) {
+    withPan();
     Way y;
     y.from = w->getBounds();
     y.to = to;
@@ -124,6 +143,7 @@ void arrive(TWindow* w, const Way& y) {
 }
 
 void travel() {
+    withPan();
     if (g_ways.empty()) return;
     forgetClosed();
     std::vector<TWindow*> there;
@@ -200,7 +220,9 @@ std::string act(TWwdosApp& app, Pointer& p) {
     KV kv = {{"action", what == "double" ? "double" : "click"}, {"x", std::to_string(x)}, {"y", std::to_string(y)}};
     if (what == "right") kv["button"] = "right";
     if (w) { ww::deskRun(app, "focus_window", {{"id", id}}); kv["id"] = id; }
-    return ww::deskRun(app, "resident_mouse", kv);
+    const std::string said = ww::deskRun(app, "resident_mouse", kv);
+    if (!ww::clockRate()) resident::deliverNow();            // a film: the click is on this frame
+    return said;
 }
 
 void point(TWwdosApp& app) {
@@ -299,6 +321,14 @@ std::string glide(TWwdosApp& app, const KV& kv) {
     if (!err.empty()) return err;
     travel();
     return "{\"ok\":true,\"moving\":" + std::to_string(n) + "}";
+}
+
+std::string camera(const KV& kv, double x, double y) {      // pan, pan_to, pan_home with ms=
+    double ms, arc, delay;
+    std::string how, err;
+    if (!timing(Params(kv), ms, arc, delay, how, err)) return err;
+    g_camera = {(double)api_pan_x(), (double)api_pan_y(), x, y, ms, ww::handsNow() + std::chrono::milliseconds((int)delay), how, true};
+    return "ok";
 }
 
 std::string state(TWwdosApp& app) {
@@ -418,7 +448,7 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
     return "";
 }
 
-void tick(TWwdosApp& app) { point(app); travel(); }
+void tick(TWwdosApp& app) { ride(); point(app); travel(); }
 
 // The wheel on a title bar rolls the window up, and down again.
 void afterEvent(TWwdosApp&, TEvent& e) {
@@ -432,6 +462,14 @@ void afterEvent(TWwdosApp&, TEvent& e) {
 }
 
 }  // namespace
+
+std::string ww::panTo(const KV& kv, int x, int y) {
+    const bool goes = kv.count("ms") || kv.count("ease") || kv.count("delay");
+    if (const std::string said = goes ? camera(kv, x, y) : "ok"; said != "ok") return said;
+    if (goes) return api_pan_state();
+    g_camera.on = false;
+    return api_pan_to(x, y);
+}
 
 void ww::stopGlide(TWindow* w) {
     auto on = g_ways.find(w);

@@ -50,7 +50,7 @@ sounding keys lit, the last notes with who played each, and its voice, patch, oc
     -> {"ok":true,"id":"w3"}
 
     exec_command name=synth action=note note=C-4 [vel=100] [dur=250] [voice=] [patch=] [id=]
-    exec_command name=synth action=notes notes="C-3 G-3 C-4 . G-3" step=125 [dur=] [vel=] [voice=] [patch=]
+    exec_command name=synth action=notes notes="C-3 G-3 C-4 . G-3" step=125 [dur=] [vel=] [voice=] [patch=] [over=1]   # over: in the place of the notes before, not on top of them
     exec_command name=synth action=voice value=pcspk
     exec_command name=synth action=patch value=bell
     exec_command name=synth action=octave value=3
@@ -277,9 +277,9 @@ word is resampled by the ratio to the note's pitch; it is cut to the gate with a
 its time on the one clock. Resampling moves the timing with the pitch: a word sung higher is shorter. Measured with the
 real voices: Sandy's "hello" on A-3 comes out at 215 Hz (220 wanted), Grandpa's on A-2 at 104 Hz (110).
 
-    exec_command name=synth action=sing words="ma ri a" notes="C-4 E-4 G-4" step=300 [dur=] who=wib|wob
+    exec_command name=synth action=sing words="ma ri a" notes="C-4 E-4 G-4" step=300 [dur=] [stretch=1] who=wib|wob   # stretch: a word sung high lasts its dur
     exec_command name=voice action=state      # who sings as which voice, fallback, the say program, renders
-    exec_command name=voice action=render who=wob word=hello note=A-2 [dur=]   # renders, plays nothing: samples, Hz
+    exec_command name=voice action=render who=wob word=hello note=A-2 [dur=] [stretch=1]   # renders, plays nothing: samples, Hz
 
 Plain speech from any window is `say`, and what speaks where there is no macOS `say` is in `docs/voices.md`.
 

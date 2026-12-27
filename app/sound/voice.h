@@ -34,8 +34,9 @@ bool validWord(const std::string& word);
 // The median pitch of voiced speech in pcm (70-500 Hz), 0 when none is found.
 double pitchOf(const std::vector<int16_t>& pcm);
 // The word sung on midi for durMs: resampled from its own pitch to the note's, cut to durMs
-// with a 10 ms fade. Cached per (singer, word, note, length).
-Pcm sung(const std::string& who, const std::string& word, int midi, double durMs, std::string* err = nullptr);
+// with a 10 ms fade. A word sung high is short; stretch says it slower first, up to four times, so that it lasts durMs.
+// Cached per (singer, word, note, length, stretch).
+Pcm sung(const std::string& who, const std::string& word, int midi, double durMs, std::string* err = nullptr, bool stretch = false);
 
 // Plain speech, as said, at 22050 Hz: ASCII words of any length, not cached. May run off the main thread (not in
 // the browser). who is wib, wob, or scramble where canSpeak says she has a voice.

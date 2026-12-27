@@ -78,6 +78,8 @@ def test_letters():
     rows, _, _ = bubble("Is it raining? I ask for the plants.", big=1)
     R.check(len({len(r) for r in rows[:-1]}) == 1 and len(rows[0]) <= 80, "the rows of a bubble are as long as each other")
     R.check(" " not in "".join(rows[:-1]), "a bubble covers what is under it")
+    big = bubble("Bum.", big=2)[0]
+    R.check(len(big) - 2 >= 2 * (len(bubble("Bum.")[0]) - 3) and "▀" not in "".join(big), "big=2 is twice as wide and twice as high")
     R.check(refused(lambda: bubble("incomprehensibilities", big=2)) and refused(lambda: bubble("ᐢ")), "what does not fit, or has no letter, is refused")
 
 

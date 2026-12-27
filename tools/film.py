@@ -48,6 +48,7 @@ class Line(NamedTuple):
     big: int = 1
     side: str = "above"             # where the bubble stands: above, below, left or right of the point
     clip: str = ""                  # a recording of the line, in the film's folder
+    room: int = 0                   # letters in a row at most; 0 is what there is room for
 
 
 START = '''"""{name}. Make it with tools/film.py still|film|check {name}"""
@@ -107,7 +108,7 @@ class Film:
         self.m.script(d, f)
         for i, l in enumerate(self.lines):
             if f == round(l.at * FPS):
-                say(d, f"{l.who}{i}", l.text, l.x, l.y, ink=l.ink, paper=l.paper, big=l.big, side=l.side, cols=self.size[0], rows=self.rows)
+                say(d, f"{l.who}{i}", l.text, l.x, l.y, ink=l.ink, paper=l.paper, big=l.big, side=l.side, room=l.room or None, cols=self.size[0], rows=self.rows)
             if f == round(l.to * FPS):
                 hush(d, f"{l.who}{i}")
 

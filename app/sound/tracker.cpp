@@ -187,7 +187,7 @@ bool parseSong(const std::string& text, Song& out, std::string& err) {
         } else if (k == "tempo") {
             if (!(ls >> s.tempo) || s.tempo < 30 || s.tempo > 300) return fail("tempo is 30 to 300");
         } else if (k == "rpb") {
-            if (!(ls >> s.rpb) || s.rpb < 1 || s.rpb > 8) return fail("rpb (rows per beat) is 1 to 8");
+            if (!(ls >> s.rpb) || s.rpb < 1 || s.rpb > 24) return fail("rpb (rows per beat) is 1 to 24; a row lasts 60000 / tempo / rpb ms when rpb divides 24, so tempo 125 rpb 24 is 20 ms");
         } else if (k == "channels") {
             for (std::string c; ls >> c;) {
                 TrackChannel ch;

@@ -1,10 +1,10 @@
-"""Words in a film that can be read on a phone: a speech bubble with letters three cells wide, or six.
+"""Words in a film that can be read on a phone: a speech bubble with letters three cells wide and five high, or twice that.
 
     say(desk, "wib", "Is it raining?", x=40, y=30)       # the tail's tip is at 40, 30; the bubble stands over it
     say(desk, "wob", "Only here.", x=30, y=12, side="right")      # beside it: also left and below
     hush(desk, "wib")
 
-The letters are Pillow's own small bitmap font drawn in quarter blocks (big=1) or half blocks (big=2), so the desk shows
+The letters are Pillow's own small bitmap font drawn in quarter blocks (big=1) or whole cells (big=2), so the desk shows
 them as it shows any text. At 80 columns a line of big=1 holds 23 letters and one of big=2 holds 11. The bubble is a sprite: over every
 window, solid, and it is taken away by hush().
 """
@@ -27,7 +27,7 @@ def letters(text, big=1):
     at = im.load()
     step = 2 // big
     bit = [(dx, dy, 1 << dx + 2 * dy) for dy in (0, 1) for dx in (0, 1)]
-    return ["".join(QUARTERS[sum(b for dx, dy, b in bit if at[x + dx // big, y + dy])] for x in range(0, im.width, step)) for y in range(0, HIGH, 2)]
+    return ["".join(QUARTERS[sum(b for dx, dy, b in bit if at[x + dx // big, y + dy // big])] for x in range(0, im.width, step)) for y in range(0, HIGH, step)]
 
 
 def fold(text, room):
@@ -70,14 +70,17 @@ def bubble(text, big=1, room=None, cols=80, tail=0.25, side="above"):
 
 
 def say(desk, name, text, x, y, ink=0, paper=15, big=1, room=None, tail=0.25, cols=80, side="above", rows=None):
-    """The bubble with the tip of its tail at x, y. One above or below is moved sideways to stay on the desk; one beside has only
-    the room there is on that side. rows: how high the desk is, to refuse a bubble that would hang out of it."""
+    """The bubble with the tip of its tail at x, y. One above or below is moved sideways to stay on the desk, and its tail stays
+    where it was asked; one beside has only the room there is on that side. rows: how high the desk is, to refuse a bubble that would hang out of it."""
     space = cols if side not in ("left", "right") else cols - x if side == "right" else x + 1
     text_rows, dx, dy = bubble(text, big, room, space, tail, side)
-    w = len(text_rows[0]) if side != "below" else len(text_rows[1])
+    w = max(map(len, text_rows))
+    if side in ("above", "below"):
+        at = max(2, min(w - 3, x - max(0, min(cols - w, x - dx))))         # the tail's column, once the bubble is where it fits
+        text_rows, dx, dy = bubble(text, big, room, space, (at + .001) / (w - 2), side)
     left, top = x - dx, y - dy
     if side in ("above", "below"):
-        left = max(0, min(cols - w, left))
+        left = max(0, min(cols - w, left))         # the outermost two columns are the bubble's corners
     if top < 0 or rows and top + len(text_rows) > rows:
         raise ValueError(f"the bubble of {name} is {len(text_rows)} rows high and does not fit {side} row {y}")
     desk.do("sprite", name=f"say-{name}", x=left, y=top, win="", air=2, front=1, fg=ink, bg=paper, text="\n".join(text_rows))

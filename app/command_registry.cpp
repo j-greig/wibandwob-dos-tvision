@@ -9,6 +9,7 @@
 #include "command_registry.h"
 
 #include "app_api.h"
+#include "desk_windows.h"
 #include "backrooms_tv_view.h"
 #include "command_params.h"
 #include "command_scope.h"
@@ -152,18 +153,10 @@ std::string openBackroomsTv(Call& c) {
 }
 
 std::string openFigletText(Call& c) {
-    std::string text = c.str("text", "Hello"), font = c.str("font", "standard");
-    bool shadowless = c.str("shadow") == "false";
-    if (c.has("x") && c.has("y"))
-        api_spawn_figlet_text_at(c.app, text, font, c.num("x"), c.num("y"), false, shadowless);
-    else
-        api_spawn_figlet_text(c.app, nullptr, text, font, false, shadowless);
-    return "ok";
-}
-
-std::string openTextEditor(Call& c) {
-    api_spawn_text_editor(c.app, nullptr, c.str("title", "Untitled"));
-    return "ok";
+    KV kv = c.kv;
+    kv.emplace("text", "Hello");
+    if (c.str("shadow") == "false") kv["shadowless"] = "1";
+    return openTypeNamed(c.app, "figlet_text", kv);
 }
 
 std::string openPrimer(Call& c) {
@@ -181,8 +174,7 @@ std::string openPrimer(Call& c) {
         std::string r = api_window_colour(c.app, id, colour, ink);
         if (r.rfind("err", 0) == 0) return r;
     }
-    // Unlike the others it gives the new window's id only when asked (batch callers name windows by it).
-    return c.str("want_id") == "1" ? "{\"ok\":true,\"id\":\"" + id + "\"}" : "ok";
+    return id.empty() ? "ok" : "{\"ok\":true,\"id\":\"" + id + "\"}";
 }
 
 std::string openTerminal(Call& c) {
@@ -306,8 +298,8 @@ const Command kCommands[] = {
     {"when_put", "", named<when::command>, false, "Put who=wib|wob at an age= and x=, with says= and walking=1; gone=1 takes them away"},
     {"when_clear", "", named<when::command>, false, "Nobody is waiting and no word was ever left"},
     {"open_browser", "", opens<api_spawn_browser>, false, "Open the in-terminal web browser"},
-    {"open_figlet_text", "", openFigletText, false, "Open a FIGlet text window (optional text, font params; defaults to 'Hello' in 'standard')"},
-    {"open_text_editor", "", openTextEditor, false, "Open a text editor window (optional title param)"},
+    {"open_figlet_text", "", openFigletText, false, "Open a FIGlet text window (text, font, x y w h, shadowless=1, frameless=1; 'Hello' in 'standard' when nothing is said)"},
+    {"open_text_editor", "", openType, false, "Open a text editor window (optional title, x y w h)"},
     {"open_wibwob", "", opens<api_spawn_wibwob>, false, "Open the Wib&Wob chat window"},
     // ── Games ────────────────────────────────────────────────────────
     {"open_micropolis_ascii", "", openType, false, "Open Micropolis ASCII MVP window"},
@@ -382,13 +374,13 @@ const Command kCommands[] = {
     {"resident_front", "", reads<resident::cmdFront>, false, "What is in front: the modal dialog or open menu, its controls with labels and kinds, and how to accept or cancel; the focused window; other dialogs"},
     {"resident_press", "", reads<resident::cmdPress>, true, "Press a dialog control by its label (label=, item= for a list or cluster entry, value= for an input line; id= or the dialog in front)"},
     {"resident_menu", "", reads<resident::cmdMenu>, true, "List the menu bar as names, or choose=File>Open a menu item by name (id= sends the command to that window first)"},
-    {"pan", "", [](Call& c) { return api_pan(c.num("dx"), c.num("dy")); }, true,
-        "Pan the camera by dx=, dy= cells (world is unbounded; windows move by -dx,-dy on screen); returns pan_state"},
-    {"pan_to", "", [](Call& c) { return api_pan_to(c.num("x"), c.num("y")); }, true,
-        "Set the camera's world offset to x=, y= (0,0 is home); returns pan_state"},
-    {"pan_home", "", [](Call&) { return api_pan_to(0, 0); }, true,
-        "Return the camera to world offset 0,0; returns pan_state"},
-    {"sprite", "", named<api_sprite_command>, true, "Put or change a desk sprite (docs/desk-sprites.md): name=, text= rows (primer form: optional FPS=n line, frames split by a ---- line), win= window id (x,y are then cells inside its frame) or none (world cells), x= y=, to_x= to_y= ms= arc= to move, fg= bg=, air=0|1|2, loop=, show=, front=1, solid=1 (spaces are drawn too); returns sprite_state"},
+    {"pan", "", [](Call& c) { return ww::panTo(c.kv, api_pan_x() + c.num("dx"), api_pan_y() + c.num("dy")); }, true,
+        "Pan the camera by dx=, dy= cells (world is unbounded; windows move by -dx,-dy on screen), at once, or travelling in ms= with ease= as glide has them; returns pan_state"},
+    {"pan_to", "", [](Call& c) { return ww::panTo(c.kv, c.num("x"), c.num("y")); }, true,
+        "Set the camera's world offset to x=, y= (0,0 is home), at once, or travelling in ms= with ease= as glide has them; returns pan_state"},
+    {"pan_home", "", [](Call& c) { return ww::panTo(c.kv, 0, 0); }, true,
+        "Return the camera to world offset 0,0 (ms= ease=); returns pan_state"},
+    {"sprite", "", named<api_sprite_command>, true, "Put or change a desk sprite (docs/desk-sprites.md): name=, text= rows (primer form: optional FPS=n line, frames split by a ---- line), win= window id (x,y are then cells inside its frame) or none (world cells), x= y=, to_x= to_y= ms= arc= to move, fg= bg=, air=0|1|2 (1 with no window, so it is seen on the bare desk; 0 on a window), loop=, show=, front=1, solid=1 (spaces are drawn too); returns sprite_state"},
     {"sprite_clear", "", named<api_sprite_command>, false, "Remove the desk sprite name=, or every sprite"},
     {"sprite_state", "", named<api_sprite_command>, false, "Every desk sprite: name, win, x, y, w, h, frames, moving, air"},
     {"sun", "", named<sun::command>, false, "The sun (docs/sun.md): every window casts a shadow that swings and stretches with the hour. on=1|0, hour=0..24, rate=hours a second, walk=1 (the snowman goes home by himself), home_x= home_y=, label=0 hides the time; returns sun_state"},

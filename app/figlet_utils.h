@@ -11,6 +11,8 @@ class TMenuItem;
 namespace figlet {
 
 // The lettering figlet prints, wrapped at width when it is over 0. Empty when there is no figlet or no such font.
+bool isAvailable();                       // figlet is a program of its own; without it there are no letters
+extern const char* const kNone;           // what a command answers then
 std::string render(const std::string& text, const std::string& font = "standard", int width = 0);
 std::vector<std::string> renderLines(const std::string& text, const std::string& font = "standard", int width = 0);
 

@@ -854,7 +854,7 @@ bool handReady(const std::string& actor, int x, int y) {
 }
 
 void handFollow(const std::string& actor, int x, int y) {
-    if (!g_handOn) return;
+    if (!g_handOn || !ww::clockRate()) return;
     Hand& h = g_hands[actor];
     h.last = Clock::now();
     h.moving = false;

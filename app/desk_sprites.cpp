@@ -345,6 +345,14 @@ std::vector<Cell> wanted(Clock::time_point now) {
     return uniq;
 }
 
+// The colour a cell without one of its own takes from what is under it: when a window changes its colour, a figure on it does.
+std::string groundOf(TDeskTop* desk, int x, int y) {
+    if (!desk->buffer) return "";
+    const TScreenCell& under = desk->buffer[(size_t)y * desk->size.x + x];
+    TColorRGB c;
+    return backgroundUnder(under, c) ? std::to_string((uint32_t)c) : "";
+}
+
 void place(bool force) {
     TProgram* app = TProgram::application;
     TDeskTop* desk = TProgram::deskTop;
@@ -357,7 +365,7 @@ void place(bool force) {
     }
     auto cells = wanted(now);
     std::string sig;
-    for (auto& c : cells) { sig += std::to_string(c.x) + "," + std::to_string(c.y) + "," + *c.ch + (c.expect ? "?" : ",") + std::to_string(c.fg) + "," + std::to_string(c.bg) + ";"; }
+    for (auto& c : cells) { sig += std::to_string(c.x) + "," + std::to_string(c.y) + "," + *c.ch + (c.expect ? "?" : ",") + std::to_string(c.fg) + "," + std::to_string(c.bg) + ";"; if (c.bg < 0) sig += groundOf(desk, c.x, c.y); }
     if (!force && sig == g_sig) return;
     g_sig = sig;
     ++g_layouts;
@@ -492,6 +500,7 @@ std::string command(const std::string& name, const std::map<std::string, std::st
     if (name != "sprite") return "err unknown sprite command";
     if (!has("name")) return "err missing name";
     Sprite* s = find(str("name"));
+    const bool isNew = !s;
     if (!s) {
         if (!has("text")) return "err a new sprite needs text";
         g_sprites.emplace_back();
@@ -510,6 +519,7 @@ std::string command(const std::string& name, const std::map<std::string, std::st
     if (has("paper")) s->paper = lines(str("paper"));
     if (has("bg")) s->bg = (int)num("bg", -1);
     if (has("air")) s->air = (int)num("air", 0);
+    else if (isNew && str("win").empty()) s->air = 1;      // one that belongs to no window is seen wherever it is put
     if (has("solid")) s->solid = num("solid", 0) != 0;
     if (has("show")) s->shown = num("show", 1) != 0;
     bool rebound = false;

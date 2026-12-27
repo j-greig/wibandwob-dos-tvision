@@ -81,6 +81,19 @@ def played(k, folder):
         return all_, value(d, listener, "heard")
 
 
+def over(on, folder):
+    """How loud three notes are that begin before the one before is over."""
+    with SteppedDesk(f"over{on}", cols=80, rows=50) as d:
+        d.do("open_synth", x=0, y=0)
+        for _ in range(3):
+            d.do("synth", action="notes", notes="C-3", dur=900, over=on)
+            for _ in range(3):
+                d.step(look=False)
+        d.sound(f"{folder}/over{on}.wav")
+        a = np.abs(samples(f"{folder}/over{on}.wav").astype(int))
+        return a.max()
+
+
 def script(d, f):
     if f == 0:
         d.do("open_synth")
@@ -93,6 +106,7 @@ def main():
         with ThreadPoolExecutor(3) as pool:
             runs = list(pool.map(played, range(3), [folder] * 3))
         assert all((r[0] == runs[0][0]).all() and r[1] == runs[0][1] for r in runs), "the same seed, the same song"
+        assert over(1, folder) < over(0, folder), "over=1 takes the place of the notes before"
         out = f"{folder}/film.mp4"
         film(script, 1.6, out, cell=8, desks=3, cols=80, rows=50, used=f"{folder}/used.json")
         import subprocess
