@@ -46,6 +46,7 @@ Get a poster by running the film once and saving `await desk.text()`. The stage 
 | `fit` | `crisp`: whole device pixels, the rest is letterbox; `contain`: fill the box | `crisp` |
 | `letterbox` | colour round the screen | black |
 | `bars` | `off` hides the menu bar and status line | on |
+| `keep` | present: the desk runs while it is out of sight, for a page that sends it commands | off |
 | `autoplay` | start when in view | wait for a click, Enter or Space |
 | `loop` | from the end, start over | hold the last frame |
 | `muted` | no sound | sound from the first click |
