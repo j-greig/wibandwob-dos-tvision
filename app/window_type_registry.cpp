@@ -96,6 +96,17 @@ static const char* spawn_hill(TWwdosApp& app, const KV& kv) {
     return path.empty() ? nullptr : setHillText(w, path);
 }
 
+static ContourStart g_contour;                         // of the map that is opening; the menu opens a plain meadow
+static const char* spawn_contour_map(TWwdosApp& app, const KV& kv) {
+    const Params p(kv);
+    TRect r;
+    g_contour = {p.str("terrain"), p.str("mode"), (int)p.num("seed", 0), (int)p.num("levels", 5), p.on("grow"), p.on("triptych")};
+    const char* err = contourRefusal(g_contour);
+    if (!err) api_open_window_type(app, *find_window_type_by_name("contour_map"), opt_bounds(kv, r));
+    g_contour = {};
+    return err;
+}
+
 static const char* spawn_text_view(TWwdosApp& app, const KV& kv) {
     const Params p(kv);
     if (p.str("path").empty()) return "err missing path";
@@ -199,7 +210,7 @@ static const WindowTypeSpec k_specs[] = {
     { "animated_gradient", nullptr, nullptr, createAnimatedGradientWindow, 84, 24 },
     { "monster_cam", nullptr, nullptr, createGenerativeMonsterCamWindow, 96, 30 },
     { "monster_verse", nullptr, nullptr, createGenerativeMonsterVerseWindow, 96, 30 },
-    { "contour_map", nullptr, holds<TContourMapView>, [](const TRect& r) { return createContourMapWindow(r, 0, 5, 5, false, false); }, 96, 30 },
+    { "contour_map", spawn_contour_map, holds<TContourMapView>, [](const TRect& r) { return createContourMapWindow(r, g_contour); }, 96, 30 },
     { "generative_lab", nullptr, holds<TGenerativeLabView>, createGenerativeLabWindow, 96, 30 },
     { "monster_portal", nullptr, nullptr, createGenerativeMonsterPortalWindow, 96, 30 },
     { "hill", spawn_hill, nullptr, createHillWindow, 80, 48 },

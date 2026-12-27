@@ -18,14 +18,11 @@ Grow mode:    prints frames separated by \\x1E (record separator), exits when do
 """
 
 import sys
-import os
 import time
 import random
 import argparse
 
-# Import engine from scratch/contour_tui.py
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'scratch'))
-from contour_tui import (
+from contour_engine import (
     TERRAINS, generate, generate_triptych, GrowState,
     TICK_INTERVAL, generate_ordered, generate_hybrid
 )

@@ -113,12 +113,23 @@ void TScriptView::setPaused(bool on) {
     paused = on;
 }
 
+// Finished and nothing drawn: the last line of what the script complained of, so the window is not simply empty.
+std::vector<std::string> TScriptView::whyNothing() const {
+    std::ifstream log(std::string("/tmp/") + name + "_bridge_err.log");
+    std::string line, last;
+    while (std::getline(log, line)) if (!line.empty()) last = line;
+    return {std::string("tools/") + script + " drew nothing.", last};
+}
+
 void TScriptView::poll() {
     if (!running()) return;
     char buf[4096];
     const ssize_t n = ::read(pipeFd, buf, sizeof(buf) - 1);
     if (n < 0) return;
-    if (n == 0) stopScript();                        // it has finished
+    if (n == 0) {                                    // it has finished
+        stopScript();
+        if (lines.empty() && nextFrame.empty()) lines = whyNothing();
+    }
     else {
         take(std::string(buf, n));
         updateLimit();
