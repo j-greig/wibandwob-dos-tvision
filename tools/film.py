@@ -93,6 +93,9 @@ class Film:
         spec = importlib.util.spec_from_file_location("this_film", path)
         self.m = sys.modules["this_film"] = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.m)
+        missing = [n for n in ("SIZE", "SECONDS", "script") if not hasattr(self.m, n)]
+        if missing:
+            sys.exit(f"{path} does not say {', '.join(missing)}: it is not a film of this kit (docs/film-kit.md), so run it with its own")
         self.size, self.seconds = self.m.SIZE, self.m.SECONDS
         self.lines, self.cell = getattr(self.m, "LINES", []), getattr(self.m, "CELL", 12)
         self.smooth = getattr(self.m, "SMOOTH", False)

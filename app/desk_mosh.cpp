@@ -1325,6 +1325,16 @@ std::string str(const KV& kv, const char* k, const std::string& d = "") {
     return it == kv.end() ? d : it->second;
 }
 
+// The internal clock starts now, and its first step is part of what asked for it. Left to the next tick(), a film that says
+// mosh_tempo bpm=0 right after mosh_on had that step or had not, by chance.
+void startBeat() {
+    g_nextAt = Clock::now();
+    if (!(g_on || g_screenOn) || g_set.tempo <= 0 || g_frozen || g_playing || TheTopView || g_nextAt - g_last808 < std::chrono::seconds(1)) return;
+    const int pos = (B.pos + 1) % 16;
+    runStep(internalHit(pos, B.bar + (pos == 0 ? 1 : 0)));
+    g_nextAt += std::chrono::microseconds((long long)(stepMs() * 1000));
+}
+
 void turnOn() {
     if (g_on) return;
     g_on = true;
@@ -1339,12 +1349,12 @@ void turnOn() {
     g_frozen = false;
     B.active = wayFor(0);
     captureTrue();
-    g_nextAt = Clock::now();
     g_queue.clear();
     g_lastNoteMs = g_lastDrumEarMs = sound::clockMs();
     g_stepMsAvg = 0; g_loopMsAvg = 0;
     resident::addAct(w, std::string("mosh on (way ") + kWayNames[g_set.way] + ", amount " + std::to_string(g_set.amount) +
                      ", seed " + std::to_string(g_set.seed) + (g_set.scope.empty() ? "" : ", scope " + g_set.scope) + ")", "", "");
+    startBeat();
 }
 
 void screenStop() {
@@ -1494,7 +1504,10 @@ std::string recordStart(const std::string& path, const std::string& cast) {
     g_recPath = path;
     g_rec.str("");
     g_rec.clear();
+    const int tempo = g_set.tempo;
+    g_set.tempo = 0;                                  // the beat starts below, when there is something to write it in
     turnOn();
+    g_set.tempo = tempo;
     g_recording = true;
     g_recStart = sound::clockMs();
     g_rec << "# desk mosh recording: replay with mosh_play path=" << path << "\n"
@@ -1504,6 +1517,7 @@ std::string recordStart(const std::string& path, const std::string& cast) {
         std::string err = g_cast.open(cast, "desk mosh");
         if (!err.empty()) return err;
     }
+    startBeat();
     return "";
 }
 
@@ -1898,9 +1912,11 @@ std::string command(const std::string& nameIn, const KV& kvIn) {
         std::string v = str(kv, "value", str(kv, "on", "on"));
         bool want = v == "on" || v == "1" || v == "true";
         if (want && !g_screenOn) {
-            if (!g_on) { B = Beat{}; B.active = wayFor(0); g_step = 0; g_nextAt = Clock::now(); }
+            if (!g_on) { B = Beat{}; B.active = wayFor(0); g_step = 0; }
+            const bool alone = !g_on;
             g_prevShown = Grid{}; g_stepShown = Grid{};
             g_screenOn = true;
+            if (alone) startBeat();
             resident::addAct(resident::currentWho(), "mosh screen on", "", "");
         } else if (!want && g_screenOn) {
             g_screenOn = false;
@@ -1933,7 +1949,7 @@ std::string command(const std::string& nameIn, const KV& kvIn) {
         int v = whole(str(kv, "bpm", str(kv, "value", str(kv, "tempo"))));
         if (v != 0 && (v < 20 || v > 400)) return "err tempo 0 (manual) or 20..400";
         g_set.tempo = v;
-        g_nextAt = Clock::now();
+        startBeat();
         return statusJson();
     }
     if (name == "mosh_seed") {
