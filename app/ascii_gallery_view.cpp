@@ -134,6 +134,7 @@ void TGalleryPreview::loadFile(const std::string& newPath) {
     if (!in) lines.push_back("(cannot open file)");
     for (std::string line; lines.size() < 2000 && std::getline(in, line);) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (lines.empty() && (line.rfind("FPS=", 0) == 0 || line == "----")) continue;      // an animation: its first picture
         if (line == "----") break;
         lines.push_back(line);
     }

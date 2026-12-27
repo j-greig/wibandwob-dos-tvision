@@ -98,6 +98,8 @@ def flashes(path):
 GRID = 80, 50
 LIKE, STRAY, LOUD = 0.9, 5, 60            # how like a character a cell must be; how many cells may fail; how much light counts as drawn (less is
                                           # what the film's compression leaves where something has just been)
+LEFT = 10                                 # and how much light no character explains: at crf 23 compression leaves up to 9 round a faint blade of grass, a faint
+                                          # letter between two cells leaves 13 and more
 
 
 def _alphabet(cell):
@@ -143,7 +145,9 @@ def off_grid(path, cols=80, rows=50, every=0.25):
         a -= a.mean(1, keepdims=True)
         size = np.linalg.norm(a, axis=1, keepdims=True)
         a = a / np.maximum(size, 1e-6)
-        where = [(int(i % cols), int(i // cols)) for i in loud[np.abs(a @ known.T).max(1) < LIKE]] if len(a) else []
+        like = np.abs(a @ known.T).max(1) if len(a) else np.zeros(0)
+        left = np.sqrt(np.maximum(0, 1 - like ** 2)) * size[:, 0] / np.sqrt(a.shape[1])
+        where = [(int(i % cols), int(i // cols)) for i in loud[(like < LIKE) & (left > LEFT)]]
         stray = len(where)
         t = n * step / fps
         if stray > STRAY:

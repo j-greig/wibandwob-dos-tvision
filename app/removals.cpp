@@ -269,7 +269,7 @@ std::string exec(TWwdosApp& app, const std::string& name, const std::map<std::st
     if (!*handled) return "";
     auto num = [&](const char* k, double d) { auto i = kv.find(k); return i == kv.end() || i->second.empty() ? d : std::atof(i->second.c_str()); };
     auto str = [&](const char* k) { auto i = kv.find(k); return i == kv.end() ? std::string() : i->second; };
-    if (name == "removals") turn(app, kv.count("on") ? num("on", 1) != 0 : !g.house, (unsigned) num("seed", (double) (std::time(nullptr) % 100000)), num("at", 0), num("pace", 1));
+    if (name == "removals") turn(app, kv.count("on") ? num("on", 1) != 0 : !g.house, (unsigned) num("seed", (double) ((ww::clockSeeded() ? ww::dice() : (unsigned) std::time(nullptr)) % 100000)), num("at", 0), num("pace", 1));
     if (!g.house) return name == "removals" || name == "removals_state" ? "{\"on\":false}" : "err the house is off: removals on=1";
     House& h = *g.house;
     if (name == "removals" && num("open", 0)) h.formation("open");

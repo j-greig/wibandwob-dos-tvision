@@ -9,11 +9,11 @@
 #include <tvision/tv.h>
 
 #include "feed_view.h"
+#include "desk_clock.h"
 #include "resident_senses.h"
 #include "resident_life.h"
 
 #include <algorithm>
-#include <chrono>
 #include <ctime>
 #include <set>
 
@@ -47,9 +47,7 @@ TColorAttr colourOf(const std::string& tag) {
 }
 
 std::string clock(long long ms) {
-    using namespace std::chrono;
-    long long ago = resident::actsClockMs() - ms;
-    std::time_t t = system_clock::to_time_t(system_clock::now() - milliseconds(ago));
+    const std::time_t t = ww::wallTime() - (std::time_t)((resident::actsClockMs() - ms) / 1000);
     char b[16];
     std::strftime(b, sizeof b, "%H:%M:%S", std::localtime(&t));
     return b;

@@ -784,7 +784,7 @@ std::vector<std::string> cleanLines(const std::string& text, size_t maxLines, si
 
 std::string clock(long long ms) {
     // Wall time of an act: now minus its age.
-    std::time_t t = std::time(nullptr) - (std::time_t)((nowMs() - ms) / 1000);
+    std::time_t t = ww::wallTime() - (std::time_t)((nowMs() - ms) / 1000);
     std::tm tm{};
     localtime_r(&t, &tm);
     char buf[8];

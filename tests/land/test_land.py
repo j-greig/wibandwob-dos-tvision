@@ -78,6 +78,15 @@ for name, text, base, t in (("big letters that fly", 'thread "hello" 9 14 0 -9 1
                             ("sides of another colour", "stuff brick b #AA0000 #AA0000 _ _ east=#FFFF55\nfill brick 0 10 0 5 5 5\ncamera 20 14 -20 cut=1", "stuff brick b #AA0000 #AA0000 _ _\nfill brick 0 10 0 5 5 5\ncamera 20 14 -20 cut=1", 0)):
     a, b = land.World(FLAT + text), land.World(FLAT + base)
     ok(f"{name}: changes the picture", not a.moans and not b.moans and not same(a.frame(t), b.frame(t)), a.moans + b.moans)
+def told_apart(world, t=2):
+    f = land.World("hour 12\ncamera 0 20 -25 look=0,24,0 cut=1\n" + world).frame(t)
+    lum = lambda c: sum(((c >> k & 255) / 255) * p for k, p in ((16, .30), (8, .59), (0, .11)))
+    return [abs(lum(int(f.ink[y, x])) - lum(int(f.paper[y, x]))) for y, x in np.argwhere(f.ch == ord("m"))]
+
+
+for colour in ("#FFFFFF", "#CCE6FF", "#000000"):
+    seen = told_apart(f'thread "mmmmmm" -9 26 0 9 26 0 over=1 colour={colour}')
+    ok(f"small letters of a thread in {colour} can be read on the sky", len(seen) > 3 and min(seen) > .3, seen)
 w = land.World(FLAT + 'thread "hi" 9 14 0 -9 14 0 over=2 fly=1 tall=3')
 ok("words that have flown are gone", same(w.frame(3), land.World(FLAT).frame(3)))
 far = "fill brick 0 10 0 30 30 5\ncamera 0 20 -500 look=0,20,0 lens=5 cut=1\n"
@@ -163,10 +172,10 @@ def refuses(what, do):
     ok(what, False)
 
 
-def clip(name, pictures):
+def clip(name, pictures, crf=16):
     out = f"{tmp}/{name}.mp4"
     h, w = pictures[0].shape[:2]
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", "4", "-i", "-", "-crf", "16", "-pix_fmt", "yuv420p", out], input=b"".join(p.tobytes() for p in pictures), check=True)
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", "4", "-i", "-", "-crf", str(crf), "-pix_fmt", "yuv420p", out], input=b"".join(p.tobytes() for p in pictures), check=True)
     return out
 
 
@@ -185,6 +194,11 @@ with tempfile.TemporaryDirectory() as tmp:
         over = good.copy()
         over[y:y + laid.shape[0], x:x + laid.shape[1]] = laid
         ok(f"letters {name} are found in a finished film", film_check.off_grid(clip("bad", [over] * 4)) != [])
+    walk = land.World("grow hill 0 0 90 90 y=10 rough=2\nbeing wib 0 0\ncamera follow=wib away=14 up=4\ncamera follow=wib away=20 up=9 around=70 at=5\n")
+    grass = [land.picture(walk.frame(t)) for t in np.arange(0, 1, 1 / 12)]
+    ok("grass under a camera that moves, pressed small, is on the grid", film_check.off_grid(clip("grass", grass, 34), every=.01) == [])
+    faint = [(p.astype(int) * 2 // 5 + 60).astype(np.uint8) for p in [np.roll(good, 9, 0)]]
+    ok("faint letters between the cells are found all the same", film_check.off_grid(clip("faint", faint * 4, 18)) != [])
     # the film tool keeps its name from a film that fails
     true = land.picture
     land.picture = lambda f, cell=16: np.roll(true(f, cell), 5, 1)

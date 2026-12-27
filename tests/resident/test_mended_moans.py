@@ -569,6 +569,29 @@ def studios():
     for name, a, b in zip(("Generative Lab", "Contour Studio"), one, two):
         R.check(len(re.sub(r"[\s║]", "", a)) > 20 and a == b, f"{name} has drawn, and the same both times")
 
+    print("\n[studios] windows no piece had used")
+    with Asked("unused", cols=80, rows=30) as d:
+        d.do("desk_clock", wall="2026-12-26T03:00")
+        feed = d.do("open_feed", x=0, y=0, w=80, h=20)["id"]
+        d.step(look=False)
+        text = "\n".join(map(row, d.shown(feed)[0]))
+        R.check("03:00:0" in text or "02:59:5" in text, "the Feed goes by the desk's time")
+        d.do("close_window", id=feed)
+        art = d.do("open_gallery", x=0, y=0, w=80, h=20)["id"]
+        d.step(look=False)
+        text = "\n".join(map(row, d.shown(art)[0]))
+        R.check("FPS=" not in text and re.search(r"animated-spinner", text) and " | " in text, "the gallery shows an animation's first picture")
+
+    houses = set()
+    for k in range(3):                           # the house once came from the second it was asked for in
+        with Asked(f"house{k}", cols=80, rows=50) as d:
+            d.do("removals", on=1)
+            for _ in range(150):
+                d.step(look=False)
+            houses.add(str(d.do("removals_state")))
+        time.sleep(1.1)
+    R.check(len(houses) == 1, "a desk with a seed always gets the same house to move out of")
+
 
 def voices():
     """Four desks say the same new word at once."""

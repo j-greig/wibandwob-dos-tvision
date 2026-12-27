@@ -5,6 +5,7 @@
 /*---------------------------------------------------------*/
 
 #include "room_chat_view.h"
+#include "desk_clock.h"
 #include "text_wrap.h"
 
 #include <algorithm>
@@ -231,7 +232,7 @@ std::vector<std::string> TRoomChatWindow::drainPending() {
 }
 
 void TRoomChatWindow::say(const std::string& sender, const std::string& text) {
-    msgView_->addMessage({sender, text, hhmm(std::time(nullptr))});
+    msgView_->addMessage({sender, text, hhmm(ww::wallTime())});
 }
 
 bool TRoomChatWindow::handleSlashCommand(const std::string& text) {
