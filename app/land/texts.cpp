@@ -2269,10 +2269,11 @@ length 21
     {"us",
     R"~~~(# us: one heap of blocks: it says WIB from the south, WOB from the east, US from straight above. A thing to play (docs/land.md, view).
 mode vga
+drawn lines
 hour 13
 sky noon=89
 sky clouds=.12
-stuff ink K #F4F0E0 #E0447C _ _ flat grain=0 east=#E8B020
+stuff ink K #F4F0E0 #E0447C us wib flat grain=0 east=#E8B020 eastmarks=wob
 stuff lawn f #3F6A58 #35584C .___,____ .___ grain=0
 plain 8 stuff=lawn
 fill ink 0 19 -8 15 1 1
@@ -2393,8 +2394,8 @@ fill ink 5 26 7 1 1 1
 being wib -4 -1
 being wob 5 -5
 being scramble 0 6
-camera 647 455 -624 look=0,17,0 lens=1.25 drift=0 at=0
-camera 562 424 -720 look=0,17,0 lens=1.25 drift=0 at=50
+camera 647 455 -624 look=0,17,0 lens=1.117 drift=0 at=0
+camera 562 424 -720 look=0,17,0 lens=1.117 drift=0 at=50
 say wib "it's saying something." at=1.5 over=1.6
 say wob "It is rubble." at=4.5 over=1.4
 say wib "go round it!" at=8 over=1.2

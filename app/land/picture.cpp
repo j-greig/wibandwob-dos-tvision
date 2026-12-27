@@ -213,11 +213,14 @@ bool apart(const Spot& a, const Spot& b, const Eye& eye, bool below) {
     return a.hit.face != b.hit.face || (a.hit.face == 1 ? std::fabs(a.at.x - b.at.x) > .5f : std::fabs(a.at.z - b.at.z) > .5f);
 }
 
-void inLines(Frame& f, std::vector<float>& depth, const Eye& eye, const std::function<Spot(V, V)>& look, const std::function<Cell(V)>& above, const Painter& painter, const Stuffs& stuffs, double t) {
+void inLines(Frame& f, std::vector<float>& depth, const Eye& eye, const std::function<Spot(V, V)>& look, const std::function<Cell(V)>& above, const std::function<bool(const Spot&)>& shadowed, const Painter& painter, const Stuffs& stuffs, double t) {
     const int w = f.w, h = f.h;
     const V black {};
     std::vector<Spot> corner((size_t) (w + 1) * (h + 1));
     for (int y = 0; y <= h; ++y) for (int x = 0; x <= w; ++x) corner[(size_t) y * (w + 1) + x] = look(eye.at, eye.way((float) x, (float) y));
+    // A flat material is typed all over with its own words, so inside it only the turn of a corner counts, and that shows in the words.
+    auto typed = [&](const Spot& s) { return s.hit && !s.wet && stuffs.all[s.hit.stuff].flat; };
+    auto apart = [&](const Spot& a, const Spot& b, const Eye& e, bool below) { return typed(a) || typed(b) ? false : land::apart(a, b, e, below); };
     std::vector<char> way((size_t) w * h, ' ');
     for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) {
         const Spot *a = &corner[(size_t) y * (w + 1) + x], *b = a + 1, *c = a + w + 1, *e = c + 1;
@@ -238,6 +241,15 @@ void inLines(Frame& f, std::vector<float>& depth, const Eye& eye, const std::fun
         depth[i] = mid.far * dot(ray, eye.ahead);
         f.owners[i] = (uint16_t) mid.hit.owner;
         const Cell none {' ', painter.nearest(black), painter.nearest(black)};
+        if (typed(mid)) {
+            const Stuff& s = stuffs.all[mid.hit.stuff];
+            const auto& words = mid.hit.face == 2 ? s.marks : mid.hit.face == 1 ? s.eastMarks : s.sideMarks;
+            const float along = mid.hit.face == 1 ? mid.hit.z + mid.hit.on.z : mid.hit.x + mid.hit.on.x, up = mid.hit.face == 2 ? mid.hit.z : mid.hit.y;
+            const int n = (int) words.size(), k = (int) std::floor(along * std::max(1.f, eye.fx / mid.far) + .5f) + (int) up;
+            const uint32_t c = words[(size_t) ((k % n + n) % n)];
+            f.cells[i] = c ? painter.mark(c, mid.colour, black) : none;
+            continue;
+        }
         uint32_t ch = (unsigned char) way[i];
         const Spot* from = &mid;                                            // the line is the nearest thing's
         for (int k = 0; k < 4; ++k) { const Spot& q = corner[(size_t) (y + k / 2) * (w + 1) + x + k % 2]; if (ch != ' ' && q.far < from->far) from = &q; }
@@ -248,6 +260,7 @@ void inLines(Frame& f, std::vector<float>& depth, const Eye& eye, const std::fun
             if (mid.wet) { const float r = chance((x + (int) std::floor(t * 1.5)) / 2, y, 77); f.cells[i] = r > .9f ? painter.mark('~', mid.colour * 1.2f, black) : none; continue; }
             if (!mid.hit) { f.cells[i] = above(ray); continue; }
             const Stuff& s = stuffs.all[mid.hit.stuff];
+            if (shadowed(mid)) { f.cells[i] = painter.mark(':', mix(s.top, V {.7f, .75f, .7f}, .35f), black); continue; }
             const std::vector<uint32_t>& set = mid.hit.face == 2 ? s.marks : s.sideMarks;
             const float roll = chance(mid.hit.x, mid.hit.z * 3 + mid.hit.face, mid.hit.y), wide = eye.fx / mid.far;
             const V& o = mid.hit.on;
@@ -486,7 +499,7 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
         if (star.x + star.y + star.z > .12f) return painter->mark(star.x + star.y + star.z > .5f ? '*' : '.', V {.8f, .8f, .75f}, black);
         if (d.dark > .6f && c.x > .9f) return painter->mark(':', V {.93f, .93f, .86f}, black);       // the moon
         return Cell {' ', painter->nearest(black), painter->nearest(black)};
-    }, *painter, stuffs, t);
+    }, [&](const Spot& s) { return s.hit.face == 2 && d.up > 0 && blocked(solid, s.at + V {0, .02f, 0}, d.sun, 90); }, *painter, stuffs, t);
     else for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) {
         const size_t i = (size_t) y * w + x;
         const V way = eye.way(x + .5f, y + .5f);

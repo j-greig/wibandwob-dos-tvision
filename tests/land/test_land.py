@@ -176,6 +176,9 @@ ok("on a sky of their own colour somebody is drawn on the dark", face[12][0] == 
 # another colour on the faces that look east and west
 heap = "stuff ink K #FFFFFF #FF0000 _ _ grain=0{}\nfill ink -3 12 -3 6 6 6\ncamera {} 15 {} look=0,15,0 cut=1"
 front = [same(land.World(FLAT + heap.format("", x, z)).frame(0), land.World(FLAT + heap.format(" east=#00FF00", x, z)).frame(0)) for x, z in ((0, -30), (30, 0))]
+typed = land.World(FLAT + "drawn lines\n" + heap.format(" flat east=#00FF00 eastmarks=ab", 30, 0).replace("_ _", "u wib")).frame(0)
+row = "".join(map(chr, typed.ch[25]))
+ok("in lines a flat block is typed with its own words", "abab" in row and "wib" not in row, row)
 ok("east= changes a block from the side and not from the front", front == [True, False], front)
 for text, says in (("stuff ink K #FFFFFF #FF0000 _ _ east=green", "#RRGGBB"), ('view wib "me" within=0', "1 to 90"), ("view wib", "needs the words")):
     m = land.World("being wib 0 0\n" + text).moans

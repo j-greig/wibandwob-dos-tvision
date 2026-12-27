@@ -101,6 +101,7 @@ A world in a window can know whether anybody is looking. The arrows turn the hea
 ## Lines on black
 
 - `drawn lines` draws the same world as edges typed on black, with nothing filled. Wib, Wob and Scramble are white; things keep their colours. James on the film it comes from ("one long thread", 27 Dec 2026): "wibwob weird but 3d and lovingly drawn and weird and 1990 feeling".
+- In `drawn lines` a `flat` material is typed all over with its own words: `stuff ink K #F4F0E0 #E0447C us wib flat east=#E8B020 eastmarks=wob` is a block whose top is made of us, its south side of wib, its east side of wob. Shadows are typed too, as `:`.
 - `drawn faces at=20` changes back to colour on the way.
 - Smooth ground (`rough=0`) gives few, long lines. Rough ground gives many short ones.
 - `thread "a whole sentence" X Y Z X Y Z X Y Z at=1 over=18` runs words through the world in one line, behind trees and round the hill. It works in both looks. Try `app/land/worlds/thread.land`.
@@ -131,7 +132,6 @@ A world in a window can know whether anybody is looking. The arrows turn the hea
 - A piece is typed: letters are materials, one drawing for each level. Copy one in `app/land/pieces/`.
 - A material is one line: `stuff mud m #6A4A30 #58402A .:__ :___`. It can be in the world file, so each place has its own marks.
 - `flat` after a material keeps its colour the same in any light, and `east=#FFFF55` gives the faces that look east and west another colour. Together they make a solid that reads as one flat drawing from the south and as another from the west.
-- A camera very far away with `lens=5` sees with almost no perspective. Set `fog` beyond the distance, or nothing further than 320 blocks is drawn.
 - A drawing is a card with sizes, small first: `app/land/cards/things.card` (things), `ours.card` (the family). `foot=` colours a trunk, `flag` flies its Ws, `glow` lights its o's at dusk.
 - After changing pieces, cards, letters or `stuff.txt`: `python3 app/land/embed.py`.
 
