@@ -4,7 +4,7 @@ name: ready-build
 on:
   push:
     branches: [main]
-    paths: ['app/**', 'vendor/**', 'CMakeLists.txt', '.github/workflows/ready-build.yml']
+    paths: ['app/**', 'tools/cloud_setup.sh', 'vendor/**', 'CMakeLists.txt', '.github/workflows/ready-build.yml']
   workflow_dispatch:
 concurrency: ready-build
 permissions:
