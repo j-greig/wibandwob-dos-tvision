@@ -26,7 +26,7 @@ npm test                          # in another terminal
 ```
 
 - Tools site: http://localhost:8787. Club: http://127.0.0.1:8787.
-- `npm run dev:real` uses the real model through your Cloudflare account. `node tests/bench.mjs` then asks it for 12 tools and counts how many pass.
+- `npm run dev:real` uses the real model through your Cloudflare account. `node tests/bench.mjs` then asks it for 24 tools and counts how many pass; it was never tuned on the last 12. Read the tools yourself too: `bench-out/`.
 - After changing a `.hocon`: `KIT=<checkout of agentic-web> npm run build`.
 
 ## How it is made
@@ -37,6 +37,7 @@ npm test                          # in another terminal
 | what they can do on the page | `site/site-actions.js` |
 | the page | `site/js/page.js` |
 | the desktop, its limits, pressing the buttons | `site/js/desk.js` |
+| a model's usual slips, each with its mend | `site/js/slips.js` |
 | the language, as the model is taught it | `site/js/language.js`, `site/js/ready.js` |
 | what other sites' assistants can do | `site/bridge/bridge-actions.js`, `site/js/pack.js` |
 | both sites, the free model, links | `worker/index.js` |

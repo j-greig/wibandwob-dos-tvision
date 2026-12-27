@@ -15,7 +15,7 @@
     "CLUB_HOST": "walkers.wibandwob.com",
     "OUR_ORIGINS": "https://smalltools.wibandwob.com,https://walkers.wibandwob.com",
     "THINK": "",
-    "MODEL": "@cf/google/gemma-4-26b-a4b-it",
+    "MODEL": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
     "CALLS_PER_DAY": "1000",
     "CALLS_PER_VISITOR": "150"
   },

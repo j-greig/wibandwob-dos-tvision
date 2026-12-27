@@ -146,3 +146,97 @@ button Next : shown = 0; n = if(n < count(words), n + 1, 1)
 foot You knew {known}`,
   },
 ];
+
+// More ways to write one, for an agent only: the page does not show these.
+export const MORE = [
+  {
+    kind: "scores", text: `app Score board
+about Keeps the score of two teams, who can change ends
+colours white on blue
+size 40
+keep home = 0
+keep away = 0
+keep swapped = 0
+row 18 *
+centre {if(swapped, "AWAY", "HOME")}
+centre {if(swapped, "HOME", "AWAY")}
+end
+row 18 *
+big {pad(if(swapped, away, home), -2)}
+big {pad(if(swapped, home, away), -2)}
+end
+gap
+button Home + : home = home + 1
+button Away + : away = away + 1
+button Home - : home = max(0, home - 1)
+button Away - : away = max(0, away - 1)
+button Change ends : swapped = not swapped
+button Start again : home = 0; away = 0; swapped = 0
+foot {if(home == away, "Level", if(home > away, "Home leads", "Away leads"))}`,
+  },
+  {
+    kind: "draw", text: `app Who goes next
+about Draws one name at a time and never the same one twice
+colours yellow on magenta
+size 40
+list names = "Ana", "Bo", "Cy", "Dee"
+list done
+let n = 0
+let now = "?"
+let drawing = 0
+head {count(names) - count(done)} STILL TO DRAW
+gap
+big {now}
+gap
+button Draw : drawing = count(done) < count(names)
+button Start again : clear done; now = "?"
+every 0.1 if drawing : n = random(1, count(names)); drawing = find(done, item(names, n)) > 0; now = item(names, n) if not drawing; add done now if not drawing
+gap
+show done 6
+foot {if(count(done) == count(names), "Everybody has been drawn", "Press Draw")}`,
+  },
+  {
+    kind: "quiz", text: `app Times tables
+about Asks a sum, checks the answer and keeps the score
+colours white on green
+size 40
+let a = 2
+let b = 3
+let answer = ""
+let good = 0
+let says = "Type the answer, then Check"
+keep right = 0
+keep asked = 0
+start : a = random(2, 10); b = random(2, 10)
+head {right} RIGHT OUT OF {asked}
+gap
+big {a} x {b}
+gap
+field answer Answer
+button Check : good = answer == a * b; says = if(good, "Yes! " & a * b, "Not yet, try again") if answer != ""; asked = asked + 1 if answer != ""; right = right + 1 if good; a = random(2, 10) if good; b = random(2, 10) if good; answer = ""
+button Skip : says = "It was " & a * b; a = random(2, 10); b = random(2, 10); answer = ""
+gap
+centre {says}
+button Start again : right = 0; asked = 0; says = "Type the answer, then Check"`,
+  },
+  {
+    kind: "checklist", text: `app Before we open
+about A list of jobs to tick, and how many are left
+colours black on cyan
+size 40
+let door = 0
+let urn = 0
+let float = 0
+calc done = door + urn + float
+head BEFORE WE OPEN
+gap
+check door Unlock the side door
+check urn Fill the urn
+check float Count the float
+gap
+meter done of 3
+button Start again : door = 0; urn = 0; float = 0
+foot {if(done == 3, "Everything is done", (3 - done) & " still to do")}`,
+  },
+];
+export const KINDS = [...READY, ...MORE].map((r) => r.kind);

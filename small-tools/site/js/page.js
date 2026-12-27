@@ -7,6 +7,7 @@ import { linkTo, toolAt } from "./link.js";
 
 const $ = (id) => document.getElementById(id);
 const titleOf = (text) => (text.match(/^\s*app (.+)$/m)?.[1] || "Tool").trim();
+const clip = (words, most) => (words.length > most ? `${words.slice(0, most - 1).replace(/\s+\S*$/, "")}…` : words);
 const OURS = "Wib&Wob";
 
 export class App {
@@ -75,8 +76,11 @@ export class App {
 
   /** For the assistant: write a tool, open it and press every button once. */
   async make({ text, wish }) {
+    wish = clip(wish, 160);
+    if (text.trim() === this.refused?.text) return { ok: false, reason: `This is the same text as last time, so it is refused again. Change this first: ${this.refused.reason}` };
     const id = this.tool?.from === "you" && this.tool.wish === wish ? this.tool.id : undefined;
     const shown = await this.show({ text, wish, from: "you", id });
+    this.refused = shown.ok ? null : { text: text.trim(), reason: shown.reason };
     if (!shown.ok) return { ok: false, reason: `${shown.reason}. Mend that line and send the whole tool again.` };
     const { pressed, faults } = await this.desk.pressAll(this.tool.text, OURS);
     this.draw(await this.desk.look());
@@ -110,7 +114,7 @@ export class App {
   async report({ works, tried, problem = "" }) {
     if (!this.tool) return { ok: false, reason: "No tool is open." };
     if (!works && !problem.trim()) return { ok: false, reason: "Say in problem what it showed and what it should have shown." };
-    this.tool.test = { works, tried, problem };
+    this.tool.test = { works, tried: clip(tried, 240), problem: clip(problem, 240) };
     await this.desk.show(this.tool.text, OURS);      // what the tester typed does not stay in it
     this.draw(await this.desk.look());
     return { ok: true, shown: true };

@@ -1,5 +1,6 @@
 // What the assistant can do on this page. Each action calls the page object the buttons use.
 import { App } from "./js/page.js";
+import { KINDS } from "./js/ready.js";
 
 const none = { type: "object", properties: {}, additionalProperties: false };
 
@@ -10,7 +11,7 @@ export function registerActions(actions) {
 
   add("read_lesson", "read", "Read how a tool is written, with one working example of the nearest kind. Call it before you write or change a tool.", {
     type: "object", additionalProperties: false, required: ["kind"],
-    properties: { kind: { type: "string", enum: ["counter", "money", "laps", "timer", "list", "cards"], description: "The example nearest to the wish." } },
+    properties: { kind: { type: "string", enum: KINDS, description: "The example nearest to the wish. draw picks names or numbers with no repeats; quiz asks and marks; scores is for two sides." } },
   }, ({ kind }) => App.page.lesson(kind));
 
   add("read_text", "read", "Read the text of the open tool, to change it.", none, () => App.page.readText());
@@ -18,7 +19,7 @@ export function registerActions(actions) {
   add("make_tool", "write", "Check a tool's text, open it and press every button once. Send the whole text each time, also for a change. Returns the line to mend, or the faults, or what the tool shows. The visitor can undo it.", {
     type: "object", additionalProperties: false, required: ["wish", "text"],
     properties: {
-      wish: { type: "string", minLength: 3, maxLength: 160, description: "What the visitor asked for, in one short sentence. Keep it the same when you mend a tool." },
+      wish: { type: "string", minLength: 3, maxLength: 1000, description: "What the visitor asked for, in one short sentence. Keep it the same when you mend a tool." },
       text: { type: "string", minLength: 10, maxLength: 12000, description: "The whole tool, one instruction a line, starting with: app NAME" },
     },
   }, (args) => App.page.make(args));
@@ -27,13 +28,13 @@ export function registerActions(actions) {
     type: "object", additionalProperties: false, required: ["steps"],
     properties: {
       steps: {
-        type: "array", minItems: 1, maxItems: 8,
+        type: "array", minItems: 1, maxItems: 40,
         items: {
           type: "object", additionalProperties: false, required: ["do"],
           properties: {
             do: { type: "string", enum: ["press", "type", "wait"] },
-            what: { type: "string", maxLength: 40, description: "The button's or field's words, exactly as get_tool shows them." },
-            text: { type: "string", maxLength: 80, description: "What to type, or how many of the tool's seconds to wait, at most 120. They pass quickly." },
+            what: { type: "string", maxLength: 200, description: "The button's or field's words, exactly as get_tool shows them." },
+            text: { type: "string", maxLength: 200, description: "What to type, or how many of the tool's seconds to wait, at most 120. They pass quickly." },
           },
         },
       },
@@ -44,8 +45,8 @@ export function registerActions(actions) {
     type: "object", additionalProperties: false, required: ["works", "tried"],
     properties: {
       works: { type: "boolean", description: "True only when the words on the tool were right after your steps." },
-      tried: { type: "string", minLength: 5, maxLength: 200, description: "What you did and what it showed, such as: Two cakes and a tea came to 6.20." },
-      problem: { type: "string", maxLength: 200, description: "Needed when works is false: what it showed, and what it should have shown." },
+      tried: { type: "string", maxLength: 2000, description: "One short sentence: what you did and what it showed, such as: Two cakes and a tea came to 6.20." },
+      problem: { type: "string", maxLength: 2000, description: "Needed when works is false: what it showed, and what it should have shown." },
     },
   }, (args) => App.page.report(args));
 

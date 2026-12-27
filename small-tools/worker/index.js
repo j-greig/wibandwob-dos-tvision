@@ -30,7 +30,7 @@ export function ourOrigin(request, env) {
 }
 
 /** Keep only what a chat needs, and bound it. */
-export function cleanBody(body, think = "") {
+export function cleanBody(body, think = "", model = "") {
   if (!Array.isArray(body?.messages) || !body.messages.length || body.messages.length > 80) return null;
   const roles = new Set(["system", "user", "assistant", "tool", "developer"]);
   if (!body.messages.every((m) => roles.has(m?.role))) return null;
@@ -39,11 +39,21 @@ export function cleanBody(body, think = "") {
   if (!/Small Tools|Fernside Walkers/.test(system)) return null;
   const out = { messages: body.messages, stream: body.stream === true, max_tokens: Math.min(Number(body.max_tokens) || 4000, 4000), temperature: 0.3 };
   if (Array.isArray(body.tools) && body.tools.length && body.tools.length <= 20) { out.tools = body.tools; out.tool_choice = "auto"; }
-  // Thinking first makes a small model take a minute to write twenty lines. THINK names who may: maker, tester, both.
-  const who = /You are Wob/.test(system) ? "tester" : "maker";
-  out.chat_template_kwargs = { enable_thinking: think === "both" || think === who };
+  // Thinking first can use up the 90 seconds a chat has. THINK names who may: maker, tester, both.
+  const thinks = think === "both" || think === (/You are Wob/.test(system) ? "tester" : "maker");
+  if (/gemma/.test(model)) out.chat_template_kwargs = { enable_thinking: thinks };
+  else out.reasoning_effort = thinks ? "low" : "none";
   if (out.stream) out.stream_options = { include_usage: true };
   return out;
+}
+
+/** Ask the model; if nothing has come back after a while, ask once more. */
+export async function soon(run, wait) {
+  const late = Symbol("late");
+  const asked = run();
+  asked.catch(() => {});
+  const first = await Promise.race([asked, new Promise((r) => setTimeout(r, wait, late))]);
+  return first === late ? run() : first;
 }
 
 async function chat(request, env) {
@@ -54,13 +64,13 @@ async function chat(request, env) {
   const text = await request.text();
   if (text.length > MAX_BODY) return say(413, "That conversation is too long. Start a new chat.");
   let body;
-  try { body = cleanBody(JSON.parse(text), env.THINK); } catch { body = null; }
+  try { body = cleanBody(JSON.parse(text), env.THINK, env.MODEL); } catch { body = null; }
   if (!body) return say(400, "That request is not one of this site's own.");
   const meter = env.METER.get(env.METER.idFromName("all"));
   const spare = await meter.take(request.headers.get("CF-Connecting-IP") || "unknown", Number(env.CALLS_PER_DAY), Number(env.CALLS_PER_VISITOR));
   if (spare !== "ok") return say(429, spare === "visitor" ? "You have used today's free chats. Add your own key in AI model settings to carry on." : "Today's free chats are used up. Add your own key in AI model settings to carry on. The ready tools still work without a chat.");
   try {
-    const answer = await env.AI.run(env.MODEL, body);
+    const answer = await soon(() => env.AI.run(env.MODEL, body), Number(env.WAIT_MS) || 20000);
     if (body.stream) return new Response(answer, { headers: cors({ "Content-Type": "text/event-stream", "Cache-Control": "no-store" }) });
     return Response.json(answer, { headers: cors({ "Cache-Control": "no-store" }) });
   } catch (error) {

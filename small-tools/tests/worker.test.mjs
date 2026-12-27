@@ -37,3 +37,8 @@ test("pack names the line to mend", async () => {
     assert.match(no.reason, new RegExp(`^Line ${line}:`));
   }
 });
+
+test("pack says how to mend a slip", async () => {
+  const no = await pack({ text: 'app A\nlet a = 0\nlet b = 0\ntext {if(a & b, "y", "n")}\nbutton B : a = 1', wish: "" }, AT);
+  assert.match(no.reason, /^Line 4: .*write and/);
+});

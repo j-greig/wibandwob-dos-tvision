@@ -1,6 +1,7 @@
 // The desk: a WibWob-DOS desktop in a sandboxed frame. It holds the open tool and checks its text.
 // Nothing in a tool can reach this page, the network or a file: its language has no words for it.
 import "../desk/wibwob-embed.js";
+import { slip } from "./slips.js";
 
 const here = new URL("../desk/", import.meta.url).href;
 const LIMIT = 12000;
@@ -51,10 +52,8 @@ export class Desk {
     if (!/^app \S/.test(text.trim())) return "The first line must be: app NAME";
     if (/^\s*can\s+(?!sound\s*$)/m.test(text)) return "A tool here may only have: can sound";
     if (/(^|[:;]|\bdo\b)\s*run\s/m.test(text)) return "A tool here may not use run.";
-    const lines = text.trim().split("\n");
-    const blank = lines.findIndex((l) => /^\s*(let\s+)?list\s+\w+\s*=\s*""\s*$/.test(l));
-    if (blank >= 0) return `line ${blank + 1}: = "" puts one blank line in the list. For an empty list write only: ${lines[blank].trim().replace(/\s*=.*/, "")}`;
-    return "";
+    const found = slip(text);
+    return found ? `line ${found.line}: ${found.reason}` : "";
   }
 
   async show(text, from) {

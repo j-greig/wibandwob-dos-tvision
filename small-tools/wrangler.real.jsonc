@@ -10,7 +10,7 @@
     "CLUB_HOST": "127.0.0.1",
     "OUR_ORIGINS": "http://localhost:8787,http://127.0.0.1:8787",
     "THINK": "",
-    "MODEL": "@cf/google/gemma-4-26b-a4b-it",
+    "MODEL": "@cf/deepseek-ai/deepseek-v4.1-flash-1214",
     "CALLS_PER_DAY": "600",
     "CALLS_PER_VISITOR": "600"
   }
