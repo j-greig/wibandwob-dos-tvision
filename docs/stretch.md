@@ -46,6 +46,8 @@ Then `--mended "WORDS" --how "..."`. Land mends in small pull requests: main mov
 
 **Play the old ones.** A mend can break a piece. `python3 tools/stretch.py again --keep FOLDER ...` before mending keeps how finished pieces look, and `again FOLDER ...` after it says which look different. Without `--keep` it compares with their `film.mp4`, which may have differed for a long time. It once caught a mend that wrote a warning over the one word a film was about. A piece made of chance may differ for a good reason: look at it.
 
+**Shake it.** `python3 tools/shake.py run 1 12` does random things to the desk and prints what ended it; `less SEED` boils that down to a few lines. On 27 Dec 2026 it found ten ways to crash the desk that no maker had met yet. With `shake.py build` first, it also says where in the code.
+
 **Show few.** One or two for each round. Whoever has to look at everything stops looking. Keep the rest, with their notebooks.
 
 **The next one starts elsewhere.** A different kind of start, a different part of the desk, a different feeling. When somebody loves a piece, that is one thing that worked, not how it is done from now on.

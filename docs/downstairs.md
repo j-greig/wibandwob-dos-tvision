@@ -23,7 +23,7 @@ Every window is the roof of a building, and the floor of the desk is the street 
 
 ## How it works
 
-- `app/downstairs.cpp`, a desk feature. It paints through `TWibWobBackground::floor` and passes a row on to whoever was there before when it is off.
+- `app/downstairs.cpp`, a desk feature. It lays its floor with `ww::layFloor` (`app/floors.h`) and leaves a row to the one below when it is off.
 - The desk is seen from 230 units above its middle; a unit is one column, or half a row. A window stays where it is on the screen at the height of its roof, so its walls lean in towards the middle.
 - `surface()` colours a point: sun, how much sky it can see, windows and lit rooms. The view from above and the `eyes` view both use it.
 - `survey()` keeps every cell of the street until a window or the sun moves. `lamp()` adds their own light each tick: a cone that walls stop.

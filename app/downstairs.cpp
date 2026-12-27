@@ -16,6 +16,7 @@
 #include "cell_canvas.h"
 #include "desk_clock.h"
 #include "desk_feature.h"
+#include "floors.h"
 #include "wibwob_background.h"
 
 #include <cstdlib>
@@ -72,7 +73,6 @@ struct State {
     double due {0};
 } g;
 
-bool (*floorBelow)(int, TScreenCell*, int) = nullptr;                       // whoever painted the floor before us
 
 float chance(int a, int b) { return (float) art::hash(a, b); }
 float clamp(float v, float lo, float hi) { return std::max(lo, std::min(hi, v)); }
@@ -533,7 +533,7 @@ bool paint(int y, TScreenCell* row, int width) {
         std::copy_n(g.floor->cells.begin() + (size_t) y * width, width, row);
         return true;
     }
-    return floorBelow && floorBelow(y, row, width);
+    return false;
 }
 
 // ---------------------------------------------------------------- the street from inside it
@@ -664,7 +664,7 @@ bool isEyes(TWindow* w) { const char* k = artKind(w); return k && !std::strcmp(k
 
 void turn(bool to) {
     if (to == g.on || !TProgram::deskTop) return;
-    if (TWibWobBackground::floor != paint) { floorBelow = TWibWobBackground::floor; TWibWobBackground::floor = paint; }
+    if (to) ww::layFloor(paint);
     g.on = to;
     g.deep = 0;
     g.since = g.quiet = 0;
