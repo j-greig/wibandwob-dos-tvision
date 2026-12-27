@@ -35,7 +35,7 @@ void finish(Card& card) {
             while (a < d.cols && g[y][a] == ' ') ++a;
             while (b >= 0 && g[y][b] == ' ') --b;
             for (int x = a; x <= b; ++x) {
-                bool above = g[y][x] != ' ';
+                bool above = card.full || g[y][x] != ' ';
                 for (int k = 0; k < y; ++k) above |= g[k][x] != ' ';
                 d.inside[(size_t) y * d.cols + x] = above;
             }
@@ -63,6 +63,7 @@ std::string Cards::add(const std::string& text) {
             card.colour = hex((uint32_t) std::strtoul(colour.c_str() + 1, nullptr, 16));
             while (head >> extra) {
                 card.solid |= extra == "solid";
+                card.full |= extra == "full";
                 card.flag |= extra == "flag";
                 card.glow |= extra == "glow";
                 if (!extra.compare(0, 6, "foot=#") && extra.size() > 13) { card.foot = hex((uint32_t) std::strtoul(extra.substr(6, 6).c_str(), nullptr, 16)); card.footPart = std::strtof(extra.c_str() + 13, nullptr); }

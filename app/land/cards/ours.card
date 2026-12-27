@@ -2,7 +2,7 @@
 #   card NAME  colour  tall (blocks)  extras
 #   size N         the next N rows are the drawing. % is the mouth, ◕ blinks. For a being, the head ends at the row with ┬.
 #   step / other   what the last rows of that size become as it walks;   sit   when it sits
-# extras: solid (filled to its outline, no legs)   ega=#RRGGBB (its colour when there are only 16)
+# extras: solid (filled to its outline, no legs)   full (with solid: a row is filled from its first mark to its last, as for a disc)   ega=#RRGGBB (its colour when there are only 16)
 
 card wib #FF46A0 3.4 ega=#FF55FF
 size 1

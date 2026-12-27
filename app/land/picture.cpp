@@ -53,7 +53,9 @@ V Place::stand(const Being& b, double t, bool& walking, bool& sitting) const {
         for (auto& r : rafts) if (r.name == s.on) {
             const V a = r.at.now(when);
             v = {a.x + s.to.x, a.y + r.deck(s.to.x, s.to.z) + r.bob * std::sin((float) when * 1.3f), a.z + s.to.z};
+            return v;
         }
+        if (const Being* other = who(s.on)) { bool w, sat; v = stand(*other, when, w, sat) + s.to; }      // words.cpp lets nobody ride whoever rides them
         return v;
     };
     std::function<V(size_t, double)> place = [&](size_t k, double when) -> V {
@@ -63,7 +65,12 @@ V Place::stand(const Being& b, double t, bool& walking, bool& sitting) const {
         const float u = clamp((float) ((when - s.at) / std::max(.05, s.over)));
         if (u >= 1) return s.to;
         const V from = place(k - 1, s.at);
-        V v = mix(from, s.to, mix(u, ease(u), .35f));
+        float along = mix(u, ease(u), .35f);
+        if (s.even) {
+            const float first = std::max(.1f, std::hypot(from.x - s.by.x, from.z - s.by.z)), share = std::max(.1f, std::hypot(s.to.x - s.by.x, s.to.z - s.by.z)) / first;
+            along = std::fabs(1 - share) < .001f ? u : (1 - std::pow(share, u)) / (1 - share);
+        }
+        V v = mix(from, s.to, along);
         v.y = s.to.y < 0 && b.steps[k - 1].kind != 2 ? -1 : s.to.y < 0 ? -1 : mix(from.y < 0 ? floorAt(from.x, from.z) : from.y, s.to.y, u);
         return v;
     };
@@ -386,7 +393,8 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
             const float at = (plain - from.y) / way.y;
             if (at > 0 && at < s.hit.far) {
                 const float under = std::asin(clamp(-way.y)) / kTurn, wave = .5f + .5f * std::sin((float) live * 1.7f + std::atan2(way.x, way.z) * 40) * std::sin((float) live * .9f + std::atan2(way.x, way.z) * 90);
-                if (under < mirage * (.45f + .55f * wave) && d.up > 0) {                 // hot air over the sand bends the sky up from below
+                const bool sunk = wet && water > plain && from.y > water;                 // the sea lies over it
+                if (!sunk && under < mirage * (.45f + .55f * wave) && d.up > 0) {                 // hot air over the sand bends the sky up from below
                     s.colour = mix(sky(d, plainAir, unit(V {way.x, -way.y * 2 + .01f, way.z}), live), d.low, .3f);
                     s.far = at;
                     return s;
@@ -401,7 +409,7 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
                 const float roll = std::sin(p.z * .11f + 2.2f * std::sin(p.x * .021f)) + .6f * std::sin(p.z * .037f - p.x * .013f + 1);
                 V c = ground(s.hit, p) * (1 + .05f * clamp(roll, -1, 1) * clamp(1.4f - at / 500));
                 s.colour = haze(mix(c, mix(d.low, c, .35f), clamp((at - 60) / 900)), std::min(at, far), way);
-                return s;
+                if (!sunk) return s;
             }
         }
         if (wet && (bend.ball() || way.y < -1e-4f)) {
