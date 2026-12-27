@@ -44,7 +44,7 @@ struct Being {
 struct Flower { int x, y, kind; };
 
 struct State {
-    bool on {false}, walk {false}, home {false}, label {true};
+    bool on {false}, walk {false}, home {false}, label {true}, words {true};
     double hour {7}, rate {0};          // rate: hours of the sun in a second
     double water {kFull}, lost {0};
     int homeX {70}, homeY {6};
@@ -191,10 +191,15 @@ struct Floor {
         const int tw = 19, th = 5;
         for (int ty = (py - th) / th - 1; ty <= (py + H) / th; ++ty) for (int tx = (px - tw) / tw - 1; tx <= (px + W) / tw; ++tx) {
             const unsigned k = hash(tx * 7 + 3, ty * 13 + 5);
-            if (k % 5 < 2) continue;
+            if (!g.words || k % 5 < 2) continue;
             const char* s = kCool[(k >> 8) % (sizeof kCool / sizeof *kCool)];
             const int x = tx * tw + (k >> 4) % 6, y = ty * th + (k >> 16) % th;
-            line(x, y, s, [&](int cx, int cy, const std::string& ch) { if (coolAt(cx, cy)) put(cx, cy, ch, lightCyan, blue); });
+            // Half a word reads as a fault: they speak only where a window or the light leaves room for all of it.
+            const int n = length(s);
+            bool fits = x >= px && x + n <= px + W;
+            for (int i = 0; fits && i < n; ++i) fits = coolAt(x + i, y);
+            for (const TRect& r : light.wins) fits = fits && (y < r.a.y || y >= r.b.y || x + n <= r.a.x || x >= r.b.x);
+            if (fits) line(x, y, s, [&](int cx, int cy, const std::string& ch) { put(cx, cy, ch, lightCyan, blue); });
         }
         for (const Flower& f : g.flowers) {
             static const char* const heads[] = {"\\*/", "(@)", "`o`", "{%}"};
@@ -486,6 +491,7 @@ std::string command(const std::string& name, const std::map<std::string, std::st
         g.rate = num("rate", g.rate);
         g.walk = num("walk", g.walk) != 0;
         g.label = num("label", g.label) != 0;
+        g.words = num("words", g.words) != 0;
         g.homeX = (int) num("home_x", g.homeX);
         g.homeY = (int) num("home_y", g.homeY);
         turn(num("on", 1) != 0);

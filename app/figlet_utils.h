@@ -10,10 +10,11 @@ class TMenuItem;
 
 namespace figlet {
 
-// The lettering figlet prints, wrapped at width when it is over 0. Empty when there is no figlet or no such font.
-bool isAvailable();                       // figlet is a program of its own; without it there are no letters
-extern const char* const kNone;           // what a command answers then
+// The lettering, wrapped at width when it is over 0. "letters" and "letters-big" are our own and need no figlet; without figlet
+// every font is "letters". Empty when figlet has no such font.
 std::string render(const std::string& text, const std::string& font = "standard", int width = 0);
+bool isAvailable();                       // is figlet, a program of its own, on this machine
+bool builtIn(const std::string& font);
 std::vector<std::string> renderLines(const std::string& text, const std::string& font = "standard", int width = 0);
 
 // Every font in figlet's own directory, or a short list of common ones when it cannot be read.

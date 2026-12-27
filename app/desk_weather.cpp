@@ -451,6 +451,16 @@ void show() {
             c.character.initWithChar(back ? back->getPattern() : desk->background->pattern);
             bare = ww::cellText(c);
         }
+        // A floor that a feature paints (the sun, downstairs) is bare desk all the same; a sprite on it is not.
+        std::vector<std::vector<TScreenCell>> floors((size_t)s.h);
+        auto floorAt = [&](int x, int y) -> const TScreenCell* {
+            auto& row = floors[(size_t)y];
+            if (row.empty()) {
+                row.resize((size_t)s.w + 1);
+                if (!TWibWobBackground::floor || !TWibWobBackground::floor(y, row.data(), s.w)) row.resize(1);
+            }
+            return row.size() > 1 ? &row[(size_t)x] : nullptr;
+        };
         for (const Mark& m : marks(s)) {
             int x = desk->origin.x + m.x, y = desk->origin.y + m.y;
             if (m.x < 0 || m.y < 0 || m.x >= s.w || m.y >= s.h || x >= W || y >= H) continue;
@@ -460,8 +470,9 @@ void show() {
             std::string text = ww::cellText(now);
             if (m.frameOf == kBare) {
                 // The desk's own pattern in its own colours, or in a window's shadow: anything else was put there.
-                if (text != bare) continue;
-                if (back && now.attribute != back->baseAttr() && !(now.attribute.getStyle() & slWindowShadow)) continue;
+                const TScreenCell* floor = floorAt(m.x, m.y);
+                if (text != (floor ? ww::cellText(*floor) : bare)) continue;
+                if (floor ? now.attribute != floor->attribute && !(now.attribute.getStyle() & slWindowShadow) : back && now.attribute != back->baseAttr() && !(now.attribute.getStyle() & slWindowShadow)) continue;
             } else if (!s.wins[(size_t)m.frameOf]->frame || (text != "═" && text != "─" && text != "║" && text != "│")) continue;
             Shown u{at, now, now};
             paint(u.drawn, m);

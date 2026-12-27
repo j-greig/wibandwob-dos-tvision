@@ -126,7 +126,7 @@ re-checks the menu bar, a menu, a dialog, the start screen and opening a window.
 | Browser window | fetches fail | network and a helper process |
 | Monster cam view | compiled; no face data arrives | reads from a Python/OpenCV worker process |
 | TR-808 sound | compiled; no audio plays | plays samples through `afplay` child processes |
-| FIGlet text | no output | calls the host's `figlet` program |
+| FIGlet text | in the built-in `letters`, whatever the font | the other fonts come from the host's `figlet` program |
 | Clipboard | not wired | browsers allow clipboard reads only on a user gesture |
 | Workspaces | saved to the in-memory file system, lost on reload | no persistent storage wired |
 

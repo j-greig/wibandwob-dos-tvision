@@ -107,6 +107,14 @@ static const char* spawn_contour_map(TWwdosApp& app, const KV& kv) {
     return err;
 }
 
+static const char* spawn_blocks(TWwdosApp& app, const KV& kv) {
+    TRect r;
+    const bool calm = Params(kv).on("calm");
+    TWindow* w = api_open_window_type(app, *find_window_type_by_name("blocks"), opt_bounds(kv, r));
+    if (w && calm) calmBlocks(w);
+    return nullptr;
+}
+
 static const char* spawn_generative_lab(TWwdosApp& app, const KV& kv) {
     const Params p(kv);
     TRect r;
@@ -214,7 +222,7 @@ static const WindowTypeSpec k_specs[] = {
     { "torus", nullptr, nullptr, createGenerativeTorusWindow, 90, 28 },
     { "cube", nullptr, nullptr, createGenerativeCubeWindow, 90, 28 },
     { "life", nullptr, holds<TGameOfLifeView>, createGameOfLifeWindow, 90, 28 },
-    { "blocks", nullptr, nullptr, createAnimatedBlocksWindow, 84, 24 },
+    { "blocks", spawn_blocks, nullptr, createAnimatedBlocksWindow, 84, 24 },
     { "score", nullptr, holds<TAnimatedScoreView>, createAnimatedScoreWindow, 108, 34 },
     { "ascii", nullptr, nullptr, createAnimatedAsciiWindow, 96, 30 },
     { "animated_gradient", nullptr, nullptr, createAnimatedGradientWindow, 84, 24 },

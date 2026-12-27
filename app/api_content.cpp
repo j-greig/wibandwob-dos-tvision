@@ -253,7 +253,7 @@ std::string api_list_figlet_fonts() { return jsonList(figlet::allFontsSorted());
 std::string api_preview_figlet(const std::string& text, const std::string& font, int width)
 {
     const auto lines = figlet::renderLines(text, font, width > 0 ? width : 80);
-    if (lines.empty()) return figlet::isAvailable() ? "err no letters came out: is " + font + " a font? list_figlet_fonts has them" : figlet::kNone;
+    if (lines.empty()) return "err no letters came out: is " + font + " a font? list_figlet_fonts has them";
     std::string out;
     for (size_t i = 0; i < lines.size(); i++) out += (i ? "\n" : "") + lines[i];
     return out;

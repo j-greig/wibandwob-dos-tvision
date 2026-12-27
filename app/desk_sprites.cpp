@@ -10,7 +10,7 @@
 //   - air=2 shows the cell whatever is under it, for a bound sprite too;
 //   - air=-1 (ground) shows the cell only on the bare desk: every window hides it, frame included.
 // The cells that show are drawn by one-row views in the application group, in front of the desk.
-// A cell takes the background colour of what is under it unless bg= is given; over a shade glyph (░ ▒ ▓ █) it takes
+// A cell takes the background colour of what is under it, another sprite's too, unless bg= is given; over a shade glyph (░ ▒ ▓ █) it takes
 // the mix the terminal shows there.
 #define Uses_TApplication
 #define Uses_TProgram
@@ -26,6 +26,7 @@
 #include "desk_clock.h"
 #include "desk_sprites.h"
 #include "ega_theme.h"
+#include "readable.h"
 #include "screen_text.h"
 
 #include <algorithm>
@@ -335,12 +336,15 @@ std::vector<Cell> wanted(Clock::time_point now) {
                 if (show) out.push_back({p.x, p.y, &f[r][c], digit(s.ink, r, c, s.fg), bg});
             }
     }
-    // A later sprite covers an earlier one on the same cell.
+    // A later sprite covers an earlier one on the same cell, and stands on its paper when it has none of its own.
     std::stable_sort(out.begin(), out.end(), [](const Cell& a, const Cell& b) { return a.y != b.y ? a.y < b.y : a.x < b.x; });
     std::vector<Cell> uniq;
     for (auto& c : out) {
-        if (!uniq.empty() && uniq.back().x == c.x && uniq.back().y == c.y) uniq.back() = c;
-        else uniq.push_back(c);
+        if (!uniq.empty() && uniq.back().x == c.x && uniq.back().y == c.y) {
+            const Cell& below = uniq.back();
+            if (c.bg < 0) c.bg = *below.ch == "█" ? below.fg : below.bg;
+            uniq.back() = c;
+        } else uniq.push_back(c);
     }
     return uniq;
 }
@@ -402,7 +406,7 @@ void place(bool force) {
                     continue;
                 }
             }
-            if (c.bg >= 0) a = TColorAttr(TColorBIOS(c.fg & 15), TColorBIOS(c.bg & 15));
+            if (c.bg >= 0) a = TColorAttr(TColorBIOS(c.fg < 0 ? ww::plainInk(c.bg & 15) : c.fg & 15), TColorBIOS(c.bg & 15));
             else {
                 const TScreenCell& under = TScreen::screenBuffer[sy * TScreen::screenWidth + sx];
                 a = under.attribute;

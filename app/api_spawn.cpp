@@ -140,9 +140,9 @@ static TPoint figletWindowSize(const TRect& desk, const std::string& text, const
 {
     std::istringstream drawn(figlet::render(text, font, 0));
     int width = 0, lines = 0;
-    for (std::string line; std::getline(drawn, line); ++lines) width = std::max(width, (int) line.size());
+    for (std::string line; std::getline(drawn, line); ++lines) width = std::max(width, (int) strwidth(line));
     const int letter = figlet::fontHeight(font);
-    if (letter > 0) lines = std::min(lines, letter);   // more lines than a letter has: figlet wrapped
+    if (letter > 0 && !figlet::builtIn(font)) lines = std::min(lines, letter);   // more lines than a letter has: figlet wrapped
     TPoint size;
     size.x = std::min(width + 6, desk.b.x - 2);
     size.y = std::min(lines + 3, desk.b.y - 2);

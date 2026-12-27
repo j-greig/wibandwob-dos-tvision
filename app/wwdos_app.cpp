@@ -560,6 +560,7 @@ TRect TWwdosApp::nextCascade(int width, int height)
 std::string TWwdosApp::openOnDesk(TWindow* w)
 {
     if (!w) return "";
+    if (w->title && !*w->title) { delete[] (char*) w->title; w->title = nullptr; }      // an empty one leaves a hole in the frame's line
     deskTop->insert(w);
     return registerWindow(w);
 }
