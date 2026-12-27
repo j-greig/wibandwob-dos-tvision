@@ -78,6 +78,16 @@ def stepped():
         pane = d.j("open_ahead", s=2, **at)["id"]
         d.ipc("desk_step", ms=40)
         assert d.j("ahead_state")["copies"] == [{"s": 2, "ahead_ms": 2000, "shown": True}], "not two seconds ahead"
+        # what was planned was known, so the copy lives on when it is done; what nobody planned ends it
+        for i in range(700):
+            d.ipc("later", ms=400 + i // 100 * 40, line="sprite name=planned text=o x=3 y=3")
+        d.ipc("desk_step", ms=40)
+        first = children(d)
+        d.ipc("desk_step", ms=800)
+        assert children(d) == first, "a planned command threw the copy away"
+        d.ipc("sprite", name="planned", text="x", x=4, y=3)
+        d.ipc("desk_step", ms=40)
+        assert children(d) != first, "a command that nobody planned must be seen"
         for _ in range(10):
             d.ipc("desk_step", ms=40)
         told = patch(frame(d), **at)
@@ -162,14 +172,29 @@ def live():
     assert not children_named(d), "a copy outlived its desk"
 
 
+def refused():
+    """A planned command that is wrong says so somewhere."""
+    d = desk("no", WWDOS_SEED="7", WWDOS_RATE="0")
+    try:
+        d.ipc("later", ms=100, line="move_window id=nobody x=1 y=1")
+        d.ipc("later", ms=100, line="get_state")
+        d.ipc("desk_step", ms=300)
+        said = d.j("ahead_state")["refused"]
+        assert len(said) == 1 and "nobody" in said[0]["line"] and "not found" in said[0]["said"], said
+        d.ipc("later", clear=1)
+        assert not d.j("ahead_state")["refused"]
+    finally:
+        d.stop()
+
+
 def children_named(d):
     out = subprocess.run(["pgrep", "-af", f"WIBWOB_INSTANCE={d.name}"], capture_output=True, text=True).stdout
     return [r for r in out.splitlines() if "pgrep" not in r]
 
 
 def main():
-    with ThreadPoolExecutor(3) as pool:
-        for r in [pool.submit(f) for f in (stepped, tried, live)]:
+    with ThreadPoolExecutor(4) as pool:
+        for r in [pool.submit(f) for f in (stepped, tried, live, refused)]:
             r.result()
     print("ok: the future comes true to the cell, a plan changes it, a try leaves no trace, and it keeps up live")
 

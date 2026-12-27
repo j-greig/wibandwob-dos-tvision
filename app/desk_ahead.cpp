@@ -67,6 +67,12 @@ double realMs() { return std::chrono::duration<double, std::milli>(Real::now().t
 
 struct Plan { double at; std::string line; resident::Who who; };
 std::vector<Plan> g_plans;
+const size_t kMostPlans = 20000;    // a film plans each move of a mouth
+bool g_planned = false;             // the command that runs now was planned: every copy knew of it, so its future still holds
+
+struct Refusal { double at; std::string line, said; };
+std::vector<Refusal> g_refused;     // nobody reads the answer to a planned command when it is given, so the last few are kept
+const size_t kKept = 8;
 
 void runPlans(TWwdosApp& app) {
     for (size_t i = 0; i < g_plans.size();) {
@@ -75,7 +81,13 @@ void runPlans(TWwdosApp& app) {
         g_plans.erase(g_plans.begin() + (long)i);
         std::string name;
         const KV words = ww::commandWords(p.line, name);
-        ww::deskRunAs(app, name, words, p.who);
+        g_planned = true;
+        const std::string said = ww::deskRunAs(app, name, words, p.who);
+        g_planned = false;
+        if (said.compare(0, 3, "err") == 0 || said.compare(0, 8, "{\"error\"") == 0) {
+            if (g_refused.size() == kKept) g_refused.erase(g_refused.begin());
+            g_refused.push_back({nowMs(), p.line, said});
+        }
         i = 0;                                  // it may have planned more
     }
 }
@@ -357,6 +369,9 @@ std::string state(TWwdosApp& app) {
     comma = "";
     o << "],\"planned\":[";
     for (auto& p : g_plans) { o << comma << "{\"ms\":" << (long)(p.at - nowMs() + 0.5) << ",\"line\":" << json_quote(p.line) << ",\"by\":" << json_quote(p.who.actor) << "}"; comma = ","; }
+    comma = "";
+    o << "],\"refused\":[";
+    for (auto& r : g_refused) { o << comma << "{\"ago_ms\":" << (long)(nowMs() - r.at + 0.5) << ",\"line\":" << json_quote(r.line) << ",\"said\":" << json_quote(r.said) << "}"; comma = ","; }
     o << "]}";
     return o.str();
 }
@@ -456,12 +471,12 @@ std::string ahead(TWwdosApp& app, const KV& kv) {
 
 std::string later(const KV& kv) {
     const Params p(kv);
-    if (p.num("clear", 0)) { g_plans.clear(); return "ok"; }
+    if (p.num("clear", 0)) { g_plans.clear(); g_refused.clear(); return "ok"; }
     const std::string line = p.str("line");
     const int ms = p.num("ms", -1);
     if (line.empty()) return "err missing line";
     if (ms < 0 || ms > 86400000) return "err ms goes from 0 to 86400000 (a day)";
-    if (g_plans.size() >= 500) return "err 500 things are planned already";
+    if (g_plans.size() >= kMostPlans) return "err " + std::to_string(kMostPlans) + " things are planned already";
     g_plans.push_back({nowMs() + ms, line, resident::currentWho()});
     return "ok";
 }
@@ -478,7 +493,7 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
 }
 
 void commandRan(const std::string& name, const KV&, const resident::Who&, const std::string&) {
-    if (name != "desk_step" && name != "desk_ahead") g_changed = true;
+    if (name != "desk_step" && name != "desk_ahead" && !g_planned) g_changed = true;
 }
 
 void tick(TWwdosApp& app) {
@@ -497,7 +512,7 @@ WW_DESK_FEATURE(desk_ahead) {
     f.commands = {
         {"open_ahead", "A pane that shows its own patch of the desk as it will be s= seconds from now (10; 1 to 120), worked out by a copy of the desk that runs ahead: [x= y= w= h=] ink=8 (the future in one colour on black, so it is not taken for now) hold=800 (one future stays at least so many ms before another replaces it)", false},
         {"ahead_turn", "How far a pane looks ahead: id= (the newest) s= or by=, also ink= hold=", false},
-        {"ahead_state", "The panes that look ahead, the copies that run for them, and the commands planned with later", false},
+        {"ahead_state", "The panes that look ahead, the copies that run for them, the commands planned with later, and the last eight of those that were refused, with the answer", false},
         {"desk_ahead", "The whole desk as it will be ms= (1000) from now, as rows of text, or as cells in file=; line=<any command> runs that on the copy first, so a command can be tried without doing it; ask=<any command> [until=TEXT every=100] says in how many ms its answer will be another one, or have TEXT in it", false},
         {"later", "Run line=<any command> when the desk's clock is ms= further on; clear=1 forgets all that is planned", false},
     };
