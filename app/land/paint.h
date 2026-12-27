@@ -27,6 +27,8 @@ Mode picked(const Mode& m, const std::vector<Cell>& shown);
 void atMost(std::vector<Cell>& cells, int n);
 const int kVga = 240;                           // of its 256; the other sixteen are the desk's
 
+float bright(V colour);                        // 0 to 1, as the eye takes it
+
 class Painter {
 public:
     explicit Painter(const Mode& m);
@@ -34,6 +36,7 @@ public:
     Cell halves(V upper, V lower) const;
     Cell mark(uint32_t ch, V ink, V paper) const;       // ink always differs from paper
     Cell over(uint32_t ch, V ink, const Cell& was) const;       // something small in front of what is there
+    V behind(const Cell& was) const;             // the colour something small would be seen against
     uint32_t nearest(V colour) const;
 private:
     const Mode how;

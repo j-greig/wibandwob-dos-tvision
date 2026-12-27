@@ -766,7 +766,16 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
                 if (u && v) stamp(left + c, top + r, z - .3f, u == v ? ' ' : 0x2580, cu, &cv);
                 else if (u || v) stamp(left + c, top + r, z - .3f, u ? 0x2580 : 0x2584, u ? cu : cv, nullptr);
             }
-        } else stamp((int) std::floor(x), (int) std::floor(y), z - .3f, l.second, mix(s.colour, black, .45f * clamp(z / 90)), lines ? &black : nullptr);
+        } else {
+            const int cx = (int) std::floor(x), cy = (int) std::floor(y);
+            V ink = mix(s.colour, black, .45f * clamp(z / 90));
+            if (!lines && cx >= 0 && cy >= 0 && cx < w && cy < h) {         // one cell has no room for a shadow, so a pale letter goes dark on a pale sky, and a dark one light in the dark
+                const V behind = painter->behind(f.cells[(size_t) cy * w + cx]);
+                const V d = ink - behind;
+                if (std::fabs(bright(ink) - bright(behind)) < .3f && std::max({std::fabs(d.x), std::fabs(d.y), std::fabs(d.z)}) < .7f) ink = bright(behind) > .45f ? ink * .25f : mix(ink, V {1, 1, 1}, .75f);
+            }
+            stamp(cx, cy, z - .3f, l.second, ink, lines ? &black : nullptr);
+        }
     }
     for (auto& e : eyes) {
         float x, y, z, near1 = 1e9f;

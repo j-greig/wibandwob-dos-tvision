@@ -5,6 +5,7 @@
 #include <tvision/tv.h>
 
 #include "resident_room.h"
+#include "desk_clock.h"
 #include "resident_senses.h"
 #include "resident_hands.h"
 #include "room_chat_view.h"
@@ -31,7 +32,7 @@ std::string str(const KV& kv, const char* k) { auto it = kv.find(k); return it =
 bool isResident(const std::string& a) { return a == "wib" || a == "wob" || a == "scramble"; }
 
 std::string nowHHMM() {
-    std::time_t t = std::time(nullptr);
+    std::time_t t = ww::wallTime();
     char b[8];
     std::strftime(b, sizeof b, "%H:%M", std::localtime(&t));
     return b;
