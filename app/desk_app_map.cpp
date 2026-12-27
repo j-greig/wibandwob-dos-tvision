@@ -45,8 +45,8 @@ std::vector<std::string> words(const std::string& s) {
     return out;
 }
 int pick(int n) {
-    static std::mt19937 r{ww::dice()};
-    return (int)(r() % (unsigned)std::max(1, n));
+    static ww::Dice r;
+    return (int)(r()() % (unsigned)std::max(1, n));
 }
 std::vector<std::string> letters(const std::string& s) {      // UTF-8 letters
     std::vector<std::string> out;

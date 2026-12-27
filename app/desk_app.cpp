@@ -20,9 +20,9 @@
 namespace deskapp {
 namespace {
 
-const size_t kMostText = 2000, kMostItems = 300, kMostLines = 400, kMostSource = 24000;
+const size_t kMostText = 2000, kMostItems = 300, kMostLines = 800, kMostSource = 24000;
 const int kDeepest = 40;                      // brackets inside brackets
-const double kFastest = 0.1;                  // seconds
+const double kFastest = 0.04;                 // seconds
 
 std::string trim(const std::string& s) {
     size_t a = s.find_first_not_of(" \t\r"), b = s.find_last_not_of(" \t\r");
@@ -95,8 +95,8 @@ std::string fieldOf(const std::string& json, const std::string& name) {
     return out;
 }
 double chance() {
-    static std::mt19937 r{ww::dice()};
-    return std::uniform_real_distribution<double>(0, 1)(r);
+    static ww::Dice r;
+    return std::uniform_real_distribution<double>(0, 1)(r());
 }
 using core::lower;
 std::string upper(std::string s) { for (char& c : s) c = (char)std::toupper((unsigned char)c); return s; }
@@ -562,7 +562,7 @@ std::string App::parse(const std::string& text) {
         std::string raw;
         int k = 0;
         while (std::getline(in, raw)) {
-            if (++k > (int)kMostLines) return said(k, "an app is at most 400 lines");
+            if (++k > (int)kMostLines) return said(k, "an app is at most 800 lines: `for` and `part` write lines that are alike once");
             while (!raw.empty() && raw.back() == '\r') raw.pop_back();
             if (std::string t = raw; word(t) == "tile")       // a tile that is a \, or looks like one
                 for (const char* b : {"\"\\\\\"", "\"\\\""}) if (const size_t q = raw.find(b), z = q + std::string(b).size(); q != std::string::npos && q < raw.find(" : ") && (z >= raw.size() || raw[z] == ' ')) { raw.replace(q, std::string(b).size(), "\"\x02\""); break; }
@@ -920,9 +920,11 @@ std::string App::parse(const std::string& text) {
         } else if (what == "every") {                         // every 1 if left > 0 : ...
             Every e;
             std::string words = label;
-            e.seconds = std::max(kFastest, std::atof(word(words).c_str()));
+            const double wanted = std::atof(word(words).c_str());
+            e.seconds = std::max(kFastest, wanted);
             if (words.compare(0, 3, "if ") == 0) e.when = trim(words.substr(3));
             else if (!words.empty()) return bad("every SECONDS if CONDITION : what happens");
+            if (wanted > 0 && wanted < kFastest) return bad("every 0.04 is the fastest, a frame of a film");
             e.act = act;
             e.line = n;
             if (act.empty()) return bad("every SECONDS : what happens");
@@ -1308,11 +1310,12 @@ bool App::tick(double now) {
     }
     if (creep(now)) any = true;
     for (auto& e : every) {
-        if (now < e.next) continue;
-        e.next = now - e.next > 5 ? now + e.seconds : e.next + e.seconds;   // after a sleep it goes on, it does not catch up
-        if (!e.when.empty() && !eval(e.when).yes()) continue;
-        if (const std::string err = act(e.act); !err.empty()) wrong = err;
-        any = true;
+        for (int k = 0; k < 8 && now >= e.next; ++k) {       // a window that ticks slower than this does it more than once
+            e.next = now - e.next > 5 ? now + e.seconds : e.next + e.seconds;   // after a sleep it goes on, it does not catch up
+            if (!e.when.empty() && !eval(e.when).yes()) continue;
+            if (const std::string err = act(e.act); !err.empty()) wrong = err;
+            any = true;
+        }
     }
     return any || clock;
 }
@@ -1380,7 +1383,7 @@ std::string withFrom(const std::string& text, const std::string& from) {
 }
 
 std::string language() {
-    return R"(An app is lines of text; each starts with one of these words. Blocks finish with `end` and go inside one another.
+    return R"(An app is lines of text, at most 800 lines and 24,000 letters; each starts with one of these words. Blocks finish with `end` and go inside one another.
 
 app NAME                    first, always
 about ONE SENTENCE
@@ -1422,7 +1425,7 @@ tint OOPS bright red        lines of a list, table or feed that have the word OO
 meter A of B                a bar
 chart LIST ROWS             upright bars of the last numbers in a list, ROWS tall, the largest as tall as it goes
 art ... end                 a drawing, every blank kept; art centre puts it in the middle. {name:12} in any words takes 12 cells whatever name is;
-                            {{ is a brace
+                            {{ is a brace; the other one, }, is written once
 dye "~≈" bright blue        above a drawing: those letters of it, and of the drawings after it, have that colour. One line for each
                             colour; a bare `dye` ends them
 menu TITLE ... end          in the bar at the top; in it: item LABEL : ACTIONS
@@ -1461,7 +1464,7 @@ on(yard, "C", "P") = how many C stand on a P (a thing hides what it stands on);
 see(yard, X, Y) = the letter in that cell; over(yard, "P") = the letter P stands on
 
 WHAT HAPPENS
-every SECONDS if CONDITION : ACTIONS
+every SECONDS if CONDITION : ACTIONS      0.04 at the fastest, a frame of a film
 when CONDITION : ACTIONS    once, each time it becomes true
 key LETTER : ACTIONS        also space enter esc left right up down f1 to f10. Letters go to a field while one is typed in; space goes
                             to `key space` first

@@ -122,6 +122,7 @@ struct State {
     bool on = false;
     double alone = 0;              // wild minutes with nobody here
     double now = 0;                // wild minutes since the wild began
+    double base = 0;               // ahead, as the last date= set it: where wild_clear begins again
     double ahead = 0;              // wild minutes the calendar has run ahead of the real one
     double speed = 1, still = 60;
     std::string sky = "auto";
@@ -1040,6 +1041,7 @@ void load() {
 }
 
 void turn(bool on) {
+    if (on && !g.on) g_lastTick = realSeconds();        // its time begins here, not when somebody next looks: two runs are the same
     g.on = on;
     sprites::layer = on ? draw : std::function<void(Cells&)>();
     if (on && TProgram::deskTop) readDesk();
@@ -1075,7 +1077,8 @@ std::string stateJson() {
     return o.str();
 }
 
-std::string harvest() {
+std::string harvest(bool open) {
+    std::string pressed;
     std::ostringstream o;
     o << "HERBARIUM\n\n";
     if (g_herbarium.empty()) o << "Nothing has flowered yet.\n";
@@ -1084,11 +1087,12 @@ std::string harvest() {
         if (!e.parents.empty()) o << "  from " << e.parents << "\n";
         else o << "  from " << e.from << "\n";
         o << "  in flower " << e.date << "\n\n";
+        pressed += std::string(pressed.empty() ? "" : ",") + "{\"word\":" + json_quote(e.word) + ",\"parents\":" + json_quote(e.parents) + ",\"from\":" + json_quote(e.from) + ",\"date\":" + json_quote(e.date) + "}";
     }
     std::string path = file("HERBARIUM.TXT");
     { std::ofstream f(path, std::ios::trunc); f << o.str(); if (!f) return "err cannot write " + path; }
-    if (openText) openText(path, "HERBARIUM.TXT");
-    return "{\"path\":" + json_quote(path) + ",\"pressed\":" + std::to_string(g_herbarium.size()) + "}";
+    if (open && openText) openText(path, "HERBARIUM.TXT");
+    return "{\"path\":" + json_quote(path) + ",\"pressed\":" + std::to_string(g_herbarium.size()) + ",\"flowers\":[" + pressed + "]}";
 }
 
 }  // namespace
@@ -1096,8 +1100,8 @@ std::string harvest() {
 // ---------------------------------------------------------------- public
 
 void wake() {
-    g_rng = (uint64_t)std::time(nullptr) * 2654435761u + 1;
-    g_real = g_wokeAt = realSeconds();
+    g_rng = (uint64_t)ww::dice() * 2654435761u + 1;
+    g_real = g_lastTick = g_wokeAt = realSeconds();
     load();
     const char* e = std::getenv("WWDOS_WILD");
     if (e && *e) g.on = std::string(e) != "0";
@@ -1115,7 +1119,6 @@ void personSeen() {
 void tick() {
     if (!g.on || !TProgram::deskTop) return;
     double t = realSeconds();
-    if (g_lastTick < 0) g_lastTick = t;
     double dt = t - g_lastTick;
     if (dt < kTickSeconds) return;
     g_lastTick = t; g_real = t;
@@ -1204,7 +1207,7 @@ std::string command(const std::string& name, const KV& kv) {
             std::tm tm{};
             tm.tm_year = y - 1900; tm.tm_mon = m - 1; tm.tm_mday = d; tm.tm_hour = 12;
             tm.tm_isdst = -1;
-            g.ahead = std::difftime(std::mktime(&tm), ww::wallTime()) / 60;
+            g.ahead = g.base = std::difftime(std::mktime(&tm), ww::wallTime()) / 60;
             if (g.on) { readDesk(); lay(); sprites::layout(); }
         }
         save();
@@ -1212,10 +1215,10 @@ std::string command(const std::string& name, const KV& kv) {
     }
     if (!g.on) return "err the wild is off (wild on=1)";
     readDesk();
-    if (name == "wild_harvest") return harvest();
+    if (name == "wild_harvest") return harvest(str("open") != "0");
     if (name == "wild_clear") {
         g_plants.clear(); g_air.clear(); g_motes.clear(); g_creatures.clear(); g_snow.clear(); g_floorSnow.clear(); g_herbarium.clear();
-        g_flood = g_catchUp = 0; g.alone = g.now = 0; g.crossed = g.home = 0;
+        g_flood = g_catchUp = 0; g.alone = g.now = 0; g.ahead = g.base; g.crossed = g.home = 0;
         sprites::layout();
         save();
         return stateJson();

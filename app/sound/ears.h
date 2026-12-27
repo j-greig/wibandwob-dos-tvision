@@ -14,7 +14,7 @@ namespace sound {
 
 struct Heard {
     double startMs = 0, endMs = 0;
-    std::string source;      // "synth", "tr808" or "voice"
+    std::string source;      // "synth", "tr808", "voice" or "rain"
     std::string word;        // a sung word (source voice)
     std::string window;      // API id of the window that sounded it
     std::string voice;       // synth: pcspk|fm; tr808: bd, sd, ... ch
@@ -43,6 +43,8 @@ public:
     explicit Ears(size_t keep = 4096) : keep_(keep) {}
     void hear(const Heard& h);
     void clear() { log_.clear(); }
+    // It rains this hard from now on (0 to 1; 0: it has stopped). A clear change begins a new sound.
+    void rain(double level, double now);
     // A held synth note (MIDI input) let go at atMs: its gate and end are set from it.
     void release(const std::string& window, int midi, double atMs);
     size_t size() const { return log_.size(); }

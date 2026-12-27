@@ -47,7 +47,12 @@ With any of the kinds, `front` and `own`:
 - `rate=1..200`: drops for 1000 columns in one step. Unset: drizzle 12, rain 30, snow 12.
 - `wind=-1..1`: cells a drop is carried east for each row it falls. A front brings 0.4 of its own direction.
 - `seed=`: the same seed, windows and steps give the same weather, drop for drop. Unset: the clock.
+- `sound=0`: rain without its sound.
 - `clock=0`: time stands still and only `action=step` moves it. One step is 80 ms.
+
+Rain and drizzle are heard: a soft hiss and near drops in the desk's own mix (`app/sound/mixer.cpp`), as hard as it falls over
+the whole desk, so a front swells and passes, a stepped film has it and `sound action=save` too. Snow is silent. `hear` calls
+it `rain` (`of=rain`). From indoors: `sound muffle=0.7 ms=800`.
 
 `get_weather` gives the same answer as `weather action=state` and only reads, so a resident in WITNESS may use it:
 

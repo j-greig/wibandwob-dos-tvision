@@ -54,6 +54,12 @@ public:
     // The operator's mute (resident_life.cpp's panel): renders silence and keeps the clock running.
     void setMuted(bool m) { muted_.store(m); }
     bool muted() const { return muted_.load(); }
+    // Rain on the desk (desk_weather.cpp), 0 to 1: a soft hiss and separate drops, gliding to what is asked.
+    void setRain(double level) { rainTo_.store(level); }
+    double rain() const { return rainTo_.load(); }
+    // The whole mix as through a wall, 0 (off: the samples are not touched) to 1, gliding over glideMs.
+    void setMuffle(double amount, double glideMs);
+    double muffle() const;
     // The last n samples rendered (fewer when the ring holds fewer), and the clock at their end.
     std::vector<int16_t> capture(size_t n, int64_t& endSample) const;
 
@@ -71,6 +77,17 @@ private:
     struct Channel { bool on = false; Note n; int64_t a = 0, end = 0; double prev = 0, f = 0, vel = 0, phC = 0, phM = 0; uint64_t id = 0; };
     struct Playing { Pcm pcm; double gain; int64_t a; };
 
+    // The rain's own noise and drops.
+    struct Rain {
+        struct Drop { double amp = 0, ph = 0, hz = 0, fade = 0; };
+        double level = 0, low = 0, lower = 0;
+        uint32_t rng = 0x2545f491u;
+        Drop drops[6];
+        double chance() { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return rng / 4294967296.0; }
+        double next(double to);
+    };
+    struct Wall { double now = 0, to = 0, step = 0, a = 0, b = 0; double through(double mix); };
+
     uint64_t insert(Pending p);
     void activate(const Pending& p, int64_t s);
 
@@ -83,6 +100,9 @@ private:
     std::vector<Playing> smp_;
     std::atomic<int64_t> clock_{0};
     std::atomic<double> bend_{0.0};
+    std::atomic<double> rainTo_{0.0};
+    Rain rain_;
+    Wall wall_;
     long notes_ = 0, hits_ = 0, late_ = 0;
     std::vector<int16_t> ring_;
     size_t ringPos_ = 0, ringFill_ = 0;

@@ -106,10 +106,62 @@ void Mixer::activate(const Pending& p, int64_t s) {
     ch.id = p.seq;
 }
 
+double Mixer::Rain::next(double to) {
+    if (to <= 0 && level < 1e-3) {                       // it is over: nothing is added, and the next rain begins the same way
+        if (level > 0) *this = Rain();
+        return 0;
+    }
+    level += (to - level) / (0.12 * kRate);
+    // The hiss: noise with its top and its bottom taken off. Hard rain is a little brighter.
+    const double white = chance() * 2 - 1;
+    low += (white - low) * (0.35 + 0.25 * level);
+    lower += (low - lower) * 0.06;
+    double out = (low - lower) * 0.16 * level;
+    // Drops near by, each a short falling blip.
+    if (chance() < level * 45.0 / kRate)
+        for (auto& d : drops) if (d.amp < 1e-3) {
+            d = {0.02 + 0.05 * chance() * chance(), 0, 700 + 2200 * chance(), std::exp(-1.0 / ((0.004 + 0.012 * chance()) * kRate))};
+            break;
+        }
+    for (auto& d : drops) {
+        if (d.amp < 1e-3) continue;
+        out += std::sin(2 * kPi * d.ph) * d.amp;
+        d.ph = std::fmod(d.ph + d.hz / kRate, 1.0);
+        d.hz *= 0.9998;
+        d.amp *= d.fade;
+    }
+    return out;
+}
+
+double Mixer::Wall::through(double mix) {
+    if (now == 0 && to == 0) { a = b = mix; return mix; }
+    if (now != to) {
+        now += step;
+        if ((step > 0) == (now >= to)) now = to;
+    }
+    // A wall lets the low through: 8 kHz down to 260 Hz, twice over, and less of it.
+    const double k = 1 - std::exp(-2 * kPi * 8000.0 * std::pow(260.0 / 8000.0, now) / kRate);
+    a += (mix - a) * k;
+    b += (a - b) * k;
+    const double wet = std::min(1.0, now * 5);           // so that it leaves and comes back without a click
+    return mix * (1 - wet) + b * wet * (1 - 0.4 * now);
+}
+
+void Mixer::setMuffle(double amount, double glideMs) {
+    std::lock_guard<std::mutex> lk(mu_);
+    wall_.to = std::max(0.0, std::min(1.0, amount));
+    wall_.step = (wall_.to - wall_.now) / (double)std::max<int64_t>(1, msToSample(std::max(10.0, glideMs)));
+}
+
+double Mixer::muffle() const {
+    std::lock_guard<std::mutex> lk(mu_);
+    return wall_.now;
+}
+
 void Mixer::render(int16_t* out, size_t n) {
     std::lock_guard<std::mutex> lk(mu_);
     const int64_t base = clock_.load();
-    const double bendMul = std::pow(2.0, bend_.load() / 12.0);
+    const double bendMul = std::pow(2.0, bend_.load() / 12.0), rainTo = rainTo_.load();
     for (size_t i = 0; i < n; ++i) {
         const int64_t s = base + (int64_t)i;
         while (!pending_.empty() && pending_.front().at <= s) {
@@ -143,8 +195,10 @@ void Mixer::render(int16_t* out, size_t n) {
             mix += (*smp_[k].pcm)[(size_t)idx] / 32768.0 * smp_[k].gain;
             ++k;
         }
+        mix += rain_.next(rainTo);
         if (mix > 1.0) mix = 1.0;
         if (mix < -1.0) mix = -1.0;
+        mix = wall_.through(mix);
         const int16_t v = (int16_t)std::lrint(mix * 32767.0);
         if (out) out[i] = muted_.load() ? 0 : v;
         if (!ring_.empty()) {
