@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "small-tools",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+  "ai": { "binding": "AI" },
+  "durable_objects": { "bindings": [{ "name": "METER", "class_name": "Meter" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Meter"] }],
+  "routes": [
+    { "pattern": "smalltools.wibandwob.com", "custom_domain": true },
+    { "pattern": "walkers.wibandwob.com", "custom_domain": true }
+  ],
+  "vars": {
+    "CLUB_HOST": "walkers.wibandwob.com",
+    "OUR_ORIGINS": "https://smalltools.wibandwob.com,https://walkers.wibandwob.com",
+    "MODEL": "@cf/google/gemma-4-26b-a4b-it",
+    "CALLS_PER_DAY": "1000",
+    "CALLS_PER_VISITOR": "150"
+  },
+  "observability": { "enabled": true }
+}

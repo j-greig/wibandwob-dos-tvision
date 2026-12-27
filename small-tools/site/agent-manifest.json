@@ -1,0 +1,85 @@
+{
+  "brand": "Small Tools",
+  "networks": [
+    {
+      "name": "tool_bench",
+      "front_man": "tool_bench",
+      "hocon": "./tool_bench.network.json",
+      "description": "Makes a small working tool from one sentence, tries it, and hands it over. For clubs, stalls, classrooms and anyone with a job too small for an app.",
+      "tags": [
+        "agentified-website",
+        "productivity",
+        "community"
+      ],
+      "sample_queries": [
+        "A sign-up sheet for our walk with 12 places",
+        "A score board for two teams, with a button to swap ends",
+        "A tea round: who wants what, and how many cups",
+        "Make the open tool bigger numbers only",
+        "What can't you make?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://smalltools.wibandwob.com/v1",
+    "publisher_funded": true,
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Local agents and page-local actions only."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "tool_bench",
+    "front_man": "tool_bench",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#0000aa"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "tool_bench",
+        "front_man": "tool_bench",
+        "aliases": [
+          "tool_bench",
+          "small-tools"
+        ],
+        "url": "tool_bench"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_tool",
+      "read_lesson",
+      "read_text",
+      "make_tool",
+      "use_tool",
+      "report_test",
+      "remove_tool"
+    ]
+  }
+}

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fernside Walkers</title>
+<meta name="description" content="A made-up walking club. Its assistant asks Small Tools for sign-up sheets, counters and timers.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="assistant.css">
+<script type="module" src="page.js"></script>
+<script type="module" src="site.js"></script>
+</head>
+<body>
+<header><h1>Fernside Walkers</h1><p>Three walks before spring. Boots on, flask full.</p></header>
+<main>
+  <ul id="walks"></ul>
+  <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+    <h2 id="assistant-heading">Leading a walk?</h2>
+    <p>Ask for a sign-up sheet, a head counter or a tea round. Our assistant knows the walks and asks Small Tools to make it, after you say yes.</p>
+    <p id="assistant-status" role="status">Connecting. If this message stays, the assistant could not load. The walks above are still right.</p>
+    <div id="agent-app">
+      <div data-ns-slot="header"></div>
+      <div class="assistant-panels"><div data-ns-slot="chat"></div><div data-ns-slot="agents"></div></div>
+      <div data-ns-slot="settings"></div>
+    </div>
+  </section>
+  <p class="about">This is a made-up club with made-up walks. It is here to show how any site can offer its visitors a working tool without building one.</p>
+</main>
+</body>
+</html>

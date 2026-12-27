@@ -1,0 +1,18 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "tool_bench",
+      "front_man": "tool_bench",
+      "aliases": [
+        "tool_bench",
+        "small-tools"
+      ],
+      "url": "tool_bench"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

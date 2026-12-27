@@ -1,0 +1,16 @@
+{
+  "name": "small-tools-real",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+  "ai": { "binding": "AI" },
+  "durable_objects": { "bindings": [{ "name": "METER", "class_name": "Meter" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Meter"] }],
+  "vars": {
+    "CLUB_HOST": "127.0.0.1",
+    "OUR_ORIGINS": "http://localhost:8787,http://127.0.0.1:8787",
+    "MODEL": "@cf/google/gemma-4-26b-a4b-it",
+    "CALLS_PER_DAY": "600",
+    "CALLS_PER_VISITOR": "600"
+  }
+}
