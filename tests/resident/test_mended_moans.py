@@ -592,6 +592,53 @@ def studios():
         time.sleep(1.1)
     R.check(len(houses) == 1, "a desk with a seed always gets the same house to move out of")
 
+    print("\n[mosh] a window that is spared")
+    with Asked("spare", cols=80, rows=40) as d:
+        d.do("open_contour_map", x=2, y=2, w=50, h=30, seed=4)
+        keep = d.do("open_text_editor", x=20, y=8, w=36, h=16)["id"]
+        d.do("send_text", id=keep, content="not me")
+        d.do("sprite", name="cat", text="(o.o)\\n(> <)", win=keep, x=12, y=6, fg=15, bg=4, solid=1)
+        for _ in range(5):
+            d.step(look=False)
+        whole = d.shown(keep)[0]
+        d.do("mosh_on")
+        d.do("mosh_tempo", bpm=0)
+        hurt, kept = 0, True
+        for spare in ("none", keep):
+            d.do("mosh_spare", id=spare)
+            for way in ("wrap", "tear", "mosh", "bleed", "raw", "timelag"):
+                d.do("mosh_way", way=way)
+                for hits in ("kick", "snare,tick", "rat"):
+                    d.do("mosh_step", hits=hits, n=3)
+                    d.step(look=False)
+                    now = d.shown(keep)[0]
+                    if spare == "none":
+                        hurt += now.shape != whole.shape or not np.array_equal(now, whole)
+                    else:
+                        kept &= now.shape == whole.shape and np.array_equal(now, whole)
+            if spare != "none":
+                R.check(d.do("mosh_status")["shards"] > 5, "the rest of the desk goes on breaking")
+        R.check(hurt > 9 and kept, "a spared window stays whole in all six ways, and the sprite in it")
+        R.check("not found" in d.refused("mosh_spare", id="w99"), "a window that is not there is told")
+    print("\n[words] commands no piece had used say what went wrong")
+    with Asked("said", cols=80, rows=40) as d:
+        big = d.do("open_figlet_text", text="Moth", font="letters", x=0, y=0, w=60, h=12)["id"]
+        before = d.shown(big)[0]
+        R.check("no font nope" in d.refused("figlet_set_font", id=big, font="nope"), "a font that is not there is refused")
+        R.check("not a colour" in d.refused("figlet_set_color", id=big, fg="red"), "a colour that is no colour is refused")
+        R.check(np.array_equal(before, d.shown(big)[0]), "and the letters stay as they were")
+        d.do("close_window", id=big)
+        paint = d.do("open_paint", x=0, y=0, w=60, h=30)["id"]
+        R.check(d.do("paint_line", id=paint, x0=0, y0=0, x1=5, y1=5) == "ok", "a line on the canvas is ok")
+        said = d.do("paint_line", id=paint, x0=0, y0=10, x1=300, y1=10)
+        R.check("the canvas is" in said, "a line that leaves the canvas says so")
+        d.do("paint_bare", id=paint, on=1)
+        d.do("paint_line", id=paint, x0=0, y0=0, x1=56, y1=112)
+        text = d.do("paint_export", id=paint)["text"].split("\n")
+        R.check(text[20][10] != " " and "ok" == d.do("paint_cell", id=paint, x=50, y=20, fg=12), "a line that leaves it keeps its slope, and bare has room for more")
+        at = d.win(d.do("film_open", x=5, y=3, w=60, h=20)["id"])
+        R.check((at["x"], at["y"], at["w"], at["h"]) == (5, 3, 60, 20), "film_open goes where it is asked to")
+
 
 def voices():
     """Four desks say the same new word at once."""

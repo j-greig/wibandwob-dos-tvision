@@ -2,6 +2,7 @@
 #include "desk_clock.h"
 #include "resident_life.h"
 
+#include "command_params.h"
 #include "core/json_utils.h"
 #include "mind.h"
 #include "resident_senses.h"
@@ -2638,13 +2639,16 @@ int filmWaking(const KV& kv) {
     return w > 0 ? w : std::max(1, g_self.boots - 1);
 }
 
-std::string openFilm(int waking, int speed, std::string& id) {
+std::string openFilm(int waking, int speed, std::string& id, const KV& kv = KV()) {
+    const Params p(kv);
     Film f;
     std::string err;
     if (!loadFilm(waking, f, err)) return err;
     TRect d = TProgram::deskTop->getExtent();
     int w = std::min(d.b.x - 2, 100), h = std::min(d.b.y - 2, 34);
-    auto* fw = new TFilmWindow(TRect(1, 1, 1 + w, 1 + h), f);
+    TRect box(1, 1, 1 + w, 1 + h);
+    if (p.has("x") || p.has("y") || p.has("w") || p.has("h") || p.has("width") || p.has("height")) box = p.within(box);
+    auto* fw = new TFilmWindow(box, f);
     fw->view->speed = std::max(1, std::min(16, speed));
     insertLifeWindow(fw);
     resident::settle();
@@ -2684,7 +2688,7 @@ std::string exportFilm(int waking, int W, int H, std::string& file) {
 std::string cmdFilm(const std::string& name, const KV& kv) {
     if (name == "film_open") {
         std::string id;
-        std::string err = openFilm(filmWaking(kv), std::atoi(str(kv, "speed", "1").c_str()), id);
+        std::string err = openFilm(filmWaking(kv), std::atoi(str(kv, "speed", "1").c_str()), id, kv);
         if (!err.empty()) return "err " + err;
         return "{\"ok\":true,\"id\":" + json_quote(id) + ",\"waking\":" + std::to_string(filmWaking(kv)) + "}";
     }

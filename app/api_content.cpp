@@ -9,6 +9,7 @@
 #include "figlet_text_view.h"
 #include "figlet_utils.h"
 #include "generative_lab_view.h"
+#include "resident_teach.h"
 #include "room_chat_view.h"
 #include "text_editor_view.h"
 #include "tr808_view.h"
@@ -230,6 +231,11 @@ std::string api_figlet_set_font(TWwdosApp& app, const std::string& id, const std
 {
     auto* v = figletFor(app, id);
     if (!v) return kNoFiglet;
+    if (!figlet::builtIn(font) && figlet::renderLines("A", font, 80).empty()) {
+        std::string like;
+        for (auto& n : resident::didYouMean(font, figlet::listFonts())) like += (like.empty() ? ": did you mean " : ", ") + n;
+        return "err no font " + font + " here" + like + ". figlet_list_fonts has them";
+    }
     v->setFont(font);
     return "ok";
 }
@@ -244,6 +250,7 @@ std::string api_figlet_set_color(TWwdosApp& app, const std::string& id, const st
 {
     auto* v = figletFor(app, id);
     if (!v) return kNoFiglet;
+    for (auto* s : {&fg, &bg}) if (!s->empty() && s->find_first_not_of("0123456789abcdefABCDEF", (*s)[0] == '#') != std::string::npos) return "err " + *s + " is not a colour: write it as #FF00FF";
     if (!fg.empty()) v->setFgColor(hexColour(fg));
     if (!bg.empty()) v->setBgColor(hexColour(bg));
     return "ok";

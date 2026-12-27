@@ -117,6 +117,7 @@ A world in a window can know whether anybody is looking. The arrows turn the hea
 - Lit blocks (`put lamp`) come on by themselves at dusk, one by one.
 - The ground never moves under a walk: walkers go over whatever `grow` made. Build ground first, then paths, then pieces, then beings.
 - Big far hills look like one thing each. A `stuff` line with `grain=0` calms a near wall too.
+- `say wib "in here" unseen=1`: the voice comes from behind something on purpose, so `check` does not miss the face.
 - `unseen wib at=28 over=2`: nobody should see Wib then, and `check` says from when to when they can.
 - `voice echo colour=#AAAAAA` is somebody who is only heard: `say echo "far?"`.
 - Somebody who comes from far off: `walk wib 0 -20 at=4 over=30 near=0,8,-26`, with near= where the camera is. They grow all the way. Without near= they are a dot until the last seconds.
@@ -194,7 +195,7 @@ Each is a file in `app/land/` that knows only the ones above it. None of them kn
 
 ## When something is hard to use
 
-- A wrong line is answered with the word you probably meant. `check` names hidden, small or missing faces, a blocked camera, walkers over holes, pieces nobody sees and lines too fast to read.
+- A wrong line is answered with the word you probably meant. `check` names hidden, small or missing faces, a blocked camera, walkers over holes, pieces nobody sees, a box that a later one fills whole, and lines too fast to read.
 - Every wrong line is counted with the desk's own moans: `python3 tools/moans.py` lists what trips people most (docs/moans.md). A word that many people try belongs in the table.
 - Anything else that cost you time: fix it here in the same pull request, or write it in the project's complaints folder.
 

@@ -46,7 +46,7 @@ public:
     bool shy(const std::string& name, double t) const;   // the story goes on only while nobody sees them
     std::vector<Heard> heard(double from, double to) const;             // what begins to sound between these seconds
     Heard answered(int looks) const;                    // what is said at this look; no who when nobody answers
-    struct Say { double at, over; std::string who, words; bool sung; int line; };
+    struct Say { double at, over; std::string who, words; bool sung; int line; bool unseen {false}; };      // unseen: no face is wanted, so check does not miss it
     struct View { Say say; float around, up, within; };
     int standing(float around, float up) const;         // the view= somebody looks from, by the bearing and height of their camera; -1 is none
     int lineAt(int view, int visit) const;              // which line is said there on the first visit, the second, and round again
@@ -118,6 +118,8 @@ private:
     std::vector<Thread> threads;
     std::vector<std::pair<double, int>> drawn;  // 0: in faces of colour, 1: in lines on black, 2: and ours in their colours
     std::vector<Unseen> unseens, shies, meetings;
+    struct Box { int line, x, y, z, w, h, d; double at; bool air; };
+    std::vector<Box> boxes;                             // every fill, to tell when one leaves nothing of another
     std::vector<Say> answers;                   // what they say when they are looked at, one after the other
     std::vector<View> views;                    // places to stand, and what is said there
     bool spot {false};
