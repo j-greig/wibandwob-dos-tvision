@@ -77,6 +77,8 @@ export default {
     const address = addressOf(req);
 
     if (path === "/mcp") {
+      // A person who tapped the address in a post: show them what it is.
+      if (req.method === "GET" && (req.headers.get("accept") ?? "").includes("text/html")) return Response.redirect(url.origin + "/#agents", 302);
       const origin = req.headers.get("origin");
       if (origin && !/^(?:https:\/\/|http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$)/.test(origin)) return json({ error: "origin not allowed" }, 403);
       let inner = req;
