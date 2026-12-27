@@ -111,7 +111,7 @@ TScoreView::Heard TScoreView::heardIn(int i) const {
         if (e.source == "synth") {
             h.notes.push_back(noteName(e.midi));
             h.by[e.who]++;
-        } else {
+        } else if (e.source != "rain") {
             ++h.hits;
         }
     }

@@ -49,7 +49,7 @@ sounding keys lit, the last notes with who played each, and its voice, patch, oc
     exec_command name=open_synth [voice=pcspk|fm] [patch=bass] [octave=4] [gate=250] [audio=0|1] [x y w h]
     -> {"ok":true,"id":"w3"}
 
-    exec_command name=synth action=note note=C-4 [vel=100] [dur=250] [voice=] [patch=] [id=]
+    exec_command name=synth action=note note=C-4 [vel=100] [dur=250, or ms=] [voice=] [patch=] [id=]
     exec_command name=synth action=notes notes="C-3 G-3 C-4 . G-3" step=125 [dur=] [vel=] [voice=] [patch=] [over=1]   # over: in the place of the notes before, not on top of them
     exec_command name=synth action=voice value=pcspk
     exec_command name=synth action=patch value=bell
@@ -59,7 +59,8 @@ sounding keys lit, the last notes with who played each, and its voice, patch, oc
     exec_command name=synth action=state
     exec_command name=synth action=render notes="A-4" voice=pcspk dur=1000 ms=1000 [from_ms= to_ms=]
 
-`note`, `notes` and `open` open a window when there is none; the others need one. Every action but `render`
+`note`, `notes` and `open` open a window when there is none; the others need one. An app's sounds, and those of anybody with
+`unseen=1`, need no window. Every action but `render`
 answers with the window's state:
 
     {"id":"w3","ok":true,"voice":"fm","patch":"bass","octave":4,"gate_ms":250,"audio":true,
@@ -127,6 +128,9 @@ it either way, at the same times.
 `capture` reads the last ms of the mix (the stream keeps 10 s) and finds onsets (a 64-sample frame whose level
 jumps above four times the frames before), as times on the clock: the same times the ears give in `at_ms`.
 Neither changes anything or is logged.
+
+`sound muffle=0..1 [ms=]` is the whole mix as through a wall: duller and quieter, gliding there over `ms`. `0` is off and leaves the
+samples exactly as they are. `sound` shows where it is, and how hard it rains (`rain`, `docs/desk-weather.md`).
 
 `sound action=save path=OUT.wav [ms=]` writes what was heard as a WAV: all of it on a stepped desk (up to an hour), the last 10 s on any other.
 It takes a path, so no app, pass or visitor may use it.

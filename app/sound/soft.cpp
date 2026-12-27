@@ -12,8 +12,8 @@
 namespace sound {
 
 double chance() {
-    static std::mt19937 rng{ww::dice()};
-    return std::uniform_real_distribution<double>(0, 1)(rng);
+    static ww::Dice rng;
+    return std::uniform_real_distribution<double>(0, 1)(rng());
 }
 
 bool softPatch(const std::string& name, Patch& out) {

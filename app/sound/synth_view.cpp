@@ -93,7 +93,7 @@ void TSynthView::playNotes(const std::vector<Note>& notes, const std::string& wh
     played_ += (long)notes.size();
     if (sendToSpeakers(notes, asked, &last_)) sent_ += (long)notes.size();
     else silenced_ += (long)notes.size();
-    if (!timer_) timer_ = setTimer(50, 50);
+    if (!timer_ && owner) timer_ = setTimer(50, 50);
     drawView();
 }
 
@@ -145,7 +145,7 @@ void TSynthView::midiNote(int midi, int vel, bool on, const std::string& who) {
         ears().release(wid, midi, now);
         held_.erase(it);
     }
-    if (!timer_) timer_ = setTimer(50, 50);
+    if (!timer_ && owner) timer_ = setTimer(50, 50);
     drawView();
 }
 
@@ -366,7 +366,7 @@ std::string TSynthView::apiAction(const std::string& action, const std::map<std:
         const auto t = tokens(kvGet(kv, "notes", kvGet(kv, "note", kvGet(kv, "midi"))));
         if (t.empty()) { err = "err missing note= (A-4, 69) or notes="; return; }
         const int step = std::max(10, std::min(4000, toInt(kvGet(kv, "step"), 125)));
-        const int dur = std::max(10, std::min(8000, toInt(kvGet(kv, "dur"), action == "note" ? gateMs_ : (int)(step * 0.9))));
+        const int dur = std::max(10, std::min(8000, toInt(kvGet(kv, "dur", action == "render" ? "" : kvGet(kv, "ms")), action == "note" ? gateMs_ : (int)(step * 0.9))));
         const int vel = std::max(1, std::min(127, toInt(kvGet(kv, "vel"), 100)));
         const double delay = std::max(0, std::min(10000, toInt(kvGet(kv, "delay_ms"), 0)));   // before the first note
         if (t.size() > 256) { err = "err at most 256 notes"; return; }
@@ -403,7 +403,7 @@ std::string TSynthView::apiAction(const std::string& action, const std::map<std:
         if (w.empty()) return "err missing words";
         if (w.size() > 64) return "err at most 64 words";
         const int step = std::max(50, std::min(4000, toInt(kvGet(kv, "step"), 300)));
-        const int dur = std::max(50, std::min(8000, toInt(kvGet(kv, "dur"), (int)(step * 0.95))));
+        const int dur = std::max(50, std::min(8000, toInt(kvGet(kv, "dur", kvGet(kv, "ms")), (int)(step * 0.95))));
         // Render every word first ('say' takes a while the first time), then place them on the clock.
         std::vector<Pcm> pcms;
         std::vector<int> midis;
@@ -443,7 +443,7 @@ std::string TSynthView::apiAction(const std::string& action, const std::map<std:
             while (recent_.size() > 32) recent_.pop_front();
         }
         played_ += (long)w.size();
-        if (!timer_) timer_ = setTimer(50, 50);
+        if (!timer_ && owner) timer_ = setTimer(50, 50);
     } else if (action == "render") {
         std::vector<Note> notes;
         std::string err;

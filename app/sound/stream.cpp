@@ -313,6 +313,7 @@ std::string streamCommand(const std::string& action, double ms, const std::strin
           << ",\"lead_ms\":" << leadMs() << ",\"clock_ms\":" << (long long)clockMs()
           << ",\"samples\":" << st.clock << ",\"notes\":" << st.notes << ",\"hits\":" << st.hits << ",\"late\":" << st.late
           << ",\"fm_busy\":" << st.fmBusy << ",\"speaker\":" << (st.speaker ? "true" : "false") << ",\"ringing\":" << st.samples
+          << ",\"rain\":" << mixer().rain() << ",\"muffle\":" << mixer().muffle()
           << ",\"browser_audio\":" << (webAudioRunning() ? "true" : "false")
           << ",\"note\":\"" << jsonEscape(g_note) << "\"}";
         return o.str();

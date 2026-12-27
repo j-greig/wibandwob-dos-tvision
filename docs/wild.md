@@ -12,7 +12,8 @@ A desktop left alone goes back to nature. Words come loose from the open windows
 - `wild_state`: JSON of the date, sky, creatures and every plant.
 - `wild_loose word= id= row= col= to=WINDOW|floor at=COLUMN as=grass|mushroom|flower|fern|vine|tree|pine now=1`: one word, by hand.
 - `wild_home word= id= row= col=`: sends words home and takes their plants away. `wild_state` gives each word's row and column.
-- `wild_visit who=bird|bee|snail|deer`, `wild_harvest` (every flower so far, as HERBARIUM.TXT), `wild_clear`.
+- `wild_visit who=bird|bee|snail|deer`, `wild_harvest` (every flower so far, in the answer as `flowers` and as HERBARIUM.TXT; `open=0` opens no window).
+- `wild_clear`: as if it had never been wild, and the calendar is back where `date=` last put it (today, if it never did): `wild_clear`, `wild seed=N skip=90` lives the same summer again.
 - `WWDOS_WILD=1|0` turns it on or off at the start.
 
 ## How it works

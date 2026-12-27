@@ -46,6 +46,22 @@ void Ears::hear(const Heard& h) {
     while (log_.size() > keep_) log_.pop_front();
 }
 
+void Ears::rain(double level, double now) {
+    Heard* on = nullptr;
+    for (auto& h : log_) if (h.source == "rain" && h.held) on = &h;
+    if (on && level > 0 && std::fabs(on->level - level) < 0.1) return;
+    if (on) { on->held = false; on->endMs = now; on->durMs = now - on->startMs; }
+    if (level <= 0) return;
+    Heard h;
+    h.source = h.voice = "rain";
+    h.who = "weather";
+    h.startMs = now;
+    h.endMs = now + 1e9;                                 // until it is told
+    h.level = level;
+    h.held = true;
+    hear(h);
+}
+
 void Ears::release(const std::string& window, int midi, double atMs) {
     for (auto it = log_.rbegin(); it != log_.rend(); ++it) {
         if (it->source != "synth" || it->window != window || it->midi != midi || !it->held) continue;
@@ -59,6 +75,7 @@ void Ears::release(const std::string& window, int midi, double atMs) {
 double Ears::levelAt(const Heard& h, double t) {
     if (t < h.startMs || t >= h.endMs) return 0;
     if (h.hasEnvelope) return h.level * envelope(h.envPatch, t - h.startMs, h.durMs);
+    if (h.source == "rain") return h.level;
     const double len = std::max(1.0, h.endMs - h.startMs);
     return h.level * (1.0 - (t - h.startMs) / len);
 }
@@ -73,7 +90,7 @@ std::vector<Heard> Ears::sounding(double now, const std::string& source) const {
 
 std::vector<Heard> Ears::since(double now, double ms, const std::string& source) const {
     std::vector<Heard> out;
-    for (const auto& h : log_) if (match(h, source) && h.startMs >= now - ms && h.startMs <= now) out.push_back(h);
+    for (const auto& h : log_) if (match(h, source) && (h.source == "rain" ? h.endMs : h.startMs) >= now - ms && h.startMs <= now) out.push_back(h);
     return out;
 }
 
@@ -152,9 +169,11 @@ std::string Ears::summary(double now, double ms, const std::string& source) cons
     std::map<std::string, int> whoSynth, drumCount;
     std::string drumWho;
     int tempo = 0, hits = 0;
+    bool rain = false;
     std::map<std::string, std::string> sungBy, saidBy;   // who -> the words they sang
     for (const auto& h : hs) {
         if (h.source == "synth") { notes.push_back(h.midi); whoSynth[h.who]++; }
+        else if (h.source == "rain") rain = true;
         else if (h.source == "voice" && h.midi < 0) saidBy[h.who] += (saidBy[h.who].empty() ? "" : " ") + h.word;
         else if (h.source == "voice") sungBy[h.who] += (sungBy[h.who].empty() ? "" : " ") + h.word;
         else { drumCount[h.voice]++; ++hits; tempo = h.tempo; drumWho = h.who; }
@@ -184,6 +203,7 @@ std::string Ears::summary(double now, double ms, const std::string& source) cons
         o << ") at " << tempo << " bpm, started by " << drumWho;
         any = true;
     }
+    if (rain) { o << (any ? "; " : "") << "rain"; any = true; }
     if (!any) o << "silence";
     const auto now_ = sounding(now, source);
     if (now_.empty()) o << ". Nothing sounds now.";
@@ -191,7 +211,8 @@ std::string Ears::summary(double now, double ms, const std::string& source) cons
         o << ". Sounding now: ";
         for (size_t i = 0; i < now_.size(); ++i) {
             const auto& h = now_[i];
-            o << (i ? ", " : "") << (h.source == "synth" ? noteName(h.midi) + " " + h.voice : h.voice) << " (" << h.who << ")";
+            o << (i ? ", " : "") << (h.source == "synth" ? noteName(h.midi) + " " + h.voice : h.voice);
+            if (h.source != "rain") o << " (" << h.who << ")";
         }
         o << ".";
     }
@@ -229,7 +250,7 @@ std::string Ears::report(double now, double seconds, const std::string& source, 
         const auto& h = sn[i];
         o << (i ? "," : "") << "{\"source\":\"" << h.source << "\",\"window\":\"" << esc(h.window) << "\",\"voice\":\"" << esc(h.voice) << "\"";
         if (h.source == "synth") o << ",\"note\":\"" << noteName(h.midi) << "\",\"midi\":" << h.midi << ",\"patch\":\"" << esc(h.patch) << "\"";
-        else o << ",\"step\":" << h.step;
+        else if (h.source != "rain") o << ",\"step\":" << h.step;
         o << ",\"level\":" << num(levelAt(h, now)) << ",\"left_ms\":" << (long)(h.endMs - now) << ",\"who\":\"" << esc(h.who) << "\"}";
     }
     o << "],\"heard\":[";
@@ -249,13 +270,13 @@ std::string Ears::report(double now, double seconds, const std::string& source, 
         else if (h.source == "synth")
             o << ",\"note\":\"" << noteName(h.midi) << "\",\"midi\":" << h.midi << ",\"patch\":\"" << esc(h.patch)
               << "\",\"dur_ms\":" << (long)h.durMs;
-        else
+        else if (h.source != "rain")
             o << ",\"step\":" << h.step << ",\"accent\":" << (h.accent ? "true" : "false") << ",\"tempo\":" << h.tempo;
         o << ",\"level\":" << num(h.level) << ",\"who\":\"" << esc(h.who) << "\"}";
     }
-    int synthN = 0, drumN = 0, voiceN = 0;
-    for (const auto& h : hs) (h.source == "synth" ? synthN : h.source == "voice" ? voiceN : drumN)++;
-    o << "],\"dropped\":" << skip << ",\"counts\":{\"synth\":" << synthN << ",\"tr808\":" << drumN << ",\"voice\":" << voiceN << "}";
+    int synthN = 0, drumN = 0, voiceN = 0, rainN = 0;
+    for (const auto& h : hs) (h.source == "synth" ? synthN : h.source == "voice" ? voiceN : h.source == "rain" ? rainN : drumN)++;
+    o << "],\"dropped\":" << skip << ",\"counts\":{\"synth\":" << synthN << ",\"tr808\":" << drumN << ",\"voice\":" << voiceN << (rainN ? ",\"rain\":" + std::to_string(rainN) : "") << "}";
     o << ",\"summary\":\"" << esc(e->summary(now, ms, source)) << "\"";
     o << ",\"meter\":\"" << e->meter(now, ms, rowMs, source) << "\",\"rows\":[";
     const auto rs = e->rows(now, ms, rowMs, source);
