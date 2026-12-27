@@ -161,6 +161,7 @@ public:
     // Goes on from where the app stood before its text was changed: every value, list and map whose own line is the same
     // has what it held, and every timer whose line is the same goes on from where it was. In place of begin().
     void goOn(const App& before, double now);
+    std::string wrong;                                        // why something it did by itself was refused, until the window has read it
     bool tick(double now);                                    // true when something ran
     std::string act(const std::string& actions);              // "" or an error
     std::string fill(const std::string& text) const;          // {expressions} in their places
@@ -193,6 +194,7 @@ private:
     std::map<std::string, Value> firstValues;                 // for `restart`
     std::map<std::string, List> firstLists;
     int deedsDeep = 0;
+    std::string refused;                                      // what the desk said to a run in this line
     mutable int sumsDeep = 0;
     std::string floorAt(const Map& m, int x, int y) const;
     std::map<std::string, Map> firstMaps;                     // as they were written, for `reset`

@@ -6,6 +6,8 @@
 #include "command_params.h"
 #include "desk_clock.h"
 #include "desk_feature.h"
+#include "sound/sound_host.h"
+#include "sound/stream.h"
 #include "wwdos_app.h"
 
 #include <algorithm>
@@ -48,6 +50,7 @@ void clockRun(TWwdosApp& app, double ms, bool hands) {
         const double slice = std::min<double>(left, kSliceMs);
         left -= slice;
         clockPass(slice, hands);
+        if (!hands) sound::streamStep(sound::clockMs());
         app.idle();
     }
     clockStepping(false);

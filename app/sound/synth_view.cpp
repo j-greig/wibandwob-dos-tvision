@@ -361,8 +361,8 @@ std::string TSynthView::apiAction(const std::string& action, const std::map<std:
         if (pi < 0) return "err unknown patch";
     }
     auto phrase = [&](std::vector<Note>& out, std::string& err) {
-        const auto t = tokens(kvGet(kv, "notes", kvGet(kv, "note")));
-        if (t.empty()) { err = "err missing notes"; return; }
+        const auto t = tokens(kvGet(kv, "notes", kvGet(kv, "note", kvGet(kv, "midi"))));
+        if (t.empty()) { err = "err missing note= (A-4, 69) or notes="; return; }
         const int step = std::max(10, std::min(4000, toInt(kvGet(kv, "step"), 125)));
         const int dur = std::max(10, std::min(8000, toInt(kvGet(kv, "dur"), action == "note" ? gateMs_ : (int)(step * 0.9))));
         const int vel = std::max(1, std::min(127, toInt(kvGet(kv, "vel"), 100)));

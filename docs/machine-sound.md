@@ -93,6 +93,7 @@ on one clock and cannot drift apart.
 | `coreaudio` (default on macOS) | the stream plays on the Mac's audio out; if the AudioQueue cannot open, it runs `null` and `sound action=state` says why |
 | `null` | the stream runs at real time and plays nowhere (tests): the clock, mixing and capture all work |
 | `off` | no stream: the clock is steady time, the synth plays one WAV per phrase through `afplay` and the TR-808 its samples through `afplay`, as before |
+| `step` | no thread and no time of its own: `desk_step` renders exactly the sound of the time it moves, so a filmed desk keeps its own sound and two runs give the same samples (`tests/resident/test_stepped_sound.py`) |
 | (browser build) | `webaudio`: the same mixer, pumped from the main loop |
 
 ### In the browser
@@ -126,6 +127,11 @@ it either way, at the same times.
 `capture` reads the last ms of the mix (the stream keeps 10 s) and finds onsets (a 64-sample frame whose level
 jumps above four times the frames before), as times on the clock: the same times the ears give in `at_ms`.
 Neither changes anything or is logged.
+
+`sound action=save path=OUT.wav [ms=]` writes what was heard as a WAV: all of it on a stepped desk (up to an hour), the last 10 s on any other.
+It takes a path, so no app, pass or visitor may use it.
+
+`hear last=1 [of=voice] [who=] [window=]` is only the newest sound: `{"word":"soup","note":"D-3","who":"wob","ago_ms":40,...}`, or `{}`.
 
 ### A started drum machine is heard
 

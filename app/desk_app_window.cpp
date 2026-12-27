@@ -367,9 +367,14 @@ public:
     sound::SoftVoice voice;
 
 protected:
+    double ticked = -1;
     void step() override {
         voice.tick(sound::clockMs());
-        if (app.tick(nowS())) drawView();
+        const double t = nowS();
+        if (ww::clockSeeded() && !ww::clockRate() && t == ticked) return;      // stopped: how often it is asked must not change how chance falls
+        ticked = t;
+        if (app.tick(t)) drawView();
+        if (!app.wrong.empty()) { trouble = app.wrong; app.wrong.clear(); }
     }
     void restart() override {}
     unsigned period() const override { return 100; }
@@ -410,8 +415,9 @@ private:
     TColorAttr ink, face, lit, dim, shade;
     ww::LineEdit typed;                       // the field with the focus
     bool quiet = false;                       // `focus none`: nothing has it until somebody chooses
-    int focus = -1, top = 0, burst = 0;
-    double lastRun = 0;
+    int focus = -1, top = 0;
+    double lastRun = 0, burst = 0;
+    long refusals = 0;                         // commands it asked for too soon after the others
 
     std::string kept() const { std::string t; if (!name.empty()) g_kept.read(name, t); return t; }
 
@@ -433,9 +439,10 @@ private:
         const ww::Scope s = ww::scopeOf(command, kv);
         if (!may().has(s)) return command + " needs \"can " + ww::scopeName(s) + "\"" + (s == ww::Scope::Out ? ", which no app has" : "");
         const double t = nowS();
-        burst = std::max(0, burst - (int)((t - lastRun) / kRunEvery));
-        if (burst >= kRunBurst) return "too many commands at once";
-        ++burst;
+        burst = std::max(0., burst - (t - lastRun) / kRunEvery);        // parts of one count too, or one that runs five a second is refused after eight
+        const double costs = s == ww::Scope::Look ? .1 : 1;
+        if (burst > kRunBurst - costs) return "too many commands at once: " + std::to_string(++refusals) + " not done, the last was " + command;
+        burst += costs;
         lastRun = t;
         g_asks.push_back({id, command, kv});
         return "";
@@ -1119,18 +1126,23 @@ std::string openText(TWwdosApp& app, const std::string& name, const std::string&
         TRect box = ww::centred(TRect(0, 0, desk.x, desk.y), look.width + 2, h);
         const int k = (int)ww::deskWindows().size() % 6;      // not on top of the last one
         box.move(std::min(k * 2, desk.x - box.b.x), std::min(k, desk.y - box.b.y));
+        box.move(p.has("x") ? p.num("x", 0) - box.a.x : 0, p.has("y") ? p.num("y", 0) - box.a.y : 0);
         w->changeBounds(box);
     }
     w->grows = !given && !look.height && !look.whole;
     w->view->id = ww::deskInsert(app, w);
-    return "ok";
+    for (auto& a : g_asks) if (a.window.empty()) a.window = w->view->id;      // what `start` runs was asked before the window had a name
+    std::string more;
+    if (w->view->asks) more += ",\"waits_for\":\"a person's Y in it, before it is heard or leaves words: it came from " + json_escape(look.from) + "\"";
+    if (const int n = w->view->hidden(); n > 0) more += ",\"hidden_rows\":" + std::to_string(n);
+    return "{\"ok\":true,\"id\":" + json_quote(w->view->id) + more + "}";
 }
 
 std::string open(TWwdosApp& app, const KV& kv) {
     const std::string name = ww::slug(Params(kv).str("called"));
     if (name.empty()) return openText(app, "", shelfApp(), kv);
     for (TWindow* w : ww::deskWindows())                      // one window for each app: its values are one set
-        if (auto* a = dynamic_cast<TAppWindow*>(w)) if (a->view->name == name) { a->select(); return "{\"ok\":true,\"id\":" + json_quote(a->view->id) + "}"; }
+        if (auto* a = dynamic_cast<TAppWindow*>(w)) if (a->view->name == name && !Params(kv).on("another")) { a->select(); return "{\"ok\":true,\"id\":" + json_quote(a->view->id) + "}"; }
     std::string text;
     if (!g_apps.read(name, text)) return "err there is no app " + name + ": app_list has them, new_app about= makes one";
     return openText(app, name, text, kv);
@@ -1238,7 +1250,7 @@ void tick(TWwdosApp& app) {
         next = nowS() + 1;
         for (TWindow* w : ww::deskWindows()) if (auto* a = dynamic_cast<TAppWindow*>(w)) a->view->keepNow();
     }
-    if (g_asks.empty()) return;
+    if (g_asks.empty() || (ww::clockSeeded() && !ww::clockRate() && !ww::clockStepping())) return;     // in a film they are done in a step, always the same one
     const auto asks = std::move(g_asks);
     g_asks.clear();
     for (const auto& a : asks) {
@@ -1249,7 +1261,7 @@ void tick(TWwdosApp& app) {
         const std::string said = ww::deskRunAs(app, a.command, kv, resident::Who{w->view->app.title, resident::Source::App});
         w = dynamic_cast<TAppWindow*>(ww::deskFind(app, a.window));
         if (!w) continue;
-        w->view->app.answered(said);
+        w->view->app.answered(a.command.rfind("app_", 0) == 0 && said[0] == '{' && a.command != "app_state" ? "ok" : said);      // not all of another app, with all it was answered inside
         if (said.rfind("err ", 0) == 0) w->view->trouble = said.substr(4);
         w->view->drawView();
     }
@@ -1351,7 +1363,9 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
     if (name == "app_set") {
         const std::string v = p.str("what");
         if (!w->view->app.values.count(v) || v == "said") return "err the app has no value " + v;
-        w->view->app.values[v] = deskapp::Value(p.str("to"));
+        const std::string to = p.str("to");
+        const bool more = to.size() > 1 && to[0] == '+' && w->view->app.values[v].numeric();
+        w->view->app.values[v] = more ? deskapp::Value(w->view->app.values[v].number() + std::atof(to.c_str() + 1)) : deskapp::Value(to);
         w->view->app.changed = true;
         const std::string err = w->view->go(v + " = " + v);
         return err.empty() ? stateOf(w) : err;
@@ -1385,7 +1399,7 @@ bool takesKey(TEvent& ev) {
 WW_DESK_FEATURE(desk_app) {
     f.commands = {
         {"new_app", "Make an app from a sentence and open it: about=\"a timer for tea, 4 minutes\" [called= open=0 mind=1 to have a larger model write it] (docs/desk-apps.md)", false},
-        {"open_app", "Open an app from the shelf: called= x= y= w= h=; without called=, the shelf itself", false},
+        {"open_app", "Open an app from the shelf: called= x= y= w= h= (another=1: one more window of it, with values of its own); without called=, the shelf itself", false},
         {"open_screen", "Open one of the screens that come with the desk, or the list of them: called=whale-top", false},
         {"screen_list", "The screens that come with the desk, and what each is", false},
         {"app_list", "The apps on the shelf, what each is for, who it is from and what it may do", false},
@@ -1397,7 +1411,7 @@ WW_DESK_FEATURE(desk_app) {
         {"app_fill", "Type in a field of an app by its label: id= what=\"Your name\" text=Moth", false},
         {"app_key", "Press a key in an app: id= key=f6 (a letter, enter esc tab space left right up down f1 to f10)", false},
         {"app_walk", "Walk in the map of an app: id= way=left|right|up|down [steps=]", false},
-        {"app_set", "Give a value of an app: id= what=minutes to=5", false},
+        {"app_set", "Give a value of an app: id= what=minutes to=5, or to=+1 for one more than it has", false},
         {"app_import", "Take an app from a file: path= [from= called=]. It asks the person before it is heard or leaves words", false},
         {"app_export", "Write an app to a file to give away: called= path=", false},
     };

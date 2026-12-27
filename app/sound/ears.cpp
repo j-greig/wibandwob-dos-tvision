@@ -198,6 +198,18 @@ std::string Ears::summary(double now, double ms, const std::string& source) cons
     return o.str();
 }
 
+std::string Ears::newest(double now, const std::string& source, const std::string& window, const std::string& who) const {
+    const Heard* h = nullptr;
+    for (const auto& x : log_)
+        if (x.startMs <= now && (source.empty() || x.source == source) && (window.empty() || x.window == window) && (who.empty() || x.who == who) && (!h || x.startMs >= h->startMs)) h = &x;
+    if (!h) return "{}";
+    std::ostringstream o;
+    o << "{\"source\":\"" << h->source << "\",\"who\":\"" << esc(h->who) << "\",\"window\":\"" << esc(h->window) << "\",\"word\":\"" << esc(h->word)
+      << "\",\"note\":\"" << (h->midi >= 0 ? noteName(h->midi) : "") << "\",\"midi\":" << h->midi << ",\"voice\":\"" << esc(h->voice) << "\",\"ago_ms\":" << (long)(now - h->startMs)
+      << ",\"left_ms\":" << (long)std::max(0.0, h->endMs - now) << ",\"at_ms\":" << num(h->startMs, 3) << "}";
+    return o.str();
+}
+
 std::string Ears::report(double now, double seconds, const std::string& source, double rowMs,
                          const std::string& window) const {
     const double ms = std::max(0.05, std::min(120.0, seconds)) * 1000.0;

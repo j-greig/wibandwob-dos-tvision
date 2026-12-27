@@ -83,7 +83,7 @@ class Desk:
         # from walking over the screens the suites read (and her tune out of what they hear).
         self.home = f"/tmp/wibwob_{name}.home"
         self.env = {"WWDOS_HOME": self.home, "WWDOS_BOOT": "0", "WWDOS_SLEEP_MS": "0",
-                    "WWDOS_RESTORE": "0", "WWDOS_MIDI": "off", "WWDOS_WARM": "0", **(env or {})}
+                    "WWDOS_RESTORE": "0", "WWDOS_MIDI": "off", "WWDOS_WARM": "0", "WWDOS_TR808_AUDIO": "0", **(env or {})}
         self.binary = binary or os.environ.get("WWDOS_BIN", DEFAULT_BIN)
         self.cols, self.rows = cols, rows
         self.sock = f"/tmp/wibwob_{name}.sock"
@@ -97,7 +97,7 @@ class Desk:
             raise SystemExit("the tests run the desktop in tmux, which is not installed (tools/cloud_setup.sh does it)")
         self.stop()
         extra = "".join(f"{k}={shlex.quote(v)} " for k, v in self.env.items())
-        cmd = (f"cd {REPO} && {extra}WIBWOB_INSTANCE={self.name} WWDOS_TR808_AUDIO=0 "
+        cmd = (f"cd {REPO} && {extra}WIBWOB_INSTANCE={self.name} "
                f"{self.binary} 2>{self.log}")
         subprocess.run(["tmux", "-L", self.name, "new-session", "-d", "-s", self.name,
                         "-x", str(self.cols), "-y", str(self.rows), cmd], check=True)

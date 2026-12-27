@@ -77,6 +77,23 @@ std::string word(std::string& rest) {
     rest = e == std::string::npos ? "" : trim(rest.substr(e));
     return w;
 }
+// A \" in the text of an app is kept as this mark until it is shown.
+std::string unmarked(std::string s) { std::replace(s.begin(), s.end(), '\x01', '"'); return s; }
+// The first "NAME":VALUE in what a command answered, without its quotes; "" when it has none.
+std::string fieldOf(const std::string& json, const std::string& name) {
+    const std::string key = "\"" + name + "\":";
+    size_t p = json.find(key);
+    if (p == std::string::npos) return "";
+    p = json.find_first_not_of(' ', p + key.size());
+    if (p == std::string::npos) return "";
+    if (json[p] != '"') return trim(json.substr(p, json.find_first_of(",}]", p) - p));
+    std::string out;
+    for (++p; p < json.size() && json[p] != '"'; ++p) {
+        if (json[p] == '\\' && p + 1 < json.size()) { ++p; out += json[p] == 'n' ? ' ' : json[p]; }
+        else out += json[p];
+    }
+    return out;
+}
 double chance() {
     static std::mt19937 r{ww::dice()};
     return std::uniform_real_distribution<double>(0, 1)(r);
@@ -365,7 +382,8 @@ struct Reader {
             if (!from.empty()) for (size_t p = 0; (p = all.find(from, p)) != std::string::npos && all.size() < kMostText; p += to.size()) all.replace(p, from.size(), to);
             return Value(all.substr(0, kMostText));
         }
-        if (f == "has") return Value(lower(t(0)).find(lower(t(1))) != std::string::npos ? 1.0 : 0.0);
+        if (f == "field") return Value(fieldOf(t(0), t(1)));  // field(said, "word")
+        if (f == "has") return Value(lower(t(0)).find(lower(unmarked(t(1)))) != std::string::npos ? 1.0 : 0.0);
         if (f == "pad") {                                     // pad("tea", 8), pad(3, -5) to the right
             const int to = (int)std::max(-200.0, std::min(200.0, n(1))), w = strwidth(TStringView(t(0)));
             const std::string gap((size_t)std::max(0, std::abs(to) - w), ' ');
@@ -1173,11 +1191,12 @@ std::string App::act(const std::string& actions) {
                 if (eq == std::string::npos) return "run COMMAND name=value: " + arg;
                 std::string v = arg.substr(eq + 1);
                 if (v.size() > 1 && v[0] == '"' && v.back() == '"') v = v.substr(1, v.size() - 2);
-                kv[arg.substr(0, eq)] = fill(v);
+                v = fill(v);
+                std::replace(v.begin(), v.end(), '\x01', '"');         // it was \" in the text of the app; a command reads the mark itself
+                kv[arg.substr(0, eq)] = v;
             }
             if (!isName(command)) return "run needs a command";
-            if (run) err = run(command, kv);
-            if (!err.empty()) return err;
+            if (run) if (const std::string no = run(command, kv); !no.empty()) refused = no;     // the rest of the line is done all the same
             continue;
         }
         const size_t eq = part.find('=');
@@ -1190,7 +1209,10 @@ std::string App::act(const std::string& actions) {
         set(name, v);
     }
     settle();
-    return "";
+    if (deedsDeep) return "";                                      // the line that asked for this deed says so
+    std::string no;
+    no.swap(refused);
+    return no;
 }
 
 void App::answered(const std::string& text) {
@@ -1263,7 +1285,7 @@ bool App::tick(double now) {
         if (now < later[i].at) { ++i; continue; }
         const std::string a = later[i].act;
         later.erase(later.begin() + (long)i);
-        act(a);
+        if (const std::string e = act(a); !e.empty()) wrong = e;
         any = true;
     }
     if (creep(now)) any = true;
@@ -1271,7 +1293,7 @@ bool App::tick(double now) {
         if (now < e.next) continue;
         e.next = now - e.next > 5 ? now + e.seconds : e.next + e.seconds;   // after a sleep it goes on, it does not catch up
         if (!e.when.empty() && !eval(e.when).yes()) continue;
-        act(e.act);
+        if (const std::string err = act(e.act); !err.empty()) wrong = err;
         any = true;
     }
     return any || clock;
@@ -1344,7 +1366,8 @@ std::string language() {
 
 app NAME                    first, always
 about ONE SENTENCE
-size WIDTH                  in letters, up to 160; it is as tall as what is in it. size WIDTH HEIGHT (up to 60) when it must be taller;
+size WIDTH                  in letters, up to 160; it is as tall as what is in it. size WIDTH HEIGHT (up to 60) when it must be taller:
+                            WIDTH is inside the frame, HEIGHT is with the frame, so 13 rows of drawing need 15;
                             size full is the whole desk
 colours green               the look of it all, on a ground of that colour: green cyan magenta red yellow brown blue grey; blues is blue
                             with cyan letters; phosphor, amber and night are green, amber and many colours on black (one name only). Or your own
@@ -1429,9 +1452,12 @@ NAME = EXPRESSION   say "Words, {name}" (a box, until a key)   after 1.5 ACTION 
 restart (all as it was at first)   do NAME: yours, from a line  do NAME : ACTIONS  and so `do serve if x > 0` does many things on one if
 add LIST X   top LIST X (at its head)   drop LIST (the chosen line)   drop LIST 2   drop LIST last   clear NAME   put LIST, 3, X (its third line)
 put LIST, LINE, COLUMN, X   limit LIST 40 (the oldest go)   sort LIST   sort LIST 2 down (by column 2)   tick LIST 2   run COMMAND name=value (of the desk; needs `can desk`)
+                    five a second for ever, or eight at once; one that only looks or hears hardly counts. A refused one is in `trouble` of app_state
 
 EXPRESSIONS  + - * / %  == != < <= > >=  and or not  ( )  "text"; + adds numbers and joins words, & always joins; true is 1, false is 0
 if(c, a, b) random(1, 6) chance(20) pick(list) pick("a", "b", "c") floor round(x, 2) abs min max sin len upper lower has(text, part)
+said = what the last `run` answered, a moment later. field(said, "word") is one thing in it. An app that listens:
+    every 0.1 : run hear last=1 of=voice; heard = field(said, "word")
 replace(text, "goat", "cow") = every goat in it a cow   join(l) join(l, ", ") = the lines of a list as one text
 mid(text, 4, 3) = 3 letters from the 4th   pad(text, 8) pad(text, -8) (blanks after, before) repeat("*", n) plural(n, "sock") = "2 socks" money(x) = 1.50 mmss(65) = 1:05 mmss(65, 2) = 01:05
 clock() = 09:41 date() day() hour() minute() second()

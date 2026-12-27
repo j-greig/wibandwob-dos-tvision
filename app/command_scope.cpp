@@ -69,6 +69,7 @@ Scope scopeOf(const std::string& command, const std::map<std::string, std::strin
     }
     if (command == "find") return str("where") == "open" ? Scope::Look : Scope::Out;   // the rest of it is the person's own papers
     if (command == "create_window") return str("type").empty() ? Scope::Desk : scopeOf("open_" + str("type"), kv);
+    if (command == "sound" && str("action") == "save") return Scope::Out;
     if (fits(kNotSo, command)) return Scope::Out;
     // A file is named by its path in many commands; one that is only a name stays in the desk's own shelves.
     for (const char* k : {"path", "file"}) if (str(k).find('/') != std::string::npos || str(k).find("..") != std::string::npos) return Scope::Out;
