@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """tools/moans.py without a desk: a film asks for something in the same list as the moans, and nothing private is in how it reads in public. 1 s."""
+import json
 import os
 import pathlib
 import subprocess
 import sys
 import tempfile
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 faults = 0
@@ -16,8 +19,30 @@ def ok(what, good):
     print(("ok    " if good else "FAULT ") + what)
 
 
+class Box(BaseHTTPRequestHandler):      # stands in for moans.wibandwob.com
+    got, up = [], True
+
+    def do_POST(self):
+        asked = json.loads(self.rfile.read(int(self.headers["content-length"])))["params"]["arguments"]
+        if not Box.up:
+            return self.send_error(503)
+        Box.got.append(asked)
+        said = {"content": [{"text": json.dumps({"ref": f"M{len(Box.got)}", "key": "k"})}]}
+        body = json.dumps({"jsonrpc": "2.0", "id": 1, "result": said}).encode()
+        self.send_response(200)
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_):
+        pass
+
+
+box = HTTPServer(("127.0.0.1", 0), Box)
+threading.Thread(target=box.serve_forever, daemon=True).start()
+
 with tempfile.TemporaryDirectory() as kit:
-    env = {**os.environ, "WWDOS_KIT_HOME": kit, "HOME": kit, "WWDOS_HOME": kit}
+    env = {**os.environ, "WWDOS_KIT_HOME": kit, "HOME": kit, "WWDOS_HOME": kit, "MOAN_BOX": f"http://127.0.0.1:{box.server_port}", "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1"}
 
     def tool(*args, code=None):
         r = subprocess.run([sys.executable, str(ROOT / "tools/moans.py"), *args], env=env, capture_output=True, text=True)
@@ -33,6 +58,16 @@ with tempfile.TemporaryDirectory() as kit:
     pub = tool("--in-public", "words along a path in 3D")
     ok("in public: the need, what was made, how often", all(w in pub for w in ("(land): words along", "a small engine", "Asked 2 times", "Not sent")))
     ok("in public: not where", "secret" not in pub)
+    ok("the makers are told once, and only they", len(Box.got) == 1 and Box.got[0]["public"] is False and Box.got[0]["kind"] == "idea")
+    ok("with what was made by hand, not where", "a small engine" in Box.got[0]["words"] and "secret" not in json.dumps(Box.got))
+    tool("--ask", "a quiet one", "--here")
+    ok("--here tells nobody", len(Box.got) == 1)
+    Box.up = False
+    code, said = tool("--ask", "rain on a roof", code=True)
+    ok("a box that is down stops nothing", code == 0 and "kept here only" in said and "rain on a roof" in tool())
+    Box.up = True
+    tool("--ask", "rain on a roof")
+    ok("and is told when it is asked again", Box.got[-1]["words"] == "rain on a roof")
     ok("a moan is not a request", tool("--in-public", "the door is too small", code=True)[0] == 1)
     for bad in ("see ~/films/x/", "like g3.py does", "as in wibandwob-something", "ask @somebody", "call `draw`", "src/land/engine"):
         tool("--ask", bad)
