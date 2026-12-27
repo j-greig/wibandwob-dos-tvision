@@ -11,7 +11,7 @@ export function registerActions(actions) {
 
   add("read_lesson", "read", "Read how a tool is written, with one working example of the nearest kind. Call it before you write or change a tool.", {
     type: "object", additionalProperties: false, required: ["kind"],
-    properties: { kind: { type: "string", enum: KINDS, description: "The example nearest to the wish. draw picks names or numbers with no repeats; quiz asks and marks; scores is for two sides." } },
+    properties: { kind: { type: "string", enum: KINDS, description: "The example nearest to the wish. draw picks names or numbers with no repeats; quiz asks and marks; scores is for two sides; surprise ends at a secret moment; signup has a limit; split shares a typed amount." } },
   }, ({ kind }) => App.page.lesson(kind));
 
   add("read_text", "read", "Read the text of the open tool, to change it.", none, () => App.page.readText());
@@ -24,7 +24,7 @@ export function registerActions(actions) {
     },
   }, (args) => App.page.make(args));
 
-  add("use_tool", "write", "Use the open tool as a person would. Presses, types and waits in order, and returns the words it shows after each step.", {
+  add("use_tool", "write", "Use the open tool as a person would. Presses, types and waits in order, and returns what changed after each step, and all the words at the end.", {
     type: "object", additionalProperties: false, required: ["steps"],
     properties: {
       steps: {

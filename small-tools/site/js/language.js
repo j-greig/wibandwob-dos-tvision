@@ -35,13 +35,20 @@ ACTIONS are parted by ; and done in order. An action may end in: if CONDITION
     say "It is full" if count(names) >= 12; add names "{who}" if count(names) < 12
   Ask before you change: with the add first, the 12th person would be told it is full
   if(c, a, b) is for values, never round an action. Use count(names), never a second number that counts too
-  x = x + 1    ring    say "Words {x}"    add jobs "{who} | 0"    drop jobs (the chosen line)
+  Several things on one if go in a do line of your own. Change or clear what the if asks about only there:
+    button Add : do join if who != "" and count(names) < 12
+    do join : add names "{who} | {cups}"; who = ""; cups = 1      every box is emptied after adding
+  x = x + 1    ring    say "Words {x}"    add jobs "{who} | 0"    drop jobs 1 (the oldest)
+  drop jobs (the line a person chose, or the newest)
   clear jobs (never jobs = "")   put jobs, 2, 1, "new" (line 2, cell 1)    sort jobs    after 2 x = 0
 WORDS may hold {expressions}: text {count(jobs)} jobs
 EXPRESSIONS: + - * / %  == != < > <= >=  and or not (never & in a condition)  & joins words  if(c, a, b)  min max abs floor
   round(x, 2) random(1, 6) pick(jobs) pad money(x) mmss(seconds) count(l) item(l, n) cell(l, n, 2)
-  find(l, "Ann") is its line, or 0  chosen(l) at(l) sum(l, 2) has(text, part) clock() date() day()
+  find(l, "Ann") is its line, or 0, and finds Anna too: is it there = item(l, find(l, x)) == x
+   chosen(l) at(l) sum(l, 2) has(text, part) clock() date() day()
 
+A number a person already knows, such as a bill or a score, is typed in a field and works in sums: calc total = bill * 1.1
+Never let a number go past its end: say what happens at 0, at the last one and when a press is refused.
 A surprise, such as when the music stops: left = random(10, 40) when Start is pressed, and never show left.
 There are no loops, functions, files, web pages or pictures. A name must be made with let, keep, calc or list before it is used.`;
 

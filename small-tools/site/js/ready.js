@@ -186,11 +186,11 @@ let now = "?"
 let drawing = 0
 head {count(names) - count(done)} STILL TO DRAW
 gap
-big {now}
+big {if(drawing, "?", now)}
 gap
 button Draw : drawing = count(done) < count(names)
 button Start again : clear done; now = "?"
-every 0.1 if drawing : n = random(1, count(names)); drawing = find(done, item(names, n)) > 0; now = item(names, n) if not drawing; add done now if not drawing
+every 0.1 if drawing : n = random(1, count(names)); now = item(names, n); drawing = item(done, find(done, now)) == now; add done now if not drawing
 gap
 show done 6
 foot {if(count(done) == count(names), "Everybody has been drawn", "Press Draw")}`,
@@ -213,11 +213,79 @@ gap
 big {a} x {b}
 gap
 field answer Answer
-button Check : good = answer == a * b; says = if(good, "Yes! " & a * b, "Not yet, try again") if answer != ""; asked = asked + 1 if answer != ""; right = right + 1 if good; a = random(2, 10) if good; b = random(2, 10) if good; answer = ""
+button Check : do mark if answer != ""
+do mark : good = answer == a * b; says = if(good, "Yes! " & a * b, "Not yet, try again"); asked = asked + 1; answer = ""; do next if good
+do next : right = right + 1; a = random(2, 10); b = random(2, 10)
 button Skip : says = "It was " & a * b; a = random(2, 10); b = random(2, 10); answer = ""
 gap
 centre {says}
 button Start again : right = 0; asked = 0; says = "Type the answer, then Check"`,
+  },
+  {
+    kind: "surprise", text: `app Musical chairs
+about Stops the music at a moment nobody can guess
+colours white on magenta
+size 40
+can sound
+let left = 0
+let going = 0
+let says = "Press Start with the music"
+keep rounds = 0
+head MUSICAL CHAIRS
+gap
+big {if(going, "DANCE", "STOP")}
+gap
+centre {says}
+gap
+button Start : do begin if not going
+button Stop now : going = 0; says = "Stopped"
+do begin : left = random(10, 40); going = 1; says = "Listen..."
+every 1 if going : left = left - 1; do finish if left <= 0
+do finish : going = 0; rounds = rounds + 1; says = "Find a chair!"; ring
+foot Rounds: {rounds}`,
+  },
+  {
+    kind: "signup", text: `app Trip sign-up
+about Takes names for a trip with 8 seats
+colours white on blue
+size 40
+let who = ""
+let phone = ""
+list going
+calc free = 8 - count(going)
+head {plural(free, "SEAT")} LEFT
+field who Name
+field phone Phone
+button Join : say "The trip is full" if free == 0 and who != ""; do join if free > 0 and who != ""
+do join : add going "{who} | {phone}"; who = ""; phone = ""
+button Take off : drop going if count(going) > 0
+gap
+table going 8 Name, Phone
+foot {if(free == 0, "The trip is full", "Choose a name, then Take off")}`,
+  },
+  {
+    kind: "split", text: `app Share the cost
+about Shares a cost between people
+colours yellow on brown
+size 40
+let cost = ""
+let people = 2
+let extra = 0
+calc total = cost * (1 + extra / 100)
+head SHARE THE COST
+field cost Cost
+text Between {people}
+button - : people = max(1, people - 1)
+button + : people = people + 1
+gap
+text With {extra}% on top: {money(total)}
+button None : extra = 0
+button 10% : extra = 10
+button 20% : extra = 20
+gap
+text Each pays
+big {pad(money(total / people), -7)}
+button Clear : cost = ""; people = 2; extra = 0`,
   },
   {
     kind: "checklist", text: `app Before we open

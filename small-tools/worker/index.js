@@ -5,7 +5,7 @@
 import { DurableObject } from "cloudflare:workers";
 
 const PATHS = /^\/v1\/chat\/completions$/;
-const MAX_BODY = 100_000;
+const MAX_BODY = 160_000;
 
 const cors = (extra = {}) => ({
   "Access-Control-Allow-Origin": "*",

@@ -17,6 +17,7 @@ test("a slip is refused with the line that mends it", () => {
     ['list names = ""', /only: list names/],
     ["button C : x += 1", /x = x \+ \.\.\./],
     ["button C : x++", /x = x \+ 1/],
+    ["button Remove : drop h (chosen(h)) if count(h) > 0", /only: drop h/],
     ["if a = 1", /two equals/],
     ["button C : a = 1, b = 2", /not by a comma/],
     ["big {pad(a, -4)} | big {pad(b, -4)}", /row 18/],

@@ -8,6 +8,14 @@ import { linkTo, toolAt } from "./link.js";
 const $ = (id) => document.getElementById(id);
 const titleOf = (text) => (text.match(/^\s*app (.+)$/m)?.[1] || "Tool").trim();
 const clip = (words, most) => (words.length > most ? `${words.slice(0, most - 1).replace(/\s+\S*$/, "")}…` : words);
+/** After the first step, only the lines that are new: thirty steps must fit in one answer. */
+const changed = (before, words) => {
+  if (!before.length) return { words };
+  if (words.join("\n") === before.join("\n")) return { nothingChanged: true };
+  const old = [...before];
+  const fresh = words.filter((w) => { const at = old.indexOf(w); if (at >= 0) old.splice(at, 1); return at < 0; });
+  return fresh.length ? { newWords: fresh } : { words };
+};
 const OURS = "Wib&Wob";
 
 export class App {
@@ -101,14 +109,16 @@ export class App {
   async use(steps) {
     if (!this.tool) return { ok: false, reason: "No tool is open." };
     const seen = [];
+    let before = [];
     for (const step of steps) {
       const done = await this.desk.use(step);
       const now = await this.desk.look();
       await this.desk.ask("app_key", { id: this.desk.open, key: "esc" });      // a box the tool put up is read, then closed
-      seen.push({ step: `${step.do} ${step.what || step.text || ""}`.trim(), ...(done.ok ? {} : { refused: done.reason }), words: now.words, ...(now.trouble ? { trouble: now.trouble } : {}) });
+      seen.push({ step: `${step.do} ${step.what || step.text || ""}`.trim(), ...(done.ok ? {} : { refused: done.reason }), ...changed(before, now.words), ...(now.trouble ? { trouble: now.trouble } : {}) });
       this.draw(now);
+      before = now.words;
     }
-    return { ok: true, seen, buttons: (await this.desk.look()).buttons };
+    return { ok: true, seen, words: before, buttons: (await this.desk.look()).buttons };
   }
 
   async report({ works, tried, problem = "" }) {

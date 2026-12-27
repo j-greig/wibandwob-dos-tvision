@@ -16,11 +16,11 @@ test("both sites", { timeout: 110000 }, async (t) => {
     await page.goto(TOOLS);
     await said(page, "is open");
     const faults = await page.evaluate(async () => {
-      const [{ App }, { READY }] = [await import("/js/page.js"), await import("/js/ready.js")];
+      const [{ App }, { READY, MORE }] = [await import("/js/page.js"), await import("/js/ready.js")];
       const out = [];
-      for (const r of READY) {
-        const made = await App.page.make({ text: r.text, wish: r.wish });
-        if (!made.ok || made.faults.length || !made.everyButtonPressed.length) out.push([r.wish, made.reason || made.faults]);
+      for (const r of [...READY, ...MORE]) {
+        const made = await App.page.make({ text: r.text, wish: r.wish || r.kind });
+        if (!made.ok || made.faults.length || !made.everyButtonPressed.length) out.push([r.kind, made.reason || made.faults]);
       }
       return out;
     });
@@ -84,7 +84,7 @@ test("both sites", { timeout: 110000 }, async (t) => {
       const mute = await App.page.report({ works: false, tried: "Pressed it" });
       await App.page.make({ wish: "names", text: 'app Names\nlet who = ""\nlist names\nfield who Name\nbutton Add : add names who\nshow names 4' });
       const typed = await App.page.use([{ do: "type", what: "Name:", text: "Ann" }, { do: "press", what: "Add" }]);
-      return { timer: timer.seen[1].words.join(" "), blank, mute: mute.ok, typed: typed.seen };
+      return { timer: timer.words.join(" "), blank, mute: mute.ok, typed: typed.seen };
     });
     const [, m, sec] = got.timer.match(/(\d):(\d\d)/);
     const left = m * 60 + Number(sec);
@@ -92,7 +92,7 @@ test("both sites", { timeout: 110000 }, async (t) => {
     assert.match(got.blank.reason, /^line 2: .*only: list names/);
     assert.equal(got.mute, false);
     assert.equal(got.typed[0].refused, undefined);
-    assert.ok(got.typed[1].words.some((w) => /Ann/.test(w)), JSON.stringify(got.typed));
+    assert.ok((got.typed[1].words || got.typed[1].newWords).some((w) => /Ann/.test(w)), JSON.stringify(got.typed));
   });
 
   await Promise.all([ready, made, kept, handed, slips]);

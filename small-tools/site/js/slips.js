@@ -43,6 +43,8 @@ function slipIn(line, lists) {
   }
   for (const part of actionsOf(bare).split(";").map((a) => a.trim())) {
     if (/^if\b/.test(part)) return "an action cannot start with if. Put the if last, on each action: score = score + 1 if answer == a * b; says = \"No\" if answer != a * b";
+    const drop = part.match(/^drop\s+(\w+)\s*\(?\s*chosen\(/);
+    if (drop) return `chosen gives the words and drop wants a line. For the chosen line write only: drop ${drop[1]}`;
     const more = part.match(/^(\w+)\s*(\+\+|--|[+*/-]=)/);
     if (more) return `write it in full: ${more[1]} = ${more[1]} ${more[2][0]} ${/=/.test(more[2]) ? "..." : "1"}`;
     const set = part.match(/^(\w+)\s*=/);
