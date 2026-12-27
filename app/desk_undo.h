@@ -8,6 +8,11 @@ namespace deskundo {
 // windows itself calls it before and after, so its moves are a step of their own.
 void capture();
 
+// Windows are on their way (a glide, a carry by the pointer): what they pass is not filed until they are there, and
+// then as one step by whoever sent them off. Call capture() before anything has moved.
+void setOff();
+void arrived();
+
 }  // namespace deskundo
 
 #endif
