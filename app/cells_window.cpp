@@ -3,7 +3,7 @@
 //
 //   open_cells path= [title= x= y= w= h=]     a window that shows the cells in a file
 //   cells_show                                every such window reads its file again
-//   desk_frame file=                          writes what the desk shows, now, to a file
+//   desk_frame file= [caret=1]                  writes what the desk shows, now, to a file
 //   desk_layers file= [of=w1,w2]              the same in layers: what is behind the windows on their way, then each window
 //                                             from the lowest of them up, so a painter can put them between the cells
 //   desk_cells path=                          the bare desktop behind every window shows the cells in a file; no path: as it was
@@ -23,6 +23,7 @@
 #include "art_view.h"
 
 #include "command_params.h"
+#include "desk_clock.h"
 #include "desk_feature.h"
 #include "desk_sprites.h"
 #include "desk_windows.h"
@@ -197,6 +198,24 @@ Picture screenNow(bool bare, bool deep = false) {
     return p;
 }
 
+// The terminal draws the caret, so no buffer has it. Half a second there, half a second not, by the desk's clock.
+void addCaret(Picture& p) {
+    TView* v = TProgram::application;
+    for (;;) {
+        TGroup* g = dynamic_cast<TGroup*>(v);
+        if (!g || !g->current) break;
+        v = g->current;
+    }
+    const auto half = std::chrono::duration_cast<std::chrono::milliseconds>(ww::Clock::now().time_since_epoch()).count() / 500;
+    if (!v || !(v->state & sfCursorVis) || !v->getState(sfFocused) || half % 2) return;
+    if (v->cursor.x < 0 || v->cursor.y < 0 || v->cursor.x >= v->size.x || v->cursor.y >= v->size.y) return;
+    const TPoint at = v->makeGlobal(v->cursor);
+    if (at.x < 0 || at.y < 0 || at.x >= p.w || at.y >= p.h) return;
+    FileCell& c = p.cells[(size_t)at.y * p.w + at.x];
+    if (c.glyph == ' ' || c.glyph == 0) c.glyph = '_';
+    else std::swap(c.ink, c.paper);
+}
+
 std::string write(const std::string& path, const std::vector<Picture>& all) {      // one after the other
     if (path.empty()) return "err missing file";
     FILE* f = std::fopen(path.c_str(), "wb");
@@ -328,7 +347,12 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
     *handled = true;
     if (name == "open_cells") { const char* err = spawn(app, kv); return err ? err : "ok"; }
     if (name == "cells_show") { TProgram::deskTop->forEach(showOne, nullptr); return "ok"; }
-    if (name == "desk_frame") return write(Params(kv).str("file"), {screenNow(Params(kv).num("bare", 0) != 0, true)});
+    if (name == "desk_frame") {
+        const Params q(kv);
+        Picture now = screenNow(q.num("bare", 0) != 0, true);
+        if (q.num("caret", 0) != 0) addCaret(now);
+        return write(q.str("file"), {now});
+    }
     if (name == "desk_layers") return layers(app, Params(kv).str("file"), Params(kv).str("of"));
     if (name == "desk_cells") return ground(Params(kv).str("path"));
     *handled = false;
@@ -341,7 +365,7 @@ WW_DESK_FEATURE(cells_window) {
     f.commands = {
         {"open_cells", "Open a window that shows a file of cells another program writes: path= [title= x= y= w= h=]; fit=1: at each cells_show it is as large as the picture is then", false},
         {"cells_show", "Every window of cells reads its file again", false},
-        {"desk_frame", "Write what the desk shows now, sprites and layers included, as a file of cells: file=", false},
+        {"desk_frame", "Write what the desk shows now, sprites and layers included, as a file of cells: file= [caret=1, the blinking caret of the text that is being typed in]", false},
         {"desk_layers", "desk_frame in layers, for a painter that puts windows between the cells: file= [of=w1,w2, else the windows on their way]. Answers where each window stands, with fractions", false},
         {"desk_cells", "The bare desktop behind the windows shows a file of cells: path= (no path: as it was)", false},
     };

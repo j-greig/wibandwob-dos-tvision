@@ -478,8 +478,7 @@ TPoint caretPoint() {
     if (!d || !d->current) return {-1, -1};
     TView* v = d->current;
     while (auto* g = dynamic_cast<TGroup*>(v)) { if (!g->current) break; v = g->current; }
-    // The view's caret, shown by the terminal (sfCursorVis) or drawn by the view itself at the
-    // same cell, as the text editor does.
+    // The caret of the view that is being typed in.
     if (!(v->state & sfFocused) || v->cursor.x < 0 || v->cursor.y < 0 || v->cursor.x >= v->size.x || v->cursor.y >= v->size.y)
         return {-1, -1};
     return d->makeLocal(v->makeGlobal(v->cursor));

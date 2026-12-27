@@ -486,6 +486,7 @@ std::string createWindow(Call& c) {
     std::string id = api_take_last_registered_window_id(c.app);
     if (id.empty()) return "{\"success\":true}";
     if (c.kv.count("title") && !Params::wasRead("title")) api_window_title(c.app, id, c.str("title"));      // a type that takes no title of its own
+    if (c.has("x") && c.has("y") && !c.sized()) api_move_window(c.app, id, c.num("x"), c.num("y"));      // a type that only takes a place with a size
     std::string painted = colour.empty() && ink.empty() ? "" : api_window_colour(c.app, id, colour, ink);
     return "{\"success\":true,\"id\":\"" + id + "\"" +
            (painted.rfind("err", 0) == 0 ? ",\"colour_error\":\"" + painted + "\"" : "") + "}";

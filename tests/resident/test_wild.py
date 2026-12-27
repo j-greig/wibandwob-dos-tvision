@@ -85,6 +85,11 @@ def main():
         R.check(desk.ipc("wild_home", word="kettle").startswith("err"), "a word that is not out cannot be sent home")
 
         print("\n[closed] it goes on while the program is shut")
+        R.check(desk.ipc("wild_cross", word="kettle", **{"with": "birds"}).startswith("err kettle is not out"), "a word at home crosses with nothing")
+        desk.ipc("focus_window", id=wid)
+        for w in ("kettle", "birds"):
+            desk.ipc("wild_loose", word=w, id=wid, now=1, **{"as": "flower"})
+        R.check(any(p.get("parents") == "kettle + birds" and p["word"] == "ketrds" for p in desk.j("wild_cross", word="kettle", now=1, **{"with": "birds"})["plants"]), "two words that are out make a third when asked")
         desk.ipc("wild_clear")
         desk.ipc("wild_loose", word="birds", to=wid, at=5, **{"as": "grass"})
         time.sleep(6)
