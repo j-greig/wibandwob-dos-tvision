@@ -107,11 +107,24 @@ static const char* spawn_contour_map(TWwdosApp& app, const KV& kv) {
     return err;
 }
 
+// Where a window goes when only some of x y w h are given: the rest are its own size, in the middle. Null for no wish at all.
+static const TRect* boundsFor(const WindowTypeSpec& type, const KV& kv, TRect& r) {
+    const Params p(kv);
+    if (const TRect* box = p.bounds(r)) return box;
+    if (type.width <= 0 || !(p.sized() || p.has("x") || p.has("y"))) return nullptr;
+    const TPoint desk = TProgram::deskTop->size;
+    const int wide = p.wide(type.width), high = p.high(type.height);
+    const int x = p.num("x", std::max(0, (desk.x - wide) / 2)), y = p.num("y", std::max(0, (desk.y - high) / 2));
+    r = TRect(x, y, x + wide, y + high);
+    return &r;
+}
+
 // A picture that has a second way to look (TArtView::otherwise): word=1 asks for it.
 static void openPicture(TWwdosApp& app, const KV& kv, const char* type, const char* word) {
     TRect r;
     const bool other = Params(kv).on(word);
-    TWindow* w = api_open_window_type(app, *find_window_type_by_name(type), opt_bounds(kv, r));
+    const WindowTypeSpec& spec = *find_window_type_by_name(type);
+    TWindow* w = api_open_window_type(app, spec, boundsFor(spec, kv, r));
     if (w && other) artOtherwise(w);
 }
 static const char* spawn_blocks(TWwdosApp& app, const KV& kv) { openPicture(app, kv, "blocks", "calm"); return nullptr; }
@@ -271,16 +284,8 @@ bool WindowTypeSpec::is(TWindow* w) const {
 
 const char* WindowTypeSpec::open(TWwdosApp& app, const std::map<std::string, std::string>& kv) const {
     if (spawn) return spawn(app, kv);
-    const Params p(kv);
     TRect r;
-    const TRect* box = p.bounds(r);
-    if (!box && width > 0 && (p.sized() || p.has("x") || p.has("y"))) {      // only some of the four: the rest are its own size, in the middle
-        const TPoint desk = TProgram::deskTop->size;
-        const int wide = p.wide(width), high = p.high(height), x = p.num("x", std::max(0, (desk.x - wide) / 2)), y = p.num("y", std::max(0, (desk.y - high) / 2));
-        r = TRect(x, y, x + wide, y + high);
-        box = &r;
-    }
-    api_open_window_type(app, *this, box);
+    api_open_window_type(app, *this, boundsFor(*this, kv, r));
     return nullptr;
 }
 
