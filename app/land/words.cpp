@@ -551,8 +551,8 @@ struct Words {
     void seed() { p.seed = (int) need(0, "N"); }
     void captions() {
         const std::string c = say(0);
-        if (c != "off" && c != "bottom" && c != "top") fail("captions off, bottom or top");
-        p.captions = c == "off" ? 0 : c == "top" ? 2 : 1;
+        if (c != "off" && c != "bottom" && c != "top" && c != "clear") fail("captions off, bottom, top or clear (each line where no face is)");
+        p.captions = c == "off" ? 0 : c == "top" ? 2 : c == "clear" ? 3 : 1;
     }
     void stuffLine() { std::string s; for (auto& w : plain) s += w + " "; const std::string e = p.stuffs.add(s); if (!e.empty()) fail(e); }
 };
@@ -621,7 +621,7 @@ const std::vector<Verb>& table() {
         {"meet", "NAME", "at", "in a window, the story waits at this second until somebody sees them", [](Words& w) { w.meet(); }},
         {"answer", "NAME \"words\"", "over", "what is said when somebody looks at one who is shy: the first line the first time, the next the next time", [](Words& w) { w.answer(); }},
         {"spot", "", "", "whoever turns the camera by hand stands still and turns their head, and does not go round things", [](Words& w) { w.spot(); }},
-        {"captions", "off|bottom|top", "", "where the words go", [](Words& w) { w.captions(); }},
+        {"captions", "off|bottom|top|clear", "", "where the words go; clear: each line at the foot, or at the top when a face would be under it", [](Words& w) { w.captions(); }},
 
         {"camera", "X Y Z", "look follow from away up around turn lens drift cut take at", "a shot. look=X,Y,Z or a name. follow=wib away=9 up=3 around=40 turn=2 keeps near them (around: 0 is south, 90 west; turn: degrees a second). from=wib look=0,20,50 looks out of their eyes. Shots flow into each other unless cut=1. take=1: somebody who holds the camera by hand is led here", [](Words& w) { w.camera(); }},
     };

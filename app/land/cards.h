@@ -11,6 +11,7 @@ namespace land {
 enum Pose { kStand, kStep, kOther, kSit };
 
 struct Drawing {
+    long mouths {0};                            // how many %: a solid drawing with more than one has leaves there, and no mouth
     int rows {0}, cols {0}, head {0}, face {0}; // head: rows from the top that are filled; face: how wide the head is
     std::vector<std::vector<uint32_t>> poses[4];
     std::vector<uint8_t> inside;                // rows * cols: belongs to the filled part

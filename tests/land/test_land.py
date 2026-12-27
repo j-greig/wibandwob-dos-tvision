@@ -99,6 +99,11 @@ for name, text, says in (("a face behind a wall", seen + 'fill brick 0 10 -4 9 9
 ok("somebody who is out of sight is not told of", not any("in view" in x[1] for x in land.World(FLAT.splitlines()[0] + "\n" + seen + "fill brick 0 10 -4 9 9 1\nunseen wib at=2 over=2").check()))
 f = land.World(FLAT + "being wib 0 0\ncamera 0 60 -120 look=0,10,0 cut=1\nsay wib \"can you read this\" at=1 over=2").frame(2)
 ok("whoever speaks far off is drawn big enough to read", f.seen[0]["face"] >= 7, f.seen)
+# words that keep off a face, and signs that are only signs
+low = FLAT + "\nbeing wib 0 0\ncamera 0 19 -12 look=0,19,0 cut=1\nsay wib \"are they on my face or under it\" at=1 over=4\n"
+at = {how: [r for r in range(50) if "are they" in "".join(map(chr, land.World(low + f"captions {how}").frame(4.8).ch[r]))] for how in ("bottom", "clear")}
+ok("captions clear leaves the foot when a face is there", at["bottom"] and at["bottom"][0] > 40 and at["clear"] == [2], at)
+ok("the check says whose face the words are on", any("wib's face" in x[1] for x in land.World(low).check()) and not any("'s face" in x[1] for x in land.World(low + "captions clear").check()))
 # every character in one cell of the one grid
 # somebody who comes from far off grows all the way, and whoever rides them stays with them
 def feet(world, t):
