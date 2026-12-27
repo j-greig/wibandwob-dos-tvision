@@ -99,7 +99,9 @@ std::string api_desktop_preset(TWwdosApp&, const std::string& preset)
     if (!bg) return kNoWallpaper;
     for (auto& p : getDesktopPresets())
         if (preset == p.name) { bg->setPreset(preset); return "ok"; }
-    return "err unknown preset";
+    std::string names;
+    for (auto& p : getDesktopPresets()) names += std::string(names.empty() ? "" : "|") + p.name;
+    return "err unknown preset (" + names + ")";
 }
 
 std::string api_desktop_texture(TWwdosApp&, const std::string& ch)

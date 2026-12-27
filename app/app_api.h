@@ -19,10 +19,10 @@ struct Params;
 void api_cascade(TWwdosApp& app);
 void api_tile(TWwdosApp& app);
 void api_close_all(TWwdosApp& app);
-void api_save_workspace(TWwdosApp& app);
+std::string api_save_workspace(TWwdosApp& app);
 bool api_save_workspace_path(TWwdosApp& app, const std::string& path);
 bool api_open_workspace_path(TWwdosApp& app, const std::string& path);
-void api_screenshot(TWwdosApp& app);
+std::string api_screenshot(TWwdosApp& app);
 std::string api_get_state(TWwdosApp& app);
 std::string api_get_canvas_size(TWwdosApp& app);
 void api_set_pattern_mode(TWwdosApp& app, const std::string& mode);
@@ -109,7 +109,7 @@ std::string api_get_room_chat_display_name(TWwdosApp& app);
 
 // Paint: these keep x and y on the canvas; the canvas itself takes any
 void api_spawn_paint(TWwdosApp& app, const TRect* bounds);
-void api_spawn_paint_with_file(TWwdosApp& app, const std::string& path);
+std::string api_spawn_paint_with_file(TWwdosApp& app, const std::string& path, const TRect* bounds = nullptr);
 TPaintCanvasView* api_find_paint_canvas(TWwdosApp& app, const std::string& id);
 std::string api_paint_bare(TWwdosApp& app, const std::string& id, bool on);
 std::string api_paint_cell(TWwdosApp& app, const std::string& id, int x, int y, uint8_t fg, uint8_t bg);

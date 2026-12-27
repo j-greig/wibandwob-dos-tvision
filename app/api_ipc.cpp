@@ -492,6 +492,7 @@ std::string createWindow(Call& c) {
 }
 
 std::string patternMode(Call& c) {   // continuous|tiled
+    if (c.str("mode") != "continuous" && c.str("mode") != "tiled") return "err mode is continuous or tiled";
     api_set_pattern_mode(c.app, c.str("mode"));
     return "ok";
 }

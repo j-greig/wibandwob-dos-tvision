@@ -101,8 +101,9 @@ std::string openWorkspace(Call& c) {
 }
 
 std::string patternMode(Call& c) {
-    std::string mode = c.str("mode");
-    api_set_pattern_mode(c.app, mode.empty() ? "continuous" : mode);
+    const std::string mode = c.str("mode", "continuous");
+    if (mode != "continuous" && mode != "tiled") return "err mode is continuous or tiled";
+    api_set_pattern_mode(c.app, mode);
     return "ok";
 }
 
@@ -203,8 +204,8 @@ std::string openRex(Call& c) {
 }
 
 std::string openPaintFile(Call& c) {
-    api_spawn_paint_with_file(c.app, c.str("path"));
-    return "ok";
+    TRect box;
+    return api_spawn_paint_with_file(c.app, c.str("path"), c.bounds(box));
 }
 
 std::string paintGrid(Call& c) {
@@ -255,9 +256,9 @@ const Command kCommands[] = {
     {"cascade", "", does<api_cascade>, false, "Cascade all windows on desktop"},
     {"tile", "", does<api_tile>, false, "Tile all windows on desktop"},
     {"close_all", "", does<api_close_all>, false, "Close all windows"},
-    {"save_workspace", "", does<api_save_workspace>, false, "Save current workspace"},
+    {"save_workspace", "", says<api_save_workspace>, false, "Save current workspace in workspaces/; answers with the file"},
     {"open_workspace", "path!", openWorkspace, true, "Open workspace from a path"},
-    {"screenshot", "", does<api_screenshot>, false, "Capture screen to a text snapshot"},
+    {"screenshot", "", says<api_screenshot>, false, "The screen as text in logs/screenshots/, plain (.txt) and with its colours (.ans); answers with the files. desk_frame file= writes its cells where you say"},
     {"pattern_mode", "", patternMode, false, "Set pattern mode: continuous or tiled"},
     {"set_theme_mode", "mode!", [](Call& c) { return api_set_theme_mode(c.app, c.str("mode")); }, true,
         "Set theme mode: light or dark"},
@@ -334,7 +335,7 @@ const Command kCommands[] = {
     {"open_primer", "path!", openPrimer, true, "Open a primer file by name in a viewer window (requires path param, e.g. 'wibwob-faces.txt'; optional x, y, w, h, title, frameless, shadowless, colour, ink)"},
     {"open_ascii_image", "path!", [](Call& c) { const char* err = find_window_type_by_name("ascii_image")->open(c.app, c.kv); return std::string(err ? err : "ok"); }, true,
         "Open a picture (PNG or JPEG) drawn in cells (requires path param; optional x, y, w, h, title)"},
-    {"window_colour", "id!", [](Call& c) { return api_window_colour(c.app, c.str("id"), c.str("colour"), c.str("ink")); }, true,
+    {"window_colour", "id!", [](Call& c) { return api_window_colour(c.app, c.str("id"), c.str("colour", c.str("bg").c_str()), c.str("ink", c.str("fg").c_str())); }, true,
         "Colour a window: id, colour (blue|cyan|grey|black|magenta|red|green|brown, or a bright one: pink|yellow|white|dark grey|light blue|light green|light cyan|light red, or default), ink (0-15). A window that draws its own picture takes it on its frame"},
     {"open_terminal", "", openTerminal, false, "Open a terminal emulator window (optional x, y, w, h, title; exec=<command> runs it instead of a shell, no prompt or echo; hold=1 keeps the last screen after it exits)"},
     {"terminal_write", "text!", [](Call& c) { return api_terminal_write(c.app, c.str("text"), c.str("window_id")); }, true,
@@ -496,7 +497,7 @@ const Command kCommands[] = {
         "Save paint canvas to .wwp file (id, path params)"},
     {"paint_load", "id, path", [](Call& c) { return api_paint_load(c.app, c.str("id"), c.str("path")); }, true,
         "Load paint canvas from .wwp file (id, path params)"},
-    {"open_paint_file", "path", openPaintFile, true, "Open a new paint window with a .wwp file loaded (path param)"},
+    {"open_paint_file", "path", openPaintFile, true, "Open a new paint window with a .wwp file loaded: path= [x= y= w= h=]"},
     {"paint_stamp_figlet", "id, text", stampFiglet, true, "Stamp FIGlet text onto canvas (id,text,font,x,y,fg,bg)"},
     {"list_figlet_fonts", "", [](Call&) { return api_list_figlet_fonts(); }, false,
         "List all available FIGlet font names (JSON array)"},
