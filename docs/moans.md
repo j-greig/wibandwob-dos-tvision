@@ -4,7 +4,8 @@
 - `moans` lists them, the most frequent first.
 - The desk adds two kinds of its own:
   - `refused`: the answer was an `err`. What the caller wrote is replaced by `*`.
-  - `not read`, for commands that open a window: a word it was given and never looked at (`create_window type=cube wobble=9`). The caller hears of it at once: `"not_read":"wobble"` in the answer.
+  - `not a number`, for any command: a word where a number belongs (`move_window id=w1 x=left`). It counts as 0, and the answer says `x= is not a number`.
+  - `not read`: a word it was given, never looked at and does not name in its description (`create_window type=cube wobble=9`, `wild days=30`). The caller hears of it at once: `"not_read":"wobble"` in the answer.
 - Kept in `WWDOS_HOME/MOANS`, one a line: times, last seen, kind, about, words. At most 300; the rarest makes room.
 - Values are never kept, so nothing somebody wrote in a text or a note is in it.
 

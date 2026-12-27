@@ -1781,6 +1781,8 @@ void noteTr808(const char* type, const std::string& body) {
     if (g_queue.size() < 8) g_queue.push_back(h);
 }
 
+static int whole(const std::string& s) { char* end = nullptr; const long v = std::strtol(s.c_str(), &end, 10); return s.empty() || *end ? -1 : (int) v; }      // -1: not a number
+
 bool isCommand(const std::string& name) { return name == "mosh" || name.rfind("mosh_", 0) == 0; }
 
 std::string command(const std::string& nameIn, const KV& kvIn) {
@@ -1884,7 +1886,7 @@ std::string command(const std::string& nameIn, const KV& kvIn) {
         return statusJson();
     }
     if (name == "mosh_on") {
-        if (kv.count("way")) { std::string w = kv["way"]; for (int i = 0; i < kWays; ++i) if (w == kWayNames[i]) g_set.way = (Way)i; }
+        if (kv.count("way")) { std::string w = kv["way"]; const auto at = std::find(kWayNames, kWayNames + kWays, w); if (at == kWayNames + kWays) return "err way must be wrap|tear|mosh|bleed|raw|all|sound|timelag"; g_set.way = (Way)(at - kWayNames); }
         turnOn();
         return statusJson();
     }
@@ -1897,26 +1899,26 @@ std::string command(const std::string& nameIn, const KV& kvIn) {
         return "err way must be wrap|tear|mosh|bleed|raw|all|sound|timelag";
     }
     if (name == "mosh_amount") {
-        int v = std::atoi(str(kv, "value", str(kv, "amount", "-1")).c_str());
+        int v = whole(str(kv, "value", str(kv, "amount")));
         if (v < 0 || v > 100) return "err amount 0..100";
         g_set.amount = v;
         return statusJson();
     }
     if (name == "mosh_tempo") {
-        int v = std::atoi(str(kv, "bpm", str(kv, "value", str(kv, "tempo", "-1"))).c_str());
+        int v = whole(str(kv, "bpm", str(kv, "value", str(kv, "tempo"))));
         if (v != 0 && (v < 20 || v > 400)) return "err tempo 0 (manual) or 20..400";
         g_set.tempo = v;
         g_nextAt = Clock::now();
         return statusJson();
     }
     if (name == "mosh_seed") {
-        std::string v = str(kv, "n", str(kv, "value"));
-        if (v.empty()) return "err missing n";
+        std::string v = str(kv, "n", str(kv, "value", str(kv, "seed")));
+        if (whole(v) < 0) return "err seed is a number: n=7";
         g_set.seed = (uint32_t) std::strtoul(v.c_str(), nullptr, 10);
         return statusJson();
     }
     if (name == "mosh_count") {
-        int v = std::atoi(str(kv, "value", str(kv, "n", "-1")).c_str());
+        int v = whole(str(kv, "value", str(kv, "n", str(kv, "count"))));
         if (v < 1 || v > 4000) return "err count 1..4000";
         g_set.count = v;
         return statusJson();
@@ -1942,7 +1944,7 @@ std::string command(const std::string& nameIn, const KV& kvIn) {
         for (int i = 0; i < n; ++i) runStep(h);
         return statusJson();
     }
-    return "err unknown mosh command";
+    return "err mosh is on [WAY], off, panic, way WAY, amount N, tempo N, seed N, count N, scope desktop|window ID, step HITS, score PATH, screen on|off";
 }
 
 bool handleCommand(unsigned short cmd) {

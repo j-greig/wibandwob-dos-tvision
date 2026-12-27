@@ -11,7 +11,7 @@ export async function sign(env, ref) {
 export async function mailText(env, post) {
   const one = async (r) => {
     const d = JSON.parse(r.details);
-    const lines = [["About", r.about], ["Said", r.words], ["Did", d.tried], ["Expected", d.expected], ["Got", d.got], ["Where", d.where], ["From", r.name], ["Answer to", r.contact], ["Came by", r.via]]
+    const lines = [["About", r.about], ["Said", r.words], ["Did", d.tried], ["Expected", d.expected], ["Got", d.got], ["Where", d.where], ["From", r.name], ["Answer to", r.contact]]
       .filter(([, v]) => v).map(([k, v]) => `${k}: ${noLinks(v)}`);
     const fate = r.shown ? "Public. It becomes a GitHub issue within the hour, unless it is a thank you." : r.public ? `NOT public yet, because: ${r.held}. Open the page below to decide.` : "Private: they did not want it shown.";
     return `${r.ref} (${r.kind})\n${lines.join("\n")}\n${fate}\n${env.SITE}/desk/${r.ref}?sig=${await sign(env, r.ref)}`;

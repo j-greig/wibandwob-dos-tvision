@@ -524,6 +524,7 @@ private:
 
     std::string want(const std::string& command, const KV& kv) {
         const ww::Scope s = ww::scopeOf(command, kv);
+        if (asks && !may().has(s) && app.can.has(s)) return command + " waits: nobody has said Y in this app yet, and it came from " + app.from + ", so it may not " + wish() + " (needs \"can " + ww::scopeName(s) + "\")";
         if (!may().has(s)) return command + " needs \"can " + ww::scopeName(s) + "\"" + (s == ww::Scope::Out ? ", which no app has" : "");
         const double t = nowS();
         burst = std::max(0., burst - (t - lastRun) / kRunEvery);        // parts of one count too, or one that runs five a second is refused after eight

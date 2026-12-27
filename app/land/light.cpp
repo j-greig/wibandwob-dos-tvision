@@ -21,7 +21,7 @@ const Key kKeys[] = {
 };
 }  // namespace
 
-Day day(double hour, float west) {
+Day day(double hour, float west, float noon) {
     float h = (float) std::fmod(std::fmod(hour, 24) + 24, 24);
     int i = 0;
     while (kKeys[i + 1].hour < h) ++i;
@@ -33,7 +33,7 @@ Day day(double hour, float west) {
     d.sunlight = c(a.sun, b.sun); d.shade = c(a.shade, b.shade);
     d.dark = mix(a.dark, b.dark, u);
     const float along = (h - 6) / 14;
-    d.up = 58 * std::sin(along * kPi);
+    d.up = noon * std::sin(along * kPi);
     if (along < 0 || along > 1) d.up = -std::fabs(58 * std::sin(clamp(along < 0 ? -along : along - 1, 0, .5f) * kPi));
     const float side = (west + 150 * (1 - clamp(along, -.1f, 1.1f))) * kTurn, up = d.up * kTurn;
     d.sun = {std::sin(side) * std::cos(up), std::sin(up), std::cos(side) * std::cos(up)};

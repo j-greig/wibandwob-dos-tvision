@@ -19,7 +19,6 @@ import pathlib
 import re
 import signal
 import time
-import urllib.error
 import urllib.request
 
 KIT = pathlib.Path(os.environ.get("WWDOS_KIT_HOME") or pathlib.Path.home() / ".wwdos-kit")
@@ -71,16 +70,22 @@ def send(words, about, public):
     """The same words to the makers' box; answers with a number and a key to follow it by."""
     box = os.environ.get("MOAN_BOX", "https://moans.wibandwob.com")
     body = {"kind": "broken" if about != "-" else "moan", "words": words, "about": "" if about == "-" else about, "public": public}
-    ask = urllib.request.Request(box + "/api/moans", json.dumps(body).encode(),
-                                 {"content-type": "application/json", "user-agent": "wibwob-dos-moans"})
+    call = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "leave", "arguments": body}}
+    request = urllib.request.Request(box + "/mcp", json.dumps(call).encode(), {
+        "content-type": "application/json", "accept": "application/json, text/event-stream", "user-agent": "wibwob-dos-moans"})
     try:
-        with urllib.request.urlopen(ask, timeout=20) as r:
-            said = json.load(r)
-    except urllib.error.HTTPError as e:
-        raise SystemExit(f"kept here, but the box said no: {e.read(300).decode(errors='replace')}")
-    except OSError as e:
-        raise SystemExit(f"kept here, but the box could not be reached: {e}")
-    print(f"{said['ref']} is in the box. Its key is {said['key']}. See {box}/#{said['ref']}.{said['key']}")
+        with urllib.request.urlopen(request, timeout=20) as r:
+            text = r.read().decode()
+    except OSError as e:      # HTTPError is one
+        raise SystemExit(f"kept here, but the box did not take it: {e}")
+    if not text.startswith("{"):      # an event stream: the answer is its data line
+        text = next(line[5:] for line in text.splitlines() if line.startswith("data:"))
+    answer = json.loads(text)
+    result = answer.get("result") or {"isError": True, "content": [{"text": str(answer.get("error"))}]}
+    if result.get("isError"):
+        raise SystemExit(f"kept here, but the box said no: {result['content'][0]['text'][:300]}")
+    said = json.loads(result["content"][0]["text"])
+    print(f"{said['ref']} is in the box. Its key is {said['key']}. Keep both: an agent connected to {box}/mcp can follow it with them.")
 
 
 def gather(homes=()):

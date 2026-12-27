@@ -213,11 +213,14 @@ bool apart(const Spot& a, const Spot& b, const Eye& eye, bool below) {
     return a.hit.face != b.hit.face || (a.hit.face == 1 ? std::fabs(a.at.x - b.at.x) > .5f : std::fabs(a.at.z - b.at.z) > .5f);
 }
 
-void inLines(Frame& f, std::vector<float>& depth, const Eye& eye, const std::function<Spot(V, V)>& look, const std::function<Cell(V)>& above, const Painter& painter, const Stuffs& stuffs, double t) {
+void inLines(Frame& f, std::vector<float>& depth, const Eye& eye, const std::function<Spot(V, V)>& look, const std::function<Cell(V)>& above, const std::function<bool(const Spot&)>& shadowed, const Painter& painter, const Stuffs& stuffs, double t) {
     const int w = f.w, h = f.h;
     const V black {};
     std::vector<Spot> corner((size_t) (w + 1) * (h + 1));
     for (int y = 0; y <= h; ++y) for (int x = 0; x <= w; ++x) corner[(size_t) y * (w + 1) + x] = look(eye.at, eye.way((float) x, (float) y));
+    // A flat material is typed all over with its own words, so inside it only the turn of a corner counts, and that shows in the words.
+    auto typed = [&](const Spot& s) { return s.hit && !s.wet && stuffs.all[s.hit.stuff].flat; };
+    auto apart = [&](const Spot& a, const Spot& b, const Eye& e, bool below) { return typed(a) || typed(b) ? false : land::apart(a, b, e, below); };
     std::vector<char> way((size_t) w * h, ' ');
     for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) {
         const Spot *a = &corner[(size_t) y * (w + 1) + x], *b = a + 1, *c = a + w + 1, *e = c + 1;
@@ -238,6 +241,15 @@ void inLines(Frame& f, std::vector<float>& depth, const Eye& eye, const std::fun
         depth[i] = mid.far * dot(ray, eye.ahead);
         f.owners[i] = (uint16_t) mid.hit.owner;
         const Cell none {' ', painter.nearest(black), painter.nearest(black)};
+        if (typed(mid)) {
+            const Stuff& s = stuffs.all[mid.hit.stuff];
+            const auto& words = mid.hit.face == 2 ? s.marks : mid.hit.face == 1 ? s.eastMarks : s.sideMarks;
+            const float along = mid.hit.face == 1 ? mid.hit.z + mid.hit.on.z : mid.hit.x + mid.hit.on.x, up = mid.hit.face == 2 ? mid.hit.z : mid.hit.y;
+            const int n = (int) words.size(), k = (int) std::floor(along * std::max(1.f, eye.fx / mid.far) + .5f) + (int) up;
+            const uint32_t c = words[(size_t) ((k % n + n) % n)];
+            f.cells[i] = c ? painter.mark(c, mid.colour, black) : none;
+            continue;
+        }
         uint32_t ch = (unsigned char) way[i];
         const Spot* from = &mid;                                            // the line is the nearest thing's
         for (int k = 0; k < 4; ++k) { const Spot& q = corner[(size_t) (y + k / 2) * (w + 1) + x + k % 2]; if (ch != ' ' && q.far < from->far) from = &q; }
@@ -248,6 +260,7 @@ void inLines(Frame& f, std::vector<float>& depth, const Eye& eye, const std::fun
             if (mid.wet) { const float r = chance((x + (int) std::floor(t * 1.5)) / 2, y, 77); f.cells[i] = r > .9f ? painter.mark('~', mid.colour * 1.2f, black) : none; continue; }
             if (!mid.hit) { f.cells[i] = above(ray); continue; }
             const Stuff& s = stuffs.all[mid.hit.stuff];
+            if (shadowed(mid)) { f.cells[i] = painter.mark(':', mix(s.top, V {.7f, .75f, .7f}, .35f), black); continue; }
             const std::vector<uint32_t>& set = mid.hit.face == 2 ? s.marks : s.sideMarks;
             const float roll = chance(mid.hit.x, mid.hit.z * 3 + mid.hit.face, mid.hit.y), wide = eye.fx / mid.far;
             const V& o = mid.hit.on;
@@ -308,11 +321,11 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
     const Painter* const painter = &painterOf(modeName);
     const bool sixteen = modeName == "ega" || modeName == "ega64";
     groundAt(t);
-    const Say* const answer = now1 && now1->looks > 0 && !answers.empty() && live >= now1->since && live < now1->since + answers[(size_t) (now1->looks - 1) % answers.size()].over + .5
+    const Say* const answer = now1 && now1->view >= 0 ? (now1->view < (int) views.size() && live < now1->since + views[now1->view].say.over + .5 ? &views[now1->view].say : nullptr) : now1 && now1->looks > 0 && !answers.empty() && live >= now1->since && live < now1->since + answers[(size_t) (now1->looks - 1) % answers.size()].over + .5
         ? &answers[(size_t) (now1->looks - 1) % answers.size()] : nullptr;
     const Solid solid = solidAt(t);
     const Bend bend = bendAt(t);
-    const Day noon = day(hour.now(t), air.west);        // as it is at the middle of the ground
+    const Day noon = day(hour.now(t), air.west, air.noon);        // as it is at the middle of the ground
     const float water = sea.now(t), far = fog.now(t);
     const bool wet = water > -900;
     const Eye eye = [&] {
@@ -402,7 +415,7 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
     plainAir.stars = 0;
     float bow = 0, bowWide = 7;
     for (auto& b : bows) if (t >= b.from && t < b.to) { bow = .85f * clamp((float) ((t - b.from) / b.over)) * clamp((float) ((b.to - t) / b.over)); bowWide = b.wide; }
-    const float reach = far > 1e4f ? 320.f : far;                               // how far a look goes: the fog's end, or 320
+    const float reach = far > 1e4f ? std::max(320.f, size(eye.look - eye.at) + 200) : far;       // how far a look goes: the fog's end, or 320, or past what a camera far away looks at
     auto bare = [&](V from, V way) {
         Spot s;
         V lies;                                 // where on the flat ground it is
@@ -426,7 +439,7 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
                 // Long low waves of ground, wider and fainter the further off, and then only the light at the edge of it.
                 const float roll = std::sin(p.z * .11f + 2.2f * std::sin(p.x * .021f)) + .6f * std::sin(p.z * .037f - p.x * .013f + 1);
                 V c = ground(s.hit, p) * (1 + .05f * clamp(roll, -1, 1) * clamp(1.4f - at / 500));
-                s.colour = haze(mix(c, mix(d.low, c, .35f), clamp((at - 60) / 900)), std::min(at, far), way);
+                s.colour = haze(mix(c, mix(d.low, c, .35f), clamp((at - 60 - std::max(0.f, size(eye.look - eye.at) - 250)) / 900)), std::min(at, far), way);
                 if (!sunk) return s;
             }
         }
@@ -445,7 +458,7 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
                 back = unit(back);
                 V there;
                 const Hit r = bend.flat() ? cast(solid, p + up * .02f, back, 70) : bend.cast(solid, p + up * .02f, back, 70, there);
-                V seen = r ? times(r.face == 2 ? stuffs.all[r.stuff].top : stuffs.all[r.stuff].side, d.shade + d.sunlight * .4f) : heaven(Air {air.west, air.clouds * .7f, 0, air.tint, air.squares}, back, live);
+                V seen = r ? times(r.face == 2 ? stuffs.all[r.stuff].top : r.face == 1 ? stuffs.all[r.stuff].east : stuffs.all[r.stuff].side, d.shade + d.sunlight * .4f) : heaven(Air {air.west, air.clouds * .7f, 0, air.tint, air.squares}, back, live);
                 if (r && stuffs.all[r.stuff].glow) seen = stuffs.all[r.stuff].top;
                 const float skim = std::pow(1 - clamp(-dot(way, up)), 3.f);
                 const V flat = bend.ball() ? bend.in(p) : p;
@@ -486,7 +499,7 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
         if (star.x + star.y + star.z > .12f) return painter->mark(star.x + star.y + star.z > .5f ? '*' : '.', V {.8f, .8f, .75f}, black);
         if (d.dark > .6f && c.x > .9f) return painter->mark(':', V {.93f, .93f, .86f}, black);       // the moon
         return Cell {' ', painter->nearest(black), painter->nearest(black)};
-    }, *painter, stuffs, t);
+    }, [&](const Spot& s) { return s.hit.face == 2 && d.up > 0 && blocked(solid, s.at + V {0, .02f, 0}, d.sun, 90); }, *painter, stuffs, t);
     else for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) {
         const size_t i = (size_t) y * w + x;
         const V way = eye.way(x + .5f, y + .5f);
@@ -636,6 +649,7 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
             rows = std::max(long1, whole * .7f);
             stands *= bend.open(s.feet);
         }
+        if (bend.flat() && !s.b->thing) rows = std::max(rows, card.tall * eye.fy / z * .7f);          // somebody seen from above looks up, and is not a dot
         if (stands < .02f) { f.seen.push_back(seen); continue; }
         if (!s.b->thing) top = {0, top.y > .3f ? 1.f : -1.f, 0};                // a face is straight or on its head, never at a slant
         const bool leans = top.y > -.8f || stands < .98f;
@@ -711,7 +725,7 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
                 if (ch == ' ' && !in) continue;
                 if (pick.a != pick.b && ((in ? .5f : chance(q - g.cols / 2, g.rows - r, 17)) < pick.into) != (which == 1)) continue;        // a face is whole; legs give way cell by cell
                 if (back && (ch == '%' || ch == 0x25D5 || ch == 0x25CB || ch == 0x25AA || ch == 0xFECC || ch == 0xFF61)) ch = ' ';       // a head from behind
-                if (ch == '%') {
+                if (ch == '%' && (!card.solid || g.mouths == 1)) {
                     const int beat = (int) std::floor(live * (line && line->sung ? 5 : 9));
                     const float m = chance(beat, (int) o.second, 3);
                     const bool wob = s.b->name == "wob";
@@ -812,8 +826,11 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
                 from = to + (to < all.size() && all[to] == ' ');
             }
         }
-        const int first = captions == 2 ? 2 : h - 3 - (int) rows.size();
+        const auto up = [&](const Row& r) { return captions == 2 || (captions == 3 && high(*r.say, w, h)); };
+        std::stable_partition(rows.begin(), rows.end(), up);
+        const int above = (int) std::count_if(rows.begin(), rows.end(), up), low = h - 3 - (int) rows.size();
         for (size_t r = 0; r < rows.size(); ++r) {
+            const int first = (int) r < above ? 2 : low;
             const Being* b = who(rows[r].say->who);
             const auto voice = voices.find(rows[r].say->who);
             const V colour = voice != voices.end() ? voice->second : !b ? V {1, 1, 1} : sixteen && b->card->ega.x >= 0 ? b->card->ega : b->card->colour, black {};
@@ -853,10 +870,51 @@ Heard Place::answered(int looks) const {
     return {0, s.over, .6, s.words, "", s.who};
 }
 
+int Place::standing(float around, float up) const {
+    auto way = [](float a, float u) { return V {std::sin(a * kTurn) * std::cos(u * kTurn), std::sin(u * kTurn), std::cos(a * kTurn) * std::cos(u * kTurn)}; };
+    int best = -1;
+    float least = 1e9f;
+    for (size_t i = 0; i < views.size(); ++i) {
+        const float off = std::acos(clamp(dot(way(views[i].around, views[i].up), way(around, up)), -1, 1)) / kTurn;
+        if (off <= views[i].within && off < least - 1e-3f) { best = (int) i; least = off; }
+    }
+    return best;
+}
+int Place::lineAt(int view, int visit) const {
+    std::vector<int> same;
+    for (size_t i = 0; i < views.size(); ++i) if (views[i].around == views[view].around && views[i].up == views[view].up) same.push_back((int) i);
+    return same[(size_t) std::max(0, visit - 1) % same.size()];
+}
+int Place::viewsToFind() const {
+    int n = 0;
+    for (size_t i = 0; i < views.size(); ++i) n += lineAt((int) i, 1) == (int) i;
+    return n;
+}
+
 std::string Place::lines() const {
     std::string o;
     for (auto& s : says) { char n[64]; std::snprintf(n, sizeof n, "%.2f %.2f ", s.at, s.over); o += n + s.who + (s.sung ? " sing " : " say ") + s.words + "\n"; }
     return o;
+}
+
+bool Place::covers(const Say& s, const Seen& on, bool top, int w, int h) {
+    if (on.thing || on.out || on.face < 1) return false;
+    const int n = (int) glyphs(s.words).size(), wide = std::max(12, w - 14), rows = (n + wide - 1) / wide;
+    const float a = top ? 2.f : h - 3.f - rows, tall = std::max(.5f, on.face * .3f);
+    return on.y + tall > a && on.y - tall < a + rows && std::abs(on.x - w * .5f) < std::min(n, wide) * .5f + 1 + on.face * .5f;
+}
+
+bool Place::high(const Say& s, int w, int h) {
+    const auto key = std::make_tuple(s.at, s.who, w, h);
+    if (const auto known = ups.find(key); known != ups.end()) return known->second;
+    const int held = captions;
+    const double when = nowAt;
+    captions = 0;
+    bool foot = false, top = false;
+    for (double u : {.1, .5, .9}) for (auto& on : frame(s.at + s.over * u, w, h).seen) { foot |= covers(s, on, false, w, h); top |= covers(s, on, true, w, h); }
+    captions = held;
+    groundAt(when);
+    return ups[key] = foot && !top;
 }
 
 std::vector<Moan> Place::check(int w, int h) {
@@ -872,11 +930,13 @@ std::vector<Moan> Place::check(int w, int h) {
     for (auto& u : unseens) for (double d1 = .05; d1 < u.over; d1 += .1) when.push_back(u.at + d1);
     std::sort(when.begin(), when.end());
     const int held = captions;
+    std::map<int, std::string> on;              // whose face the words of a line lie on
     V was {};
     double before = -1;
     int behind = 0;
     for (double t : when) {
         const Frame f = frame(t, w, h);
+        if (held == 1 || held == 2) for (auto& s : says) if (t > s.at && t < s.at + s.over) for (auto& q : f.seen) if (covers(s, q, held == 2, w, h)) on.emplace(s.line, q.name);
         for (uint16_t o : f.owners) if (o < looks.size()) ++looks[o];
         for (auto& s : f.seen) {
             const Being* b = who(s.name);
@@ -918,11 +978,19 @@ std::vector<Moan> Place::check(int w, int h) {
     for (auto& u : unseens) if (u.first) { out.push_back({u.line, u.who + " is in view from " + secs(u.first) + " to " + secs(u.last)}); u.first = u.last = 0; }
     for (auto& s : says) {
         const std::string words = s.who + "'s \"" + s.words.substr(0, 24) + "\" at " + secs(s.at);
+        if (on.count(s.line)) out.push_back({s.line, words + ": the words lie on " + on[s.line] + "'s face (captions clear)"});
         if (away[s.line]) out.push_back({s.line, words + ": the face is not in the picture"});
         if (hidden[s.line]) out.push_back({s.line, words + ": something stands in front of the face"});
         if (unread[s.line]) out.push_back({s.line, words + ": the face is less than 7 cells wide"});
         if (glyphs(s.words).size() / s.over > 22) out.push_back({s.line, words + ": too fast to read"});
         for (auto& q : says) if (&q > &s && q.who == s.who && q.at < s.at + s.over && s.at < q.at + q.over) out.push_back({q.line, q.who + " says two things at once at " + secs(q.at)});
+    }
+    std::vector<const Card*> told1;
+    for (auto& b : beings) if (!b.card->solid && std::find(told1.begin(), told1.end(), b.card) == told1.end()) {
+        told1.push_back(b.card);
+        for (auto& g : b.card->sizes) {
+            if (g.mouths > 1) { out.push_back({b.line, "card " + b.card->name + " has " + std::to_string(g.mouths) + " mouths in its size of " + std::to_string(g.rows) + " rows: % is where the mouth goes, so draw the rest with another sign"}); break; }
+        }
     }
     for (auto& p : lost) out.push_back({who(p.first)->line, p.first + " stands on nothing at " + secs(p.second)});
     for (auto& p : wet) out.push_back({who(p.first)->line, p.first + " is under water at " + secs(p.second)});

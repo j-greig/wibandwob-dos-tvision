@@ -294,7 +294,7 @@ std::string TScoreView::sentence() const {
 std::string TScoreView::apiAction(const std::string& action, const std::map<std::string, std::string>&) {
     if (action == "start" || action == "play") start();
     else if (action == "stop") stop("stopped");
-    else if (!(action.empty() || action == "state" || action == "open")) return "err unknown action";
+    else if (!(action.empty() || action == "state" || action == "open")) return "err action is start, stop or state";
     drawView();
     return stateJson();
 }

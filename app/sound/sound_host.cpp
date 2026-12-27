@@ -201,6 +201,8 @@ static std::string withId(TWindow* w, const std::string& json) {
 }
 
 static std::string openSynth(const KV& kv) {
+    Voice voice;
+    if (kvHas(kv, "voice") && !parseVoice(kvGet(kv, "voice"), voice)) return "err voice is pcspk|fm";
     TWindow* w = createSynthWindow(boundsFrom(kv, 68, 18), kv);
     const std::string id = g_host.insert ? g_host.insert(w) : "";
     return "{\"ok\":true,\"id\":\"" + id + "\"}";

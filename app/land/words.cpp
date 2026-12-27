@@ -407,6 +407,14 @@ struct Words {
         if (say(1).empty()) { fail("needs the words, in \"quotes\""); return; }
         p.answers.push_back({0, val("over", std::max(1.4f, say(1).size() * .06f)), say(0), say(1), false, p.number()});
     }
+    void view() {
+        if (!being(say(0))) return;
+        if (say(1).empty()) { fail("needs the words, in \"quotes\""); return; }
+        if (p.spot) { fail("with spot the camera stays where it is: a view needs somebody who goes round"); return; }
+        const float within = val("within", 14);
+        if (within < 1 || within > 90) { fail("within= is 1 to 90 degrees"); return; }
+        p.views.push_back({{0, val("over", std::max(1.4f, say(1).size() * .06f)), say(0), say(1), false, p.number()}, val("around", 0), clamp(val("up", 0), -30, 88), within});
+    }
     void note() {
         const std::string n = say(0);
         if (n.empty()) { fail("needs a note, as C-3 or F#4"); return; }
@@ -469,7 +477,7 @@ struct Words {
     }
     void hour() { p.hour.add(at(), need(0, "the hour, 0 to 24 (more than 24 is the next day)"), over()); if (has("west")) p.air.west = val("west", 0); }
     void sky() {
-        p.air.clouds = val("clouds", p.air.clouds); p.air.stars = val("stars", p.air.stars); p.air.west = val("west", p.air.west);
+        p.air.clouds = val("clouds", p.air.clouds); p.air.stars = val("stars", p.air.stars); p.air.west = val("west", p.air.west); p.air.noon = clamp(val("noon", p.air.noon), 5, 89);
         p.air.squares = val("bands", p.air.squares) > 0;
         if (has("tint")) p.air.tint = colour(str("tint"));
     }
@@ -551,8 +559,8 @@ struct Words {
     void seed() { p.seed = (int) need(0, "N"); }
     void captions() {
         const std::string c = say(0);
-        if (c != "off" && c != "bottom" && c != "top") fail("captions off, bottom or top");
-        p.captions = c == "off" ? 0 : c == "top" ? 2 : 1;
+        if (c != "off" && c != "bottom" && c != "top" && c != "clear") fail("captions off, bottom, top or clear (each line where no face is)");
+        p.captions = c == "off" ? 0 : c == "top" ? 2 : c == "clear" ? 3 : 1;
     }
     void stuffLine() { std::string s; for (auto& w : plain) s += w + " "; const std::string e = p.stuffs.add(s); if (!e.empty()) fail(e); }
 };
@@ -567,10 +575,10 @@ const std::vector<Verb>& table() {
         {"length", "SECONDS", "", "how long the film is; the last thing that happens, and 2 s, when left out", [](Words& w) { w.length(); }},
         {"size", "WIDE HIGH DEEP", "", "how many blocks the world may take: 128 56 128 when left out", [](Words& w) { w.size(); }},
         {"seed", "N", "", "another number is another world", [](Words& w) { w.seed(); }},
-        {"stuff", "NAME LETTER #TOP #SIDE MARKS SIDEMARKS lip|glow|leaf|flat grain=N east=#COLOUR", "", "a new material, or an old one changed. Marks are typed on the face, _ is a blank one. grain= how much one block differs from the next: 1, or 0 for a calm wall. flat: the same colour in any light, so one side of it looks like a drawing. east=: another colour for the faces that look east and west", [](Words& w) { w.stuffLine(); }},
+        {"stuff", "NAME LETTER #TOP #SIDE MARKS SIDEMARKS lip|glow|leaf|flat grain=N east=#COLOUR eastmarks=MARKS", "", "a new material, or an old one changed. Marks are typed on the face, _ is a blank one. grain= how much one block differs from the next: 1, or 0 for a calm wall. flat: the same colour in any light, so one side of it looks like a drawing. east=: another colour for the faces that look east and west, eastmarks= other marks. With drawn lines, flat is typed all over with its marks, so a block can be made of words", [](Words& w) { w.stuffLine(); }},
 
         {"hour", "H", "at over west", "the hour of the day. Sunrise 6, sunset 20; two of these make the sun move", [](Words& w) { w.hour(); }},
-        {"sky", "", "clouds stars west tint bands", "west= the bearing where the sun sets: 0 north, 90 east. clouds= 0 to .5", [](Words& w) { w.sky(); }},
+        {"sky", "", "clouds stars west noon tint bands", "west= the bearing where the sun sets: 0 north, 90 east. noon= how high it stands at 13 h: 58, or 89 for shadows straight below. clouds= 0 to .5", [](Words& w) { w.sky(); }},
         {"sea", "Y", "at over colour", "water up to this height; two of these make it rise or fall. No line, no sea: the world hangs in the sky", [](Words& w) { w.sea(); }},
         {"fog", "FAR", "at over", "nothing can be seen beyond this many blocks", [](Words& w) { w.fog(); }},
         {"weather", "snow|rain|petals|sparks", "at until many", "over the whole view", [](Words& w) { w.weather(); }},
@@ -620,8 +628,9 @@ const std::vector<Verb>& table() {
         {"shy", "NAME", "at over", "in a window, the story goes on only while nobody sees them. Look at them and everything they do waits; the wind and the sea do not. In a film it means nothing", [](Words& w) { w.shy(); }},
         {"meet", "NAME", "at", "in a window, the story waits at this second until somebody sees them", [](Words& w) { w.meet(); }},
         {"answer", "NAME \"words\"", "over", "what is said when somebody looks at one who is shy: the first line the first time, the next the next time", [](Words& w) { w.answer(); }},
+        {"view", "NAME \"words\"", "around up within over", "a place to stand, for whoever goes round by hand: within= this many degrees of it they are drawn to it and this is said, the next line the next time. around= as in camera, up=88 is straight above. In a film it means nothing", [](Words& w) { w.view(); }},
         {"spot", "", "", "whoever turns the camera by hand stands still and turns their head, and does not go round things", [](Words& w) { w.spot(); }},
-        {"captions", "off|bottom|top", "", "where the words go", [](Words& w) { w.captions(); }},
+        {"captions", "off|bottom|top|clear", "", "where the words go; clear: each line at the foot, or at the top when a face would be under it", [](Words& w) { w.captions(); }},
 
         {"camera", "X Y Z", "look follow from away up around turn lens drift cut take at", "a shot. look=X,Y,Z or a name. follow=wib away=9 up=3 around=40 turn=2 keeps near them (around: 0 is south, 90 west; turn: degrees a second). from=wib look=0,20,50 looks out of their eyes. Shots flow into each other unless cut=1. take=1: somebody who holds the camera by hand is led here", [](Words& w) { w.camera(); }},
     };

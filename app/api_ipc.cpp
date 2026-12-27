@@ -704,8 +704,9 @@ std::string run_command_line(TWwdosApp& app, const std::string& line, std::strin
     }
     if (cmd != "batch") {
         const std::string unread = ww::moanAbout(cmd == "exec_command" ? kv["name"] : cmd, kv, resp);
-        if (!unread.empty() && (resp.compare(0, 10, "{\"ok\":true") == 0 || resp.compare(0, 15, "{\"success\":true") == 0) && resp.back() == '}')      // so they hear of it now
+        if (!unread.empty() && resp.compare(0, 2, "{\"") == 0 && resp.back() == '}')      // so they hear of it now
             resp.insert(resp.size() - 1, ",\"not_read\":\"" + unread + "\"");
+        else if (!unread.empty() && resp == "ok") resp += " (not read: " + unread + ")";
     }
     outer.swap(Params::read());
     resp += "\n";

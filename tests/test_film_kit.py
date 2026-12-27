@@ -170,10 +170,11 @@ def test_move_ends_a_glide():
         R.check((w["x"], w["y"]) == (5, -20), f"a window that is moved in the middle of a glide stays there {w['x'], w['y']}")
 
 
-def clip(name, pictures):
-    ff = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "320x180", "-r", "25", "-i", "-", "-pix_fmt", "yuv420p", f"{TMP}/{name}.mp4"], stdin=subprocess.PIPE)
+def clip(name, pictures, check=film_check.flashes):
+    h, w = pictures[0].shape[:2]
+    ff = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", "25", "-i", "-", "-pix_fmt", "yuv420p", f"{TMP}/{name}.mp4"], stdin=subprocess.PIPE)
     ff.communicate(b"".join(p.astype(np.uint8).tobytes() for p in pictures))
-    return film_check.flashes(f"{TMP}/{name}.mp4")
+    return check(f"{TMP}/{name}.mp4")
 
 
 def test_flashes():
@@ -186,6 +187,20 @@ def test_flashes():
     R.check(not clip("small", [lit(f // 3 % 2, part=.12) for f in range(75)]), "a small corner is not")
     R.check(any(k == "red" for _, k, _, _ in clip("red", [lit(f // 3 % 2, (255, 0, 0)) for f in range(75)])), "red is found")
     R.check(not clip("fade", [lit(f / 75) for f in range(75)]), "a slow fade is not")
+
+
+def test_wide_letters():
+    """The face in the menu bar and Japanese: a letter in two cells is on the grid."""
+    with SteppedDesk("wide", cols=80, rows=50) as d:
+        d.do("open_text_editor", x=4, y=4, w=60, h=12, text="\u3064 \u65e5\u672c \u0f3c \u3064 \u25d5\u203f\u25d5 \u0f3d\u3064")
+        for _ in range(4):
+            d.step()
+        picture = Painter().rgb(*d.step(), cell=16)
+        off = clip("wide", [picture] * 30, film_check.off_grid)
+        R.check(off == [], f"wide letters pass {off}")
+        picture = picture.copy()
+        picture[640:672, 200:712] = picture[165:197, 85:597].copy()
+        R.check(any(15 < x < 45 for b in clip("laid", [picture] * 30, film_check.off_grid) for x, y in b[3]), "a line laid over it is found, and where it is")
 
 
 def test_between():

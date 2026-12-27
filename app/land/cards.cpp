@@ -1,5 +1,6 @@
 #include "cards.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <sstream>
 
@@ -27,6 +28,7 @@ void finish(Card& card) {
         for (auto& q : d.poses) for (auto& r : q) r.resize(d.cols, ' ');
         const auto& g = d.poses[0];
         d.head = card.solid ? d.rows : 0;
+        for (auto& r : g) d.mouths += std::count(r.begin(), r.end(), (uint32_t) '%');
         for (int y = 0; y < d.rows && !card.solid; ++y) for (uint32_t c : g[y]) if (c == 0x252C || c == 0x2534) { d.head = y + 1; break; }     // ┬ ┴
         if (!card.solid && d.rows == 2) d.head = 1;
         d.inside.assign((size_t) d.rows * d.cols, 0);

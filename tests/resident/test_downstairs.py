@@ -52,6 +52,19 @@ def main():
         R.check(len(were) > 20, f"Wib gets about ({len(were)} places)")
         R.check(inside == 0, "and is never inside a building")
 
+        print("\n[pen] the same street drawn with characters, and nobody on it")
+        d.do("downstairs", walk=0, pen=1, people=0)
+        d.do("downstairs_put", x=80, y=14, face=180)        # in the open; the eyes window below shows Wob whatever happens here
+        run(0.2)
+        ch, ink, paper = d.step()
+        bare = ch[1:7]                                      # above both buildings
+        R.check(any(chr(c) == "╱" for c in ch[1:48].ravel()), "the shade is strokes")
+        R.check(not any(chr(c) in "█▓▒░▀▄" for c in bare.ravel()), "and nothing is a filled block")
+        R.check(not any(chr(c) == "◕" for c in ch[1:29].ravel()), "nobody is down there")
+        d.do("downstairs", pen=0, people=1)
+        run(0.2)
+        R.check(any(chr(c) == "◕" for c in d.step()[0][1:29].ravel()), "and both come back")
+
         print("\n[eyes] what Wib sees is what is there")
         d.do("downstairs", walk=0)
         d.do("downstairs_put", x=80, y=14, face=180)
