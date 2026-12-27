@@ -140,6 +140,12 @@ std::string TTR808View::transportBody(const char* change) const {
     return o.str();
 }
 
+// On the stream a hit lands on the sample it is due (plus the lead), never late by a timer's wake-up. Without a stream: afplay.
+static void drum(int v, double vol, double atMs) {
+    if (sound::streamRunning()) sound::mixer().scheduleSample(sound::drumSample(voiceDef(v).id), vol * 0.6, sound::sampleForClock(atMs));
+    else playVoice(voiceDef(v).id, vol);
+}
+
 void TTR808View::fire(const StepEvent& ev) {
     const Pattern& p = eng_.pattern();
     std::ostringstream voices, levels;
@@ -152,10 +158,7 @@ void TTR808View::fire(const StepEvent& ev) {
         double vol = 0.9 * (ev.accent ? 1.0 + eng_.accentLevel() / 240.0 : 1.0)
                    * (lvl / 80.0) * (eng_.master() / 100.0);
         if (vol > 0.0 && audioEnabled()) {
-            // On the stream: the hit lands on the sample its step is due (plus the lead), never late
-            // by a timer's wake-up. Without a stream: afplay, as before.
-            if (sound::streamRunning()) sound::mixer().scheduleSample(sound::drumSample(voiceDef(v).id), vol * 0.6, sound::sampleForClock(ev.atMs));
-            else playVoice(voiceDef(v).id, vol);
+            drum(v, vol, ev.atMs);
         }
         if (vol > 0.0) {
             // The ears hear the hit as the engine played it, sound on or off.
@@ -585,6 +588,27 @@ static int toInt(const std::string& s, int dflt) {
     char* end = nullptr;
     long v = std::strtol(s.c_str(), &end, 10);
     return (end && end != s.c_str()) ? (int)v : dflt;
+}
+
+std::string tr808Hit(const std::map<std::string, std::string>& kv) {
+    const int v = voiceIndex(get(kv, "instrument"));
+    if (v < 0 || v >= kVoices) {
+        std::string all;
+        for (int i = 0; i < kVoices; ++i) all += std::string(i ? " " : "") + voiceDef(i).id;
+        return "err instrument is one of " + all;
+    }
+    const int level = std::max(0, std::min(100, toInt(get(kv, "level"), 80)));
+    const double vol = 0.9 * level / 80.0, at = sound::clockMs();
+    if (vol > 0 && audioEnabled()) drum(v, vol, at);
+    sound::Heard h;
+    h.startMs = at + sound::leadMs();
+    h.endMs = h.startMs + sound::drumRingMs(voiceDef(v).id);
+    h.source = "tr808";
+    h.voice = voiceDef(v).id;
+    h.level = vol;
+    h.who = sound::currentActor();
+    if (vol > 0) sound::ears().hear(h);
+    return "{\"ok\":true,\"instrument\":\"" + std::string(voiceDef(v).id) + "\",\"level\":" + std::to_string(level) + "}";
 }
 
 std::string TTR808View::apiAction(const std::string& action,

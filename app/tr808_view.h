@@ -21,6 +21,9 @@
 using Tr808EventSink = void (*)(TWindow* window, const char* type, const std::string& body);
 void tr808SetEventSink(Tr808EventSink sink);
 
+// One drum, now, with no window: instrument= level=0..100 (80). What the machine plays at that level.
+std::string tr808Hit(const std::map<std::string, std::string>& kv);
+
 class TTR808View : public TView, public ww::Describable {
 public:
     std::string describeState() const override;

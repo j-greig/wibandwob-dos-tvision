@@ -165,7 +165,13 @@ void travel() {
         for (int i = 0; i < 4; ++i) y.at[i] = a[i] + (b[i] - a[i]) * e;
         y.at[1] -= y.arc * 4 * t * (1 - t);
         const int x = (int)std::lround(y.at[0]), top = (int)std::lround(y.at[1]);
-        const int wide = std::max(1, (int)std::lround(y.at[2])), high = std::max(1, (int)std::lround(y.at[3]));
+        // The far edge is a place of its own: one that is the same at both ends stands still on the way.
+        auto size = [&](int i, int from) {
+            if (a[i + 2] == b[i + 2]) return (int)b[i + 2];
+            const double far = a[i] + a[i + 2] == b[i] + b[i + 2] && (i == 0 || !y.arc) ? b[i] + b[i + 2] : y.at[i] + y.at[i + 2];
+            return std::max(1, (int)std::lround(far) - from);
+        };
+        const int wide = size(0, x), high = size(1, top);
         arrange::put(w, TRect(x, top, x + wide, top + high));
         if (t >= 1) there.push_back(w);
     }
@@ -175,6 +181,7 @@ void travel() {
         arrive(w, y);
     }
     if (g_ways.empty() && !carried()) deskundo::arrived();
+    sprites::layout();                                       // what stands on a window is never a frame behind it
 }
 
 // ---------------------------------------------------------------- pointers

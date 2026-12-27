@@ -304,6 +304,7 @@ std::string api_tr808_action(TWwdosApp& app, const std::map<std::string, std::st
 {
     auto get = [&](const char* k) { auto it = kv.find(k); return it == kv.end() ? std::string() : it->second; };
     const std::string action = get("action"), id = get("id");
+    if (action == "hit") return tr808Hit(kv);             // one drum, with no machine to be seen
     TTR808Window* w = find_tr808(app, id);
     if (!w) {
         if (!id.empty() && id != "auto") return "err tr808 window not found";

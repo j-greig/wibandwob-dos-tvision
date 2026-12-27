@@ -59,7 +59,7 @@ CELL = {cell}                       # pixels a cell is wide; it is twice as high
 SECONDS = 8
 SEED = 7
 BARS = False                    # the menu bar and the status line
-SMOOTH = True                   # gliding windows move by pixels
+SMOOTH = False                  # True: gliding windows move by pixels, off the grid of cells
 DESK_SOUND = 1                  # how loud the desk's own sound is (synth, voices, drum machine); 0 leaves it out
 VOICE = "voice"                 # the folder of the lines' recordings: 01.wav is the first line's, or give a line clip="name.wav"
 
@@ -72,9 +72,9 @@ LINES = [                       # from, to, who, words, where the tail points
 def script(d, f):
     """Before frame f. d.do(command, ...) is any command of the desk (docs/)."""
     if f == 0:
-        d.garden = d.do("open_garden", x=4, y=24)["id"]
+        d.my.garden = d.do("open_garden", x=4, y=24)["id"]
     if f == 4 * FPS:
-        d.do("glide", line=f"move_window id={{d.garden}} x=36 y=8", ms=1500)
+        d.do("glide", line=f"move_window id={{d.my.garden}} x=36 y=8", ms=1500)
 
 
 def sound(m):
@@ -128,9 +128,10 @@ class Film:
         w, h = self.size[0] * self.cell, self.size[1] * self.cell * 2
         if d.deep:                                 # a window shows more than the sixteen colours
             return Image.frombytes("RGB", (w, h), bytes(paint.deep(got[0], *d.deep, cell=self.cell)))
+        yuv = paint.layers(d.layers(), cell=self.cell) if self.smooth else bytes(paint.yuv(*got, cell=self.cell))      # what film makes of it
         raw = subprocess.run(["ffmpeg", "-v", "error", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", f"{w}x{h}", "-colorspace", "bt709", "-color_range", "tv", "-i", "-",
                               "-vf", "scale=in_color_matrix=bt709:in_range=tv:out_range=pc", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
-                             input=paint.layers(d.layers(), cell=self.cell), capture_output=True, check=True).stdout
+                             input=yuv, capture_output=True, check=True).stdout
         return Image.frombytes("RGB", (w, h), raw)
 
 

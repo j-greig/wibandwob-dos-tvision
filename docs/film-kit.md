@@ -11,6 +11,8 @@ A fresh machine: `tools/cloud_setup.sh`, or `python3 -m pip install -r tools/req
 - Everything a film makes is in its own folder, so two films do not touch each other.
 - `film.py` says `SIZE`, `CELL`, `SECONDS`, `SEED`, `BARS`, `SMOOTH` and `LINES`, and has `script(d, f)`, which is called before every
   frame and gives the desk commands, and `sound(m)`. `DESK = {"texture": "░", "ground": (1, 0)}` sets anything else of `SteppedDesk`.
+- What a script keeps from one frame to the next goes in `d.my` (`d.my.cat = id`). A name that the desk uses itself (`d.n`, `d.ms`, `d.do`) is refused.
+- `SMOOTH = False`, also when a film does not say: windows move by whole cells, on the grid. A sprite with `win=` goes with its window exactly, either way. `still` shows what `film` films.
 - The film is cut in parts and all parts are filmed at once, each on its own desk. So a script may depend on the frame number and on
   what it did before on `d`, and not on chance or on the time of day.
 - `film --from 4 --to 9` makes only that piece.

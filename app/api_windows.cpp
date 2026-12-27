@@ -309,12 +309,18 @@ namespace {
 class TSetFrame : public TFrame {
 public:
     explicit TSetFrame(const TRect& r) : TFrame(r) {}
-    enum Lines { Auto, Single, Double } lines = Auto;
+    enum Lines { Auto, Single, Double, None } lines = Auto;
     int ink = -1, titleInk = -1, paper = -1;
     bool icons = true;
 
     void draw() override {
         auto* w = (TWindow*) owner;
+        if (lines == None) {                              // its paper alone: the window goes to its edge
+            TDrawBuffer b;
+            b.moveChar(0, ' ', getColor(state & sfActive ? 3 : 1), size.x);
+            writeLine(0, 0, size.x, size.y, b);
+            return;
+        }
         const ushort was = state;
         const uchar flags = w->flags;
         if (lines == Double) state |= sfActive;
@@ -370,6 +376,13 @@ static TSetFrame* setFrame(TWindow* w)      // its frame as one that can be told
     return f;
 }
 
+bool api_frame_paper(TWindow* w, int paper)
+{
+    auto* f = paper >= 0 ? setFrame(w) : dynamic_cast<TSetFrame*>(w->frame);
+    if (f) f->paper = paper;
+    return f || paper < 0;
+}
+
 std::string api_window_frame(TWwdosApp& app, const Params& p)
 {
     TWindow* w = app.findWindowById(p.str("id"));
@@ -377,12 +390,12 @@ std::string api_window_frame(TWwdosApp& app, const Params& p)
     auto* f = dynamic_cast<TSetFrame*>(w->frame);
     int ink = f ? f->ink : -1, titleInk = f ? f->titleInk : -1;
     const std::string lines = p.str("lines");
-    if (!lines.empty() && lines != "double" && lines != "single" && lines != "auto") return "err lines is double, single or auto";
+    if (!lines.empty() && lines != "double" && lines != "single" && lines != "none" && lines != "auto") return "err lines is double, single, none or auto";
     if (!readInk(p, "ink", ink) || !readInk(p, "title_ink", titleInk)) return "err ink and title_ink are 0 to 15, or auto";
     if (!f && !(f = setFrame(w))) return "err this window draws a frame of its own";
     f->ink = ink;
     f->titleInk = titleInk;
-    if (!lines.empty()) f->lines = lines == "double" ? TSetFrame::Double : lines == "single" ? TSetFrame::Single : TSetFrame::Auto;
+    if (!lines.empty()) f->lines = lines == "double" ? TSetFrame::Double : lines == "single" ? TSetFrame::Single : lines == "none" ? TSetFrame::None : TSetFrame::Auto;
     if (p.has("icons")) f->icons = p.on("icons");
     ww::redrawDeep(w);
     return "ok";
@@ -430,9 +443,7 @@ std::string api_window_colour(TWwdosApp& app, const std::string& id,
     if (!rich) w->palette = c.bg == 3 ? wpCyanWindow : c.bg == 7 ? wpGrayWindow : wpBlueWindow;
     // The palettes know eight papers for a coloured window, and three for one with a picture of its own: the frame is told the rest.
     const bool told = c.bg > 7 || (!rich && c.bg >= 0 && c.bg != 1 && c.bg != 3 && c.bg != 7);
-    auto* f = told ? setFrame(w) : dynamic_cast<TSetFrame*>(w->frame);
-    if (told && !f && !rich) return "err this window draws a frame of its own, and takes blue|cyan|grey only";
-    if (f) f->paper = told ? c.bg : -1;
+    if (!api_frame_paper(w, told ? c.bg : -1) && !rich) return "err this window draws a frame of its own, and takes blue|cyan|grey only";
     ww::setWindowColour(w, c);
     ww::redrawDeep(w);
     return "ok";

@@ -98,6 +98,12 @@ def test_sprites(desk):
     time.sleep(0.3)
     got = [i for i, r in enumerate(rows(desk)) if "aabb" in r], [i for i, r in enumerate(rows(desk)) if "ccdd" in r]
     R.check([st["w"], st["h"]] == [4, 6] and [len(g) for g in got] == [3, 3], f"stretched to 4 by 6: {got}")
+    desk.ipc("sprite_clear")
+    desk.ipc("sprite", name="corner", text="▛▘", x=50, y=2, tall=2, wide=4)     # a corner twice as large is a corner, not its mark four times
+    time.sleep(0.3)
+    got = [r[50:54] for r in rows(desk)[3:5]]
+    R.check(got[0][:3] == "███" and got[1][0] == "█" and not set(got[1][1:]) & set("▛▘█▀▌"), f"blocks keep their shape: {got}")
+    desk.ipc("sprite_clear")
     st = desk.j("sprite", name="legs", text="UP", font="letters", tall=0, wide=0)["sprites"][0]
     R.check(st["h"] > 1 and st["w"] > 4, f"font= writes big letters: {st}")
     desk.ipc("sprite_clear")

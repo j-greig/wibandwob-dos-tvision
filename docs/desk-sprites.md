@@ -38,7 +38,7 @@ sprite_clear [name=<n>]
 sprite_state
 ```
 
-- `tall=40 wide=60` stretches the rows to that many cells by repeating them, `0` is its own size. `font=letters` writes `text` in big letters first: `text=UP font=letters tall=40`
+- `tall=40 wide=60` stretches the rows to that many cells by repeating them, `0` is its own size. Blocks and half blocks (big letters) keep their shape; a line drawing does not, since each mark is repeated. `font=letters` writes `text` in big letters first: `text=UP font=letters tall=40`
 - `fg`: 0-15; `auto` is black or white, whichever can be read; `fg=0,14` is 14 where 0 cannot be read on what is under the cell
 - `text`: rows separated by newlines. Several frames: first line `FPS=<n>`, frames separated by a line `----`
   (the primer file form). Frames cycle while the sprite moves, or always with `loop=1`.

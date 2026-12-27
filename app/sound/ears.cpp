@@ -230,7 +230,7 @@ std::string Ears::newest(double now, const std::string& source, const std::strin
     std::ostringstream o;
     o << "{\"source\":\"" << h->source << "\",\"who\":\"" << esc(h->who) << "\",\"window\":\"" << esc(h->window) << "\",\"word\":\"" << esc(h->word)
       << "\",\"note\":\"" << (h->midi >= 0 ? noteName(h->midi) : "") << "\",\"midi\":" << h->midi << ",\"voice\":\"" << esc(h->voice) << "\",\"ago_ms\":" << (long)(now - h->startMs)
-      << ",\"left_ms\":" << (long)std::max(0.0, h->endMs - now) << ",\"at_ms\":" << num(h->startMs, 3) << "}";
+      << ",\"ms\":" << (long)(h->endMs - h->startMs) << ",\"left_ms\":" << (long)std::max(0.0, h->endMs - now) << ",\"at_ms\":" << num(h->startMs, 3) << "}";
     return o.str();
 }
 

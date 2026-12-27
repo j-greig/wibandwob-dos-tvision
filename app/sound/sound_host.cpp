@@ -1,5 +1,6 @@
 #include "../desk_clock.h"
 #include "sound_host.h"
+#include "../desk_arrange.h"
 
 #define Uses_TEventQueue
 #define Uses_TProgram
@@ -605,15 +606,20 @@ std::string command(const std::string& name, const KV& kv) {
         // of= (not source=, which names the caller's standing)
         const std::string src = kvGet(kv, "of", "all");
         if (src != "all" && src != "synth" && src != "tr808" && src != "voice" && src != "rain") return "err of is all|synth|tr808|voice|rain";
-        if (truthy(kvGet(kv, "last"))) return ears().newest(clockMs(), src == "all" ? "" : src, kvGet(kv, "window"), kvGet(kv, "who"), kvGet(kv, "but"));
+        std::string win = kvGet(kv, "window");      // by its title too
+        if (!win.empty() && g_host.find && !g_host.find(win)) {
+            if (TWindow* t = arrange::called(win)) win = g_host.idOf(t);
+            else if (win[0] != 'w' || win.size() < 2 || win.find_first_not_of("0123456789", 1) != std::string::npos) return "err no window " + win;       // one that has closed is still remembered by its id
+        }
+        if (truthy(kvGet(kv, "last"))) return ears().newest(clockMs(), src == "all" ? "" : src, win, kvGet(kv, "who"), kvGet(kv, "but"));
         const double secs = kvHas(kv, "seconds") ? std::atof(kvGet(kv, "seconds").c_str()) : 4.0;
         std::string rep = ears().report(clockMs(), secs, src == "all" ? "" : src, toInt(kvGet(kv, "row_ms"), 125),
-                                        kvGet(kv, "window"), kvGet(kv, "but"));
+                                        win, kvGet(kv, "but"));
         // A tracker's window: the rows as the tracker prints them, on its own row grid.
-        if (kvHas(kv, "window") && g_host.find)
-            if (auto* tw = dynamic_cast<TTrackerWindow*>(g_host.find(kvGet(kv, "window")))) {
+        if (!win.empty() && g_host.find)
+            if (auto* tw = dynamic_cast<TTrackerWindow*>(g_host.find(win))) {
                 (void)tw;
-                auto cr = ears().cellRows(clockMs(), std::max(0.05, std::min(120.0, secs)) * 1000.0, kvGet(kv, "window"));
+                auto cr = ears().cellRows(clockMs(), std::max(0.05, std::min(120.0, secs)) * 1000.0, win);
                 std::string arr = "[";
                 for (size_t i = 0; i < cr.size(); ++i) arr += (i ? ",\"" : "\"") + jsonEscape(cr[i]) + "\"";
                 arr += "]";
@@ -633,10 +639,7 @@ std::string command(const std::string& name, const KV& kv) {
         if (!w) {
             const std::string id = kvGet(kv, "id");
             if (!id.empty() && id != "auto") return "err synth window not found";
-            // An app is heard without a window over what it shows.
-            if (action != "open" && resident::currentWho().source == resident::Source::App) return alone();
-            if (action != "open" && action != "note" && action != "notes" && action != "play" && action != "sing")
-                return "err no synth window (action=open opens one)";
+            if (action != "open" && !truthy(kvGet(kv, "window"))) return alone();       // a sound brings no furniture
             openSynth({});
             w = frontMost<TSynthWindow>();
             if (!w) return "err synth spawn failed";

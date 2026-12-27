@@ -22,6 +22,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 from concurrent.futures import ProcessPoolExecutor
 from multiprocessing import get_context
 from pathlib import Path
@@ -37,6 +38,7 @@ BINARY = os.environ.get("WWDOS_BIN", str(HERE.parent / "build" / "app" / "wwdos"
 class SteppedDesk:
     def __init__(self, name="film", binary=BINARY, cols=160, rows=50, fps=25, seed=1, wall="2026-12-26T12:00", theme=("dark", "ega"),
                  texture=" ", ground=(1, 0), env=None, apps=None):
+        self.my = SimpleNamespace()                  # for whatever a film wants to keep from one frame to the next: d.my.n = 3
         self.ms = 1000 / fps
         self.n = 0
         self.deep = None
@@ -53,6 +55,12 @@ class SteppedDesk:
         self.do("set_theme_variant", variant=theme[1])
         self.do("desktop_texture", char=texture)
         self.do("desktop_color", fg=ground[0], bg=ground[1])
+        self.__dict__["_own"] = {*self.__dict__, *dir(type(self))}
+
+    def __setattr__(self, name, value):
+        if name in self.__dict__.get("_own", ()):
+            raise AttributeError(f"d.{name} is the desk's own ({name} = {str(self.__dict__.get(name, 'one of its commands'))[:40]}). Keep yours in d.my.{name}")
+        super().__setattr__(name, value)
 
     def _path(self):
         """The machine's own programs, and node for the voices when it is somewhere else (beside things a film must not find)."""
@@ -76,13 +84,13 @@ class SteppedDesk:
 
     def step(self, look=True):
         """One frame on. Its cells (ch, ink, paper), or nothing when look is false."""
-        self.n += 1
+        self.__dict__["n"] += 1
         ms = round(self.n * self.ms) - round((self.n - 1) * self.ms)
         if not look:
             self.do("desk_step", ms=ms)
             return None
         self.do("desk_step", ms=ms, file=f"{self.dir}/f")
-        self.deep = read_deep(f"{self.dir}/f")      # ink, paper and colours of 256, when a window shows more than the sixteen
+        self.__dict__["deep"] = read_deep(f"{self.dir}/f")      # ink, paper and colours of 256, when a window shows more than the sixteen
         return read_cells(f"{self.dir}/f")
 
     def sound(self, path, seconds=0):
