@@ -10,6 +10,7 @@ import json
 import os
 import shlex
 import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -124,6 +125,16 @@ class Desk:
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         if r.returncode == 0:   # there was one: give its app the time to let go of the socket
             time.sleep(0.2)
+            wait(lambda: not self.answered(), 6, 0.05)
+
+    def answered(self):
+        """Somebody still listens on the socket: a desk that is closing may take longer than its terminal."""
+        with socket.socket(socket.AF_UNIX) as s:
+            try:
+                s.connect(self.sock)
+            except OSError:
+                return False
+        return True
 
     def alive(self):
         r = subprocess.run(["tmux", "-L", self.name, "has-session", "-t", self.name],

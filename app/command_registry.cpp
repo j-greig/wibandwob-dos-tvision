@@ -106,11 +106,10 @@ std::string patternMode(Call& c) {
 }
 
 // open_<type> for every window that needs only its bounds (window_type_registry.cpp), named in the table or not.
-// A type with arguments of its own gets them; the rest open at their own size.
 std::string openTypeNamed(TWwdosApp& app, const std::string& type, const std::map<std::string, std::string>& kv) {
     const WindowTypeSpec* spec = find_window_type_by_name(type);
     if (!spec || !spec->spawnable()) return "err unknown command";
-    const char* err = spec->open(app, spec->spawn ? kv : std::map<std::string, std::string>{});
+    const char* err = spec->open(app, kv);
     return err ? err : "ok";
 }
 std::string openType(Call& c) { return openTypeNamed(c.app, c.name.substr(5), c.kv); }
@@ -608,6 +607,7 @@ std::string exec_registry_command(TWwdosApp& app, const std::string& name, const
     if (r == "err unknown command") return resident::unknownCommand(name);
     if (r == "ok") {
         std::string id = api_take_last_registered_window_id(app);
+        if (!id.empty() && kv.count("title") && !Params::wasRead("title")) api_window_title(app, id, Params(kv).str("title"));     // a type that takes no title of its own
         if (!id.empty()) return "{\"ok\":true,\"id\":\"" + id + "\"}";
     }
     return r;

@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <set>
 #include <string>
 
 #define Uses_TRect
@@ -15,17 +16,24 @@ struct Params {
 
     explicit Params(const std::map<std::string, std::string>& kv) : kv(kv) {}
 
-    bool has(const char* key) const { return kv.count(key) != 0; }
+    // The names somebody asked for while this command runs: a word that was given and is not here had no effect (moan.cpp).
+    static std::set<std::string>& read() { static std::set<std::string> names; return names; }
+    static bool wasRead(const std::string& key) { return read().count(key) != 0; }
+
+    bool has(const char* key) const { read().insert(key); return kv.count(key) != 0; }
     std::string str(const char* key, const char* otherwise = "") const {
+        read().insert(key);
         auto it = kv.find(key);
         return it == kv.end() ? std::string(otherwise) : it->second;
     }
     // Anything that is not a number reads as 0, as atoi has it.
     int num(const char* key, int otherwise = 0) const {
+        read().insert(key);
         auto it = kv.find(key);
         return it == kv.end() ? otherwise : std::atoi(it->second.c_str());
     }
     bool on(const char* key, bool otherwise = false) const {   // "1" or "true"
+        read().insert(key);
         auto it = kv.find(key);
         return it == kv.end() ? otherwise : it->second == "1" || it->second == "true";
     }
@@ -50,6 +58,7 @@ struct Params {
         for (const char* p = needs;; ++p) {
             if (*p && !std::strchr("/ ,!", *p)) { word += *p; words += *p; continue; }
             if (!word.empty() && word != "or" && word != "param") {
+                read().insert(word);
                 auto it = kv.find(word);
                 if (it == kv.end() || (*p == '!' && it->second.empty())) lacks = true;
             }

@@ -11,7 +11,7 @@ grow path -14 -14 -4 -5 wide=2 bend=2
 grow steps -4 -5 3 9 wide=2 bend=-4
 grow wood 2 -2 23 many=14 piece=tree,pine,blossom clear=12
 put house -12 -4 turn=1
-put lamp -7 -8
+put lamp -5 -10
 put lamp 0 -2
 put lamp 7 5
 birds 4 34 4 many=5

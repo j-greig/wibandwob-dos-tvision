@@ -239,8 +239,16 @@ bool WindowTypeSpec::is(TWindow* w) const {
 
 const char* WindowTypeSpec::open(TWwdosApp& app, const std::map<std::string, std::string>& kv) const {
     if (spawn) return spawn(app, kv);
+    const Params p(kv);
     TRect r;
-    api_open_window_type(app, *this, opt_bounds(kv, r));
+    const TRect* box = p.bounds(r);
+    if (!box && width > 0 && (p.sized() || p.has("x") || p.has("y"))) {      // only some of the four: the rest are its own size, in the middle
+        const TPoint desk = TProgram::deskTop->size;
+        const int wide = p.wide(width), high = p.high(height), x = p.num("x", std::max(0, (desk.x - wide) / 2)), y = p.num("y", std::max(0, (desk.y - high) / 2));
+        r = TRect(x, y, x + wide, y + high);
+        box = &r;
+    }
+    api_open_window_type(app, *this, box);
     return nullptr;
 }
 

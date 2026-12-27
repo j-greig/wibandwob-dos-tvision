@@ -19,7 +19,7 @@ namespace {
 using KV = std::map<std::string, std::string>;
 using land::V;
 
-const char* const kSame = " id actor source name x y w h width height ";     // what any of these may be given besides its own
+const char* const kSame = " id type actor source name x y w h width height ";     // what any of these may be given besides its own
 
 float number(const KV& kv, const char* k, float d) { auto i = kv.find(k); return i == kv.end() || i->second.empty() ? d : (float)std::atof(i->second.c_str()); }
 std::string to1(double v) { char b[32]; std::snprintf(b, sizeof b, "%.1f", v); return b; }

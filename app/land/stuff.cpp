@@ -39,7 +39,7 @@ std::string Stuffs::add(const std::string& line) {
     auto read = [](const std::string& m) { auto g = glyphs(m); for (auto& c : g) if (c == '_') c = 0; if (g.empty()) g.push_back(0); return g; };
     s.marks = read(marks);
     s.sideMarks = read(sideMarks);
-    while (in >> extra) { s.lip |= extra == "lip"; s.glow |= extra == "glow"; s.leaf |= extra == "leaf"; }
+    while (in >> extra) { s.lip |= extra == "lip"; s.glow |= extra == "glow"; s.leaf |= extra == "leaf"; if (!extra.compare(0, 6, "grain=")) s.grain = (float) std::atof(extra.c_str() + 6); }
     const int k = find(s.name);
     if (k > 0) all[k] = s; else if (all.size() < 255) all.push_back(s); else return "no room for more than 254 stuffs";
     return "";

@@ -181,6 +181,7 @@ set(WWDOS_BY_NAME
     land/words.cpp
     land_window.cpp
     mind.cpp
+    moan.cpp
     nano/grammar.cpp
     nano/model.cpp
     removals/draw.cpp
