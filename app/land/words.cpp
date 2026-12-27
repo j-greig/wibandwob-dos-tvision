@@ -355,6 +355,10 @@ struct Words {
         b->sits.push_back({when, false});
         p.told = std::max(p.told, when + takes);
     }
+    void afloat() {
+        for (auto& r : p.rafts) if (r.name == say(0)) { r.afloat = at(); return; }
+        if (auto* b = being(say(0))) { b->afloat = at(); b->lift = -val("sunk", .3f); }
+    }
     void ride() {
         bool there = false;
         for (auto& r : p.rafts) there |= r.name == say(1);
@@ -488,7 +492,11 @@ struct Words {
         p.mirage = clamp(val("mirage", 0), 0, 5);
         if (p.plain < 1) { fail("the ground is 1 high or more"); p.plain = 1; }
     }
-    void sea() { p.sea.add(at(), need(0, "how high the water is"), over()); if (has("colour")) p.seaColour = colour(str("colour")); }
+    void sea() {
+        p.sea.add(at(), need(0, "how high the water is"), over());
+        if (has("waves")) { if (p.curve.any() || !p.folds.empty()) fail("waves are for flat ground"); p.waves.add(at(), clamp(val("waves", 0), 0, 12), over()); }
+        if (has("colour")) p.seaColour = colour(str("colour"));
+    }
     void fog() { p.fog.add(at(), need(0, "how far one can see"), over()); }
     void arrive() { p.arriveX = need(0, "X"); p.arriveZ = need(1, "Z"); const double t = at(); p.reach.add(0, val("from", 0)); p.reach.add(t, val("to", 120), std::max(.1, over(4))); }
     void planet() {
@@ -579,7 +587,7 @@ const std::vector<Verb>& table() {
 
         {"hour", "H", "at over west", "the hour of the day. Sunrise 6, sunset 20; two of these make the sun move", [](Words& w) { w.hour(); }},
         {"sky", "", "clouds stars west noon tint bands", "west= the bearing where the sun sets: 0 north, 90 east. noon= how high it stands at 13 h: 58, or 89 for shadows straight below. clouds= 0 to .5", [](Words& w) { w.sky(); }},
-        {"sea", "Y", "at over colour", "water up to this height; two of these make it rise or fall. No line, no sea: the world hangs in the sky", [](Words& w) { w.sea(); }},
+        {"sea", "Y", "at over colour waves", "water up to this height; waves= so many blocks up and down, 1 is a breeze and 4 a storm, and they can grow with at= over=; two of these make it rise or fall. No line, no sea: the world hangs in the sky", [](Words& w) { w.sea(); }},
         {"fog", "FAR", "at over", "nothing can be seen beyond this many blocks", [](Words& w) { w.fog(); }},
         {"weather", "snow|rain|petals|sparks", "at until many", "over the whole view", [](Words& w) { w.weather(); }},
         {"rainbow", "", "at until over wide", "round the shadow of whoever looks, 42 degrees out, so the camera and each pair of eyes have their own. Needs a sun that is up and lower than 42 degrees; the lower, the bigger. over= to come and to go; wide= degrees", [](Words& w) { w.rainbow(); }},
@@ -617,6 +625,7 @@ const std::vector<Verb>& table() {
         {"stand", "NAME X Z", "at y", "gets up; with a place, is there at once", [](Words& w) { w.stand(); }},
         {"look", "NAME us|WHO|X,Y,Z", "at", "where they look from now on: at us, at somebody, at a place. Seen from behind they have no face. Without this line everybody looks at us", [](Words& w) { w.look(); }},
         {"sit", "NAME", "at", "sits down", [](Words& w) { w.sit(); }},
+        {"afloat", "NAME", "at sunk", "goes up and down with the sea from now on, wherever it walks or is moved: a being, sunk= blocks into the water, or a raft, whose Y counts from the water then", [](Words& w) { w.afloat(); }},
         {"ride", "NAME RAFT|WHO DX DZ", "at y", "stands on a raft, or goes along with somebody, this far from their middle and y= above their feet, until the next step", [](Words& w) { w.ride(); }},
         {"leave", "NAME", "at", "is gone", [](Words& w) { w.leave(); }},
         {"say", "NAME \"words\"", "at over", "the mouth moves and the words are typed below", [](Words& w) { w.speak(false); }},

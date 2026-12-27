@@ -3,6 +3,7 @@
 #include <functional>
 
 #include "place.h"
+#include "waves.h"
 
 namespace land {
 
@@ -43,6 +44,12 @@ float Place::Raft::deck(float dx, float dz) const {     // the first top with ai
 }
 
 // Blocks are centred on whole numbers here: a being at 3 stands in the middle of block 3, which the grid keeps from 3 to 4.
+float Place::surface(float x, float z, double t) const { return sea.now(t) + waves.now(t) * swell(x, z, t); }
+V Place::raftAt(const Raft& r, double t) const {
+    V v = r.at.now(t);
+    if (t >= r.afloat) v.y += surface(v.x, v.z, t);
+    return v;
+}
 V Place::stand(const Being& b, double t, bool& walking, bool& sitting) const {
     walking = sitting = false;
     for (auto& s : b.sits) if (s.first <= t) sitting = s.second;
@@ -51,7 +58,7 @@ V Place::stand(const Being& b, double t, bool& walking, bool& sitting) const {
     auto rides = [&](const Step& s, double when) {
         V v = s.to;
         for (auto& r : rafts) if (r.name == s.on) {
-            const V a = r.at.now(when);
+            const V a = raftAt(r, when);
             v = {a.x + s.to.x, a.y + r.deck(s.to.x, s.to.z) + r.bob * std::sin((float) when * 1.3f), a.z + s.to.z};
             return v;
         }
@@ -90,13 +97,14 @@ V Place::stand(const Being& b, double t, bool& walking, bool& sitting) const {
         }
         v.y = sum / n;
     }
+    if (t >= b.afloat && s.kind != 2) v.y = surface(v.x, v.z, t);
     v.y += b.lift;
     if (b.fall > 0) { const float u = clamp((float) ((t - b.from) / (.2 * std::sqrt(b.fall)))); v.y += b.fall * (1 - u * u); }
     return v;
 }
 V Place::faceOf(const std::string& name, double t) const {
     if (const Being* b = who(name)) { bool w, s; V v = stand(*b, t, w, s); return v + V {.5f, b->card->tall * (b->card->solid ? .6f : .78f), .5f}; }
-    for (auto& r : rafts) if (r.name == name) return r.at.now(t) + V {.5f, r.piece.H * .5f, .5f};
+    for (auto& r : rafts) if (r.name == name) return raftAt(r, t) + V {.5f, r.piece.H * .5f, .5f};
     return {};
 }
 bool Place::turned(const Being& b, V feet, V from, double t) const {
@@ -116,7 +124,7 @@ Solid Place::solidAt(double t) const {
     Solid s;
     s.ground = &now;
     s.arrive = {arriveX, arriveZ, reach.now(t)};
-    for (auto& r : rafts) { V a = r.at.now(t); a.y += r.bob * std::sin((float) t * 1.3f); s.loose.push_back({&r.piece, a, r.who}); }
+    for (auto& r : rafts) { V a = raftAt(r, t); a.y += r.bob * std::sin((float) t * 1.3f); s.loose.push_back({&r.piece, a, r.who}); }
     for (auto& f : falls) if (t >= f.at && t < f.at + f.over) {
         const float u = (float) ((t - f.at) / f.over);
         s.loose.push_back({&f.piece, f.to + V {0, f.from * (1 - u * u), 0}, f.who});
@@ -142,7 +150,7 @@ Eye Place::eyeAt(double t, int w, int h, const Shot* held, const Bend& bend) con
 }
 
 namespace {
-struct Spot { V colour; Hit hit; float far {1e9f}; bool wet {false}; V at; };
+struct Spot { V colour; Hit hit; float far {1e9f}; bool wet {false}; V at, up; float high {0}, waves {0}; };       // on a rough sea: which way it faces, -1 trough to 1 crest, how high the waves are
 
 // A drawing leaned over so that its top points along `up` (across, down; in cells, a row counting 2), and `tall` of its height.
 // Its feet stay where they are; a line is typed again with the character that leans as it does now.
@@ -203,6 +211,7 @@ namespace {
 // below: b is the one below a, not beside it.
 bool apart(const Spot& a, const Spot& b, const Eye& eye, bool below) {
     if (a.wet != b.wet || !a.hit != !b.hit) return true;
+    if (a.wet && a.waves > 0) return below && std::min(a.far, b.far) < 90 && std::fabs(dot(a.at - b.at, b.up)) > .55f * b.waves;        // a crest before the trough behind it
     if (a.wet || !a.hit) return false;
     const float wide = eye.fx / std::max(a.far, b.far);                     // how many cells wide a block is here
     if (a.hit.body != b.hit.body) return true;
@@ -213,7 +222,7 @@ bool apart(const Spot& a, const Spot& b, const Eye& eye, bool below) {
     return a.hit.face != b.hit.face || (a.hit.face == 1 ? std::fabs(a.at.x - b.at.x) > .5f : std::fabs(a.at.z - b.at.z) > .5f);
 }
 
-void inLines(Frame& f, std::vector<float>& depth, const Eye& eye, const std::function<Spot(V, V)>& look, const std::function<Cell(V)>& above, const std::function<bool(const Spot&)>& shadowed, const Painter& painter, const Stuffs& stuffs, double t) {
+void inLines(Frame& f, std::vector<float>& depth, const Eye& eye, const std::function<Spot(V, V)>& look, const std::function<Cell(V)>& above, const std::function<bool(const Spot&)>& shadowed, V seaInk, const Painter& painter, const Stuffs& stuffs, double t) {
     const int w = f.w, h = f.h;
     const V black {};
     std::vector<Spot> corner((size_t) (w + 1) * (h + 1));
@@ -257,6 +266,15 @@ void inLines(Frame& f, std::vector<float>& depth, const Eye& eye, const std::fun
         else if ((ch == '/' || ch == '\\') && at(x - 1, y) != ' ' && at(x + 1, y) != ' ' && at(x - 1, y) != '|' && at(x + 1, y) != '|') ch = '-';
         else if ((ch == '/' || ch == '\\') && at(x, y - 1) == '|' && at(x, y + 1) == '|') ch = '|';
         if (ch == ' ') {
+            if (mid.wet && mid.waves > 0) {                                 // each mark leans as the water does there, thick on the crests
+                const float cell = mid.far / eye.fx, step = std::exp2(std::ceil(std::log2(std::max(.1f, cell * 1.2f))));
+                const float roll = chance((int) std::floor(mid.at.x / step), (int) std::floor(mid.at.z / step), 77), lean = dot(mid.up, eye.right), foam = clamp(mid.high * 2.2f - .7f);
+                const float faces = clamp(-dot(mid.up, unit(V {ray.x, 0, ray.z})) * 1.7f);          // the side of a wave that looks at us
+                if (roll > .04f + .55f * faces + .12f * clamp(std::fabs(lean) * 1.5f) + .9f * foam) { f.cells[i] = none; continue; }
+                const uint32_t c = foam > .5f ? (roll < .25f ? '^' : '~') : lean > .16f ? '\\' : lean < -.16f ? '/' : mid.high > -.2f ? '~' : '_';
+                f.cells[i] = painter.mark(c, mix(seaInk * (.7f + .5f * mid.high), V {.95f, .98f, 1}, foam * .9f) * mix(1.f, .55f, clamp(mid.far / 220)), black);
+                continue;
+            }
             if (mid.wet) { const float r = chance((x + (int) std::floor(t * 1.5)) / 2, y, 77); f.cells[i] = r > .9f ? painter.mark('~', mid.colour * 1.2f, black) : none; continue; }
             if (!mid.hit) { f.cells[i] = above(ray); continue; }
             const Stuff& s = stuffs.all[mid.hit.stuff];
@@ -328,6 +346,7 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
     const Day noon = day(hour.now(t), air.west, air.noon);        // as it is at the middle of the ground
     const float water = sea.now(t), far = fog.now(t);
     const bool wet = water > -900;
+    const float rough = bend.flat() ? waves.now(t) : 0;
     const Eye eye = [&] {
         Eye e = eyeAt(t, w, h, held, bend);
         V p = bend.in(e.at);
@@ -443,8 +462,24 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
                 if (!sunk) return s;
             }
         }
-        if (wet && (bend.ball() || way.y < -1e-4f)) {
+        if (wet && (bend.ball() || way.y < -1e-4f || (rough > 0 && from.y < water + rough))) {
             float at = bend.ball() ? -1 : (water - from.y) / way.y;
+            if (rough > 0) {                    // step along until the water is above, then halve
+                at = -1;
+                const float most = std::min({s.hit.far, reach, 400.f});
+                float u = from.y > water + rough ? (water + rough - from.y) / way.y : .3f, was = u;
+                for (int k = 0; k < 160 && u < most; ++k) {
+                    const V p = from + way * u;
+                    if (p.y > water + rough && way.y >= 0) break;
+                    if (p.y < water + rough * swell(p.x, p.z, t)) {
+                        for (int j = 0; j < 6; ++j) { const float mid = (was + u) / 2; const V q = from + way * mid; if (q.y < water + rough * swell(q.x, q.z, t)) u = mid; else was = mid; }
+                        at = u;
+                        break;
+                    }
+                    was = u; u += std::max(.3f, u * .018f);
+                }
+                if (at < 0 && way.y < -1e-4f && u >= 400) at = (water - from.y) / way.y;                 // too far to tell
+            }
             V up {0, 1, 0};
             if (bend.ball()) {                  // the sea is a ball too
                 const V v = from - bend.middle();
@@ -453,6 +488,7 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
             }
             if (at > 0 && at < s.hit.far) {
                 const V p = from + way * at;
+                if (rough > 0) { up = swellUp(p.x, p.z, t, rough); s.up = up; s.high = swell(p.x, p.z, t); s.waves = rough; }
                 V back = way - up * (2 * dot(way, up));
                 if (!bend.ball()) back.y = std::max(back.y, .02f);
                 back = unit(back);
@@ -467,6 +503,7 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
                 if (s.hit) { const float down = (s.hit.far - at); deep = mix(ground(s.hit, bend.flat() ? from + way * s.hit.far : lies), deep, clamp(.35f + down * .22f)); }
                 for (auto& l : lamps) { const float q = 1 - size(l.at - flat) / (l.reach * 1.2f); if (q > 0) deep = deep + l.colour * (q * q * .5f); }
                 s.colour = mix(deep, seen, .12f + .6f * skim);
+                if (rough > 0) s.colour = mix(s.colour, V {.92f, .96f, 1} * mix(1.f, .5f, d.dark), .75f * clamp(s.high * 2.2f - 1.25f)) * (.82f + .22f * s.high);
                 s.wet = true; s.far = at; s.at = p;
                 s.colour = haze(s.colour, std::min(at, far), way);
                 if (far > 1e4f) s.colour = mix(s.colour, d.low, clamp((at - 90) / 400) * .8f);
@@ -499,7 +536,7 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
         if (star.x + star.y + star.z > .12f) return painter->mark(star.x + star.y + star.z > .5f ? '*' : '.', V {.8f, .8f, .75f}, black);
         if (d.dark > .6f && c.x > .9f) return painter->mark(':', V {.93f, .93f, .86f}, black);       // the moon
         return Cell {' ', painter->nearest(black), painter->nearest(black)};
-    }, [&](const Spot& s) { return s.hit.face == 2 && d.up > 0 && blocked(solid, s.at + V {0, .02f, 0}, d.sun, 90); }, *painter, stuffs, t);
+    }, [&](const Spot& s) { return s.hit.face == 2 && d.up > 0 && blocked(solid, s.at + V {0, .02f, 0}, d.sun, 90); }, seaColour * 1.5f, *painter, stuffs, t);
     else for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) {
         const size_t i = (size_t) y * w + x;
         const V way = eye.way(x + .5f, y + .5f);
@@ -514,6 +551,7 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
             const float off = std::remainder(std::atan2(level.x, level.z) - sunward, 2 * kPi);
             const int beat = (int) std::floor(live * 2);
             if (d.up > -2 && d.up < 40 && std::fabs(off) < .055f + .02f * chance(y, beat)) c = painter->mark((y + beat) % 2 ? 0x2550 : 0x2500, mix(d.low, V {1, .95f, .6f}, .7f), a.colour);      // the sun's road
+            else if (a.waves > 0) { const float lean = dot(a.up, eye.right); c = plain.ch == ' ' && chance((int) std::floor(a.at.x * 2), (int) std::floor(a.at.z * 2), 77) > .7f ? painter->mark(a.high > .5f ? '^' : lean > .16f ? '\\' : lean < -.16f ? '/' : '~', light, a.colour) : plain; }
             else if (plain.ch == ' ' && chance((x + (int) std::floor(live * 1.5)) / 2, y, 77) > .86f) c = painter->mark(0x2248, light, a.colour);
             else c = plain;
             continue;
