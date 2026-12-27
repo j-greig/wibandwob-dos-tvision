@@ -15,6 +15,7 @@
 #include "app_chrome.h"
 #include "command_params.h"
 #include "desk_windows.h"
+#include "desk_feature.h"
 #include "wwdos_app.h"
 #include "ega_theme.h"
 #include "llm/base/auth_config.h"
@@ -284,12 +285,34 @@ static void showBar(TView* bar, bool on)
     ww::redrawDeep(TProgram::application);
 }
 
-// chrome_set: part = "menu" | "status" | "kaomoji"; empty text restores the original, show=0 takes the bar away.
+// The front window's frame as the others have it, for a film in which no window is the chosen one.
+static bool g_calmFront = false;
+static void calmFront(TWwdosApp&)
+{
+    if (!g_calmFront) return;
+    for (TWindow* w : ww::deskWindows())
+        if (w->frame && (w->frame->state & sfActive)) { w->frame->state &= ~sfActive; w->frame->drawView(); }
+}
+static void setCalmFront(bool calm)
+{
+    g_calmFront = calm;
+    TView* front = TProgram::deskTop ? TProgram::deskTop->current : nullptr;
+    if (auto* w = calm ? nullptr : dynamic_cast<TWindow*>(front)) if (w->frame && (w->state & sfActive)) { w->frame->state |= sfActive; w->frame->drawView(); }
+}
+
+WW_DESK_FEATURE(calm_front) { f.tick = calmFront; }
+
+// chrome_set: part = "menu" | "status" | "kaomoji" | "front"; empty text restores the original, show=0 takes the bar away.
 std::string api_chrome_set(TWwdosApp&, const Params& p)
 {
     const std::string which = p.str("part"), text = p.str("text");
+    if (which == "front") {
+        if (!p.has("show")) return "err part=front show=0 (no window looks chosen) or show=1";
+        setCalmFront(!p.on("show"));
+        return "ok";
+    }
     if (p.has("show")) {
-        if (which != "menu" && which != "status") return "err only the menu and the status line can be put away";
+        if (which != "menu" && which != "status") return "err only the menu, the status line and the look of the front window can be put away";
         showBar(which == "menu" ? (TView*) TProgram::menuBar : (TView*) TProgram::statusLine, p.on("show"));
         if (!p.has("text")) return "ok";
     }
@@ -298,10 +321,11 @@ std::string api_chrome_set(TWwdosApp&, const Params& p)
     else if (which == "status") statusText = text;
     else if (which == "reset") {
         menuText.clear(); kaomojiText.clear(); statusText.clear();
+        setCalmFront(false);
         showBar(TProgram::menuBar, true);
         showBar(TProgram::statusLine, true);
     }
-    else return "err unknown chrome part (menu|status|kaomoji|reset)";
+    else return "err unknown chrome part (menu|status|kaomoji|front|reset)";
     if (TProgram::menuBar) TProgram::menuBar->drawView();
     if (TProgram::statusLine) TProgram::statusLine->drawView();
     return "ok";

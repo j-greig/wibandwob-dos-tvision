@@ -3,7 +3,9 @@
 import os
 import sys
 import tempfile
+import time
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -125,6 +127,7 @@ def main():
         R.check("aurora" in refused("open_generative_lab", preset="fog"), "one there is not is refused with the list")
     second()
     third()
+    voices()
     R.finish()
 
 
@@ -299,6 +302,74 @@ def third():
         state, heard = d.do("app_state", id=i), d.do("hear", last=3, of="synth")
         R.check(not state["trouble"] and len(d.do("get_state")["windows"]) == 1, f"no synth is seen, none refused: {state['trouble']}")
         R.check(str(heard).count("'midi'") >= 25 and "'dur_ms': 15" in str(heard), f"they are heard, 15 ms each: {str(heard)[:300]}")
+        d.do("close_all")
+
+        print("\n[front] no window looks chosen")
+        a, b = (d.do("open_cube", x=x, y=2, w=30, h=12)["id"] for x in (2, 40))
+        top = lambda i: row(shown(i)[0][0])
+        R.check("═" in top(b) and "═" not in top(a), "the front window has two lines")
+        d.do("chrome_set", part="front", show=0)
+        d.step()
+        R.check(top(a) == top(b) and "■" not in top(b), f"both the same: {top(b)}")
+        d.do("focus_window", id=a)
+        d.step()
+        R.check(top(a) == top(b), "also when another comes to the front")
+        d.do("chrome_set", part="front", show=1)
+        d.step()
+        R.check("═" in top(a) and "■" in top(a) and "═" not in top(b), "and back")
+
+        print("\n[clip] a sprite cut at the frame of its window")
+        for clip in (0, 1):
+            d.do("sprite", name="long", win=a, x=20, y=3, text="*" * 30, air=2, clip=clip)
+            d.step()
+            line = d.step()[0][7]
+            R.check((line[33:40] == ord("*")).all() != bool(clip) and (line[23:31] == ord("*")).all(), f"clip={clip}")
+        d.do("sprite_clear")
+
+        print("\n[cells] a window as large as its picture")
+        from cells_paint import CELL
+        path = Path(d.dir) / "p"
+        def picture(w, h):
+            path.write_bytes(np.array([w, h], "<i4").tobytes() + np.array([(ord("x"), 7, 0, 0)] * (w * h), CELL).tobytes())
+        picture(10, 4)
+        c = d.do("open_cells", path=path, x=60, y=20, fit=1)["id"]
+        picture(30, 8)
+        d.do("cells_show")
+        R.check([win(c)[k] for k in "xywh"] == [60, 20, 32, 10], f"it grew: {win(c)}")
+        d.do("close_all")
+
+        print("\n[touch] a drag by a resident is a hand on an app until it is let go")
+        i = app("hand", "let cells = 0\nlet gone = 0\ntext {touching}\ntouch : cells = cells + 1\nwhen touching : gone = 0\nwhen not touching : gone = gone + 1")
+        for to in ({}, {"id": i}):
+            before = int(d.do("app_state", id=i)["values"]["cells"])
+            d.do("resident_mouse", action="drag", x=10, y=8, x2=20, y2=12, actor="wib", **to)
+            for _ in range(20):
+                d.step(look=False)
+                time.sleep(.05)
+            v = d.do("app_state", id=i)["values"]
+            R.check(int(v["cells"]) - before > 5 and v["touching"] == "0", f"{'to the window' if to else 'over the desk'}: many cells, and let go: {v}")
+        d.do("close_all")
+
+        print("\n[when] a new window onto the place is at its age already")
+        w = d.do("open_when", age="halt", x=2, y=1, w=46, h=30)["id"]
+        first = shown(w)[0]
+        for _ in range(60):
+            d.step(look=False)
+        same = (first == shown(w)[0]).mean()
+        R.check(same > .97, f"the first frame is as it is two seconds later: {same:.2f} of its cells")
+
+
+def voices():
+    """Four desks say the same new word at once."""
+    os.environ["WWDOS_SAY"] = str(Path(__file__).with_name("fake_say.py"))
+    word = "xylo" + "".join(chr(97 + int(c)) for c in str(time.time_ns() % 10**12))
+    desks = [Asked(f"voice{k}", cols=60, rows=20) for k in range(4)]
+    print("\n[voices] four desks say one new word at once")
+    with ThreadPoolExecutor(4) as pool:
+        said = list(pool.map(lambda d: d.refused("synth", action="sing", words=word, notes="C-4", who="wib"), desks))
+    R.check(not any(said), f"each has it: {said}")
+    for d in desks:
+        d.close()
 
 
 if __name__ == "__main__":

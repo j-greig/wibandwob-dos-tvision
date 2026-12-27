@@ -30,6 +30,8 @@ struct Patch {
 };
 const std::vector<Patch>& fmPatches();       // bass, organ, bell, brass, lead, pluck, chip
 int patchIndex(const std::string& name);     // -1 when unknown
+// air, drone, hum, drop or croak, else one of the synth's own patches; false when there is none of that name.
+bool softPatch(const std::string& name, Patch& out);
 const Patch& speakerPatch();                 // the PC speaker: on or off, no envelope
 
 struct Note {

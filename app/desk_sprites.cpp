@@ -97,6 +97,7 @@ struct Sprite {
     bool loop = false;                   // cycle frames when still too
     int fg = 7, bg = -1, air = 0;
     bool front = false;
+    bool clip = false;                   // cut at the frame of its window
     std::vector<std::string> ink, paper; // a hex digit for each cell, over fg and bg; any other character is none
     bool shown = true;
     bool solid = false;                  // spaces are drawn, not see-through
@@ -332,6 +333,7 @@ std::vector<Cell> wanted(Clock::time_point now) {
                         show = in.contains(p) && (!s.win || s.win == top);
                     }
                 }
+                if (s.clip && s.win) { TRect in = s.win->getBounds(); in.grow(-1, -1); show = show && in.contains(p); }
                 if (show && anyCovers && !s.front) for (auto* w : wins) if (w->getBounds().contains(p)) { show = !covers(w); break; }
                 if (show) out.push_back({p.x, p.y, &f[r][c], digit(s.ink, r, c, s.fg), bg});
             }
@@ -524,6 +526,7 @@ std::string command(const std::string& name, const std::map<std::string, std::st
     if (has("bg")) s->bg = (int)num("bg", -1);
     if (has("air")) s->air = (int)num("air", 0);
     else if (isNew && str("win").empty()) s->air = 1;      // one that belongs to no window is seen wherever it is put
+    if (has("clip")) s->clip = num("clip", 0) != 0;
     if (has("solid")) s->solid = num("solid", 0) != 0;
     if (has("show")) s->shown = num("show", 1) != 0;
     bool rebound = false;

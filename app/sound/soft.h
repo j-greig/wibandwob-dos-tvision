@@ -12,8 +12,6 @@
 namespace sound {
 
 double chance();                                      // [0,1)
-// air, drone, hum, drop or croak, else one of the synth's own patches; false when there is none of that name.
-bool softPatch(const std::string& name, Patch& out);
 
 class SoftVoice {
 public:
