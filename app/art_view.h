@@ -40,6 +40,8 @@ public:
     void setState(ushort state, Boolean enable) override;
     void changeBounds(const TRect& bounds) override;
 
+    virtual void otherwise() {}                 // look the second way it has (calm blocks, a whole cube)
+
     const char* const kind;
 
 protected:
@@ -86,6 +88,7 @@ TWindow* artWindow(const TRect& bounds, const char* title = "") {
 
 // The kind of picture in a window, or nullptr when it holds none.
 const char* artKind(TWindow* w);
+void artOtherwise(TWindow* w);
 
 // Arithmetic the pictures share. Everything is a float from 0 to 1 unless it says otherwise.
 namespace art {

@@ -205,12 +205,37 @@ def second():
         _, ink, _ = d.step()
         R.check("not_read" not in c and set(ink[4:20, 4:60].ravel().tolist()) == {2, 3, 12, 13}, f"four colours of one brightness: {sorted(set(ink[4:20, 4:60].ravel().tolist()))}")
 
+        print("\n[whole] nothing torn, nothing cropped, in the place it was asked for")
+        for cmd in ("open_cube", "open_torus"):
+            w = d.do(cmd, whole=1, x=2, y=2, w=60, h=20)
+            most = 0
+            for _ in range(12):
+                for _ in range(8):
+                    d.step(look=False)
+                ch, _, paper = d.step()
+                inside = (ch[4:22, 3:61] != 32) & (ch[4:22, 3:61] != 0)
+                most = max(most, int(inside[0].sum() + inside[-1].sum() + inside[:, 0].sum()))
+            R.check("not_read" not in w and most <= 3 and inside.any(), f"{cmd} whole=1 stays inside: {most} cells at the edge")
+            d.do("close_window", id=w["id"])
+        w = d.do("open_ascii", x=2, y=2, w=60, h=20)
+        torn = set()
+        for _ in range(12):
+            for _ in range(5):
+                d.step(look=False)
+            torn |= {chr(c) for c in d.step()[0][4:22, 3:61].ravel()} & set("Γûëèôöéàç")
+        R.check(not torn, f"open_ascii has no torn characters: {torn}")
+        for cmd in ("open_gradient", "open_browser"):
+            w = d.do(cmd, x=7, y=3, w=50, h=14)["id"]
+            R.check([win(w)[k] for k in "xywh"] == [7, 3, 50, 14], f"{cmd} x y w h")
+        d.do("close_all")
+
         print("\n[tempo] bpm= everywhere")
         d.do("open_tr808"), d.do("open_tracker")
         for cmd, kv in (("tr808", {"action": "tempo"}), ("tracker", {"action": "tempo"}), ("mosh_tempo", {})):
             for key in ("bpm", "value"):
                 d.do(cmd, **kv, **{key: 97 if key == "bpm" else 98})
                 R.check(f'"tempo":{97 if key == "bpm" else 98}' in str(d.desk.ipc(cmd, **({"action": "state"} if kv else {"bpm": 97 if key == "bpm" else 98}))), f"{cmd} {key}=")
+        c = d.do("open_cube", x=2, y=2, w=30, h=10)
         R.check('"scope":"desktop"' in str(d.desk.ipc("mosh_scope", scope="desktop")) and c["id"] in str(d.desk.ipc("mosh_scope", value="window", id=c["id"])), "mosh_scope value=window id=")
 
 

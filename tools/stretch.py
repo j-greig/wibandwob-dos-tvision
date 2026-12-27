@@ -35,9 +35,12 @@ def commands():
             continue                      # a table of something else, such as the presets of a window
         for m in over_lines.finditer(text):
             said.setdefault(m[1], "".join(re.findall(r'"((?:[^"\\]|\\.)*)"', m[2])))
-        for line in text.splitlines():
+        lines = text.splitlines()
+        for i, line in enumerate(lines):
             m = row.match(line)
             texts = re.findall(r'"((?:[^"\\]|\\.)*)"', m[2]) if m else []
+            if m and texts and i + 1 < len(lines) and lines[i + 1].lstrip().startswith('"'):      # what it says is on the line below
+                texts += re.findall(r'"((?:[^"\\]|\\.)*)"', lines[i + 1])
             if texts and re.search(r"\b(true|false)\b|\w<", m[2]):
                 said.setdefault(m[1], max(texts, key=len))
     return said

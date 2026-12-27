@@ -107,9 +107,11 @@ TWindow* artWindow(const TRect& bounds, const char* title, TArtView* (*make)(con
     return new TArtWindow(bounds, title, make);
 }
 
-const char* artKind(TWindow* w) {
+static TArtView* artIn(TWindow* w) {
     TView* first = w ? w->first() : nullptr;
     for (TView* v = first; v; v = v->next == first ? nullptr : v->next)
-        if (auto* a = dynamic_cast<TArtView*>(v)) return a->kind;
+        if (auto* a = dynamic_cast<TArtView*>(v)) return a;
     return nullptr;
 }
+const char* artKind(TWindow* w) { TArtView* a = artIn(w); return a ? a->kind : nullptr; }
+void artOtherwise(TWindow* w) { if (TArtView* a = artIn(w)) a->otherwise(); }

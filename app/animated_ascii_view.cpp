@@ -211,50 +211,15 @@ void TAnimatedAsciiView::draw() {
     const int H = size.y;
     if (W <= 0 || H <= 0) return;
 
-    // Clear the screen with light grey background
-    TDrawBuffer buf;
-    for (int y = 0; y < H; ++y) {
-        buf.moveChar(0, ' ', TColorAttr(0x70), W); // Light grey background (white on black reversed)
-        writeLine(0, y, W, 1, buf);
+    const TColorAttr attr = TColorAttr(0x07);
+    std::vector<TDrawBuffer> rows((size_t)H);
+    for (auto& row : rows) row.moveChar(0, ' ', attr, (ushort)W);
+    // Cut and placed by cells, so a character of three bytes is whole or not there.
+    for (const auto& line : animatedLines) {
+        const int y = line.currentY, x = std::max(0, line.offsetX), cut = std::max(0, -line.offsetX);
+        if (y >= 0 && y < H && x < W) rows[(size_t)y].moveStr((ushort)x, line.text, attr, (ushort)(W - x), (ushort)cut);
     }
-
-    // Draw all animated lines at their current positions
-    for (const auto& animLine : animatedLines) {
-        int y = animLine.currentY;
-
-        // Only draw if Y position is within bounds
-        if (y >= 0 && y < H) {
-            // Monochrome: black text on light grey background for all content
-            TColorAttr attr = TColorAttr(0x07); // Black on light grey (0x07 = light grey bg, black fg)
-
-            // Apply horizontal offset and draw the line
-            int startX = animLine.offsetX;
-            std::string displayText = animLine.text;
-
-            // Handle wrapping/clipping
-            if (startX < 0) {
-                // Text starts off-screen to the left
-                if (-startX < (int)displayText.length()) {
-                    displayText = displayText.substr(-startX);
-                    startX = 0;
-                } else {
-                    continue; // Completely off-screen
-                }
-            }
-
-            // Clip text that goes past right edge
-            if (startX < W) {
-                int availableWidth = W - startX;
-                if ((int)displayText.length() > availableWidth) {
-                    displayText = displayText.substr(0, availableWidth);
-                }
-
-                // Draw the text using TDrawBuffer to preserve Unicode
-                buf.moveStr(0, displayText.c_str(), attr);
-                writeLine(startX, y, std::min((int)displayText.length(), availableWidth), 1, buf);
-            }
-        }
-    }
+    for (int y = 0; y < H; ++y) writeLine(0, y, W, 1, rows[(size_t)y]);
 }
 
 std::string TAnimatedAsciiView::describeState() const {

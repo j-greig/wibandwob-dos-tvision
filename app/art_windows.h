@@ -15,6 +15,5 @@ TWindow* createGenerativeMonsterPortalWindow(const TRect& bounds);  // tiled hea
 TWindow* createHillWindow(const TRect& bounds);                     // a sentence climbed by taking words out
 const char* setHillText(TWindow* hill, const std::string& path);    // another text for it; an error or nullptr
 TWindow* createAnimatedBlocksWindow(const TRect& bounds);           // zigzag colour bars
-void calmBlocks(TWindow* w);                                        // in four colours of one brightness, for a film
 TWindow* createAnimatedGradientWindow(const TRect& bounds);         // one gradient, sliding
 TWindow* createAnimatedAsciiWindow(const TRect& bounds);            // a page of text that drifts in layers

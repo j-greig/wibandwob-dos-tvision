@@ -37,8 +37,9 @@ public:
     explicit TAnimatedBlocksView(const TRect& r) : TArtView(r, "blocks", 42) { options &= ~ofSelectable; }
     void draw() override;
     std::string describeState() const override;
-    bool calm {false};                              // colours of one brightness, for a film: nothing flashes
+    void otherwise() override { calm = true; drawView(); }
 private:
+    bool calm {false};                              // colours of one brightness, for a film: nothing flashes
     std::vector<TScreenCell> lineBuf;
 };
 
@@ -71,7 +72,3 @@ std::string TAnimatedBlocksView::describeState() const {
 }
 
 TWindow* createAnimatedBlocksWindow(const TRect& bounds) { return artWindow<TAnimatedBlocksView>(bounds, "Animated Blocks"); }
-
-void calmBlocks(TWindow* w) {
-    w->forEach([](TView* v, void*) { if (auto* blocks = dynamic_cast<TAnimatedBlocksView*>(v)) { blocks->calm = true; blocks->drawView(); } }, nullptr);
-}
