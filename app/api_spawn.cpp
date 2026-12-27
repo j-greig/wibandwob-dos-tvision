@@ -1,6 +1,7 @@
 // The functions that open windows, for the window type registry and the commands. A window with parameters of its
 // own has one here; the rest open through api_open_window_type from their row in window_type_registry.cpp.
 
+#include "command_params.h"
 #include "wwdos_app.h"
 
 #include "ascii_image_view.h"
@@ -110,7 +111,10 @@ void api_spawn_backrooms_tv(TWwdosApp& app, const TRect* bounds) { api_spawn_bac
 
 void api_spawn_tr808(TWwdosApp& app, const TRect* bounds, const std::map<std::string, std::string>& kv)
 {
-    TWindow* w = createTR808Window(boundsOr(app, bounds, 118, 28), kv);
+    const Params p(kv);                                   // any of the four may be left out
+    TRect r = boundsOr(app, bounds, std::max(16, p.num("w", 118)), std::max(6, p.num("h", 28)));
+    if (!bounds) r.move(p.num("x", r.a.x) - r.a.x, p.num("y", r.a.y) - r.a.y);
+    TWindow* w = createTR808Window(r, kv);
     app.openOnDesk(w);
     auto play = kv.find("play");
     if (play != kv.end() && (play->second == "1" || play->second == "true"))

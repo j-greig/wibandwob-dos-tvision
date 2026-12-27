@@ -24,6 +24,7 @@
 
 #include "command_params.h"
 #include "desk_feature.h"
+#include "desk_sprites.h"
 #include "desk_windows.h"
 #include "core/json_utils.h"
 #include "ega_theme.h"
@@ -273,6 +274,21 @@ std::string layers(TWwdosApp& app, const std::string& path, const std::string& o
             if (v->state & sfVisible) for (int y = std::max(0, (int)v->origin.y); y < std::min(over.h, v->origin.y + v->size.y); ++y)
                 for (int x = std::max(0, (int)v->origin.x); x < std::min(over.w, v->origin.x + v->size.x); ++x) stands[(size_t)y * over.w + x] = true;
         for (size_t i = 0; i < over.cells.size(); ++i) if (!stands[i] && !std::memcmp(&whole.cells[i], &plain.cells[i], sizeof(FileCell))) over.cells[i] = {kClear, 0, 0, 0};
+        for (size_t i = from; i < wins.size(); ++i) {     // a window's own sprites go where it goes, to the pixel
+            Picture p;
+            for (const auto& b : sprites::bound()) {
+                if (b.win != wins[i] || b.x < 0 || b.y < 0 || b.x >= over.w || b.y >= over.h) continue;
+                if (p.cells.empty()) { p.w = over.w; p.h = over.h; p.cells.assign(over.cells.size(), {kClear, 0, 0, 0}); }
+                std::swap(p.cells[(size_t)b.y * p.w + b.x], over.cells[(size_t)b.y * p.w + b.x]);
+            }
+            if (p.cells.empty()) continue;
+            double x = wins[i]->origin.x, y = wins[i]->origin.y;
+            ww::betweenCells(wins[i], x, y);
+            char at[160];
+            std::snprintf(at, sizeof at, ",\"x\":%.4f,\"y\":%.4f,\"w\":%d,\"h\":%d,\"shadow\":false,\"sprites\":true}", x - wins[i]->origin.x, y - wins[i]->origin.y, p.w, p.h);
+            said += ",{\"id\":" + json_quote(ww::deskIdOf(app, wins[i])) + at;
+            all.push_back(std::move(p));
+        }
         all.push_back(std::move(over));
     }
     const std::string wrote = write(path, all);

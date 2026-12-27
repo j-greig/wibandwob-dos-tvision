@@ -95,16 +95,30 @@ def main():
         assert "ok" in pour()["windows"][0]["text"] and pour()["over"] == 0, pour()
         ok("close_window", id=pour()["windows"][0]["id"])
 
-        # big letters are 3 cells wide and 5 high; a word taken out leaves its place to the others, which glide there
-        ok("open_pour", text="I do not miss you.", big=1, x=2, y=2, w=46, h=12)
+        # big letters are as wide as they are, a gap after each, and 5 high; a word taken out leaves its place to the others, which glide there
+        ok("open_pour", text="I do not miss you.", big=1, x=2, y=2, w=56, h=12)
         ok("desk_step", ms=1500)
         assert whole()["over"] == 0 and wait(lambda: any("▌" in l or "▐" in l for l in d.screen())), "the letters are drawn big"
-        assert ok("pour_edit", find="not ", put="") == "ok x=19 y=3"
+        r = ok("pour_edit", find="not ", put="")
+        assert r == "ok x=19 y=3", r
         assert pour()["text"] == "I do miss you." and pour()["moving"] == 2, pour()
         ok("desk_step", ms=1500)
         assert pour()["moving"] == 0
         ok("resize_window", id=pour()["windows"][0]["id"], width=20, height=7)
         assert whole()["windows"][0]["text"] == "I do", pour()
+        ok("close_window", id=pour()["windows"][0]["id"])
+
+        # big=2: twice that, a cell for each dot; letters never touch; the count is as big as the words, on a line that makes room for it
+        ok("open_pour", text="Tom, you", big=2, tail="big", x=2, y=2, w=56, h=22, title="")
+        ok("desk_step", ms=1500)
+        rows = [l[4:56] for l in d.screen()[4:23]]
+        solid = [x for x in range(52) if any(r[x:x + 1] == "█" for r in rows[:9])]
+        assert sum(b - a > 2 for a, b in zip(solid, solid[1:])) == 6, "a gap of two cells after each letter: " + "\n".join(rows)
+        assert whole()["over"] == 0
+        ok("resize_window", id=pour()["windows"][0]["id"], width=46, height=12)
+        ok("desk_step", ms=1500)
+        assert whole()["windows"][0]["text"] == "Tom," and pour()["over"] == 1, pour()
+        assert "█" in "".join(l[36:47] for l in d.screen()[4:14]) and not any("+1" in l for l in d.screen()), d.screen()
         ok("close_window", id=pour()["windows"][0]["id"])
         ok("open_pour", text="last", x=2, y=2, w=12, h=9)
         assert d.ipc("pour_more", stream="nobody").startswith("err")

@@ -49,7 +49,7 @@ sounding keys lit, the last notes with who played each, and its voice, patch, oc
     exec_command name=open_synth [voice=pcspk|fm] [patch=bass] [octave=4] [gate=250] [audio=0|1] [x y w h]
     -> {"ok":true,"id":"w3"}
 
-    exec_command name=synth action=note note=C-4 [vel=100] [dur=250, or ms=] [voice=] [patch=] [id=] [unseen=1, or window=0]   # unseen: no synth window opens; a click or a rattle for something else on the desk
+    exec_command name=synth action=note note=C-4 [vel=100] [dur=250, or ms=] [voice=] [patch=] [id=] [window=1|0]   # no synth window opens unless window=1; window=0 plays past an open one; a click or a rattle for something else on the desk
     exec_command name=synth action=notes notes="C-3 G-3 C-4 . G-3" step=125 [dur=] [vel=] [voice=] [patch=] [over=1]   # over: in the place of the notes before, not on top of them
     exec_command name=synth action=voice value=pcspk
     exec_command name=synth action=patch value=bell
@@ -59,9 +59,8 @@ sounding keys lit, the last notes with who played each, and its voice, patch, oc
     exec_command name=synth action=state
     exec_command name=synth action=render notes="A-4" voice=pcspk dur=1000 ms=1000 [from_ms= to_ms=] [file=out.wav]
 
-`note`, `notes` and `open` open a window when there is none; the others need one. An app's sounds, and those of anybody with
-`unseen=1`, need no window. Every action but `render`
-answers with the window's state:
+Sounds need no window: `open` opens one, and so does any of them with `window=1`. When one is open it plays there. One drum is
+`tr808 action=hit instrument=rs level=60`, also with no window. Every action but `render` answers with the state:
 
     {"id":"w3","ok":true,"voice":"fm","patch":"bass","octave":4,"gate_ms":250,"audio":true,
      "audio_available":true,"played":3,"sent":3,"silenced":0,"patches":["bass",...],
@@ -281,7 +280,7 @@ word is resampled by the ratio to the note's pitch; it is cut to the gate with a
 its time on the one clock. Resampling moves the timing with the pitch: a word sung higher is shorter. Measured with the
 real voices: Sandy's "hello" on A-3 comes out at 215 Hz (220 wanted), Grandpa's on A-2 at 104 Hz (110).
 
-    exec_command name=synth action=sing words="ma ri a" notes="C-4 E-4 G-4" step=300 [dur=] [vel=1-127] [stretch=1] who=wib|wob   # stretch: a word sung high lasts its dur
+    exec_command name=synth action=sing words="ma ri a" notes="C-4 E-4 G-4" step=300 [dur=] [vel=1-127] who=wib|wob   # dur: how long each word is held, by its vowel (stretch=0: only cut to it); without it a word is as long as it is said
     exec_command name=voice action=state      # who sings as which voice, fallback, the say program, renders
     exec_command name=voice action=render who=wob word=hello note=A-2 [dur=] [stretch=1]   # renders, plays nothing: samples, Hz
 

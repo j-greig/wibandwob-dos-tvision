@@ -104,6 +104,7 @@ struct Sprite {
     bool shown = true;
     bool solid = false;                  // spaces are drawn, not see-through
     int tall = 0, wide = 0;              // stretched to this many rows and columns; 0 is its own size
+    bool blocks = false;                 // drawn in blocks and half blocks only: its shape is stretched, not its marks
 };
 
 std::vector<Sprite> g_sprites;           // draw order: later sprites are in front
@@ -111,6 +112,7 @@ std::vector<TRun*> g_pool;
 std::vector<LayerCell> g_layer;
 std::vector<TScreenCell> g_under;
 std::string g_sig;
+std::vector<Bound> g_bound;             // the cells on the screen that belong to a window's sprites
 long g_layouts = 0, g_ticks = 0;
 
 std::vector<std::string> splitCells(const std::string& s) {
@@ -123,6 +125,10 @@ std::vector<std::string> splitCells(const std::string& s) {
     }
     return out;
 }
+
+// Blocks by their quarters: 1 upper left, 2 upper right, 4 lower left, 8 lower right.
+const std::string kQuarters[16] = {" ", "\u2598", "\u259d", "\u2580", "\u2596", "\u258c", "\u259e", "\u259b", "\u2597", "\u259a", "\u2590", "\u259c", "\u2584", "\u2599", "\u259f", "\u2588"};
+int quarters(const std::string& ch) { return int(std::find(kQuarters, kQuarters + 16, ch) - kQuarters); }      // 16: another mark
 
 // Text in the primer-file form: optional first line FPS=n, frames separated by a line ----.
 std::vector<std::string> lines(const std::string& text) {
@@ -150,6 +156,8 @@ void parseText(Sprite& s, const std::string& text) {
         cur.push_back(splitCells(line));
     }
     if (!cur.empty() || s.frames.empty()) s.frames.push_back(cur);
+    s.blocks = true;
+    for (const auto& f : s.frames) for (const auto& r : f) for (const auto& c : r) s.blocks = s.blocks && quarters(c) < 16;
 }
 
 void position(const Sprite& s, Clock::time_point now, double& px, double& py, bool& done) {
@@ -178,7 +186,7 @@ size_t widthOf(const Frame& f) {
     return w;
 }
 
-struct Cell { int x, y; const std::string* ch; int fg, bg; const std::string* expect = nullptr; int other = -1; };
+struct Cell { int x, y; const std::string* ch; int fg, bg; const std::string* expect = nullptr; int other = -1; TWindow* win = nullptr; };
 
 // The colour a cell shows when its glyph is a shade or a full block: the terminal draws ░ ▒ ▓ █ as the foreground
 // laid over the background at 25, 50, 75 and 100 percent. A sprite cell over one takes that mix as its background,
@@ -340,12 +348,22 @@ std::vector<Cell> wanted(Clock::time_point now) {
         else { bx -= api_pan_x(); by -= api_pan_y(); }
         const Frame& f = frameOf(s, now);
         const size_t h = f.size(), w = widthOf(f), tall = s.tall > 0 && h ? s.tall : h, wide = s.wide > 0 && w ? s.wide : w;
+        const bool shape = s.blocks && (tall != h || wide != w);
+        auto stretched = [&](size_t row, size_t col) -> const std::string& {      // a dot is a quarter of a cell
+            int q = 0;
+            for (size_t k = 0; k < 4; ++k) {
+                const size_t y = (2 * row + k / 2) * h / tall, x = (2 * col + k % 2) * w / wide;
+                if (x / 2 < f[y / 2].size() && quarters(f[y / 2][x / 2]) >> (y % 2 * 2 + x % 2) & 1) q |= 1 << k;
+            }
+            return kQuarters[q];
+        };
         for (size_t row = 0; row < tall; ++row)
             for (size_t col = 0; col < wide; ++col) {
                 const size_t r = row * h / tall, c = col * w / wide;      // the cell of the text that stands here
                 if (c >= f[r].size()) continue;
                 const int bg = digit(s.paper, r, c, s.bg);
-                if (f[r][c] == " " && !s.solid && (s.paper.empty() || bg < 0)) continue;
+                const std::string& ch = shape ? stretched(row, col) : f[r][c];
+                if (ch == " " && !s.solid && (s.paper.empty() || bg < 0)) continue;
                 TPoint p; p.x = bx + (int)col; p.y = by + (int)row;
                 if (p.x < 0 || p.y < 0 || p.x >= desk->size.x || p.y >= desk->size.y) continue;
                 bool show = s.air >= 2 || (!win && s.air >= 1);
@@ -361,7 +379,7 @@ std::vector<Cell> wanted(Clock::time_point now) {
                 }
                 if (s.clip && win) { TRect in = win->getBounds(); in.grow(-1, -1); show = show && in.contains(p); }
                 if (show && anyCovers && !s.front) for (auto* w : wins) if (w->getBounds().contains(p)) { show = !covers(w); break; }
-                if (show) out.push_back({p.x, p.y, &f[r][c], digit(s.ink, r, c, s.fg), bg, nullptr, s.other});
+                if (show) out.push_back({p.x, p.y, &ch, digit(s.ink, r, c, s.fg), bg, nullptr, s.other, win});
             }
     }
     // A later sprite covers an earlier one on the same cell, and stands on its paper when it has none of its own.
@@ -401,6 +419,8 @@ void place(bool force) {
     if (!force && sig == g_sig) return;
     g_sig = sig;
     ++g_layouts;
+    g_bound.clear();
+    for (auto& c : cells) if (c.win) g_bound.push_back({c.x + desk->origin.x, c.y + desk->origin.y, c.win});
 
     // Take every run down (hide redraws what was under it): the screen buffer then holds the cells
     // underneath, which give each sprite cell its background colour.
@@ -505,6 +525,8 @@ const std::vector<TScreenCell>& underneath() {
     g_under.swap(now);
     return g_under;
 }
+
+const std::vector<Bound>& bound() { return g_bound; }
 
 void layout() { if (!g_sprites.empty() || !g_sig.empty() || layer) place(false); }
 

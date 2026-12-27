@@ -17,8 +17,9 @@
 #include "desk_feature.h"
 #include "desk_sprites.h"
 #include "ega_theme.h"
-#include "figlet_utils.h"
+#include "figlet_letters.h"
 #include "paste_keys.h"
+#include "readable.h"
 
 #include <list>
 #include <sstream>
@@ -39,26 +40,6 @@ struct Pos { int win = -1, x = 0, y = 0; };             // win: place in Stream:
 struct Word { int from, to; Pos at; };
 struct Flight { int word; TPourWindow* out; TPoint start; Clock::time_point leaves; };   // word: Word::from; start: desk cells
 
-struct Stream {
-    std::string name;
-    std::vector<std::string> text;                      // one character each
-    std::vector<TPourWindow*> to;
-    std::vector<Pos> pos;                               // of each character, and of the end
-    std::vector<Word> words;
-    std::vector<Flight> flights;
-    int caret = 0;
-    int wide = 1, high = 1;                             // the cells that one letter takes: 1 x 1, or 3 x 5 for big ones
-
-    void add(TPourWindow* w);
-    void drop(TPourWindow* w);
-    void flow(bool fly = true, bool inside = false);    // inside: words that stay in their window glide to their new place too
-    void edit(int from, int gone, const std::vector<std::string>& put);
-    int over() const { int n = 0; for (const auto& w : words) n += w.at.win < 0; return n; }
-    const Flight* flying(int word) const { for (const auto& f : flights) if (f.word == word) return &f; return nullptr; }
-    void draw() const;
-};
-std::list<Stream> g_streams;
-
 std::vector<std::string> characters(const std::string& s) {
     std::vector<std::string> out;
     for (size_t i = 0; i < s.size() && out.size() < kMost;) {
@@ -71,18 +52,72 @@ std::vector<std::string> characters(const std::string& s) {
     }
     return out;
 }
+struct Stream {
+    std::string name;
+    std::vector<std::string> text;                      // one character each
+    std::vector<TPourWindow*> to;
+    std::vector<Pos> pos;                               // of each character, and of the end
+    std::vector<Word> words;
+    std::vector<Flight> flights;
+    int caret = 0;
+    int big = 0;                                        // 0: a letter is one cell. 1: five rows high, 2: ten
+    std::string tail;                                   // what says how many have no room: "" on the frame, big: as large as the words, off
+    int tailInk = -1;
+    int high() const { return big ? 5 * big : 1; }
+    int width(const std::string& ch) const;             // the cells that a letter takes, with the gap after it
+    int width(int from, int to) const { int n = 0; for (int i = from; i < to; ++i) n += width(text[i]); return n; }      // of a word, without the last gap
+    int inkWidth(int from, int to) const { return width(from, to) - (big ? big : 0); }
+    std::vector<std::string> count() const { return characters("+" + std::to_string(over())); }
+    int countWide() const { int n = 0; for (const auto& c : count()) n += width(c); return n; }
+
+    void add(TPourWindow* w);
+    void drop(TPourWindow* w);
+    void flow(bool fly = true, bool inside = false);    // inside: words that stay in their window glide to their new place too
+    void edit(int from, int gone, const std::vector<std::string>& put);
+    int over() const { int n = 0; for (const auto& w : words) n += w.at.win < 0; return n; }
+    const Flight* flying(int word) const { for (const auto& f : flights) if (f.word == word) return &f; return nullptr; }
+    void draw() const;
+private:
+    void lay(int spare);
+};
+std::list<Stream> g_streams;
+
+// The big letters are those of figlet_letters.h, each as wide as it is, with a gap after it: in a film "Tom" may not read I'om.
+// A dot of them is half a cell each way at big=1, and a cell at big=2.
+struct Big { const uint8_t* rows = nullptr; int left = 0, dots = 0; };
+Big bigOf(const std::string& ch) {
+    static const std::map<std::string, char> plain = {{"\xE2\x80\x99", '\''}, {"\xE2\x80\x98", '\''}, {"\xE2\x80\x9C", '"'}, {"\xE2\x80\x9D", '"'}, {"\xE2\x80\x93", '-'}, {"\xE2\x80\x94", '-'}};
+    const auto p = plain.find(ch);
+    const char c = p != plain.end() ? p->second : ch.size() == 1 ? ch[0] : ' ';
+    Big b;
+    if (c <= ' ' || c > '~') return b;
+    static const uint8_t kT[10] = {0, 63, 45, 12, 12, 12, 12, 0, 0, 0};       // there is room for one with both arms alike
+    b.rows = c == 'T' ? kT : figlet::kLetters[c - '!'];
+    int all = 0;
+    for (int y = 0; y < 10; ++y) all |= b.rows[y];
+    while (!(all >> b.left & 1)) ++b.left;
+    for (all >>= b.left; all; all >>= 1) ++b.dots;
+    return b;
+}
+int Stream::width(const std::string& ch) const {
+    if (!big) return 1;
+    const Big b = bigOf(ch);
+    return ch == " " ? 2 * big : !b.rows ? 1 + big : big == 1 ? (b.dots + 3) / 2 : b.dots + 2;
+}
 // Each cell of one letter, as it is or big: put(x, y, what).
 template <class Put> void letterCells(const Stream& s, const std::string& ch, const Put& put) {
-    if (s.high == 1) return put(0, 0, ch);
-    static std::map<std::string, std::vector<std::vector<std::string>>> known;
-    auto it = known.find(ch);
-    if (it == known.end()) {
-        it = known.emplace(ch, std::vector<std::vector<std::string>>()).first;
-        if (ch.size() == 1) for (const auto& l : figlet::renderLines(ch, "letters")) it->second.push_back(characters(l));
-        else it->second = {{}, {}, {" ", ch}};           // no big one is drawn of it
+    if (!s.big) return put(0, 0, ch);
+    const Big b = bigOf(ch);
+    if (!b.rows) { if (ch != " ") put(0, 3 * s.big - 1, ch); return; }       // no big one is drawn of it
+    if (s.big == 2) {
+        for (int y = 0; y < 10; ++y) for (int x = 0; x < b.dots; ++x) if (b.rows[y] >> (b.left + x) & 1) put(x, y, "\xE2\x96\x88");
+        return;
     }
-    for (int y = 0; y < (int)it->second.size() && y < s.high; ++y)
-        for (int x = 0; x < (int)it->second[y].size() && x < s.wide; ++x) if (it->second[y][x] != " ") put(x, y, it->second[y][x]);
+    static const char* const quarters[16] = {" ", "\u2598", "\u259d", "\u2580", "\u2596", "\u258c", "\u259e", "\u259b", "\u2597", "\u259a", "\u2590", "\u259c", "\u2584", "\u2599", "\u259f", "\u2588"};
+    for (int y = 0; y < 5; ++y) for (int x = 0; x < (b.dots + 1) / 2; ++x) {
+        const int up = b.rows[2 * y] >> (b.left + 2 * x) & 3, low = b.rows[2 * y + 1] >> (b.left + 2 * x) & 3;
+        if (up | low) put(x, y, quarters[up | low << 2]);
+    }
 }
 std::string joined(const std::vector<std::string>& v, int a, int b) { std::string s; for (int i = a; i < b; ++i) s += v[i]; return s; }
 
@@ -127,10 +162,11 @@ public:
     }
     int at() const { return int(std::find(stream->to.begin(), stream->to.end(), this) - stream->to.begin()); }
     bool last() const { return stream->to.back() == this; }
-    int cols() const { return (size.x - 4) / stream->wide; }        // in letters; one empty cell each side
-    int rows() const { return (size.y - 2) / stream->high; }
-    TPoint cell(int x, int y) const { return {origin.x + 2 + x * stream->wide, origin.y + 1 + y * stream->high}; }   // on the desk
-    TPoint behind(int len) const { return {origin.x + std::max(1, size.x - 2 - len * stream->wide), origin.y + size.y - 1}; }   // where a word of that length goes under the +N
+    int cols() const { return size.x - 4; }                         // in cells; one empty cell each side
+    int rows() const { return (size.y - 2) / stream->high(); }
+    TPoint cell(int x, int y) const { return {origin.x + 2 + x, origin.y + 1 + y * stream->high()}; }   // on the desk
+    TPoint behind(int wide) const { return {origin.x + std::max(1, size.x - 2 - wide), bigTail() ? cell(0, rows() - 1).y : origin.y + size.y - 1}; }   // where a word of that width goes under the +N
+    bool bigTail() const { return stream->big && stream->tail == "big" && last() && rows() > 0 && stream->over(); }
     std::vector<std::string> lines() const {
         std::vector<std::string> out;
         const int k = at();
@@ -188,11 +224,35 @@ void Stream::edit(int from, int gone, const std::vector<std::string>& put) {
     for (auto& w : words) if (w.from >= from + gone) w.from += by;
     for (auto& f : flights) if (f.word >= from + gone) f.word += by;
     if (caret >= from + gone) caret += by; else if (caret > from) caret = from;
-    flow(true, high > 1);
+    flow(true, big > 0);
 }
 
 void Stream::flow(bool fly, bool inside) {
-    const std::vector<Word> before = std::move(words);
+    const std::vector<Word> before = words;
+    lay(0);
+    for (int i = 0, spare = 0; i < 4 && big && tail == "big" && over() && countWide() + big > spare; ++i) lay(spare = countWide() + big);     // its last line makes room for the count
+    const auto now = Clock::now();
+    std::map<int, const Word*> was;
+    for (const auto& w : before) was[w.from] = &w;
+    int sent = 0;
+    for (const auto& w : words) {
+        auto it = was.find(w.from);
+        if (it == was.end() || flying(w.from)) continue;
+        const Pos& p = it->second->at;
+        const bool stays = p.win == w.at.win && !(inside && p.win >= 0 && (p.x != w.at.x || p.y != w.at.y));
+        if (!fly || stays || p.win == -2) continue;
+        TPourWindow* from = to[p.win >= 0 && p.win < (int)to.size() ? p.win : (int)to.size() - 1];
+        const TPoint start = p.win >= 0 ? from->cell(p.x, p.y) : from->behind(width(w.from, w.to));
+        flights.push_back({w.from, from, start, now + std::chrono::milliseconds(kApartMs * sent++)});
+    }
+    for (auto& f : flights) if (f.leaves == Clock::time_point()) f.leaves = now + std::chrono::milliseconds(kApartMs * sent++);
+    flights.erase(std::remove_if(flights.begin(), flights.end(), [&](const Flight& f) {
+        return std::none_of(words.begin(), words.end(), [&](const Word& w) { return w.from == f.word; }); }), flights.end());
+    draw();
+}
+
+// spare: cells at the end of the very last line that no word takes.
+void Stream::lay(int spare) {
     const int n = (int)text.size();
     words.clear();
     pos.assign(n + 1, Pos());
@@ -216,36 +276,18 @@ void Stream::flow(bool fly, bool inside) {
             if (x || y || pos[i - 1].win == 0) room = down();     // no empty line at the top of a window
         } else if (text[i] == " ") {
             pos[i++] = {k, x, y};
-            if (x && x < to[k]->cols()) ++x;
+            if (x && x < to[k]->cols()) x += width(text[i - 1]);
         } else {
             int j = i;
             while (j < n && text[j] != " " && text[j] != "\n") ++j;
-            if (x && x + j - i > to[k]->cols()) { room = down(); if (!room) continue; }
-            j = std::min(j, i + to[k]->cols());         // a word wider than the window is cut
+            const int most = to[k]->cols() - (k == (int)to.size() - 1 && y == to[k]->rows() - 1 ? spare : 0);
+            if (x + inkWidth(i, j) > most && (x || (spare && most < to[k]->cols()))) { room = down(); if (!room) continue; }
+            while (j > i + 1 && x + inkWidth(i, j) > to[k]->cols()) --j;      // a word wider than the window is cut
             words.push_back({i, j, {k, x, y}});
-            for (; i < j; ++i) pos[i] = {k, x++, y};
+            for (; i < j; ++i) { pos[i] = {k, x, y}; x += width(text[i]); }
         }
     }
     if (room) pos[n] = {k, x, y};
-
-    const auto now = Clock::now();
-    std::map<int, const Word*> was;
-    for (const auto& w : before) was[w.from] = &w;
-    int sent = 0;
-    for (const auto& w : words) {
-        auto it = was.find(w.from);
-        if (it == was.end() || flying(w.from)) continue;
-        const Pos& p = it->second->at;
-        const bool stays = p.win == w.at.win && !(inside && p.win >= 0 && (p.x != w.at.x || p.y != w.at.y));
-        if (!fly || stays || p.win == -2) continue;
-        TPourWindow* from = to[p.win >= 0 && p.win < (int)to.size() ? p.win : (int)to.size() - 1];
-        const TPoint start = p.win >= 0 ? from->cell(p.x, p.y) : from->behind(w.to - w.from);
-        flights.push_back({w.from, from, start, now + std::chrono::milliseconds(kApartMs * sent++)});
-    }
-    for (auto& f : flights) if (f.leaves == Clock::time_point()) f.leaves = now + std::chrono::milliseconds(kApartMs * sent++);
-    flights.erase(std::remove_if(flights.begin(), flights.end(), [&](const Flight& f) {
-        return std::none_of(words.begin(), words.end(), [&](const Word& w) { return w.from == f.word; }); }), flights.end());
-    draw();
 }
 
 void Stream::draw() const {
@@ -311,20 +353,29 @@ void TPourView::draw() {
         const int k = win->at();
         for (const auto& w : s.words)
             if (w.at.win == k && !s.flying(w.from)) for (int i = w.from; i < w.to; ++i)
-                letterCells(s, s.text[i], [&](int x, int y, const std::string& ch) { put(1 + s.pos[i].x * s.wide + x, s.pos[i].y * s.high + y, ch, ink); });
+                letterCells(s, s.text[i], [&](int x, int y, const std::string& ch) { put(1 + s.pos[i].x + x, s.pos[i].y * s.high() + y, ch, ink); });
         const Pos& c = s.pos[s.caret];
         if ((state & sfFocused) && c.win == k) {
             const bool on = s.caret < (int)s.text.size() && s.text[s.caret] != "\n" && s.text[s.caret] != " ";
-            const int cx = 1 + c.x * s.wide, cy = c.y * s.high;
-            for (int y = 0; y < s.high; ++y) for (int x = 0; x < s.wide; ++x) put(cx + x, cy + y, " ", mark);
+            const int cx = 1 + c.x, cy = c.y * s.high(), wide = on || s.big ? s.width(on ? s.text[s.caret] : " ") : 1;
+            for (int y = 0; y < s.high(); ++y) for (int x = 0; x < wide; ++x) put(cx + x, cy + y, " ", mark);
             if (on) letterCells(s, s.text[s.caret], [&](int x, int y, const std::string& ch) { put(cx + x, cy + y, ch, mark); });
+        }
+        if (win->bigTail()) {
+            int x = size.x - 1 - s.countWide();
+            TColorAttr a = ink;
+            if (s.tailInk >= 0) a.setForeground(TColorBIOS(s.tailInk));
+            for (const auto& c : s.count()) {
+                letterCells(s, c, [&](int dx, int dy, const std::string& ch) { put(x + dx, (win->rows() - 1) * s.high() + dy, ch, a); });
+                x += s.width(c);
+            }
         }
     }
     writeBuf(0, 0, size.x, size.y, cells.data());
 }
 
 std::string TPourTail::says() const {
-    if (!win->stream) return "";
+    if (!win->stream || win->stream->tail == "off" || win->bigTail()) return "";
     const int more = win->stream->over();
     if (win->last()) return more ? "+" + std::to_string(more) : "";
     const Stream& s = *win->stream;
@@ -334,6 +385,8 @@ std::string TPourTail::says() const {
 
 void TPourTail::draw() {
     TColorAttr frame = win->frame->mapColor((win->state & sfActive) ? 3 : 1), lit(frame.getBackground(), frame.getForeground());
+    const int paper = ww::ega(frame.getForeground(), true);
+    if (ww::contrast(ww::ega(frame.getBackground(), false), paper) < 4) lit = TColorAttr(TColorBIOS(ww::plainInk(paper)), TColorBIOS(paper));
     const std::string s = says();
     TDrawBuffer b;
     const bool active = win->state & sfActive;
@@ -364,8 +417,9 @@ void TPourView::handleEvent(TEvent& ev) {
     Stream& s = *win->stream;
     const int n = (int)s.text.size();
     if (ev.what == evMouseDown) {
-        const TPoint cell = makeLocal(ev.mouse.where), m = {(cell.x - 1) / s.wide + 1, cell.y / s.high};
+        const TPoint cell = makeLocal(ev.mouse.where), m = {cell.x, cell.y / s.high()};
         const int k = win->at();
+        if (win->bigTail() && m.y == win->rows() - 1 && cell.x >= size.x - 1 - s.countWide()) { clearEvent(ev); openMore(*g_app, win->stream, {}); return; }
         int best = -1, far = 1 << 30;
         for (int i = 0; i <= n; ++i) {
             const Pos& p = s.pos[i];
@@ -426,7 +480,7 @@ void onTheirWay(std::vector<sprites::LayerCell>& out) {
             auto w = std::find_if(s.words.begin(), s.words.end(), [&](const Word& q) { return q.from == f.word; });
             if (w == s.words.end()) continue;
             TPourWindow* in = s.to[w->at.win >= 0 ? w->at.win : (int)s.to.size() - 1];
-            const TPoint end = w->at.win >= 0 ? in->cell(w->at.x, w->at.y) : in->behind(w->to - w->from);
+            const TPoint end = w->at.win >= 0 ? in->cell(w->at.x, w->at.y) : in->behind(s.width(w->from, w->to));
             double t = std::chrono::duration<double, std::milli>(now - f.leaves).count() / kFlyMs;
             if (t >= 1 && w->at.win < 0) continue;                    // gone behind the +N
             t = std::max(0.0, std::min(1.0, t));
@@ -434,8 +488,8 @@ void onTheirWay(std::vector<sprites::LayerCell>& out) {
             const int x = (int)std::lround(f.start.x + (end.x - f.start.x) * t), y = (int)std::lround(f.start.y + (end.y - f.start.y) * t);
             const auto c = ww::windowColour(in);
             const int ink = c.ink >= 0 ? c.ink : c.bg == 7 || c.bg == 3 || c.bg == 2 ? 0 : 15;
-            for (int i = w->from; i < w->to; ++i)
-                letterCells(s, s.text[i], [&](int dx, int dy, const std::string& ch) { out.push_back({x + (i - w->from) * s.wide + dx, y + dy, ch, ink, -1, ""}); });
+            for (int i = w->from, on = x; i < w->to; on += s.width(s.text[i++]))
+                letterCells(s, s.text[i], [&](int dx, int dy, const std::string& ch) { out.push_back({on + dx, y + dy, ch, ink, -1, ""}); });
         }
 }
 using LayerFn = void (*)(std::vector<sprites::LayerCell>&);
@@ -498,8 +552,10 @@ const char* spawn(TWwdosApp& app, const KV& kv) {
         s = &g_streams.back();
         s->name = name;
         s->pos.resize(1);
-        if (p.num("big", 0)) s->wide = 3, s->high = 5;
+        s->big = std::max(0, std::min(2, p.num("big", 0)));
     }
+    if (p.has("tail")) s->tail = p.str("tail");
+    if (p.num("tail_ink", 0) >= 0 && p.has("tail_ink")) s->tailInk = ww::colourOf(p.str("tail_ink"));
     if (s->text.empty()) {
         const bool given = kv.count("text");
         s->text = characters(given ? p.str("text") : s->to.empty() && p.str("stream").empty()
@@ -551,7 +607,7 @@ std::map<std::string, std::string> keep(TWindow* w) {
     if (!p || !p->stream) return {};
     std::ostringstream n;
     n << p->n;
-    return {{"stream", p->stream->name}, {"text", joined(p->stream->text, 0, (int)p->stream->text.size())}, {"n", n.str()}, {"big", p->stream->high > 1 ? "1" : "0"}, {"title", p->getTitle(80) ? p->getTitle(80) : ""}};
+    return {{"stream", p->stream->name}, {"text", joined(p->stream->text, 0, (int)p->stream->text.size())}, {"n", n.str()}, {"big", std::to_string(p->stream->big)}, {"tail", p->stream->tail}, {"tail_ink", std::to_string(p->stream->tailInk)}, {"title", p->getTitle(80) ? p->getTitle(80) : ""}};
 }
 
 }  // namespace

@@ -412,7 +412,7 @@ std::string TSynthView::apiAction(const std::string& action, const std::map<std:
             const int midi = parseNote(n[std::min(i, n.size() - 1)]);
             if (midi < 0) return "err not a note: " + n[std::min(i, n.size() - 1)];
             std::string err;
-            Pcm p = voice::sung(who, w[i], midi, dur, &err, toInt(kvGet(kv, "stretch"), 0) != 0);
+            Pcm p = voice::sung(who, w[i], midi, dur, &err, toInt(kvGet(kv, "stretch"), kvHas(kv, "dur") || kvHas(kv, "ms")) != 0);
             if (!p) return "err " + err;
             pcms.push_back(p);
             midis.push_back(midi);

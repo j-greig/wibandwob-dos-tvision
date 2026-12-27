@@ -128,6 +128,7 @@ def main():
     second()
     third()
     voices()
+    fourth()
     R.finish()
 
 
@@ -425,6 +426,61 @@ def voices():
     R.check(not any(said), f"each has it: {said}")
     for d in desks:
         d.close()
+
+
+def fourth():
+    os.environ["WWDOS_SAY"] = str(Path(__file__).with_name("fake_say.py"))
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "bright.app").write_text('app Bright\nsize 30 x 6\nlet paint = "magenta"\nground {paint}\nlist slips = "HELP | HELD HELL", "HELL | FELL WELL"\n'
+                                              'text {find(slips, "hell")} {find(slips, "held")} {find(slips, "none")}\n')
+        (Path(tmp) / "turns.app").write_text('app Turns\nsize 40 x 6\ncan desk sound\n' + "".join(f"let {k} = 0\n" for k in "nabc") + 'let one = ""\nlet two = ""\n'
+                                              "every 0.04 : n = n + 1\n" + "".join(f"every 0.04 if n % 3 == {i} : {k} = {k} + 1\n" for i, k in enumerate("abc")) +
+                                              'start : after 1 run hear last=1 of=synth then=listen; after 1 run hear last=1 of=tr808 then=boats\ndo listen : one = field(said, "source")\n'
+                                              'do boats : two = field(said, "source")\ntext {n}\n')
+        with Asked("fourth", cols=120, rows=40, apps=tmp) as d:
+            print("\n[app] its frame has the ground's colour, a bright one too; find() begins with the first cells")
+            for paint, colour in (("magenta", 5), ("yellow", YELLOW), ("red", 4)):
+                i = d.do("open_app", called="bright", another=1, paint=paint)["id"]
+                d.step()
+                ch, _, paper = d.shown(i)
+                R.check(set(paper[0]) == {colour} == set(paper[1]), f"{paint}: frame {set(paper[0])}, inside {set(paper[1])}")
+                R.check("2 1 0" in row(ch[1]), row(ch[1]))
+            d.do("window_frame", id=i, lines="none")
+            ch, _, _ = d.shown(i)
+            R.check(not row(ch[0]).strip() and not row(ch[-1]).strip(), f"lines=none: no frame and no title: {row(ch[0])!r}")
+
+            print("\n[sound] a sound brings no window; window=1 does; dur is how long a word is held")
+            before = len(d.do("get_state")["windows"])
+            for how in ({"action": "note", "note": "C-4"}, {"action": "notes", "notes": "C-4 E-4"}, {"action": "sing", "words": "ah", "notes": "A-3", "dur": 1500, "step": 1600}):
+                d.do("synth", **how)
+            sung = d.do("hear", last=1, of="voice")
+            R.check(abs(sung["ms"] - 1500) < 40, f"held for its dur: {sung}")
+            hit = d.do("tr808", action="hit", instrument="rs", level=60)
+            R.check(hit["instrument"] == "rs" and "rs" in str(d.do("hear", last=1, of="tr808")), f"one drum: {hit}")
+            R.check("bd" in d.refused("tr808", action="hit", instrument="tooth"), "the drums are named")
+            R.check(len(d.do("get_state")["windows"]) == before, "and no window came")
+            d.do("synth", action="note", note="C-4", window=1)
+            R.check(d.do("get_state")["windows"][0]["type"] == "synth", "window=1 shows it")
+            d.do("open_tr808", x=84, y=34)
+            w = next(w for w in d.do("get_state")["windows"] if w["type"] == "tr808")
+            R.check((w["x"], w["y"]) == (84, 34), f"open_tr808 where it was asked: {w}")
+
+            R.check("no window nowhere" in d.refused("hear", last=1, window="nowhere"), "hear says when there is no such window")
+            i = d.do("open_app", called="turns")["id"]
+            d.do("synth", action="note", note="C-4", ms=50)
+            for _ in range(75):
+                d.step(look=False)
+            v = d.do("app_state", id=i)["values"]
+            R.check(float(v["a"]) == float(v["b"]) == float(v["c"]) > 20, f"each line of 0.04 sees every round: {v}")
+            R.check(v["one"] == "synth" and v["two"] == "tr808", f"then=DEED has the answer of its own command: {v}")
+
+            d.my.n = 3
+            said = ""
+            try:
+                d.n = 3
+            except AttributeError as e:
+                said = str(e)
+            R.check("d.my.n" in said, f"a film cannot write over the desk's own count: {said}")
 
 
 if __name__ == "__main__":

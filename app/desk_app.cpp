@@ -346,7 +346,9 @@ struct Reader {
                 return Value(k < (int)c.size() ? c[(size_t)k] : std::string());
             }
             if (f == "chosen") return Value(it.empty() ? std::string() : it[(size_t)std::min(list->at, (int)it.size() - 1)]);
-            if (f == "find") { for (size_t i = 0; i < it.size(); ++i) if (lower(it[i]).find(lower(t(0))) != std::string::npos) return Value(i + 1.0); return Value(0.0); }
+            if (f == "find") {                                      // the line that is the word or begins with it as its first cell, else the first that has it
+                for (size_t i = 0; i < it.size(); ++i) if (lower(trim(it[i].substr(0, it[i].find('|')))) == lower(trim(t(0)))) return Value(i + 1.0);
+                for (size_t i = 0; i < it.size(); ++i) if (lower(it[i]).find(lower(t(0))) != std::string::npos) return Value(i + 1.0); return Value(0.0); }
             if (f == "len") return Value((double)it.size());
             if (f == "join") {                                // join(l), join(l, ", ")
                 std::string all;
@@ -1437,13 +1439,19 @@ bool App::tick(double now) {
     }
     if (creep(now)) any = true;
     if (turn(now)) any = true;
-    for (auto& e : every) {
-        for (int k = 0; k < 8 && now >= e.next; ++k) {       // a window that ticks slower than this does it more than once
-            e.next = now - e.next > 5 ? now + e.seconds : e.next + e.seconds;   // after a sleep it goes on, it does not catch up
-            if (!e.when.empty() && !eval(e.when).yes()) continue;
-            if (const std::string err = act(e.act); !err.empty()) wrong = err;
-            any = true;
-        }
+    // What is due, in the order of its time and then of the lines: a window that ticks slower than they do goes through them
+    // round by round, and each line sees every round.
+    for (std::vector<int> times(every.size(), 0);;) {
+        size_t first = every.size();
+        for (size_t i = 0; i < every.size(); ++i)
+            if (now >= every[i].next && times[i] < 8 && (first == every.size() || every[i].next < every[first].next - 1e-6)) first = i;
+        if (first == every.size()) break;
+        auto& e = every[first];
+        ++times[first];
+        e.next = now - e.next > 5 ? now + e.seconds : e.next + e.seconds;   // after a sleep it goes on, it does not catch up
+        if (!e.when.empty() && !eval(e.when).yes()) continue;
+        if (const std::string err = act(e.act); !err.empty()) wrong = err;
+        any = true;
     }
     return any || clock;
 }
@@ -1518,7 +1526,7 @@ about ONE SENTENCE
 size WIDTH                  in letters, up to 160; it is as tall as what is in it. size WIDTH HEIGHT (up to 60) when it must be taller:
                             WIDTH is inside the frame, HEIGHT is with the frame, so 13 rows of drawing need 15;
                             size full is the whole desk; a window larger than the desk: open_app called=.. x=-1 y=-1 w=84 h=54
-                            no frame to be seen: start : run window_frame id=self ink=0 title_ink=0 icons=0   (ink is the colour of the ground)
+                            no frame to be seen: start : run window_frame id=self lines=none
 colours green               the look of it all, on a ground of that colour: green cyan magenta red yellow brown blue grey; blues is blue
                             with cyan letters; phosphor, amber and night are green, amber and many colours on black (one name only). Or your own
                             two, letters on ground: colours yellow on brown
@@ -1625,11 +1633,12 @@ neighbours() = the ids of the windows that touch this one or lie over it, one bl
 down): run app_set id={neighbours("left")} what=heat to=+1
 said = what the last `run` answered, a moment later. field(said, "word") is one thing in it; a word that is not there is trouble. An app that listens:
     every 0.1 : run hear last=1 of=voice; heard = field(said, "word")
+    Two that ask at once: run hear of=voice then=listen; run hear of=synth then=boats   does listen when its own answer is in said, and then boats
 replace(text, "goat", "cow") = every goat in it a cow   join(l) join(l, ", ") = the lines of a list as one text
 fold(text, 19, 2) = the 2nd line of it when no line may be wider than 19, for `big`, which has room for 19 in a window of 80
 mid(text, 4, 3) = 3 letters from the 4th   pad(text, 8) pad(text, -8) (blanks after, before) repeat("*", n) plural(n, "sock") = "2 socks" money(x) = 1.50 mmss(65) = 1:05 mmss(65, 2) = 01:05
 clock() = 09:41 date() day() hour() minute() second()
-count(l) item(l, n) last(l) at(l) = the number of the chosen line, chosen(l) cell(l, LINE, COLUMN) sum(l) sum(l, COLUMN) find(l, text) ticked(l)
+count(l) item(l, n) last(l) at(l) = the number of the chosen line, chosen(l) cell(l, LINE, COLUMN) sum(l) sum(l, COLUMN) find(l, text: a first cell that is it comes first) ticked(l)
 total(l, abs(c2 - c3)) adds that up over the lines, c1 c2 ... their cells
 
 AGAIN AND AGAIN

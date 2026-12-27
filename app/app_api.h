@@ -51,6 +51,7 @@ std::string api_resize_window(TWwdosApp& app, const std::string& id, int width, 
 std::string api_move_window(TWwdosApp& app, const Params& p);
 std::string api_resize_window(TWwdosApp& app, const Params& p);
 std::string api_window_frame(TWwdosApp& app, const Params& p);
+bool api_frame_paper(TWindow* w, int paper);     // the frame on any of the sixteen papers; -1: that of the window's palette. false: it draws one of its own
 std::string api_scroll_window(TWwdosApp& app, const std::string& id, const std::string& to, const std::string& by);
 std::string api_focus_window(TWwdosApp& app, const std::string& id);
 std::string api_raise_window(TWwdosApp& app, const std::string& id);

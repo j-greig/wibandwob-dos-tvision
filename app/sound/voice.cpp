@@ -428,6 +428,28 @@ static Pcm slower(const std::vector<int16_t>& in, double k) {
     return std::make_shared<std::vector<int16_t>>(std::move(out));
 }
 
+// The same word, longer by its loudest part, which is a vowel: what comes before and after keeps its pace.
+static Pcm held(const Pcm& in, size_t samples) {
+    const int hop = kRate / 100, n = (int)in->size() / hop;
+    std::vector<double> loud(n);
+    for (int i = 0; i < n; ++i) for (int k = 0; k < hop; ++k) { const double v = (*in)[i * hop + k]; loud[i] += v * v; }
+    const int top = int(std::max_element(loud.begin(), loud.end()) - loud.begin());
+    int a = top, b = top + 1;
+    while (a > 0 && loud[a - 1] > loud[top] * .25) --a;               // half as loud and more
+    while (b < n && loud[b] > loud[top] * .25) ++b;
+    if (b - a < 8) { a = std::max(0, top - 6); b = std::min(n, top + 7); }
+    if (b - a < 8) return slower(*in, (double)samples / in->size());
+    const std::vector<int16_t> vowel(in->begin() + a * hop, in->begin() + b * hop);
+    const size_t want = samples - in->size() + vowel.size();
+    Pcm more;
+    double k = (double)want / vowel.size();
+    for (int i = 0; i < 4 && (!more || more->size() < want); ++i, k *= 1.01 * want / more->size()) more = slower(vowel, k);      // it stops a piece before the end
+    auto out = std::make_shared<std::vector<int16_t>>(in->begin(), in->begin() + a * hop);
+    out->insert(out->end(), more->begin(), more->end());
+    out->insert(out->end(), in->begin() + b * hop, in->end());
+    return out;
+}
+
 Pcm sung(const std::string& who, const std::string& word, int midi, double durMs, std::string* err, bool stretch) {
     Pcm src = spoken(who, word, err);
     if (!src) return nullptr;
@@ -453,7 +475,7 @@ Pcm sung(const std::string& who, const std::string& word, int midi, double durMs
     // Resample: reading the word faster raises its pitch to the note's (and shortens it).
     const double ratio = f0 > 0 ? noteHz(midi) / f0 : 1.0;
     const size_t maxOut = (size_t)std::max(1.0, durMs * kRate / 1000.0);
-    if (const double k = std::min(4.0, maxOut * ratio / src->size()); stretch && k > 1.05) src = slower(*src, k);
+    if (const double want = maxOut * ratio; stretch && !src->empty() && want > src->size() * 1.02) src = held(src, (size_t)want + kRate / 50);
     auto out = std::make_shared<std::vector<int16_t>>();
     for (size_t i = 0;; ++i) {
         const double pos = i * ratio;

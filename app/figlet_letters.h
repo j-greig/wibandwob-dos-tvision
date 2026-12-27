@@ -1,5 +1,5 @@
 // Small letters that need no figlet, ! to ~: ten rows of six pixels, the lowest bit on the left. The same letters as in the
-// speech bubbles of tools/film_bubble.py: Pillow's bitmap font, which is Adobe's Courier from the X Window System.
+// speech bubbles of tools/film_bubble.py, but for the T: Pillow's bitmap font, which is Adobe's Courier from the X Window System.
 // Copyright 1984-1989, 1994 Adobe Systems Incorporated. Copyright 1988, 1994 Digital Equipment Corporation. Permission to use,
 // copy, modify, distribute and sell it for any purpose and without fee is granted, provided that these notices appear in all copies.
 #pragma once
@@ -60,7 +60,7 @@ const uint8_t kLetters[94][10] = {
     { 0, 14, 27, 27, 27, 27, 14, 24,  0,  0},  // Q
     { 0, 15, 27, 27, 15, 27, 55,  0,  0,  0},  // R
     { 0, 30, 19, 15, 28, 25, 15,  0,  0,  0},  // S
-    { 0, 31, 22,  6,  6,  6, 15,  0,  0,  0},  // T
+    { 0, 31, 12, 12, 12, 12, 12,  0,  0,  0},  // T, ours: theirs has a foot and one arm, which reads as I
     { 0, 59, 27, 27, 27, 27, 14,  0,  0,  0},  // U
     { 0, 59, 27, 10, 14, 14,  4,  0,  0,  0},  // V
     { 0, 53, 21, 21, 31, 14, 10,  0,  0,  0},  // W

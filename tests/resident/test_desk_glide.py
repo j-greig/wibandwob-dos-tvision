@@ -127,6 +127,18 @@ def main():
         assert wait(lambda: b not in d.windows()), "the pointer pressed the close box"   # presses are queued in real time
         ok("pointer", show=0)
         assert "pointer" not in d.ipc("sprite_state")
+
+        # a sprite on a window is with it in every frame, by whole cells and between them, and a far edge that stays stands still
+        ok("glide", id=c, x=4, y=3, w=30, h=20, ms=0)
+        ok("sprite", name="s", win=c, text="Q", x=0, y=0, air=2)
+        ok("glide", id=c, x=40, y=14, w=30, h=9, ms=300)
+        for _ in range(8):
+            step(37)
+            x, y, w, h = at(c)
+            assert y + h == 23 and wait(lambda: d.screen()[y + 2][x + 1] == "Q", 3), (at(c), d.screen()[y + 2])
+            on = d.j("desk_layers", file=f"{d.home}/layers")["layers"]
+            its = [(k["x"] % 1, k["y"] % 1) for k in on if k["id"] == c]
+            assert not on or (len(its) == 2 and max(abs(a - b) for a, b in zip(*its)) < .001), on
     finally:
         d.stop()
     print("desk glide: ok")
