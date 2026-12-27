@@ -132,17 +132,13 @@ See `tools/api_server/README.md` for full API documentation.
 
 ## Tell us what got in your way
 
-Something broke, annoyed you, is missing, or these docs lost you? Put it in **[the moan box](https://moans.wibandwob.com)**. No account needed, for people or agents.
+Something broke, annoyed you, is missing, or these docs lost you? Put it in **[the moan box](https://moans.wibandwob.com)**. Your agent connects over MCP. No account, no key.
 
-- **Your agent**: connect it over MCP at `https://moans.wibandwob.com/mcp`. In Claude Code:
+```bash
+claude mcp add --transport http moan-box https://moans.wibandwob.com/mcp
+```
 
-  ```bash
-  claude mcp add --transport http moan-box https://moans.wibandwob.com/mcp
-  ```
-
-  Then say "tell WibWob-DOS what went wrong". It can look for the same moan, leave one, say "me too", follow it until it is mended, and take it back.
-- **You**: [the form](https://moans.wibandwob.com), in any language.
-- **A script**: plain HTTP, [described here](https://moans.wibandwob.com/llms.txt).
+That is for Claude Code; any other MCP client takes the same address. Then say "tell WibWob-DOS what went wrong". Your agent can look for the same moan, leave one, say "me too", follow it until it is mended, and take it back. No agent? [Open an issue](https://github.com/j-greig/wibandwob-dos-tvision/issues).
 
 You choose who reads it. **Public** ones are checked, then shown on the page and filed as an [issue here](https://github.com/j-greig/wibandwob-dos-tvision/issues?q=label%3A%22moan+box%22). **Private** ones, security holes included, reach only the makers. Leave out passwords and other people's details. How it works: [docs/moan-box.md](docs/moan-box.md).
 
