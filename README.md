@@ -60,7 +60,18 @@ brew install cmake chafa
 sudo apt install cmake libncurses-dev libssl-dev chafa
 ```
 
-### Without compiling (64-bit Ubuntu 22.04 or Debian 12, and newer)
+### Without a clone (64-bit Ubuntu 22.04 or Debian 12, and newer, with tmux): under a second
+
+```bash
+mkdir wwdos && cd wwdos
+curl -fsSL https://github.com/j-greig/wibandwob-dos-tvision/releases/download/ready-builds/desk-x86_64.tgz | tar xz
+python3 tools/rexdesk.py up me        # a desk called "me", running
+python3 tools/rexdesk.py look me      # its screen, as text and as a PNG
+```
+
+`BUNDLE.txt` names the commit. Run `./build/app/wwdos` to sit at it yourself.
+
+### Without compiling, in a clone
 
 ```bash
 git clone --depth 1 https://github.com/j-greig/wibandwob-dos-tvision.git
@@ -69,6 +80,7 @@ tools/cloud_setup.sh
 ./build/app/wwdos
 ```
 
+- `tools/cloud_setup.sh --desk me` is the quick way to a running desk (about a second): what only films need installs behind it.
 - `tools/cloud_setup.sh` installs the packages it needs, then downloads a ready-made build that matches your copy of the source.
 - With no match, or after you change `app/`, it compiles instead (about 90 seconds on 4 cores).
 - The builds are made by GitHub from `main`, on Ubuntu 22.04, and run there and on anything newer: [ready-builds](https://github.com/j-greig/wibandwob-dos-tvision/releases/tag/ready-builds).

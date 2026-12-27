@@ -179,7 +179,7 @@ class Desk:
                     return self
             except OSError:
                 pass
-            time.sleep(0.1)
+            time.sleep(0.01)
         raise RuntimeError(f"desk {self.name} did not answer on {self.sock} ({self.backend}); see {self.log}")
 
     def listen(self) -> str:

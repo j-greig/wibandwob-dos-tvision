@@ -206,11 +206,12 @@ void readTermPalette() {
     tcsetattr(fd, TCSANOW, &raw);
     std::string q;
     for (int i = 0; i < 16; ++i) q += "\x1b]4;" + std::to_string(i) + ";?\x1b\\";
+    q += "\x1b[c";   // every terminal answers this one, in order: after its answer no colour is still to come
     (void) !::write(fd, q.data(), q.size());
     std::string buf, got[16];
     int n = 0;
     auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
-    while (n < 16 && std::chrono::steady_clock::now() < end) {
+    while (std::chrono::steady_clock::now() < end) {
         fd_set rs; FD_ZERO(&rs); FD_SET(fd, &rs);
         timeval tv{0, 50000};
         if (select(fd + 1, &rs, nullptr, nullptr, &tv) <= 0) continue;
@@ -240,6 +241,9 @@ void readTermPalette() {
             if (hex.size() == 6) got[idx] = hex;
         }
         for (auto& g : got) if (!g.empty()) ++n;
+        // ESC [ ? ... c is the last answer. Read up to it even when all 16 are here, or it stays behind as input.
+        const size_t last = buf.find("\x1b[?");
+        if (last != std::string::npos && buf.find('c', last) != std::string::npos) break;
     }
     tcsetattr(fd, TCSANOW, &old);
     ::close(fd);
