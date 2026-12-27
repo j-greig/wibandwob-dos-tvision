@@ -64,6 +64,7 @@ private:
     struct Say { double at, over; std::string who, words; bool sung; int line; };
     struct Fire { double from, to; V at; V colour; float reach; std::string on; int line; };
     struct Sign { V at; std::vector<uint32_t> words; int line; };
+    struct Tread { V at, along, colour; float wide, deep; std::vector<uint32_t> word; double from, to; std::string by; };      // one word of a road, across it
     struct Weather { char kind; double from, to; float many; };
     struct Flock { V at; int many; float wide; int line; };
     struct Unseen { std::string who; double at, over; int line; double first {0}, last {0}; };
@@ -85,6 +86,7 @@ private:
     std::vector<Say> says;
     std::vector<Fire> fires;
     std::vector<Sign> signs;
+    std::vector<Tread> treads;
     std::vector<Weather> weathers;
     std::vector<Flock> flocks;
     std::vector<Eyes> eyes;

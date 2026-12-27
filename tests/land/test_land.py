@@ -47,7 +47,7 @@ tries = {
     "hour": ("hour 22", 0), "sky": ("sky tint=#FF8080", 0), "sea": ("sea 14", 0), "fog": ("fog 20", 0), "weather": ("weather snow", 5), "arrive": ("arrive 0 0 at=2", 1),
     "grow island": ("grow island 0 0 8 y=16", 0), "grow hill": ("grow hill 0 0 9 high=6", 0), "grow flat": ("grow flat 0 0 9 9 y=15", 0), "grow path": ("grow path -9 0 9 0", 0),
     "grow steps": ("grow hill 0 0 9 high=6\ngrow steps -9 0 0 0 stuff=pink", 0), "grow bridge": ("grow bridge -9 14 0 9 14 0", 0), "grow wood": ("grow wood 0 0 12", 0), "grow edge": ("grow edge -5 5", 0),
-    "put": ("put house 0 0 at=1 fall=9", 1.3), "block": ("block pink 0 10 0", 0), "fill": ("fill brick 0 10 0 3 3 3", 0), "take": ("take 0 0 6 at=1", 2), "write": ('write "HI" 0 0', 0), "sign": ('sign "hi" 0 -8', 0),
+    "put": ("put house 0 0 at=1 fall=9", 1.3), "block": ("block pink 0 10 0", 0), "fill": ("fill brick 0 10 0 3 3 3", 0), "take": ("take 0 0 6 at=1", 2), "write": ('write "HI" 0 0', 0), "road": ('road "we said so" -9 0 9 0 at=1', 2), "sign": ('sign "hi" 0 -8', 0),
     "raft": ("raft r boat 0 14 0", 0), "move": ("raft r boat 0 14 0\nmove r 9 14 0 at=1 over=1", 3), "lamp": ("hour 23\nlamp 0 12 0", 0), "birds": ("birds 0 14 0", 0), "eyes": ("eyes 0 10 -12", 0),
     "being": ("being wib 0 0", 0), "walk": ("being wib 0 0\nwalk wib 9 0", 3), "stand": ("being wib 0 0\nstand wib 9 0 at=1", 3), "sit": ("being wib 0 -9\nsit wib", 1),
     "ride": ("being wib 0 0\nraft r boat 9 14 0\nride wib r at=1", 2), "leave": ("being wib 0 0\nleave wib at=1", 2), "say": ('being wib 0 0\nsay wib "hello"', .9), "sing": ('being wib 0 0\nsing wib "hello"', .5),

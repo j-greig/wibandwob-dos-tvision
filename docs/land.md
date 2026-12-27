@@ -13,6 +13,14 @@ James's rule, 27 Dec 2026: the ground is 3D, everything that stands on it is a f
 - The big sizes of the castle, houses, tower, eyed tree and flower are copied from the brand kit (heartbeat `.claude/skills/termsong-v3/brand/parts`). Copy, never redraw.
 - `raft` and `write` are still made of blocks.
 
+## A sentence to walk on
+
+- `road "it would have to hold us both" 0 -11 0 13 wide=9 by=wob at=10 over=5 lasts=16`: a word to each step, laid as it is said. Give `say` and `road` the same words and times.
+- It crosses gaps in the ground at the height of its two ends. `y=` hangs it in the air.
+- `lasts=` seconds later each word goes again, the first one first. `check` says when somebody is still on it.
+- Keep the middle clear so it can be read: walkers at the sides, a camera that looks down on it. Seen from the side, the words run along the road.
+- Try `app/land/worlds/said.land`.
+
 ## Make a film in five commands
 
 ```

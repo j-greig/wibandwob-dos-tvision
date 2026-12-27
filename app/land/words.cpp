@@ -236,6 +236,43 @@ struct Words {
         const int x = (int) need(1, "X"), z = (int) need(2, "Z");
         build(g, x, has("y") ? (int) val("y", 0) : p.floorAt((float) x, (float) z), z, at(), val("over", 0));
     }
+    // A sentence one can walk on: a word to each step, crossing gaps in the ground at the height of its two ends.
+    void road() {
+        std::vector<std::string> said;
+        std::istringstream in(say(0));
+        for (std::string w; in >> w;) said.push_back(w);
+        if (said.empty()) { fail("needs the words, in \"quotes\""); return; }
+        const V a {need(1, "where it begins: X"), 0, need(2, "Z")}, b {need(3, "where it ends: X"), 0, need(4, "Z")};
+        const std::string by = str("by");
+        if (!by.empty() && !being(by)) return;
+        const float far = std::hypot(b.x - a.x, b.z - a.z), deep = far / said.size(), wide = std::max(1.f, val("wide", 5)), bend = val("bend", 0);
+        if (deep < 1) { fail("is too short for " + std::to_string(said.size()) + " words: a word needs a block, so make it longer or say less"); return; }
+        const int fa = p.floorAt(a.x, a.z), fb = p.floorAt(b.x, b.z), s = stuffOr("stuff", "plank");
+        if (!has("y") && (!fa || !fb)) { fail("one of its ends has no ground: give y="); return; }
+        const double when = at(), span = val("over", 0), lasts = val("lasts", 0);
+        if (lasts > 0) p.told = std::max(p.told, when + span + lasts);
+        const V side = unit(V {b.z - a.z, 0, a.x - b.x});
+        auto place = [&](float u) { V v = mix(a, b, u) + side * (bend * std::sin(u * kPi)); v.y = has("y") ? val("y", 0) : mix((float) fa, (float) fb, u); return v; };
+        std::vector<int> done((size_t) p.base.W * p.base.D);            // a block belongs to the first word that takes it
+        for (size_t k = 0; k < said.size(); ++k) {
+            const double t = when > 0 || span > 0 ? std::max(1e-3, when + span * k / said.size()) : 0, gone = lasts > 0 ? t + lasts : 1e9;
+            for (float d = 0; d < deep; d += .4f) for (float w = -(wide - 1) / 2; w <= (wide - 1) / 2 + .01f; w += .5f) {
+                const float u = (k * deep + d) / far;
+                const V v = place(u) + side * w;
+                const int x = (int) std::floor(v.x + .5f), z = (int) std::floor(v.z + .5f);
+                if (!p.base.inside(x, 0, z) || done[p.column(x, z)]++) continue;
+                const int ground = has("y") ? 0 : p.floor[p.column(x, z)], y = ground ? ground : (int) std::round(v.y);
+                const int was = p.base.get(x, y - 1, z);
+                p.put(x, y - 1, z, s, t);
+                p.lay(x, z, y);
+                if (lasts > 0) p.put(x, y - 1, z, was, gone + .3 * chance(x, z, 71));
+            }
+            const float mid = (k + .5f) / said.size();
+            V v = place(mid);
+            v.y = (float) p.floorAt(v.x, v.z);
+            p.treads.push_back({v + V {.5f, 0, .5f}, unit(place(mid + .01f) - place(mid - .01f)), p.stuffs.all[s].top, wide, deep, glyphs(said[k]), t, gone, by});
+        }
+    }
     void raft() {
         const Grid* g = p.pieces.find(say(1));
         if (!g) { fail("no piece called " + say(1) + near(say(1), p.pieces.names())); return; }
@@ -421,6 +458,7 @@ const std::vector<Verb>& table() {
         {"fill", "STUFF X Y Z WIDE HIGH DEEP", "at over", "a box of them; X and Z are its middle, Y is its lowest block", [](Words& w) { w.fill(); }},
         {"take", "X Z R", "keep above at over", "the blocks round here leave, the furthest first, until those within keep= are left", [](Words& w) { w.take(); }},
         {"write", "\"WORDS\" X Z", "y stuff thick turn at over", "words five blocks tall", [](Words& w) { w.write(); }},
+        {"road", "\"words\" X Z X Z", "wide bend y stuff by at over lasts", "a sentence to walk on, a word to each step. It crosses gaps in the ground. over= as it is said, word by word; lasts= each word goes again after so many seconds; by=wib is in their colour", [](Words& w) { w.road(); }},
         {"sign", "\"words\" X Z", "y", "a board with typed words, read from near by", [](Words& w) { w.sign(); }},
         {"raft", "NAME PIECE X Y Z", "bob turn", "a piece that can move and be ridden", [](Words& w) { w.raft(); }},
         {"move", "NAME X Y Z", "at over", "takes a raft there", [](Words& w) { w.move(); }},
