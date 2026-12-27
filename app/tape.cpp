@@ -41,6 +41,7 @@ double since(Clock::time_point t) { return std::chrono::duration<double>(Clock::
 struct Recorder {
     ww::ScreenCast film;
     Clock::time_point began;
+    double lasted = 0;                       // seconds of the tape that stopped last
     double period = 0.1, nextFrame = 0, nextDesk = 0;
     std::string name, lastDesk;
     long acts = 0, inputs = 0;
@@ -129,7 +130,7 @@ void afterEvent(TWwdosApp&, TEvent& e) {
 
 std::string state() {
     std::string out = std::string("{\"recording\":") + (g_rec.film.on() ? "true" : "false") + ",\"name\":" + json_quote(g_rec.name) + ",\"file\":" + json_quote(g_rec.film.path) +
-        ",\"seconds\":" + std::to_string(g_rec.film.on() ? now() : 0.0) + ",\"frames\":" + std::to_string(g_rec.film.frames) + ",\"acts\":" + std::to_string(g_rec.acts) +
+        ",\"seconds\":" + std::to_string(g_rec.film.on() ? now() : g_rec.lasted) + ",\"frames\":" + std::to_string(g_rec.film.frames) + ",\"acts\":" + std::to_string(g_rec.acts) +
         ",\"inputs\":" + std::to_string(g_rec.inputs) + ",\"tapes\":[";
     const char* comma = "";
     for (const auto& f : shelf().list()) { out += std::string(comma) + "{\"name\":" + json_quote(f.name) + ",\"bytes\":" + std::to_string(f.bytes) + "}"; comma = ","; }
@@ -164,7 +165,8 @@ std::string stop() {
     if (!g_rec.film.on()) return "err no tape is running";
     lamp(false);
     noteDesk();
-    g_rec.film.frame(now());
+    g_rec.lasted = now();
+    g_rec.film.frame(g_rec.lasted);
     g_rec.film.close();
     return state();
 }

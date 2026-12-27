@@ -62,6 +62,13 @@ def main():
         step(100)
         R.check(state()["sees"] is True, "they do")
 
+        print("\n[mouth] moves, and the heads can be bright")
+        desk.ipc("carry_say", who="wib", mouth="O")
+        time.sleep(0.3)
+        R.check(any("│  O  " in r for r in desk.screen()), "Wib's mouth is open")
+        R.check(desk.ipc("carry_say", who="wib", mouth="OO").startswith("err"), "a mouth is one character")
+        R.check(desk.ipc("carry_say", who="cat", mouth="O").startswith("err"), "and the cat keeps hers")
+
         print("\n[there] the walk ends at the house")
         desk.ipc("carry", pace=60)
         step(1000)

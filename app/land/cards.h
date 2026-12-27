@@ -19,7 +19,7 @@ struct Card {
     std::string name;
     V colour {1, 1, 1}, ega {-1, 0, 0};         // ega: with only 16 colours; below 0, the same one
     float tall {3};
-    bool solid {false};
+    bool solid {false}, full {false};
     bool flag {false};                          // every W is a piece of a flag in the wind
     V foot {-1, 0, 0};                          // the colour of its lowest part: a trunk, a pole
     float footPart {0};

@@ -65,7 +65,7 @@ private:
     struct Change { double at; size_t index; uint8_t stuff; uint16_t owner; };
     struct Fall { double at, over; Grid piece; V to; float from; int who; };                // a piece on its way down
     struct Raft { std::string name; Grid piece; Keys<V> at; float bob; int who; float deck(float dx, float dz) const; };
-    struct Step { double at, over; V to; int kind; std::string on; };                       // kind: 0 walk there, 1 be there, 2 ride
+    struct Step { double at, over; V to; int kind; std::string on; bool even {false}; V by; };       // kind: 0 walk there, 1 be there, 2 ride; even: nearer to `by`, or further, by an equal share each second
     struct Gaze { double at; V to; std::string who; int kind; };                            // kind: 0 at a place, 1 at somebody, 2 at whoever watches
     struct Being {
         std::string name; const Card* card; int line; double from {0}, gone {1e9};
@@ -87,7 +87,7 @@ private:
     struct Round { std::vector<V> colours; float speed; double from, to; };                 // colours that change places
     struct Bow { double from, to; float over, wide; int line; };                            // a rainbow
     struct Eyes { V at; int line; };
-    struct Thread { std::vector<uint32_t> words; std::vector<V> through; V colour; float apart; double at, over; };     // words in one line through the world
+    struct Thread { std::vector<uint32_t> words; std::vector<V> through; V colour; float apart; double at, over; float tall {0}; bool fly {false}; };     // words in one line through the world
 
     std::vector<std::string> given;
     Stuffs stuffs;

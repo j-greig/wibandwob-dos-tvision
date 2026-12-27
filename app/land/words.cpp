@@ -211,7 +211,14 @@ struct Words {
     }
     void block() { p.put((int) need(1, "X"), (int) need(2, "Y"), (int) need(3, "Z"), stuff(say(0)), at()); p.lay((int) num(1, 0), (int) num(3, 0), (int) num(2, 0) + 1); }
     void fill() {
-        const int s = stuff(say(0)), x = (int) need(1, "X"), y = (int) need(2, "Y"), z = (int) need(3, "Z"), w = (int) need(4, "WIDE"), h = (int) need(5, "HIGH"), d = (int) need(6, "DEEP");
+        const bool air = say(0) == "air";
+        const int s = air ? 0 : stuff(say(0)), x = (int) need(1, "X"), y = (int) need(2, "Y"), z = (int) need(3, "Z"), w = (int) need(4, "WIDE"), h = (int) need(5, "HIGH"), d = (int) need(6, "DEEP");
+        if (air) {                                          // from the top down
+            const double when = at(), span = val("over", 0);
+            for (int j = 0; j < h; ++j) for (int k = 0; k < d; ++k) for (int i = 0; i < w; ++i)
+                p.put(x + i - w / 2, y + j, z + k - d / 2, 0, when + span * (h - 1 - j + chance(x + i, z + k, y + j)) / h);
+            return;
+        }
         Grid g(w, h, d);
         for (int k = 0; k < d; ++k) for (int i = 0; i < w; ++i) { for (int j = 0; j < h; ++j) g.set(i - w / 2, j, k - d / 2, s); p.lay(x + i - w / 2, z + k - d / 2, y + h); }
         build(g, x, y, z, at(), val("over", 0));
@@ -338,15 +345,30 @@ struct Words {
         if (!has("at") && b->steps.size() > 1) when = b->steps.back().at + b->steps.back().over;      // straight on from the last step
         const V from = b->steps.back().to;
         const double takes = has("over") ? over() : std::max(.3, std::hypot(to.x - from.x, to.z - from.z) / (double) val("speed", 2.2f));
-        add(b, {when, takes, to, 0, ""});
+        Place::Step step {when, takes, to, 0, "", has("near"), {}};
+        if (step.even) {
+            const std::string near = str("near", "");
+            if (near.find(',') != std::string::npos) step.by = triple(near);
+            else if (const Place::Being* other = being(near)) step.by = other->steps.back().to;
+        }
+        add(b, step);
         b->sits.push_back({when, false});
         p.told = std::max(p.told, when + takes);
     }
     void ride() {
         bool there = false;
         for (auto& r : p.rafts) there |= r.name == say(1);
-        if (!there) { fail("no raft called " + say(1)); return; }
-        add(being(say(0)), {at(), 0, {num(2, 0), 0, num(3, 0)}, 2, say(1)});
+        Place::Being* rider = being(say(0));
+        if (!rider) return;
+        if (!there) {
+            if (!being(say(1))) return;
+            std::vector<std::string> under {say(1)};
+            for (size_t i = 0; i < under.size() && i < 99; ++i) {
+                if (under[i] == rider->name) { fail(under[i] + " cannot ride somebody who rides them"); return; }
+                if (auto* b = p.who(under[i])) for (auto& s : b->steps) if (s.kind == 2) under.push_back(s.on);
+            }
+        }
+        add(rider, {at(), 0, {num(2, 0), val("y", 0), num(3, 0)}, 2, say(1)});
     }
     void look() {
         auto* b = being(say(0));
@@ -501,9 +523,9 @@ struct Words {
     }
     void birds() { p.flocks.push_back({{need(0, "X"), need(1, "Y"), need(2, "Z")}, (int) val("many", 5), val("wide", 8), p.number()}); }
     void thread() {
-        Place::Thread s {glyphs(say(0)), {}, colour(str("colour", "#FF5555")), std::max(.05f, val("apart", .45f)), at(), over(4)};
+        Place::Thread s {glyphs(say(0)), {}, colour(str("colour", "#FF5555")), std::max(.05f, val("apart", has("tall") ? val("tall", 1) * .85f : .45f)), at(), over(4), val("tall", 0), val("fly", 0) > 0};
         if (s.words.empty() || plain.size() < 7 || (plain.size() - 1) % 3) { fail("needs \"words\" and two places or more, X Y Z each"); return; }
-        s.words.push_back(' ');
+        if (!s.fly) s.words.push_back(' ');
         for (size_t i = 1; i < plain.size(); i += 3) s.through.push_back({num(i, 0), num(i + 1, 0), num(i + 2, 0)});
         p.threads.push_back(s);
     }
@@ -545,7 +567,7 @@ const std::vector<Verb>& table() {
         {"length", "SECONDS", "", "how long the film is; the last thing that happens, and 2 s, when left out", [](Words& w) { w.length(); }},
         {"size", "WIDE HIGH DEEP", "", "how many blocks the world may take: 128 56 128 when left out", [](Words& w) { w.size(); }},
         {"seed", "N", "", "another number is another world", [](Words& w) { w.seed(); }},
-        {"stuff", "NAME LETTER #TOP #SIDE MARKS SIDEMARKS lip|glow|leaf grain=N", "", "a new material, or an old one changed. Marks are typed on the face, _ is a blank one. grain= how much one block differs from the next: 1, or 0 for a calm wall", [](Words& w) { w.stuffLine(); }},
+        {"stuff", "NAME LETTER #TOP #SIDE MARKS SIDEMARKS lip|glow|leaf|flat grain=N east=#COLOUR", "", "a new material, or an old one changed. Marks are typed on the face, _ is a blank one. grain= how much one block differs from the next: 1, or 0 for a calm wall. flat: the same colour in any light, so one side of it looks like a drawing. east=: another colour for the faces that look east and west", [](Words& w) { w.stuffLine(); }},
 
         {"hour", "H", "at over west", "the hour of the day. Sunrise 6, sunset 20; two of these make the sun move", [](Words& w) { w.hour(); }},
         {"sky", "", "clouds stars west tint bands", "west= the bearing where the sun sets: 0 north, 90 east. clouds= 0 to .5", [](Words& w) { w.sky(); }},
@@ -569,7 +591,7 @@ const std::vector<Verb>& table() {
         {"fold", "east|west|north|south WHERE DEGREES", "at over y", "the ground beyond this line (an X or a Z) turns up on a hinge: 90 is a wall, 180 lies shut on top. Again with another at= it moves. More lines on one side make a chain. Drawings lie down as their page shuts", [](Words& w) { w.fold(); }},
         {"put", "CARD|PIECE X Z", "y up turn at over fall pop", "stands a drawing on the ground, or a piece made of blocks. over= bit by bit; fall= dropped from that high; pop= a drawing lies flat and swings up in so many seconds", [](Words& w) { w.put(); }},
         {"block", "STUFF X Y Z", "at", "one block", [](Words& w) { w.block(); }},
-        {"fill", "STUFF X Y Z WIDE HIGH DEEP", "at over", "a box of them; X and Z are its middle, Y is its lowest block", [](Words& w) { w.fill(); }},
+        {"fill", "STUFF X Y Z WIDE HIGH DEEP", "at over", "a box of them; X and Z are its middle, Y is its lowest block. fill air takes away what is there", [](Words& w) { w.fill(); }},
         {"take", "X Z R", "keep above at over", "the blocks round here leave, the furthest first, until those within keep= are left", [](Words& w) { w.take(); }},
         {"write", "\"WORDS\" X Z", "y stuff thick turn at over", "words five blocks tall", [](Words& w) { w.write(); }},
         {"road", "\"words\" X Z X Z", "wide bend y stuff by at over lasts", "a sentence to walk on, a word to each step. It crosses gaps in the ground. over= as it is said, word by word; lasts= each word goes again after so many seconds; by=wib is in their colour", [](Words& w) { w.road(); }},
@@ -579,15 +601,15 @@ const std::vector<Verb>& table() {
         {"move", "NAME X Y Z", "at over", "takes a raft there", [](Words& w) { w.move(); }},
         {"lamp", "X Y Z", "on colour reach at until", "a light. on=wib is carried. Pieces with lit blocks are lamps already: they come on at dusk one by one", [](Words& w) { w.lamp(); }},
         {"birds", "X Y Z", "many wide", "a flock going round", [](Words& w) { w.birds(); }},
-        {"thread", "\"WORDS\" X Y Z X Y Z ...", "at over apart colour", "words in one line through all these places, let out over so many seconds, said again until the end is reached. Things in front hide it. apart= how many blocks from letter to letter", [](Words& w) { w.thread(); }},
+        {"thread", "\"WORDS\" X Y Z X Y Z ...", "at over apart colour tall fly", "words in one line through all these places, let out over so many seconds, said again until the end is reached. Things in front hide it. apart= how many blocks from letter to letter. tall= big letters, that many blocks high. fly=1: said once, and the words travel the whole way together, the first letter ahead", [](Words& w) { w.thread(); }},
         {"eyes", "X Y Z", "", "eyes on a block, shut until somebody comes by", [](Words& w) { w.eyes(); }},
 
         {"being", "NAME X Z", "as y up at until sit pop", "somebody: wib, wob, scramble or the tower. The size follows the camera, from a dot to the whole figure", [](Words& w) { w.being(); }},
-        {"walk", "NAME X Z", "at over speed y", "over the ground. With no at=, straight on from the last step", [](Words& w) { w.walk(); }},
+        {"walk", "NAME X Z", "at over speed y near", "over the ground. With no at=, straight on from the last step. near=WHO or near=X,Y,Z: nearer to them by an equal share each second, so what comes from far off seems to grow all the way", [](Words& w) { w.walk(); }},
         {"stand", "NAME X Z", "at y", "gets up; with a place, is there at once", [](Words& w) { w.stand(); }},
         {"look", "NAME us|WHO|X,Y,Z", "at", "where they look from now on: at us, at somebody, at a place. Seen from behind they have no face. Without this line everybody looks at us", [](Words& w) { w.look(); }},
         {"sit", "NAME", "at", "sits down", [](Words& w) { w.sit(); }},
-        {"ride", "NAME RAFT DX DZ", "at", "stands on a raft, this far from its middle, until the next step", [](Words& w) { w.ride(); }},
+        {"ride", "NAME RAFT|WHO DX DZ", "at y", "stands on a raft, or goes along with somebody, this far from their middle and y= above their feet, until the next step", [](Words& w) { w.ride(); }},
         {"leave", "NAME", "at", "is gone", [](Words& w) { w.leave(); }},
         {"say", "NAME \"words\"", "at over", "the mouth moves and the words are typed below", [](Words& w) { w.speak(false); }},
         {"sing", "NAME \"words\"", "at over", "the same, with a singing mouth", [](Words& w) { w.speak(true); }},

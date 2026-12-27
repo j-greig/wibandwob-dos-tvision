@@ -71,6 +71,17 @@ for word, given in tries.items():
         b = land.World(FLAT + "seed 6\ngrow island 0 0 9 y=16 high=3")
     ok(f"{word}: changes the picture", not a.moans and not same(a.frame(t), b.frame(t)), a.moans)
 
+# what a word can be given besides
+for name, text, base, t in (("big letters that fly", 'thread "hello" 9 14 0 -9 14 0 over=4 fly=1 tall=3', 'thread "hello" 9 14 0 -9 14 0 over=4 fly=1', 2), ("a hole", "fill brick 0 10 0 5 5 5\nfill air 0 10 0 3 9 9", "fill brick 0 10 0 5 5 5", 0),
+                            ("a flat material", "stuff brick b #AA0000 #AA0000 _ _ flat grain=0\nfill brick 0 10 0 5 5 5\nhour 22", "stuff brick b #AA0000 #AA0000 _ _ grain=0\nfill brick 0 10 0 5 5 5\nhour 22", 0),
+                            ("sides of another colour", "stuff brick b #AA0000 #AA0000 _ _ east=#FFFF55\nfill brick 0 10 0 5 5 5\ncamera 20 14 -20 cut=1", "stuff brick b #AA0000 #AA0000 _ _\nfill brick 0 10 0 5 5 5\ncamera 20 14 -20 cut=1", 0)):
+    a, b = land.World(FLAT + text), land.World(FLAT + base)
+    ok(f"{name}: changes the picture", not a.moans and not b.moans and not same(a.frame(t), b.frame(t)), a.moans + b.moans)
+w = land.World(FLAT + 'thread "hi" 9 14 0 -9 14 0 over=2 fly=1 tall=3')
+ok("words that have flown are gone", same(w.frame(3), land.World(FLAT).frame(3)))
+far = "fill brick 0 10 0 30 30 5\ncamera 0 20 -500 look=0,20,0 lens=5 cut=1\n"
+ok("with fog beyond it, a far wall is seen", not same(land.World(FLAT + far + "fog 4000").frame(0), land.World(FLAT + far.split("\n", 1)[1] + "fog 4000").frame(0)))
+
 # what is wrong is said, with the word that was meant
 for text, says in (("grwo hill 0 0 4", "did you mean"), ("put hose 0 0", "did you mean house"), ("being wib 0 0 att=3", "did you mean at"), ("walk wib 3 3", "nobody called wib"),
                    ("block grss 0 0 0", "did you mean grass"), ("camera 0 1", "needs"), ("mode egg", "did you mean ega"), ("hour noon", "should be a number")):
@@ -89,6 +100,37 @@ ok("somebody who is out of sight is not told of", not any("in view" in x[1] for 
 f = land.World(FLAT + "being wib 0 0\ncamera 0 60 -120 look=0,10,0 cut=1\nsay wib \"can you read this\" at=1 over=2").frame(2)
 ok("whoever speaks far off is drawn big enough to read", f.seen[0]["face"] >= 7, f.seen)
 # every character in one cell of the one grid
+# somebody who comes from far off grows all the way, and whoever rides them stays with them
+def feet(world, t):
+    f = land.World("grow flat 0 0 40 40 y=10 rough=0\ncamera 0 13 -30 look=0,13,0\n" + world).frame(t)
+    return int(np.nonzero((f.ch == ord("┬")).any(1) | (f.ch == ord("┴")).any(1))[0].max(initial=-1))
+
+
+def blue(world):
+    f = land.World(world + "\nmode ega\ncamera 0 20 -25 look=0,12,0\n").frame(1)
+    return np.mean(np.isin(f.paper, (0x0000AA, 0x5555FF, 0x00AAAA, 0x55FFFF))[35:])
+
+
+ok("the sea lies over ground without an end", blue("plain 3 stuff=sand\nsea 6") > .5 > blue("plain 7 stuff=sand\nsea 6"), (blue("plain 3 stuff=sand\nsea 6"), blue("plain 7 stuff=sand\nsea 6")))
+f = land.World(FLAT + "fill brick 0 10 0 3 3 3\nfill air 0 10 0 3 3 3 at=1")
+ok("fill air takes away a box", same(f.frame(2), land.World(FLAT).frame(2)) and not same(f.frame(.5), land.World(FLAT).frame(.5)))
+
+
+def moan(world):
+    try:
+        return land.World(FLAT + world).check()
+    except (ValueError, SystemExit) as e:
+        return e
+
+
+far = "plain 10\nbeing wib 0 600\nwalk wib 0 -20 at=0 over=10"
+ok("near= : half way there they can be seen, and without it they are still a dot", feet(far + " near=0,10,-30", 7) > 0 > feet(far, 7), (feet(far + " near=0,10,-30", 7), feet(far, 7)))
+two = "being wob 0 0\nwalk wob 9 0 at=0 over=2\nbeing wib 5 5\nride wib wob 3 0"
+alone = "being wob 0 0\nwalk wob 9 0 at=0 over=2\nbeing wib 5 5\nstand wib 12 0 at=2"
+ok("whoever rides somebody goes along with them", same(land.World(FLAT + two).frame(3), land.World(FLAT + alone).frame(3)) or np.mean(land.World(FLAT + two).frame(3).ch != land.World(FLAT + alone).frame(3).ch) < .005)
+ok("nobody rides somebody who rides them", "rides them" in str(moan("being wib 0 0\nbeing wob 3 0\nride wib wob\nride wob wib")), moan("being wib 0 0\nbeing wob 3 0\nride wib wob\nride wob wib"))
+
+
 def refuses(what, do):
     try:
         do()

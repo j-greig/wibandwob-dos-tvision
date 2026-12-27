@@ -39,19 +39,21 @@ Vec operator*(Vec a, float k) { return {a.x * k, a.y * k, a.z * k}; }
 float dot(Vec a, Vec b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 float size(Vec a) { return std::sqrt(dot(a, a)); }
 
-struct Box { float lo[3], hi[3]; TWindow* w; std::string title; };
+struct Box { float lo[3], hi[3]; TWindow* w; std::string title; int hue {0}; };
 struct Tall { float now, lift; };                                           // of a window's building; lift while it lands
 struct Person { float x {0}, y {0}; int ink; const char* face; };
 struct Spot { float lum {0}; int hue {0}, id {-9}; Vec at {}, out {}; float pale {0}; bool sunny {false}; };
 struct Line { int who; std::string text; double left; };
 
 struct State {
-    bool on {false}, walk {true}, boxed {false}, indoors {false};
+    bool on {false}, walk {true}, hush {false}, boxed {false}, indoors {false};
+    int talk {-1};                                                          // whose mouth a script moves
     double hour {15}, rate {0};
     int W {0}, H {0}, panX {0}, panY {0};
     float deep {0};
     std::vector<Box> town;
     std::map<TWindow*, Tall> tall;
+    std::map<TWindow*, int> paint;                                          // the colour somebody gave its walls
     std::vector<TWindow*> bare;                                             // windows whose usual shadow is put away
     std::vector<Spot> spots;
     std::vector<unsigned char> shut;                                        // cells of the street nobody can stand on
@@ -142,6 +144,7 @@ Spot surface(Vec at, Hit h, const Sky& s, bool near) {
         const int bay = (int) std::floor(u), storey = (int) std::floor(z);
         const float fu = u - bay, fz = z - storey;
         o.pale = h.box % 3 ? .62f : .5f;
+        o.hue = b.hue;
         o.id = h.box * 100000 + h.face * 20000 + 1000;
         if (b.hi[2] - at.z < 1) { o.id += 9000; o.pale = .8f; }
         else if (fu > .2f && fu < .8f && fz > .25f && fz < .82f) {
@@ -149,7 +152,7 @@ Spot surface(Vec at, Hit h, const Sky& s, bool near) {
             if (near) o.id += (fu > .5f ? 30000 : 0) + (fz > .62f ? 50000 : 0);
             if (chance((int) (b.title.size() * 53) + bay, storey * 7 + h.face) < lamps) { o.lum = fz < .55f || !near ? .85f : .7f; o.hue = 2; return o; }
             o.pale = fz > .5f ? .17f : .12f;
-            o.hue = 1;
+            o.hue = b.hue ? b.hue : 1;
         }
     }
     o.sunny = sun > .05f;
@@ -182,7 +185,11 @@ const std::vector<Tone> kTones[] = {
     {{" ", 0, 0}, {"░", 8, 0}, {"▒", 8, 0}, {"▓", 8, 0}, {"░", 7, 8}, {"▒", 7, 8}, {"▓", 7, 8}, {" ", 7, 7}, {"░", 15, 7}, {"▒", 15, 7}, {"▓", 15, 7}, {" ", 15, 15}},
     {{" ", 0, 0}, {"░", 1, 0}, {"▒", 1, 0}, {"▓", 1, 0}, {" ", 1, 1}, {"░", 9, 1}, {"▒", 9, 1}, {"▓", 9, 1}, {"░", 7, 9}, {"▒", 7, 9}, {"░", 15, 9}, {"▒", 15, 9}, {"▓", 15, 9}, {" ", 15, 15}},
     {{" ", 0, 0}, {"░", 6, 0}, {"▒", 6, 0}, {"▓", 6, 0}, {" ", 6, 6}, {"░", 14, 6}, {"▒", 14, 6}, {"▓", 14, 6}, {"░", 15, 14}, {"▒", 15, 14}, {"▓", 15, 14}, {" ", 15, 15}},
+#define WW_WALL(dark, light) {{" ", 0, 0}, {"░", dark, 0}, {"▒", dark, 0}, {"▓", dark, 0}, {" ", dark, dark}, {" ", dark, dark}, {"░", light, dark}, {"▒", light, dark}, {"▓", light, dark}, {" ", light, light}, {" ", light, light}, {"░", 15, light}}
+    WW_WALL(1, 9), WW_WALL(2, 10), WW_WALL(3, 11), WW_WALL(4, 12), WW_WALL(5, 13), WW_WALL(6, 14),
+#undef WW_WALL
 };
+const char* const kWalls[] = {"blue", "green", "cyan", "red", "magenta", "yellow"};      // from hue 3 on
 float grain(int x, int y) {
     static const int b[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
     return b[y & 3][x & 3] / 16.f - .47f;
@@ -209,7 +216,7 @@ struct Shot {
             if (k == 1 || k == 8 || (k & (k - 1))) {
                 if (*t.mark == '\xE2' && (!strcmp(t.mark, "▓") || !strcmp(t.mark, "▒"))) t.paper = t.ink;
                 t.mark = join[k];
-                t.ink = t.paper == 1 ? 9 : t.paper == 8 || t.paper == 15 ? 7 : t.paper == 6 ? 14 : t.paper == 9 ? 1 : 8;
+                t.ink = t.paper == 1 ? 9 : t.paper == 8 || t.paper == 15 ? 7 : t.paper == 6 ? 14 : t.paper == 9 ? 1 : t.paper > 9 && t.paper < 15 ? t.paper - 8 : t.paper > 1 && t.paper < 6 ? t.paper + 8 : 8;
             }
             c.put(x, y, t.mark, t.ink, t.paper);
         }
@@ -223,7 +230,7 @@ void being(Canvas& c, float middle, float feet, int w, int h, int who, bool talk
     const int leg = std::max(1, (int) std::lround(h * .22)), n = std::max(1, (int) std::lround((h - leg) * .33)), b = h - leg - 1;
     const int a = std::max(2, (int) std::lround(w * .31)), z = w - 1 - a, ink = g.p[who].ink;
     const int left = (int) std::lround(middle) - w / 2, top = (int) std::lround(feet) - h + 1;
-    auto dot = [&](int x, int y, const char* s) { c.put(left + x, top + y, s, ink, 0); };
+    auto dot = [&](int x, int y, const char* s) { c.put(left + x, top + y, s, 0, ink); };       // filled, as they are everywhere else
     for (int y = 0; y <= b; ++y) for (int x = 0; x < w; ++x) if (y >= n || x <= a || x >= z) dot(x, y, " ");
     for (int x = 0; x < w; ++x) { dot(x, x <= a || x >= z ? 0 : n, "─"); dot(x, b, "─"); }
     for (int y = 1; y < b; ++y) { dot(0, y, "│"); dot(w - 1, y, "│"); if (y < n) { dot(a, y, "│"); dot(z, y, "│"); } }
@@ -238,6 +245,7 @@ void being(Canvas& c, float middle, float feet, int w, int h, int who, bool talk
 // ---------------------------------------------------------------- the town
 
 void say(int who, const std::string& text, bool next = false) {             // next: after whatever is being said
+    if (g.hush) return;
     if (!next) g.lines.clear();
     g.lines.push_back({who, text, 1.6 + text.size() * .06});
 }
@@ -292,9 +300,10 @@ bool build() {
         const TRect r = w->getBounds();
         are.push_back(r);
         const float top = std::min(t.now + t.lift, E * .6f), k = (E - top) / E, cx = g.W / 2.f, cy = (float) g.H;
-        town.push_back({{cx + (r.a.x - cx) * k, cy + (r.a.y * 2 - cy) * k, t.lift}, {cx + (r.b.x - cx) * k, cy + (r.b.y * 2 - cy) * k, top}, w, titleOf(w)});
+        town.push_back({{cx + (r.a.x - cx) * k, cy + (r.a.y * 2 - cy) * k, t.lift}, {cx + (r.b.x - cx) * k, cy + (r.b.y * 2 - cy) * k, top}, w, titleOf(w), g.paint.count(w) ? g.paint[w] : 0});
     }
     same = same && are == g.were;
+    for (auto p = g.paint.begin(); p != g.paint.end();) p = tall.count(p->first) ? std::next(p) : g.paint.erase(p);      // a new window may get the address of a closed one
     g.tall = tall;
     g.were = are;
     g.town = town;
@@ -593,7 +602,7 @@ private:
         if (onto({wob.x, wob.y, 0}, x, y, z) && x > -10 && x < w + 10) {
             const size_t at = (size_t) clamp(y - 1, 0, h - 1) * w + (size_t) clamp(x, 0, w - 1);
             const int tall = (int) std::lround(w / 2.f / t / z * 1.3f);
-            if (deep[at] > z - 3) being(c, x, std::min(y, h + tall * .25f), (int) (tall * 1.7f), tall, 1, !g.lines.empty() && g.lines.front().who == 1 && frame % 3);
+            if (deep[at] > z - 3) being(c, x, std::min(y, h + tall * .25f), (int) (tall * 1.7f), tall, 1, (g.talk == 1 || (!g.lines.empty() && g.lines.front().who == 1)) && frame % 3);
         }
         if (g.pitch > .7f) {                                                // the pointer, a long way up
             static const char* const arrow[] = {"█", "██", "███", "████", "█████", "██████", "███████", "█████", "██ ██", "█   ██", "    ██"};
@@ -679,7 +688,7 @@ std::string stateJson() {
     return o.str() + "}";
 }
 
-std::string exec(TWwdosApp&, const std::string& name, const std::map<std::string, std::string>& kv, bool* handled) {
+std::string exec(TWwdosApp& app, const std::string& name, const std::map<std::string, std::string>& kv, bool* handled) {
     if (name.compare(0, 10, "downstairs")) return "";
     auto num = [&](const char* k, double d) { auto i = kv.find(k); return i == kv.end() || i->second.empty() ? d : std::atof(i->second.c_str()); };
     if (name == "downstairs") {
@@ -687,6 +696,9 @@ std::string exec(TWwdosApp&, const std::string& name, const std::map<std::string
         g.hour = std::fmod(std::fmod(num("hour", g.hour), 24) + 24, 24);
         g.rate = num("rate", g.rate);
         g.walk = num("walk", g.walk) != 0;
+        g.hush = num("hush", g.hush) != 0;
+        if (g.hush) g.lines.clear();
+        if (kv.count("talk")) g.talk = kv.at("talk") == "wob" ? 1 : -1;
         turn(kv.count("toggle") ? !g.on : num("on", 1) != 0);
     } else if (name == "downstairs_put") {
         *handled = true;
@@ -696,6 +708,11 @@ std::string exec(TWwdosApp&, const std::string& name, const std::map<std::string
         g.here = true;
         g.p[0].x = g.p[1].x = x; g.p[0].y = g.p[1].y = y;
         if (freeAt(x + 5, y)) g.p[1].x += 5; else if (freeAt(x - 5, y)) g.p[1].x -= 5;
+        if (kv.count("wob_x") || kv.count("wob_y")) {
+            const float wx = (float) num("wob_x", g.p[0].x) + .5f, wy = (float) num("wob_y", g.p[0].y / 2) * 2 + 1;
+            if (!freeAt(wx, wy)) return "err a building is where Wob would stand";
+            g.p[1].x = wx; g.p[1].y = wy;
+        }
         g.goalX = -1;
         if (kv.count("face")) { g.yaw = g.wantYaw = (float) num("face", 0) * kPi / 180; g.pause = 2; }
     } else if (name == "downstairs_walk") {
@@ -703,6 +720,17 @@ std::string exec(TWwdosApp&, const std::string& name, const std::map<std::string
         if (!g.on || g.indoors || !g.here) return "err nobody is downstairs";
         const double to = kPi / 180;
         steer(clamp((float) num("go", 0), -200, 200), (float) (num("turn", 0) * to), (float) (num("look", 0) * to));
+    } else if (name == "downstairs_paint") {
+        *handled = true;
+        const auto id = kv.find("id"), colour = kv.find("colour");
+        TWindow* w = id == kv.end() ? nullptr : ww::deskFind(app, id->second);
+        if (!w) return "err downstairs_paint needs id= of a window";
+        const std::string c = colour == kv.end() ? "" : colour->second;
+        g.paint.erase(w);
+        for (int k = 0; k < 6; ++k) if (c == kWalls[k]) g.paint[w] = 3 + k;
+        if (!g.paint.count(w) && c != "stone") return "err colour is stone, blue, green, cyan, red, magenta or yellow";
+        g.drawnHour = -1;
+        g.were.clear();
     } else if (name == "downstairs_state") *handled = true;
     else return "";
     return stateJson();
@@ -712,10 +740,11 @@ std::string exec(TWwdosApp&, const std::string& name, const std::map<std::string
 
 WW_DESK_FEATURE(downstairs) {
     f.commands = {
-        {"downstairs", "Downstairs (docs/downstairs.md): every window is the roof of a building and the floor of the desk is the street between them, where Wib and Wob walk. on=1|0 or toggle=1, hour=0..24, rate=hours a second, walk=0 to have them stand. open_eyes shows what Wib sees", false},
+        {"downstairs", "Downstairs (docs/downstairs.md): every window is the roof of a building and the floor of the desk is the street between them, where Wib and Wob walk. on=1|0 or toggle=1, hour=0..24, rate=hours a second, walk=0 to have them stand, hush=1 to have them say nothing, talk=wob moves Wob's mouth while a script speaks (talk=none ends it). open_eyes shows what Wib sees", false},
         {"downstairs_state", "Where Wib and Wob are on the street, which way Wib faces, the windows Wib can see from there (sees), and whether the windows have shut them in (boxed)", false},
         {"downstairs_walk", "Walk Wib yourself, as the arrow keys of an eyes window do: go= columns forward (less than 0 is back), turn= degrees to the right, look= degrees up. Walls stop Wib. Wob follows", false},
-        {"downstairs_put", "Stand them on the street at x= y=, facing face= degrees (0 is right, 90 is down the screen)", false},
+        {"downstairs_put", "Stand them on the street at x= y=, facing face= degrees (0 is right, 90 is down the screen); wob_x= wob_y= stands Wob somewhere else", false},
+        {"downstairs_paint", "The colour of a window's walls down there: id= colour=stone|blue|green|cyan|red|magenta|yellow", false},
     };
     f.exec = exec;
     f.says = [](const std::string& name, const std::map<std::string, std::string>&) { return name == "downstairs_state" ? std::string() : name; };
