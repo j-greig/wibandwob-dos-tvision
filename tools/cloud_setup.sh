@@ -22,6 +22,7 @@ say() { echo "[$((SECONDS - START))s] $*"; }
 export CCACHE_DIR=${CCACHE_DIR:-/tmp/wwdos-ccache} CCACHE_BASEDIR=$PWD CCACHE_NOHASHDIR=1 CCACHE_COMPRESS=1
 # The compiler is known by its version, so a cache made on another machine with the same one is used here.
 export CCACHE_COMPILERCHECK=${CCACHE_COMPILERCHECK:-%compiler% -dumpfullversion}
+export CCACHE_SLOPPINESS=${CCACHE_SLOPPINESS:-locale}      # else a machine with another LANG finds nothing in it
 
 get_submodules() {      # the pinned commits only, all at once; a failure names the module
   local m pids=()
@@ -88,7 +89,8 @@ if [ ! -d "$CCACHE_DIR" ]; then
   fi
   if [ -e "$from" ]; then mkdir -p "$CCACHE_DIR"; tar -xf "$from" -C "$CCACHE_DIR"; say "compiler cache"; fi
 fi
-cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache >/tmp/wwdos-cmake.log 2>&1 || { tail -20 /tmp/wwdos-cmake.log; exit 1; }
+# The compiler cache cannot keep what is made with a precompiled header.
+cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON >/tmp/wwdos-cmake.log 2>&1 || { tail -20 /tmp/wwdos-cmake.log; exit 1; }
 ninja -C build wwdos >/tmp/wwdos-ninja.log 2>&1 || { grep -A12 -m3 -E 'error|FAILED' /tmp/wwdos-ninja.log; exit 1; }
 works build/app/wwdos
 say "built: build/app/wwdos"
