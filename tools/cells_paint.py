@@ -452,9 +452,19 @@ def read_layers(path, said, off=None):
     return out
 
 
-def write_cells(path, ch, ink, paper):
+def write_cells(path, ch, ink, paper, colours=None):
+    """colours: 256 of red, green, blue, and then ink and paper are numbers into it. Without it they are the sixteen."""
     a = np.zeros(ch.shape, CELL)
-    a["ch"], a["ink"], a["paper"] = ch, ink, paper
+    a["ch"] = ch
+    if colours is None:
+        a["ink"], a["paper"] = ink, paper
+    else:
+        colours = np.asarray(colours, np.uint8).reshape(256, 3)
+        near = ((colours[:, None].astype(int) - EGA[None].astype(int)) ** 2).sum(-1).argmin(1).astype("u1")
+        a["ink"], a["paper"] = near[ink], near[paper]                  # for a reader that knows only the sixteen
+        a["none"] = ink | paper.astype("<u2") << 8
     with open(path, "wb") as f:
         np.array([ch.shape[1], ch.shape[0]], "<i4").tofile(f)
         a.tofile(f)
+        if colours is not None:
+            f.write(b"P256" + colours.tobytes())

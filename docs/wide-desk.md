@@ -22,7 +22,7 @@ A desk of 320 by 90 cells, menu bar and status line included, is exactly 3840 x 
 | `window_frame id= [lines=double\|single\|auto] [ink=8] [title_ink=] [icons=0]` | the frame of a window, in front or not. Ink 8 is dark grey. A window that draws a frame of its own says so |
 | `desk_cells path=` | the bare desktop behind every window shows a file (row 0 is under the menu bar); no path puts it back |
 
-- The file: two 32-bit numbers, wide and high, then 8 bytes a cell (character 32 bits, ink, paper, 16 bits of nothing).
+- The file: two 32-bit numbers, wide and high, then 8 bytes a cell (character 32 bits, ink, paper, 16 bits of nothing). With more than sixteen colours those 16 bits are ink and paper out of 256, and a table follows the cells: `write_cells(path, ch, ink, paper, colours)`, `read_deep`. `desk_layers` keeps to sixteen.
 - They read and write paths, so no pass reaches them (`docs/agent-api.md`).
 - These windows take every `window_colour`, brown included (`ww::AnyColour`, `app/ega_theme.h`).
 
