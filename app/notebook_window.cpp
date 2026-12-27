@@ -5,6 +5,7 @@
 // promises is that the desk does not pass them on. The window shows a closed cover, the describer says
 // "a closed notebook, N pages" and never a line of it, the act log says that something was written and not what,
 // and a cover the person opens is written down where its owner will find it (read_by).
+#include "desk_clock.h"
 #include "desk_feature.h"
 
 #include "core/json_utils.h"
@@ -96,7 +97,7 @@ bool writeBook(const std::string& who, const std::vector<Page>& pages) {
 
 std::string stampNow() {
     char b[32];
-    std::time_t t = std::time(nullptr);
+    std::time_t t = ww::wallTime();
     std::strftime(b, sizeof b, "%Y-%m-%d %H:%M", std::localtime(&t));
     return b;
 }

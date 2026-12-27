@@ -6,6 +6,7 @@
 /*---------------------------------------------------------*/
 
 #include "wibwob_view.h"
+#include "desk_clock.h"
 #include "chat_speech.h"
 #include "core/json_utils.h"
 #include "llm/base/auth_config.h"
@@ -25,7 +26,7 @@
 extern std::string getAppRuntimeApiKey();
 
 static std::string timeNow(const char* format) {
-    const std::time_t now = std::time(nullptr);
+    const std::time_t now = ww::wallTime();
     char buf[32];
     std::strftime(buf, sizeof buf, format, std::localtime(&now));
     return buf;

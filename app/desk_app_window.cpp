@@ -401,7 +401,8 @@ public:
         if (!app.saying.empty()) pop(app.saying);
         if (asks) {
             put(0, size.y - 1, size.x, std::string(size.x, ' '), face);
-            put(1, size.y - 1, size.x - 2, "May it " + wish() + "? Y or N. From " + app.from, face);
+            const std::string question = "May it " + wish() + "? Y or N.", whole = question + " From " + app.from;
+            put(1, size.y - 1, size.x - 2, strwidth(whole.c_str()) <= size.x - 2 ? whole : question, face);
         } else if (!trouble.empty()) put(1, size.y - 1, size.x - 2, trouble, lit);
         for (int y = 0; y < size.y; ++y) writeLine(0, y, size.x, 1, &cells[(size_t)y * size.x]);
     }

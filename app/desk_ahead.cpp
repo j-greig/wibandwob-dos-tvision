@@ -26,8 +26,10 @@
 #include "desk_feature.h"
 #include "desk_sprites.h"
 #include "ega_theme.h"
+#include "resident_teach.h"
 #include "screen_text.h"
 
+#include <algorithm>
 #include <chrono>
 #include <csignal>
 #include <cstring>
@@ -476,6 +478,10 @@ std::string later(const KV& kv) {
     const int ms = p.num("ms", -1);
     if (line.empty()) return "err missing line";
     if (ms < 0 || ms > 86400000) return "err ms goes from 0 to 86400000 (a day)";
+    std::string name;
+    ww::commandWords(line, name);
+    const auto known = resident::allCommandNames();
+    if (std::find(known.begin(), known.end(), name) == known.end()) return resident::unknownCommand(name);
     if (g_plans.size() >= kMostPlans) return "err " + std::to_string(kMostPlans) + " things are planned already";
     g_plans.push_back({nowMs() + ms, line, resident::currentWho()});
     return "ok";
