@@ -107,6 +107,16 @@ static const char* spawn_contour_map(TWwdosApp& app, const KV& kv) {
     return err;
 }
 
+static const char* spawn_generative_lab(TWwdosApp& app, const KV& kv) {
+    const Params p(kv);
+    TRect r;
+    const std::string preset = p.str("preset");
+    if (!TGenerativeLabView::isPreset(preset)) return TGenerativeLabView::kNoPreset;
+    auto* w = dynamic_cast<TGenerativeLabWindow*>(api_open_window_type(app, *find_window_type_by_name("generative_lab"), opt_bounds(kv, r)));
+    w->getView()->start(preset, p.num("seed", -1));
+    return nullptr;
+}
+
 static const char* spawn_text_view(TWwdosApp& app, const KV& kv) {
     const Params p(kv);
     if (p.str("path").empty()) return "err missing path";
@@ -211,7 +221,7 @@ static const WindowTypeSpec k_specs[] = {
     { "monster_cam", nullptr, nullptr, createGenerativeMonsterCamWindow, 96, 30 },
     { "monster_verse", nullptr, nullptr, createGenerativeMonsterVerseWindow, 96, 30 },
     { "contour_map", spawn_contour_map, holds<TContourMapView>, [](const TRect& r) { return createContourMapWindow(r, g_contour); }, 96, 30 },
-    { "generative_lab", nullptr, holds<TGenerativeLabView>, createGenerativeLabWindow, 96, 30 },
+    { "generative_lab", spawn_generative_lab, holds<TGenerativeLabView>, createGenerativeLabWindow, 96, 30 },
     { "monster_portal", nullptr, nullptr, createGenerativeMonsterPortalWindow, 96, 30 },
     { "hill", spawn_hill, nullptr, createHillWindow, 80, 48 },
     { "when", spawn_when, nullptr, createWhenWindow, 44, 26 },

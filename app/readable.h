@@ -6,8 +6,23 @@
 #include "screen_text.h"
 
 #include <algorithm>
+#include <cctype>
+#include <string>
 
 namespace ww {
+
+// The sixteen by name.
+inline const char* wordOf(int colour) {
+    static const char* const words[16] = {"black", "blue", "green", "cyan", "red", "magenta", "brown", "grey",
+                                          "dark grey", "light blue", "light green", "light cyan", "light red", "pink", "yellow", "white"};
+    return words[colour & 15];
+}
+inline int colourOf(std::string word) {          // -1: no colour of ours
+    for (char& c : word) c = c == '_' || c == '-' ? ' ' : (char)std::tolower((unsigned char)c);
+    if (word == "gray") word = "grey";
+    for (int i = 0; i < 16; ++i) if (word == wordOf(i)) return i;
+    return -1;
+}
 
 // How far two of the sixteen colours are apart: 1 is not at all, 21 is black and white.
 inline double contrast(int a, int b) {
@@ -15,6 +30,9 @@ inline double contrast(int a, int b) {
     const double x = bright[a & 15] + .05, y = bright[b & 15] + .05;
     return std::max(x, y) / std::min(x, y);
 }
+
+// Black or white, whichever is read better on this paper.
+inline int plainInk(int paper) { return contrast(0, paper) > contrast(15, paper) ? 0 : 15; }
 
 // The same colours with a quieter ink, for what matters less: dark grey where that can be read on this paper, else grey.
 inline TColorAttr dimmed(TColorAttr a) {

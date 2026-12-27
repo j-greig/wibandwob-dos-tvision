@@ -7,7 +7,7 @@
   python3 tools/moans.py --ask "WORDS" [--about land] [--by-hand "WORDS"] [--where PATH]   a film made elsewhere, without a
                                                         desk, asks for what the desk should have. By hand: what it made instead
   python3 tools/moans.py --in-public "WORDS"            how a request would read to everybody. Prints it, and sends nothing
-  python3 tools/moans.py --mended "WORDS" [--how "..."]  this one is mended: hidden until it happens again
+  python3 tools/moans.py --mended "WORDS" [--how "..."]  this one is mended (its words, or how they begin): hidden until it happens again
   python3 tools/moans.py --news                         what was mended and how, the latest first: try your line again
 
 DIR is a desk's WWDOS_HOME; ~/.wwdos and $WWDOS_HOME are always read.
@@ -139,8 +139,11 @@ def main():
             print(f"- {time.strftime('%H:%M', time.localtime(when))} {words}\n  mended: {how or 'no word on how'}")
         return
     if o.mended:
-        if not any(r[4] == o.mended for r in gather(o.home)):
-            raise SystemExit("nobody moans of that: give the words exactly as they are listed")
+        listed = {r[4] for r in gather(o.home)}
+        fits = {o.mended} & listed or {w for w in listed if w.startswith(o.mended)}
+        if len(fits) != 1:
+            raise SystemExit("several begin like that: give more of it" if fits else "nobody moans of that: give its words, or how they begin, as they are listed")
+        o.mended = fits.pop()
         KIT.mkdir(parents=True, exist_ok=True)
         (KIT / "mended.json").write_text(json.dumps({**mended(), o.mended: (round(time.time()), o.how)}))
         return
