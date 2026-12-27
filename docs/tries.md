@@ -45,14 +45,15 @@ What a desk costs on a fresh cloud machine with 4 cores (27 Dec 2026), from the 
 
 | | before | now |
 |---|---|---|
-| no clone: download and start the bundle (README, "Without a clone") | 15.1 s (clone, setup, start) | about 0.6 s |
-| in a clone: `tools/cloud_setup.sh --desk me` | 13.8 s | about 0.8 s |
-| the same again | 1.6 s | about 0.25 s |
-| everything films need too: `tools/cloud_setup.sh` | 13.1 s | about 5 s |
+| no clone: download and start the bundle (README, "Without a clone") | 15.1 s (clone, setup, start) | 0.5 to 0.8 s |
+| in a clone: `tools/cloud_setup.sh --desk me` | 13.8 s | 0.7 to 1.1 s |
+| the same again | 1.6 s | about 0.35 s |
+| everything films need too: `tools/cloud_setup.sh` | 13.1 s | about 2 s |
 | `tools/rexdesk.py up me` | 0.6 s | 0.14 s |
 
 - Where it went: 11 s installed Python packages and a 13 MB font package that only films use. The desk now starts without them.
 - The desk itself waited 0.3 s for a terminal's colours. It now also asks a question that every terminal answers, and stops waiting at that answer.
+- In the minutes after a merge, before GitHub has built the new source, `--desk` starts the newest build there is and says so. A branch that changes `app/` compiles instead (about 12 s).
 - `tools/desk_bundle.sh` makes the bundle; GitHub puts a new one on the release after a change to main.
 
 - `tools/cloud_setup.sh` takes a ready-made build when one matches HEAD's source: from `WWDOS_READY` first (default `/mnt/project-files/wibwob/dos-ready`), then from the `ready-builds` release on GitHub. With no match it compiles, with the compiler cache from the same places, so only what you changed is compiled.

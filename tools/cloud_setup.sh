@@ -45,6 +45,16 @@ get_submodules() {      # the pinned commits only, all at once; a failure names 
   [ -n "$(ls -A vendor/tvterm/deps/tvision 2>/dev/null)" ] || git -C vendor/tvterm submodule --quiet update --init --recursive --depth 1
 }
 
+download() {      # NAME FILE: from the release. A lost connection is tried again: compiling for want of it takes 30 times longer
+  local n code
+  [ "$(uname -s)" = Linux ] || return 1
+  for n in 1 2 3; do
+    code=$(curl -fsSL --max-time 60 -w '%{http_code}' -o "$2" "$RELEASE/$1" 2>/dev/null) && return
+    [ "$code" = 404 ] && break      # GitHub has not made it (yet)
+    say "download of $1 failed (http $code), try $n of 3"; sleep 0.3
+  done
+  rm -f "$2"; return 1
+}
 one_at_a_time() { if command -v flock >/dev/null; then (flock 9; "$@") 9>/tmp/wwdos-packages.lock; else "$@"; fi; }
 apt_get() {      # PACKAGE...
   local root="" log=/tmp/apt-$1.log wait="-o DPkg::Lock::Timeout=120"; [ "$(id -u)" = 0 ] || root=sudo
@@ -66,8 +76,8 @@ film_python() {      # tools/requirements-film.txt
 film_font() {      # ༼ and ༽: one file from the release, else the whole package
   local dir=/usr/share/fonts/truetype/noto f=NotoSerifTibetan-Regular.ttf
   [ -e $dir/$f ] && return
-  if [ -w /usr/share/fonts ] && mkdir -p $dir && curl -fsSL --max-time 30 -o $dir/.$f.$$ "$RELEASE/$f" 2>/dev/null; then mv $dir/.$f.$$ $dir/$f; return; fi
-  rm -f $dir/.$f.$$; apt_get fonts-noto-core
+  if [ -w /usr/share/fonts ] && mkdir -p $dir && download $f $dir/.$f.$$; then mv $dir/.$f.$$ $dir/$f; return; fi
+  apt_get fonts-noto-core
 }
 film_packages() { film_font & local f=$!; film_python && wait $f; }
 packages() {
@@ -86,10 +96,20 @@ kept_build() {      # KEY -> build/app/wwdos, or fails
   local from=$READY/$1.gz new=build/app/wwdos.new.$$ kept=build/app/wwdos.kept
   [ -x build/app/wwdos ] && [ "$(cat $kept 2>/dev/null)" = "$1" ] && [ ! build/app/wwdos -nt $kept ] && return      # here already
   mkdir -p build/app
-  if [ -e "$from" ]; then gunzip -c "$from" > $new
-  else [ "$(uname -s)" = Linux ] && curl -fsSL --max-time 60 "$RELEASE/$1.gz" 2>/dev/null | gunzip -c > $new 2>/dev/null; fi || { rm -f $new; return 1; }
+  [ -e "$from" ] || { from=$new.gz; download "$1.gz" $from || return 1; }
+  gunzip -c "$from" > $new || { rm -f $new $new.gz; return 1; }
+  rm -f $new.gz
   chmod +x $new && works $new || { rm -f $new; say "the kept build $1 does not run here"; return 1; }
   mv -f $new build/app/wwdos && echo "$1" > $kept      # a new file, so a desk that runs keeps its own
+}
+newest_build() {      # for the minutes after a merge: the newest build GitHub has, for a source it has not built yet
+  local pack=/tmp/wwdos-desk-$$.tgz new=build/app/wwdos.new.$$
+  # only main's own source: a branch that changed app/ wants its change, so it compiles
+  [ "$(source_key origin/main 2>/dev/null)" = "$KEY" ] && download "desk-$(uname -m).tgz" $pack || return 1
+  mkdir -p build/app
+  tar -xzOf $pack build/app/wwdos > $new && chmod +x $new && works $new && mv -f $new build/app/wwdos || { rm -f $pack $new; return 1; }
+  say "GitHub is still building this source. Until then, the newest build it has: $(tar -xzOf $pack BUNDLE.txt | cut -d, -f1)"
+  rm -f $pack build/app/wwdos.kept
 }
 finish() {      # MESSAGE: the packages are there, and the desk when one was asked for
   wait $P; say "$1"
@@ -102,6 +122,7 @@ finish() {      # MESSAGE: the packages are there, and the desk when one was ask
 }
 if [ $COMPILE = 0 ] && [ $CLEAN = 1 ]; then
   if kept_build "$KEY"; then finish "ready: build/app/wwdos, kept build $KEY"; exit 0; fi
+  if [ -n "$DESK" ] && newest_build; then finish "ready: build/app/wwdos, a little older than the source (run this again in five minutes, or with --compile)"; exit 0; fi
   if [ $READY_ONLY = 1 ]; then
     tried=$KEY
     for c in $(git log --format=%H -n 40); do
@@ -119,7 +140,7 @@ CACHE=ccache-$(uname -m)-$(${CXX:-c++} -dumpfullversion).tar
 if [ ! -d "$CCACHE_DIR" ]; then
   # GitHub's first: it is made again after each change to app/, and the one in the shared folder only by --save.
   from=/tmp/$CACHE
-  [ "$(uname -s)" = Linux ] && curl -fsSL --max-time 60 -o "$from" "$RELEASE/$CACHE" 2>/dev/null || { rm -f "$from"; from=$READY/ccache.tar; }
+  download "$CACHE" "$from" || from=$READY/ccache.tar
   if [ -e "$from" ]; then mkdir -p "$CCACHE_DIR"; tar -xf "$from" -C "$CCACHE_DIR"; ccache -z >/dev/null; say "compiler cache from $from"; fi
 fi
 # The compiler cache cannot keep what is made with a precompiled header.
