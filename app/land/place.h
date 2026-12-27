@@ -116,7 +116,7 @@ private:
     std::vector<Bow> bows;
     std::vector<Eyes> eyes;
     std::vector<Thread> threads;
-    std::vector<std::pair<double, bool>> drawn; // true: in lines on black, false: in faces of colour
+    std::vector<std::pair<double, int>> drawn;  // 0: in faces of colour, 1: in lines on black, 2: and ours in their colours
     std::vector<Unseen> unseens, shies, meetings;
     std::vector<Say> answers;                   // what they say when they are looked at, one after the other
     std::vector<View> views;                    // places to stand, and what is said there

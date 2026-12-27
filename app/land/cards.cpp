@@ -86,6 +86,21 @@ std::string Cards::add(const std::string& text) {
     return "";
 }
 
+std::string Cards::draw(const Card& looks, const std::vector<std::string>& rows) {
+    if (all.count(looks.name) && !brought.count(looks.name)) return "there is a card called " + looks.name + " already: give yours another name";
+    Card card = looks;
+    if (brought.count(looks.name)) card.sizes = all[looks.name].sizes;
+    Drawing d;
+    for (auto& r : rows) d.poses[0].push_back(glyphs(r));
+    for (auto& q : card.sizes) if (q.poses[0].size() == rows.size()) return looks.name + " has a size of " + std::to_string(rows.size()) + " rows already";
+    card.sizes.push_back(d);
+    std::sort(card.sizes.begin(), card.sizes.end(), [](auto& a, auto& b) { return a.poses[0].size() < b.poses[0].size(); });
+    finish(card);
+    all[card.name] = card;
+    brought.insert(card.name);
+    return "";
+}
+
 Pick fitting(const Card& c, float rows) {
     const int n = (int) c.sizes.size();
     for (int i = 0; i + 1 < n; ++i) {

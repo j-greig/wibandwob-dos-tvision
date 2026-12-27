@@ -48,6 +48,7 @@ tries = {
     "hour": ("hour 22", 0), "sky": ("sky tint=#FF8080", 0), "sea": ("sea 14", 0), "fog": ("fog 20", 0), "plain": ("plain 9 stuff=sand", 0), "weather": ("weather snow", 5), "arrive": ("arrive 0 0 at=2", 1),
     "grow island": ("grow island 0 0 8 y=16", 0), "grow hill": ("grow hill 0 0 9 high=6", 0), "grow flat": ("grow flat 0 0 9 9 y=15", 0), "grow path": ("grow path -9 0 9 0", 0),
     "grow steps": ("grow hill 0 0 9 high=6\ngrow steps -9 0 0 0 stuff=pink", 0), "grow bridge": ("grow bridge -9 14 0 9 14 0", 0), "grow wood": ("grow wood 0 0 12", 0), "grow edge": ("grow edge -5 5", 0),
+    "card": ('card cup #D8A860 3 " __ " "(~@)" "|__|"\nput cup 0 0', 0),
     "put": ("put house 0 0 at=1 fall=9", 1.3), "block": ("block pink 0 10 0", 0), "fill": ("fill brick 0 10 0 3 3 3", 0), "take": ("take 0 0 6 at=1", 2), "write": ('write "HI" 0 0', 0), "road": ('road "we said so" -9 0 9 0 at=1', 2), "sign": ('sign "hi" 0 -8', 0),
     "raft": ("raft r boat 0 14 0", 0), "move": ("raft r boat 0 14 0\nmove r 9 14 0 at=1 over=1", 3), "lamp": ("hour 23\nlamp 0 12 0", 0), "birds": ("birds 0 14 0", 0), "eyes": ("eyes 0 10 -12", 0),
     "being": ("being wib 0 0", 0), "walk": ("being wib 0 0\nwalk wib 9 0", 3), "stand": ("being wib 0 0\nstand wib 9 0 at=1", 3), "sit": ("being wib 0 -9\nsit wib", 1), "look": ("being wib 0 -9\nlook wib 0,10,40", 1), "rainbow": ("hour 18\nsky west=159\nrainbow over=.1", 1),
@@ -134,6 +135,24 @@ two = "being wob 0 0\nwalk wob 9 0 at=0 over=2\nbeing wib 5 5\nride wib wob 3 0"
 alone = "being wob 0 0\nwalk wob 9 0 at=0 over=2\nbeing wib 5 5\nstand wib 12 0 at=2"
 ok("whoever rides somebody goes along with them", same(land.World(FLAT + two).frame(3), land.World(FLAT + alone).frame(3)) or np.mean(land.World(FLAT + two).frame(3).ch != land.World(FLAT + alone).frame(3).ch) < .005)
 ok("nobody rides somebody who rides them", "rides them" in str(moan("being wib 0 0\nbeing wob 3 0\nride wib wob\nride wob wib")), moan("being wib 0 0\nbeing wob 3 0\nride wib wob\nride wob wib"))
+
+own = land.World(FLAT + "mode vga\nbeing wib 0 -9\ndrawn lines own=1").frame(1)
+ok("drawn lines own=1: they keep their colours", len(set(own.ink[own.ch == ord("┬")].tolist()) - {0xFFFFFF}) > 0 and same(own, land.World(FLAT + "mode vga\nbeing wib 0 -9\ndrawn lines").frame(1)) is False)
+
+# a drawing of the world's own, and somebody who carries it
+cup = 'card cup #D8A860 1.4 " ___ " "(~@~)"\nbeing wib 0 0\n'
+over = land.World(FLAT + cup + "being c 0 0 as=cup\nride c wib y=3.4\nwalk wib 6 0 at=1 over=2\ncamera 0 14 -14 look=0,12,0 cut=1")
+
+
+def middle(t, c):
+    y, x = np.nonzero(over.frame(t).ch == ord(c))
+    return (float(y.mean()), float(x.mean())) if len(y) else (-1, -99)
+
+
+a, b, head, later = middle(.5, "@"), middle(4, "@"), middle(.5, "┬"), middle(4, "┬")
+ok("a world brings its own drawing, and somebody carries it over their head", 0 < a[0] < head[0] and 0 < b[0] < later[0] and abs(a[1] - head[1]) < 2 and abs(b[1] - later[1]) < 2 and abs(a[1] - b[1]) > 5, (a, b, head, later))
+ok("a drawing cannot take a name there is", "already" in str(moan('card tree #FFFFFF 2 "x"')), moan('card tree #FFFFFF 2 "x"'))
+ok("a drawing needs rows", "rows" in str(moan("card cup #FFFFFF 2")), moan("card cup #FFFFFF 2"))
 
 
 def refuses(what, do):

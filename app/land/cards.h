@@ -1,6 +1,7 @@
 // Cards: drawings that stand in the world and face us (cards/*.card), at every size from a dot up.
 #pragma once
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -33,9 +34,11 @@ public:
     Cards();
     const Card* find(const std::string& name) const;
     std::string add(const std::string& text);   // a .card file; "" or what is wrong
+    std::string draw(const Card& looks, const std::vector<std::string>& rows);       // a world's own drawing, one size of it; "" or what is wrong
     std::vector<std::string> names() const;
 private:
     std::map<std::string, Card> all;
+    std::set<std::string> brought;              // drawn by the world itself
 };
 
 // Which drawing to show when it should be `rows` tall: a, and as rows grows more and more cells of b.
