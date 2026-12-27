@@ -223,6 +223,20 @@ def test_between():
         R.check(len(d.layers()) == 1, "at rest there is one picture")
         R.check(d.covered() == [(a, ["nothing", "yet"])], f"covered words are named {d.covered()}")
 
+        table = np.zeros((256, 3), np.uint8)
+        table[1:, 0], table[1:, 2] = np.arange(1, 256), 200
+        many = (np.arange(240) % 120 * 2 + 1).astype(np.uint8).reshape(8, 30)
+        write_cells(f"{TMP}/many", np.full((8, 30), ord("x"), np.uint32), many[::-1], many, table)
+        d.do("close_all")
+        i = d.do("open_cells", path=f"{TMP}/many", x=34, y=2, w=32, h=10, title="Many")["id"]
+        d.do("glide", line=f"move_window id={i} x=41 y=9", ms=1000)
+        for _ in range(9):
+            d.step()
+        whole = P.deep(d.step()[0], *d.deep, cell=12, yuv=True)
+        layers = d.layers()
+        flat = P.layers([l._replace(x=round(l.x), y=round(l.y)) for l in layers], cell=12)
+        R.check(any(l.x % 1 for l in layers) and flat == whole, "a window of 256 colours keeps them between the cells")
+
 
 def test_desk():
     with SteppedDesk("fordesk", cols=80, rows=30) as d:

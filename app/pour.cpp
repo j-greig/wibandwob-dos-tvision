@@ -60,6 +60,7 @@ struct Stream {
     std::vector<Word> words;
     std::vector<Flight> flights;
     int caret = 0;
+    bool touched = false;                               // somebody has typed or clicked in it: until then a text that was given shows no cursor
     int big = 0;                                        // 0: a letter is one cell. 1: five rows high, 2: ten
     std::string tail;                                   // what says how many have no room: "" on the frame, big: as large as the words, off
     int tailInk = -1;
@@ -355,7 +356,7 @@ void TPourView::draw() {
             if (w.at.win == k && !s.flying(w.from)) for (int i = w.from; i < w.to; ++i)
                 letterCells(s, s.text[i], [&](int x, int y, const std::string& ch) { put(1 + s.pos[i].x + x, s.pos[i].y * s.high() + y, ch, ink); });
         const Pos& c = s.pos[s.caret];
-        if ((state & sfFocused) && c.win == k) {
+        if ((state & sfFocused) && s.touched && c.win == k) {
             const bool on = s.caret < (int)s.text.size() && s.text[s.caret] != "\n" && s.text[s.caret] != " ";
             const int cx = 1 + c.x, cy = c.y * s.high(), wide = on || s.big ? s.width(on ? s.text[s.caret] : " ") : 1;
             for (int y = 0; y < s.high(); ++y) for (int x = 0; x < wide; ++x) put(cx + x, cy + y, " ", mark);
@@ -415,6 +416,7 @@ void TPourView::handleEvent(TEvent& ev) {
     TView::handleEvent(ev);
     if (!win->stream) return;
     Stream& s = *win->stream;
+    if (ev.what & (evKeyDown | evMouseDown)) s.touched = true;
     const int n = (int)s.text.size();
     if (ev.what == evMouseDown) {
         const TPoint cell = makeLocal(ev.mouse.where), m = {cell.x, cell.y / s.high()};
@@ -553,7 +555,7 @@ const char* spawn(TWwdosApp& app, const KV& kv) {
         s->name = name;
         s->pos.resize(1);
         s->big = std::max(0, std::min(2, p.num("big", 0)));
-    }
+    } else if (p.num("big", s->big) != s->big) return "err all windows of one text have letters of one size: leave big= out, or open a new text";
     if (p.has("tail")) s->tail = p.str("tail");
     if (p.num("tail_ink", 0) >= 0 && p.has("tail_ink")) s->tailInk = ww::colourOf(p.str("tail_ink"));
     if (s->text.empty()) {
@@ -562,6 +564,7 @@ const char* spawn(TWwdosApp& app, const KV& kv) {
             ? "Type here. When this window is full, the words go on into the next one. Make it narrower and more of them go. "
               "The number at the bottom is how many have no window yet: click it and they get one." : "");
         s->caret = given ? 0 : (int)s->text.size();
+        s->touched = !given;
         s->flow(false);
     }
     TRect r;

@@ -126,7 +126,7 @@ class Film:
     def picture(self, d, paint, got):
         """got: the frame's cells, from d.step()."""
         w, h = self.size[0] * self.cell, self.size[1] * self.cell * 2
-        if d.deep:                                 # a window shows more than the sixteen colours
+        if d.deep and not self.smooth:             # a window shows more than the sixteen colours
             return Image.frombytes("RGB", (w, h), bytes(paint.deep(got[0], *d.deep, cell=self.cell)))
         yuv = paint.layers(d.layers(), cell=self.cell) if self.smooth else bytes(paint.yuv(*got, cell=self.cell))      # what film makes of it
         raw = subprocess.run(["ffmpeg", "-v", "error", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", f"{w}x{h}", "-colorspace", "bt709", "-color_range", "tv", "-i", "-",

@@ -132,6 +132,8 @@ def main():
     voices()
     fifth()
     sixth()
+    seventh()
+    studios()
     R.finish()
 
 
@@ -530,6 +532,42 @@ def sixth():
         R.check("{o,o} {name}" in "".join(map(row, d.shown(i)[0])), "every brace of it is there")
         d.do("app_write", called="tall", text="app tall\nart\n" + "|\n" * 120 + "end")
         R.check(True, "a tower of 120 rows is one drawing")
+
+
+def seventh():
+    """Poured letters for a film."""
+    with Asked("mended", cols=80, rows=40) as d:
+        print("\n[pour] no cursor on words a script has poured, until somebody types")
+        i = d.do("open_pour", text="Tom", big=1, x=2, y=2, w=40, h=9, stream="s")["id"]
+        still = d.shown(i)[2][1:-1, 1:-1]
+        R.check(len(set(still.ravel().tolist())) == 1, f"one paper everywhere: {set(still.ravel().tolist())}")
+        d.do("resident_key", id=i, keys="Home", actor="visitor")
+        time.sleep(0.4)
+        for _ in range(4):
+            d.step(look=False)
+        R.check(len(set(d.shown(i)[2][1:-1, 1:-1].ravel().tolist())) == 2, "and then there is one")
+        R.check("not_read" not in d.do("open_pour", stream="s", big=1), "big=1 for a stream that is big=1 is no word passed over")
+        R.check("one size" in d.refused("open_pour", stream="s", big=2), "another size is refused")
+
+
+def studios():
+    """Generative Lab and Contour Studio draw by the desk's clock."""
+    def film(k):
+        with Asked(f"studio{k}", cols=80, rows=30) as d:
+            out = []
+            for kind, more in (("open_generative_lab", {"preset": "eno-bloom", "seed": 5}), ("open_contour_map", {"terrain": "caldera", "seed": 5, "grow": 1})):
+                i = d.do(kind, x=0, y=0, w=80, h=28, **more)["id"]
+                for _ in range(20):
+                    d.step(look=False)
+                out.append("\n".join(map(row, d.shown(i)[0][1:-4])))
+                d.do("close_window", id=i)
+            return out
+
+    print("\n[studios] a stepped desk waits for the script behind a window")
+    with ThreadPoolExecutor(2) as pool:
+        one, two = pool.map(film, (1, 2))
+    for name, a, b in zip(("Generative Lab", "Contour Studio"), one, two):
+        R.check(len(re.sub(r"[\s║]", "", a)) > 20 and a == b, f"{name} has drawn, and the same both times")
 
 
 def voices():

@@ -12,7 +12,7 @@
 // its ink and its paper (8 bits each, EGA 0-15), and 16 bits of nothing. A character of 0 is the right half of a wide one.
 // With more colours than the sixteen (land, docs/land.md), ink and paper out of 256 are in those 16 bits, low byte ink, and
 // after the cells come the letters "P256" and 256 times red, green, blue. A reader that knows only the sixteen still works.
-// desk_frame writes such a file; open_cells and desk_cells show one. desk_layers writes sixteen.
+// desk_frame writes such a file; open_cells and desk_cells show one. desk_layers writes one after the other, each with the same table.
 #define Uses_TDrawBuffer
 #define Uses_TWindow
 #define Uses_TProgram
@@ -152,13 +152,13 @@ FileCell fileCell(const TScreenCell& c) {
     return out;
 }
 
-// The colours of the screen as numbers from one table of at most 256, the sixteen first.
-void count256(Picture& p) {
+// The colours of what is written, as numbers from one table of at most 256, the sixteen first.
+struct Colours {
     std::map<uint32_t, uint8_t> number;
     std::vector<uint32_t> table;
-    auto rgb = [](TColor c, uint8_t near) { return c.isRGB() ? (uint32_t)c.asRGB() & 0xFFFFFF : (uint32_t)ww::egaRGB(near) & 0xFFFFFF; };
-    for (int i = 0; i < 16; ++i) { table.push_back((uint32_t)ww::egaRGB(i) & 0xFFFFFF); number.insert({table.back(), (uint8_t)i}); }
-    auto of = [&](uint32_t v) {
+
+    Colours() { for (int i = 0; i < 16; ++i) { table.push_back((uint32_t)ww::egaRGB(i) & 0xFFFFFF); number.insert({table.back(), (uint8_t)i}); } }
+    uint8_t of(uint32_t v) {
         const auto known = number.find(v);
         if (known != number.end()) return known->second;
         uint8_t n = (uint8_t)table.size();
@@ -172,28 +172,31 @@ void count256(Picture& p) {
         }
         number[v] = n;
         return n;
-    };
-    for (size_t i = 0; i < p.cells.size(); ++i) {
-        const TColorAttr a = TScreen::screenBuffer[i].attribute;
-        FileCell& c = p.cells[i];
+    }
+    FileCell cell(const TScreenCell& s) {
+        auto rgb = [](TColor c, uint8_t near) { return c.isRGB() ? (uint32_t)c.asRGB() & 0xFFFFFF : (uint32_t)ww::egaRGB(near) & 0xFFFFFF; };
+        FileCell c = fileCell(s);
+        const TColorAttr a = s.attribute;
         const bool turned = a.getStyle() & slReverse;       // fileCell has turned ink and paper round already
         uint8_t ink = of(rgb(a.getForeground(), turned ? c.paper : c.ink)), paper = of(rgb(a.getBackground(), turned ? c.ink : c.paper));
         if (turned) std::swap(ink, paper);
         c.none = (uint16_t)(ink | paper << 8);
+        return c;
     }
-    if (table.size() > 16) { table.resize(256); p.colours = std::move(table); }
-    else for (FileCell& c : p.cells) c.none = 0;
-}
+    void give(Picture& p) const {                           // the table, when the sixteen were not enough
+        if (table.size() > 16) { p.colours = table; p.colours.resize(256); }
+        else for (FileCell& c : p.cells) c.none = 0;
+    }
+};
 
 // bare: the screen buffer as it is, without the layers that go over it.
-Picture screenNow(bool bare, bool deep = false) {
+Picture screenNow(bool bare, Colours& colours) {
     Picture p;
     p.w = TScreen::screenWidth;
     p.h = TScreen::screenHeight;
     p.cells.resize((size_t)p.w * p.h);
     if (!bare) ww::featuresScreenShow();
-    for (size_t i = 0; i < p.cells.size(); ++i) p.cells[i] = fileCell(TScreen::screenBuffer[i]);
-    if (deep) count256(p);
+    for (size_t i = 0; i < p.cells.size(); ++i) p.cells[i] = colours.cell(TScreen::screenBuffer[i]);
     if (!bare) ww::featuresScreenLift();
     return p;
 }
@@ -213,7 +216,7 @@ void addCaret(Picture& p) {
     if (at.x < 0 || at.y < 0 || at.x >= p.w || at.y >= p.h) return;
     FileCell& c = p.cells[(size_t)at.y * p.w + at.x];
     if (c.glyph == ' ' || c.glyph == 0) c.glyph = '_';
-    else std::swap(c.ink, c.paper);
+    else { std::swap(c.ink, c.paper); c.none = (uint16_t)(c.none >> 8 | c.none << 8); }
 }
 
 std::string write(const std::string& path, const std::vector<Picture>& all) {      // one after the other
@@ -246,7 +249,8 @@ std::string layers(TWwdosApp& app, const std::string& path, const std::string& o
         double x, y;
         if (of.empty() ? ww::betweenCells(wins[i], x, y) : ("," + of + ",").find("," + ww::deskIdOf(app, wins[i]) + ",") != std::string::npos) from = i;
     }
-    std::vector<Picture> all = {screenNow(false)};
+    Colours colours;
+    std::vector<Picture> all = {screenNow(false, colours)};
     std::string said = "{\"layers\":[";
     if (from < wins.size()) {
         if (!desk->buffer || desk->lockFlag) return "err the desk is busy drawing";
@@ -254,7 +258,7 @@ std::string layers(TWwdosApp& app, const std::string& path, const std::string& o
         const size_t n = (size_t)desk->size.x * desk->size.y;
         auto onDesk = [&](Picture& p, const TScreenCell* cells) {       // the desktop's part of the screen, from its own buffer
             for (int y = 0; y < desk->size.y; ++y) for (int x = 0; x < desk->size.x; ++x)
-                p.cells[(size_t)(y + desk->origin.y) * p.w + x + desk->origin.x] = fileCell(cells[(size_t)y * desk->size.x + x]);
+                p.cells[(size_t)(y + desk->origin.y) * p.w + x + desk->origin.x] = colours.cell(cells[(size_t)y * desk->size.x + x]);
         };
         const std::vector<TScreenCell> before(desk->buffer, desk->buffer + n);
         Picture plain = whole;                // with every window, and nothing over them
@@ -274,7 +278,7 @@ std::string layers(TWwdosApp& app, const std::string& path, const std::string& o
             for (int y = 0; y < p.h; ++y) for (int x = 0; x < p.w; ++x) {
                 const int dx = w->origin.x + x, dy = w->origin.y + y;
                 const bool on = dx >= 0 && dy >= 0 && dx < desk->size.x && dy < desk->size.y;
-                p.cells.push_back(w->buffer ? fileCell(w->buffer[(size_t)y * w->size.x + x]) : on ? fileCell(desk->buffer[(size_t)dy * desk->size.x + dx]) : FileCell{' ', 7, 0, 0});
+                p.cells.push_back(w->buffer ? colours.cell(w->buffer[(size_t)y * w->size.x + x]) : on ? colours.cell(desk->buffer[(size_t)dy * desk->size.x + dx]) : FileCell{' ', 7, 0, 7});
             }
             all.push_back(std::move(p));
             double x = w->origin.x, y = w->origin.y;
@@ -310,6 +314,7 @@ std::string layers(TWwdosApp& app, const std::string& path, const std::string& o
         }
         all.push_back(std::move(over));
     }
+    for (Picture& p : all) colours.give(p);
     const std::string wrote = write(path, all);
     return wrote == "ok" ? said + "]}" : wrote;
 }
@@ -349,7 +354,9 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
     if (name == "cells_show") { TProgram::deskTop->forEach(showOne, nullptr); return "ok"; }
     if (name == "desk_frame") {
         const Params q(kv);
-        Picture now = screenNow(q.num("bare", 0) != 0, true);
+        Colours colours;
+        Picture now = screenNow(q.num("bare", 0) != 0, colours);
+        colours.give(now);
         if (q.num("caret", 0) != 0) addCaret(now);
         return write(q.str("file"), {now});
     }

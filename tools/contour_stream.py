@@ -18,10 +18,10 @@ Grow mode:    prints frames separated by \\x1E (record separator), exits when do
 """
 
 import sys
-import time
 import random
 import argparse
 
+from pace import pause
 from contour_engine import (
     TERRAINS, generate, generate_triptych, GrowState,
     TICK_INTERVAL, generate_ordered, generate_hybrid
@@ -91,7 +91,7 @@ def stream_grow(width, height, seed, terrain_idx, levels,
             # Frame separator
             sys.stdout.write(RS)
             sys.stdout.flush()
-            time.sleep(TICK_INTERVAL)
+            pause(TICK_INTERVAL)
 
     # Final frame (no trailing RS — signals done)
     lines = gs.get_lines()

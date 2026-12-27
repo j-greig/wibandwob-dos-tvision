@@ -5,6 +5,7 @@
 #include <fstream>
 
 #include <fcntl.h>
+#include <poll.h>
 #include <signal.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -59,13 +60,15 @@ void TScriptView::launch() {
     lines.clear();
     nextFrame.clear();
     partial.clear();
+    inbox.clear();
+    due = ww::Clock::now();
     statusLine.clear();
     autoScroll = true;
     scrollTo(0, 0);
     setLimit(0, 0);
 
     stopScript();
-    const std::string cmd = "python3 " + shell_quote(toolPath(script)) + " --width " + std::to_string(std::max(5, size.x - 2)) +
+    const std::string cmd = "WWDOS_PACE=1 python3 " + shell_quote(toolPath(script)) + " --width " + std::to_string(std::max(5, size.x - 2)) +
                             " --height " + std::to_string(std::max(5, size.y - spareRows())) + " --seed " + std::to_string(seed) +
                             arguments() + " 2>/tmp/" + name + "_bridge_err.log";
     fprintf(stderr, "[%s] cmd: %s\n", name, cmd.c_str());
@@ -122,19 +125,36 @@ std::vector<std::string> TScriptView::whyNothing() const {
 }
 
 void TScriptView::poll() {
-    if (!running()) return;
-    char buf[4096];
-    const ssize_t n = ::read(pipeFd, buf, sizeof(buf) - 1);
-    if (n < 0) return;
-    if (n == 0) {                                    // it has finished
+    if (!running() || paused) return;
+    const bool byHand = ww::clockStepping() || ww::clockRate() == 0;      // no real time passes for the desk, so it waits for the script
+    bool news = false;
+    while (running() && ww::Clock::now() >= due) {
+        const size_t wait = inbox.find('\x1D'), end = wait == std::string::npos ? wait : inbox.find('\n', wait);
+        if (end != std::string::npos) {
+            take(inbox.substr(0, wait));
+            due += std::chrono::milliseconds(std::atoi(inbox.c_str() + wait + 1));
+            due = std::max(due, ww::Clock::now() - std::chrono::seconds(1));                    // far behind, it does not catch up on it all
+            inbox.erase(0, end + 1);
+            news = true;
+            continue;
+        }
+        char buf[4096];
+        const ssize_t n = ::read(pipeFd, buf, sizeof buf);
+        if (n > 0) { inbox.append(buf, n); continue; }
+        if (n < 0) {
+            pollfd ready = {pipeFd, POLLIN, 0};
+            if (byHand && ::poll(&ready, 1, 5000) > 0) continue;
+            break;
+        }
+        take(inbox);                                 // it has finished
+        inbox.clear();
         stopScript();
         if (lines.empty() && nextFrame.empty()) lines = whyNothing();
+        news = true;
     }
-    else {
-        take(std::string(buf, n));
-        updateLimit();
-        if (autoScroll) scrollTo(0, limit.y);
-    }
+    if (!news) return;
+    updateLimit();
+    if (autoScroll) scrollTo(0, limit.y);
     drawView();
 }
 

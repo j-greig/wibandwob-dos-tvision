@@ -4,7 +4,8 @@
 // button strip, the status bar, saving to exports/ and the keys both share (R a new seed, space
 // pause, S save, Tab the next preset). A studio says what command to run and what its buttons are.
 // The script prints lines; "STATUS:..." is about the picture, and a record separator (0x1E) ends
-// a frame when framed().
+// a frame when framed(). Between two frames it does not sleep but says how long to wait (0x1D and the ms, tools/pace.py),
+// and the desk waits by its own clock: a desk that is stepped for a film has the same frame at the same moment each time.
 #ifndef WW_SCRIPT_VIEW_H
 #define WW_SCRIPT_VIEW_H
 
@@ -71,6 +72,8 @@ private:
     int pipeFd {-1};
     std::vector<std::string> nextFrame;
     std::string partial;                             // the line that has not ended yet
+    std::string inbox;                               // read, and not due yet
+    ww::Clock::time_point due {};                    // when the next of it is
     bool autoScroll {true}, pendingLaunch {true};
     std::string flashText;
     time_t flashAt {0};

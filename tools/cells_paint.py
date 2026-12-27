@@ -310,6 +310,25 @@ def _deep(ix, ink, paper, colours, masks, w, h, out):
 
 
 @njit(parallel=True, cache=True)
+def _over_deep(ix, ink, paper, clear, masks, colours, w, h, left, top, box, shade, out):
+    """_over, in 256 colours and as rgb."""
+    H, W = out.shape[:2]
+    x0, y0 = max(0, left, box[0]), max(0, top, box[1])
+    x1, y1 = min(W, left + ix.shape[1] * w, box[2]), min(H, top + ix.shape[0] * h, box[3])
+    for y in prange(y0, max(y0, y1)):
+        cy, gy = (y - top) // h, (y - top) % h
+        for x in range(x0, x1):
+            cx = (x - left) // w
+            if clear[cy, cx]:
+                continue
+            f, b = ((8, 0) if paper[cy, cx] else (0, 8)) if shade else (ink[cy, cx], paper[cy, cx])
+            a = int(masks[ix[cy, cx], gy, x - left - cx * w])
+            for c in range(3):
+                p = int(colours[b, c])
+                out[y, x, c] = p + (int(colours[f, c]) - p) * a // 255
+
+
+@njit(parallel=True, cache=True)
 def _rgb_yuv(p, K, Y, U, V):
     for y in prange(Y.shape[0]):
         for x in range(Y.shape[1]):
@@ -370,7 +389,8 @@ class Painter:
         """yuv420p of layers (read_layers), the back one first. A layer stands where it says, to the pixel."""
         rows, cols = layers[0].ch.shape
         W, H = size or (cols * cell, rows * cell * 2)
-        if len(layers) == 1:
+        deep = next((a.deep[2] for a in layers if a.deep), None)       # they share one table
+        if len(layers) == 1 and deep is None:
             return self.yuv(layers[0].ch, layers[0].ink, layers[0].paper, cell, x, y, size)
         h = cell * 2
         A = self._at(cell)
@@ -378,9 +398,11 @@ class Painter:
         n, q = H * W, (H // 2) * (W // 2)
         pic = np.empty(n + 2 * q, np.uint8)
         pic[:n], pic[n:] = YUV[0, 0], 128
+        rgb = None if deep is None else np.zeros((H, W, 3), np.uint8)
         Y, U, V = pic[:n].reshape(H, W), pic[n:n + q].reshape(H // 2, W // 2), pic[n + q:].reshape(H // 2, W // 2)
         ox, oy = int(round(x * cell)), int(round(y * h))
         drawn = []
+        over, onto = (_over, (Y, U, V)) if deep is None else (_over_deep, (rgb,))
         for a in layers:
             clear = a.ch == CLEAR
             ix = A.index(np.where(clear, 32, a.ch))
@@ -390,10 +412,12 @@ class Painter:
                 right, foot = left + wide * cell, top + high * h
                 for box in ((right, top + h, right + 2 * cell, foot + h), (left + 2 * cell, foot, right, foot + h)):
                     for args in drawn:
-                        _over(*args, np.array(box), True, Y, U, V)
-            args = (ix, a.ink, a.paper, clear, A.masks, YUV, Y_OF, cell, h, left, top)
-            _over(*args, np.array((0, 0, W, H)), False, Y, U, V)
+                        over(*args, np.array(box), True, *onto)
+            args = (ix, *(a.deep[:2] if a.deep else (a.ink, a.paper)), clear, A.masks, *((YUV, Y_OF) if deep is None else (deep,)), cell, h, left, top)
+            over(*args, np.array((0, 0, W, H)), False, *onto)
             drawn.append(args)
+        if deep is not None:
+            _rgb_yuv(rgb, _K, Y, U, V)
         return pic.tobytes()
 
     def deep(self, ch, ink, paper, colours, cell=12, yuv=False):
@@ -453,6 +477,7 @@ class Layer(NamedTuple):
     y: float = 0.
     shadow: bool = False
     id: str = ""
+    deep: tuple = None                             # ink, paper and colours of 256, as read_deep has them
 
 
 def read_layers(path, said, off=None):
@@ -461,8 +486,12 @@ def read_layers(path, said, off=None):
     while at < len(data):
         w, h = data[at:at + 8].view("<i4")
         a = data[at + 8:at + 8 + w * h * 8].view(CELL).reshape(h, w)
-        out.append(Layer(a["ch"], a["ink"], a["paper"]))
         at += 8 + int(w) * int(h) * 8
+        deep = None
+        if data[at:at + 4].tobytes() == b"P256":
+            deep = (a["none"] & 255).astype(np.uint8), (a["none"] >> 8).astype(np.uint8), data[at + 4:at + 772].reshape(256, 3).copy()
+            at += 772
+        out.append(Layer(a["ch"], a["ink"], a["paper"], deep=deep))
     for i, k in enumerate(said["layers"]):
         dx, dy = (off or {}).get(k["id"], (0, 0))
         out[i + 1] = out[i + 1]._replace(x=k["x"] + dx, y=k["y"] + dy, shadow=k["shadow"], id=k["id"])
