@@ -8,7 +8,7 @@
 
     film(script, seconds, "out.mp4", cols=160, rows=50, cell=12)     # script(desk, frame) is called before each frame
     film(..., smooth=True)                               # windows that glide move by pixels, not by cells: for close shots
-    film(..., words=True)                                # prints the words that a window or a sprite covers, and when
+    film(..., words=True)                                # prints the words that a window or a sprite covers for a second or more
 
 film() cuts the time into parts and films each on a desk of its own, all at once; the parts join because the same seed and
 the same script give the same desk. A part first runs its desk up to where it starts, without drawing it.
@@ -91,21 +91,37 @@ class SteppedDesk:
         self.close()
 
 
+class Covered:
+    """Words that stay covered: look() at each frame or every few gives [(window id, [words])] once, when they have been so for long seconds."""
+
+    def __init__(self, long=1.0):
+        self.long, self.since = long, {}
+
+    def look(self, desk, second):
+        now = {(i, w) for i, words in desk.covered() for w in words}
+        self.since = {k: self.since.get(k, (second, False)) for k in sorted(now)}
+        out = {}
+        for k, (t, told) in self.since.items():
+            if not told and second - t >= self.long - 1e-6:
+                self.since[k] = t, True
+                out.setdefault(k[0], []).append(k[1])
+        return list(out.items())
+
+
 def _part(job):
     script, first, last, out, cell, crf, smooth, words, kw = job
-    told = set()
-    paint = Painter()
+    paint, eye, fps = Painter(), Covered(), kw.get("fps", 25)
     with SteppedDesk(f"p{first}", **kw) as d:
         ff = None
         for f in range(last):
             script(d, f)
             got = d.step(look=f >= first)
+            if words and f >= first - fps:         # a second early, so what is covered across a cut is seen; another part says what ended before it
+                for i, some in eye.look(d, f / fps):
+                    if f >= first:
+                        print(f"{f / fps:7.2f} s  {i} covered for a second: {' '.join(some)}", flush=True)
             if got is None:
                 continue
-            for i, some in d.covered() if words else ():
-                if (i, *some) not in told:
-                    told.add((i, *some))
-                    print(f"{(f + 1) / kw.get('fps', 25):7.2f} s  {i} covered: {' '.join(some)}", flush=True)
             if ff is None:
                 h, w = got[0].shape
                 ff = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", f"{w * cell}x{h * cell * 2}",

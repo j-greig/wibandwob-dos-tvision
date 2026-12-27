@@ -7,9 +7,10 @@
     m.save("out.wav")
 
     voices(LINES, "my-film/voice")                     # Wib and Wob speak the lines, one file each, in the folder you name
-    m.lines(LINES, "my-film/voice")                    # laid where the lines are; a line is anything with at, who and text
+    m.lines(LINES, "my-film/voice")                    # these, or your own recordings (clip), laid where the lines are; a line is anything with at, who and text
 """
 import hashlib
+import re
 import subprocess
 import wave
 from pathlib import Path
@@ -18,6 +19,7 @@ import numpy as np
 
 RATE = 48000
 VOICES = {"wib": "Sandy (English (UK))", "wob": "Grandpa (English (UK))"}
+SOUNDS = (".wav", ".mp3", ".m4a", ".aac", ".aif", ".aiff", ".flac", ".ogg", ".opus")
 SAY = Path(__file__).resolve().parent / "voice" / "small_say.mjs"
 SEMI = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 
@@ -41,11 +43,29 @@ def spoken(folder, line):
     return Path(folder) / f"{line.who}-{hashlib.sha1(line.text.encode()).hexdigest()[:10]}.wav"
 
 
-def voices(lines, folder, wpm=190):
-    """Speaks the lines that have no file in folder yet. Who is not Wib or Wob stays silent."""
+def clip(folder, line, n=0, home="."):
+    """The recording of a line, or None: the line's own clip (a path from home), the small voice's file, or in folder the
+    file that begins with the line's number, counted from 1 (01.wav, 2 wob.mp3), or is called by its words (is-it-raining.wav)."""
+    if getattr(line, "clip", ""):
+        path = Path(home) / line.clip
+        if not path.exists():
+            raise FileNotFoundError(f"no {path}, the clip of \"{line.text}\"")
+        return path
+    if spoken(folder, line).exists():
+        return spoken(folder, line)
+    words = "-".join(re.findall(r"[a-z0-9']+", line.text.lower()))
+    files = sorted(f for f in Path(folder).glob("*") if f.suffix.lower() in SOUNDS)
+    said = [f for f in files if words and f.stem.lower() == words] or [f for f in files if n and re.match(rf"0*{n}(?!\d)", f.stem)]
+    if len(said) > 1:
+        raise ValueError(f"which is line {n}: {' or '.join(f.name for f in said)}?")
+    return said[0] if said else None
+
+
+def voices(lines, folder, home=".", wpm=190):
+    """Speaks the lines that have no recording yet. Who is not Wib or Wob stays silent."""
     Path(folder).mkdir(parents=True, exist_ok=True)
-    for l in lines:
-        if l.who in VOICES and not spoken(folder, l).exists():
+    for n, l in enumerate(lines, 1):
+        if l.who in VOICES and not clip(folder, l, n, home):
             r = subprocess.run(["node", str(SAY), "-v", VOICES[l.who], "-r", str(wpm), "-o", str(spoken(folder, l)), l.text], capture_output=True, text=True)
             if r.returncode:
                 raise RuntimeError(f"{r.stderr.strip()[-300:]}\nThe small voice is fetched once with: node tools/voice/fetch_voice.mjs")
@@ -92,10 +112,11 @@ class Mix:
             at += long
         return at
 
-    def lines(self, lines, folder, gain=1.0):
-        for l in lines:
-            if spoken(folder, l).exists():
-                self.file(spoken(folder, l), l.at, gain)
+    def lines(self, lines, folder, home=".", gain=1.0):
+        for n, l in enumerate(lines, 1):
+            path = clip(folder, l, n, home)
+            if path:
+                self.file(path, l.at, gain)
 
     @staticmethod
     def _edge(n):

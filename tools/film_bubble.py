@@ -1,6 +1,7 @@
 """Words in a film that can be read on a phone: a speech bubble with letters three cells wide, or six.
 
     say(desk, "wib", "Is it raining?", x=40, y=30)       # the tail's tip is at 40, 30; the bubble stands over it
+    say(desk, "wob", "Only here.", x=30, y=12, side="right")      # beside it: also left and below
     hush(desk, "wib")
 
 The letters are Pillow's own small bitmap font drawn in quarter blocks (big=1) or half blocks (big=2), so the desk shows
@@ -10,6 +11,7 @@ window, solid, and it is taken away by hush().
 from PIL import Image, ImageDraw, ImageFont
 
 QUARTERS = " ▘▝▀▖▌▞▛▗▚▐▜▄▙▟█"          # by bits: top left 1, top right 2, bottom left 4, bottom right 8
+SIDES = "above", "below", "left", "right"
 WIDE, HIGH, TOP = 6, 10, 2                # a letter's pixels, and the empty rows over it
 
 
@@ -39,29 +41,46 @@ def fold(text, room):
     return lines
 
 
-def bubble(text, big=1, room=None, cols=80, tail=0.25):
-    """Its rows, and the column of its tail. room: letters a line. A space inside is a no-break space, so it covers what is under it."""
-    wide = 3 * big
-    most = (cols - 4) // wide
-    lines = fold(text, min(room or most, most))
+def bubble(text, big=1, room=None, cols=80, tail=0.25, side="above"):
+    """Its rows, and the column and row in them that its tail points from. room: letters a line. A space inside is a no-break space,
+    so it covers what is under it. side: where it stands from the one who speaks: above, below, left or right."""
+    if side not in SIDES:
+        raise ValueError(f"side is {', '.join(SIDES)}, not {side}")
+    wide, beside = 3 * big, side in ("left", "right")
+    most = (cols - 4 - 2 * beside) // wide
+    lines = fold(text, max(1, min(room or most, most)))
     w = max(map(len, lines)) * wide + 2
     rows = ["╭" + "─" * w + "╮"]
     for line in lines:
         rows += ["│ " + r.ljust(w - 2) + " │" for r in letters(line, big)]
+    rows += ["╰" + "─" * w + "╯"]
+    solid = lambda some: [r.replace(" ", "\u00a0") for r in some]
+    if beside:
+        rows = solid(rows)
+        for k, (right, left) in enumerate((("──╯", "╰──"), ("╲\u00a0\u00a0", "\u00a0\u00a0╱"), (" ╲╮", "╭╱ ")), 1):
+            rows[k] = right + rows[k][1:] if side == "right" else rows[k][:-1] + left
+        rows = [r if 1 <= k <= 3 else "  " + r if side == "right" else r + "  " for k, r in enumerate(rows)]
+        return rows, 0 if side == "right" else len(rows[0]) - 1, 1
     t = max(2, min(w - 1, round(w * tail)))
-    rows += ["╰" + "─" * (t - 1) + "╮ ╭" + "─" * (w - t - 2) + "╯"]
-    rows = [r.replace(" ", "\u00a0") for r in rows] + [" " * t + "│╱"]
-    return rows, t
+    if side == "above":
+        rows[-1] = "╰" + "─" * (t - 1) + "╮ ╭" + "─" * (w - t - 2) + "╯"
+        return solid(rows) + [" " * t + "│╱"], t, len(rows)
+    rows[0] = "╭" + "─" * (t - 1) + "╯ ╰" + "─" * (w - t - 2) + "╮"
+    return [" " * t + "│╲"] + solid(rows), t, 0
 
 
-def say(desk, name, text, x, y, ink=0, paper=15, big=1, room=None, tail=0.25, cols=80):
-    """The bubble with the tip of its tail at x, y, moved sideways to stay on the desk."""
-    rows, t = bubble(text, big, room, cols, tail)
-    w = len(rows[0])
-    left, top = max(0, min(cols - w, x - t)), y - len(rows) + 1
-    if top < 0:
-        raise ValueError(f"the bubble of {name} is {len(rows)} rows high and starts {-top} above the desk")
-    desk.do("sprite", name=f"say-{name}", x=left, y=top, win="", air=2, front=1, fg=ink, bg=paper, text="\n".join(rows))
+def say(desk, name, text, x, y, ink=0, paper=15, big=1, room=None, tail=0.25, cols=80, side="above", rows=None):
+    """The bubble with the tip of its tail at x, y. One above or below is moved sideways to stay on the desk; one beside has only
+    the room there is on that side. rows: how high the desk is, to refuse a bubble that would hang out of it."""
+    space = cols if side not in ("left", "right") else cols - x if side == "right" else x + 1
+    text_rows, dx, dy = bubble(text, big, room, space, tail, side)
+    w = len(text_rows[0]) if side != "below" else len(text_rows[1])
+    left, top = x - dx, y - dy
+    if side in ("above", "below"):
+        left = max(0, min(cols - w, left))
+    if top < 0 or rows and top + len(text_rows) > rows:
+        raise ValueError(f"the bubble of {name} is {len(text_rows)} rows high and does not fit {side} row {y}")
+    desk.do("sprite", name=f"say-{name}", x=left, y=top, win="", air=2, front=1, fg=ink, bg=paper, text="\n".join(text_rows))
 
 
 def hush(desk, name):

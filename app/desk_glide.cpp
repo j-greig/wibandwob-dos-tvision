@@ -433,6 +433,14 @@ void afterEvent(TWwdosApp&, TEvent& e) {
 
 }  // namespace
 
+void ww::stopGlide(TWindow* w) {
+    auto on = g_ways.find(w);
+    if (on == g_ways.end()) return;
+    const Way y = on->second;
+    g_ways.erase(on);
+    if (y.roll) { arrange::put(w, y.to); arrive(w, y); }     // half rolled up is no state to be left in
+}
+
 bool ww::betweenCells(TWindow* w, double& x, double& y) {
     double px = 0, py = 0;
     auto on = g_ways.find(w);

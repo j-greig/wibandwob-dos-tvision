@@ -26,10 +26,10 @@ try:
     from PIL import Image
 
     import film_check
-    from deskstep import SteppedDesk, film
+    from deskstep import Covered, SteppedDesk, film
     from cells_paint import Painter
     from film_bubble import hush, say
-    from film_sound import Mix, spoken, voices
+    from film_sound import Mix, clip, voices
 except ImportError as e:
     sys.exit(f"{e}. The film tools need: python3 -m pip install -r {HERE}/requirements-film.txt (tools/cloud_setup.sh does it)")
 
@@ -46,6 +46,8 @@ class Line(NamedTuple):
     ink: int = 0
     paper: int = 15
     big: int = 1
+    side: str = "above"             # where the bubble stands: above, below, left or right of the point
+    clip: str = ""                  # a recording of the line, in the film's folder
 
 
 START = '''"""{name}. Make it with tools/film.py still|film|check {name}"""
@@ -57,6 +59,7 @@ SECONDS = 8
 SEED = 7
 BARS = False                    # the menu bar and the status line
 SMOOTH = True                   # gliding windows move by pixels
+VOICE = "voice"                 # the folder of the lines' recordings: 01.wav is the first line's, or give a line clip="name.wav"
 
 LINES = [                       # from, to, who, words, where the tail points
     Line(1.0, 4.0, "wib", "Is it raining?", 20, 22),
@@ -91,6 +94,8 @@ class Film:
         self.size, self.seconds = self.m.SIZE, self.m.SECONDS
         self.lines, self.cell = getattr(self.m, "LINES", []), getattr(self.m, "CELL", 12)
         self.smooth = getattr(self.m, "SMOOTH", False)
+        self.voice = self.dir / getattr(self.m, "VOICE", "voice")
+        self.rows = self.size[1] - (2 if getattr(self.m, "BARS", True) else 0)
         self.desk = dict(cols=self.size[0], rows=self.size[1], fps=FPS, seed=getattr(self.m, "SEED", 1), **getattr(self.m, "DESK", {}))
 
     def play(self, d, f):
@@ -100,20 +105,19 @@ class Film:
         self.m.script(d, f)
         for i, l in enumerate(self.lines):
             if f == round(l.at * FPS):
-                say(d, f"{l.who}{i}", l.text, l.x, l.y, ink=l.ink, paper=l.paper, big=l.big, cols=self.size[0])
+                say(d, f"{l.who}{i}", l.text, l.x, l.y, ink=l.ink, paper=l.paper, big=l.big, side=l.side, cols=self.size[0], rows=self.rows)
             if f == round(l.to * FPS):
                 hush(d, f"{l.who}{i}")
 
     def sound(self):
         """The track as a file, or None when the film has none."""
         make = getattr(self.m, "sound", None)
-        with_voices = [l for l in self.lines if spoken(self.dir / "voice", l).exists()]
-        if not make and not with_voices:
+        if not make and not any(clip(self.voice, l, n, self.dir) for n, l in enumerate(self.lines, 1)):
             return None
         m = Mix(self.seconds)
         if make:
             make(m)
-        m.lines(self.lines, self.dir / "voice")
+        m.lines(self.lines, self.voice, self.dir)
         return m.save(self.dir / "sound.wav")
 
     def picture(self, d, paint):
@@ -177,7 +181,7 @@ def make(a):
     if not 0 <= first < last:
         sys.exit("--from must be before --to, inside the film")
     if a.voices:
-        voices(FILM.lines, FILM.dir / "voice")
+        voices(FILM.lines, FILM.voice, FILM.dir)
     track, out = FILM.sound(), FILM.dir / ("piece.mp4" if piece else "film.mp4")
     if piece and track:
         cut = FILM.dir / "piece.wav"
@@ -190,17 +194,16 @@ def make(a):
 def check(a):
     path, wrong = Path(a.what), 0
     if path.is_dir():
-        said = []
+        eye, said = Covered(a.covered), 0
         with SteppedDesk("check", **FILM.desk) as d:
             for f in range(round(FILM.seconds * FPS)):
                 played(d, f, f + 1)
                 if f % 5 == 0:                    # five times a second
-                    for i, words in d.covered():
-                        if (i, words) not in said:
-                            said.append((i, words))
-                            print(f"{f / FPS:7.2f} s  covered in {i}: {' '.join(words)}")
+                    for i, words in eye.look(d, f / FPS):
+                        said += 1
+                        print(f"{f / FPS - a.covered:7.2f} s  covered in {i} for {a.covered:g} s or more: {' '.join(words)}")
         if not said:
-            print("no words are covered")
+            print(f"no words are covered for {a.covered:g} s")
         path = FILM.dir / "film.mp4"
         if not path.exists():
             print(f"no {path} yet, so flashing was not looked for")
@@ -255,6 +258,7 @@ def main():
     p.add_argument("--crf", type=int, default=17)
     p = sub.add_parser("check")
     p.add_argument("what")
+    p.add_argument("--covered", type=float, default=1, metavar="SECONDS", help="how long words are covered before they are listed (default 1; 0 lists all)")
     p = sub.add_parser("join")
     p.add_argument("out")
     p.add_argument("films", nargs="+")
