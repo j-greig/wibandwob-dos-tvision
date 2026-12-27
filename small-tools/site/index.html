@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Small Tools: say what you need, get one that works</title>
-<meta name="description" content="Describe a small tool, such as a queue board or a cake stall till. One assistant writes it, a second one tries it, and you keep it. Runs in your browser.">
+<title>Small Tools: describe a simple app and get it in about a minute</title>
+<meta name="description" content="Type what you want, such as a sign-up sheet, a score board or a till for a cake stall. AI builds it and tests it in about a minute. Then you use it, in your browser.">
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="assistant.css">
@@ -16,15 +16,20 @@
   <div class="left">
   <header class="head">
     <h1>Small Tools</h1>
-    <p class="lead">Say what you need. Get one that works.</p>
+    <p class="lead">Describe a simple app. AI builds it here in about a minute, and you use it straight away.</p>
+    <p class="tries">For example:
+      <button type="button" class="try">A sign-up sheet for our walk with 12 places</button>
+      <button type="button" class="try">A score board for two teams</button>
+      <button type="button" class="try">Split a cafe bill between friends, with a tip</button>
+    </p>
   </header>
   <div class="ask">
     <section id="assistant" class="assistant" aria-label="Ask for a tool">
-      <p id="assistant-status" role="status">Connecting. If this message stays, the assistant could not load. The tools below still work.</p>
+      <p id="assistant-status" role="status">Connecting. If this message stays, the assistant could not load. The ready-made apps below still work.</p>
       <div id="agent-app">
         <div data-ns-slot="header"></div>
         <div data-ns-slot="chat"></div>
-        <details class="who"><summary>Who is talking to whom</summary><div data-ns-slot="agents"></div></details>
+        <details class="who"><summary>See what the AI is doing</summary><div data-ns-slot="agents"></div></details>
         <div data-ns-slot="settings"></div>
       </div>
     </section>
@@ -33,34 +38,37 @@
 
   <section class="bench" aria-labelledby="name">
     <div class="bar">
-      <h2 id="name">Opening the desk</h2>
+      <h2 id="name">Loading</h2>
       <div class="does">
-        <button id="keep" type="button" disabled>Keep it</button>
+        <button id="keep" type="button" disabled>Save it</button>
         <button id="share" type="button">Copy link</button>
         <button id="undo" type="button" disabled>Undo</button>
-        <button id="inside" type="button" aria-expanded="false" aria-controls="text">See its text</button>
+        <button id="inside" type="button" aria-expanded="false" aria-controls="text">See its code</button>
       </div>
     </div>
     <p id="wish"></p>
     <div id="desk"></div>
     <p id="test" role="status"></p>
     <p id="said" role="status"></p>
-    <input id="link" readonly hidden aria-label="Link to this tool">
-    <pre id="text" hidden tabindex="0" aria-label="The text of this tool"></pre>
-    <details class="plain"><summary>Use it as plain words and buttons</summary><pre id="words"></pre><div id="presses"></div></details>
+    <input id="link" readonly hidden aria-label="Link to this app">
+    <pre id="text" hidden tabindex="0" aria-label="The code of this app"></pre>
+    <details class="plain"><summary>Version for screen readers and keyboards</summary><pre id="words"></pre><div id="presses"></div></details>
   </section>
 
   <section class="shelves">
-    <div id="yours" hidden><h2>Your shelf</h2><ul id="shelf" class="cards"></ul></div>
-    <h2>Ready to use, no AI needed</h2>
+    <div id="yours" hidden><h2>Apps you saved</h2><ul id="shelf" class="cards"></ul></div>
+    <h2>Or use one that is already made</h2>
     <ul id="ready" class="cards"></ul>
   </section>
 
   <section class="about">
-    <h2>For the jobs too small for an app</h2>
-    <p>Food banks, swimming clubs, cake stalls and classrooms run on paper and somebody's memory. Nobody will build them software. A chat can describe a tool, but you can't press a description.</p>
-    <p>Here the answer is the tool. Wib writes it in a small, safe language that has no way to reach a file, a camera or the network. The page presses every button. Then Wob, who is only told what you asked for, uses it and says whether it did the job.</p>
-    <p>Other websites' assistants can ask for a tool too. They get a link that opens it here, for you to try. What you type into a tool stays in your browser unless you copy its link. Tools can be wrong, so check one before you count money with it.</p>
+    <h2>What is this for?</h2>
+    <p>Clubs, food banks, cake stalls and classrooms have lots of little jobs: who has signed up, whose turn it is, how much change to give. They are too small for anybody to build an app for, so they are done on scraps of paper. Here you type what you want and get a working app for it.</p>
+    <h2>How does it work?</h2>
+    <p>One AI, called Wib, builds the app. A second AI, called Wob, is told only what you asked for. Wob uses the app like a person would and tells you if it works. If something is wrong, Wib mends it. You can ask for changes too.</p>
+    <h2>Is it safe?</h2>
+    <p>An app made here cannot open your files, use your camera or go online. What you type into it stays in your browser, unless you copy its link. Mistakes can happen, so try an app before you count real money with it.</p>
+    <p>Other websites can ask for an app on your behalf, if you say yes. You get a link that opens it here.</p>
   </section>
 </main>
 </body>

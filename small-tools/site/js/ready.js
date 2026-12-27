@@ -6,7 +6,6 @@ export const READY = [
 about Gives out numbers and shows who is next
 colours white on blue
 size 40
-can sound
 keep serving = 0
 keep given = 0
 head NOW SERVING
@@ -17,7 +16,7 @@ colour
 gap
 centre {if(given > serving, (given - serving) & " waiting", "Nobody is waiting")}
 gap
-button Next please : ring if serving < given; serving = serving + 1 if serving < given
+button Next please : serving = serving + 1 if serving < given
 button Give a number : given = given + 1
 button Start again : serving = 0; given = 0
 foot Last number given: {given}`,

@@ -13,7 +13,7 @@ export class AssistantMount {
   /**
    * The first chat message once the visitor has a key: what the assistant can do here.
    */
-  static GREETING = "Which walk are you leading, and what do you need? Such as: a sign-up sheet for the river walk.";
+  static GREETING = "Ask me about our walks, or for something to help you lead one. For example: make a sign-up sheet for the river walk.";
 
   /**
    * The confirmation dialog's words for each irreversible action. Name each button after

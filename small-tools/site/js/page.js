@@ -43,7 +43,7 @@ export class App {
     $("share").onclick = () => this.share();
     $("inside").onclick = () => { $("text").hidden = !$("text").hidden; $("inside").setAttribute("aria-expanded", String(!$("text").hidden)); };
     try { await this.desk.start(); } catch (error) {
-      this.say("The desk could not start in this browser. It needs WebGL 2 and WebAssembly.");
+      this.say("Apps cannot run in this browser. Try a newer one.");
       console.error("Desk failed", error);
       this.isReady(false);
       return;
@@ -71,14 +71,14 @@ export class App {
     const shown = await this.desk.show(next.text, next.from === "you" ? OURS : next.from || OURS);
     if (!shown.ok) {
       if (before && !this.desk.open) await this.desk.show(before.text, OURS);
-      if (next.from === "a link") this.say(`The tool in that link does not work: ${shown.reason}`);
+      if (next.from === "a link") this.say(`The app in that link does not work: ${shown.reason}`);
       return shown;
     }
     this.before = before;
     this.tool = { id: next.id || crypto.randomUUID(), wish: next.wish || "", from: next.from || OURS, text: next.text.trim(), title: titleOf(next.text), test: next.test || null };
     this.version++;
     this.draw(shown);
-    this.say(next.from === "a link" ? `${this.tool.title} came in a link. Nobody here has tried it yet. It cannot see this page or the network.` : `${this.tool.title} is open.`);
+    this.say(next.from === "a link" ? `${this.tool.title} came in a link. It has not been tested, so try it first. It cannot open your files or go online.` : `${this.tool.title} is open.`);
     return shown;
   }
 
@@ -141,7 +141,7 @@ export class App {
     this.tool.kept = true;
     this.keepContents();
     this.drawShelf();
-    this.say(kept ? `${this.tool.title} is on your shelf, in this browser.` : "This browser would not store it. Copy the link instead.");
+    this.say(kept ? `${this.tool.title} is saved in this browser.` : "This browser would not save it. Copy the link instead.");
     return { ok: kept };
   }
 
@@ -156,7 +156,7 @@ export class App {
   async share() {
     if (!this.tool) return;
     const link = linkTo(this.tool, location.href);
-    try { await navigator.clipboard.writeText(link); this.say("Link copied. The whole tool is inside the link."); } catch { $("link").hidden = false; $("link").value = link; $("link").select(); this.say("Copy the link below. The whole tool is inside it."); }
+    try { await navigator.clipboard.writeText(link); this.say("Link copied. Anyone who opens it gets this app."); } catch { $("link").hidden = false; $("link").value = link; $("link").select(); this.say("Copy the link below. Anyone who opens it gets this app."); }
   }
 
   async remove() {
@@ -167,7 +167,7 @@ export class App {
     this.drawShelf();
     await this.show({ ...READY[0], from: OURS });
     this.before = null;
-    this.say(`${title} is gone.`);
+    this.say(`${title} is deleted.`);
     return { ok: true, removed: title };
   }
 
@@ -184,8 +184,8 @@ export class App {
     this.last = now;
     const { title, wish, test, from, text } = this.tool;
     $("name").textContent = title;
-    $("wish").textContent = wish ? `Asked for: ${wish}` : "";
-    $("test").textContent = test ? (test.works ? `Tried by Wob and it works. ${test.tried}` : `Wob tried it and found a fault. ${test.problem}`) : from === OURS ? "One of the tools that come with this page." : "";
+    $("wish").textContent = wish ? `${from === "you" ? "You asked for" : "What it is"}: ${wish}` : "";
+    $("test").textContent = test ? (test.works ? `Tested by Wob, our second AI: it works. ${test.tried}` : `Tested by Wob, our second AI: something is wrong. ${test.problem}`) : from === OURS ? "This one is already made. Press its buttons to try it." : "";
     $("test").dataset.works = test ? String(test.works) : "";
     $("text").textContent = text;
     $("undo").disabled = !this.before;
@@ -234,4 +234,15 @@ export class App {
   }
 }
 
-if (typeof document !== "undefined" && $("desk")) App.start();
+/** An example goes into the box, for the visitor to change or send. */
+function offerExamples() {
+  for (const b of document.querySelectorAll(".try")) b.onclick = () => {
+    const box = document.querySelector('#agent-app [placeholder^="Type"]');
+    if (!box) return;
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(box), "value").set.call(box, b.textContent);
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    box.focus();
+  };
+}
+
+if (typeof document !== "undefined" && $("desk")) { offerExamples(); App.start(); }
