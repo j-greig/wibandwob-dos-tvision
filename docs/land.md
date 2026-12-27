@@ -165,7 +165,7 @@ def draw(f, t):                                         # f.ch, f.ink, f.paper: 
 land.film([(17.6, wood), (99, home)], "walk.mp4", "song.wav", draw=draw)    # one world, or several with the second each ends
 ```
 
-`captions off` leaves the words to you. Do not write your own loop to ffmpeg: it goes round the check.
+`captions clear` puts each line at the foot, or at the top when a face would be under it; `check` says when words lie on a face. `captions off` leaves the words to you. Do not write your own loop to ffmpeg: it goes round the check.
 
 ## The parts
 

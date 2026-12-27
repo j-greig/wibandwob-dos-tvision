@@ -725,7 +725,7 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
                 if (ch == ' ' && !in) continue;
                 if (pick.a != pick.b && ((in ? .5f : chance(q - g.cols / 2, g.rows - r, 17)) < pick.into) != (which == 1)) continue;        // a face is whole; legs give way cell by cell
                 if (back && (ch == '%' || ch == 0x25D5 || ch == 0x25CB || ch == 0x25AA || ch == 0xFECC || ch == 0xFF61)) ch = ' ';       // a head from behind
-                if (ch == '%') {
+                if (ch == '%' && (!card.solid || g.mouths == 1)) {
                     const int beat = (int) std::floor(live * (line && line->sung ? 5 : 9));
                     const float m = chance(beat, (int) o.second, 3);
                     const bool wob = s.b->name == "wob";
@@ -826,8 +826,11 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
                 from = to + (to < all.size() && all[to] == ' ');
             }
         }
-        const int first = captions == 2 ? 2 : h - 3 - (int) rows.size();
+        const auto high = [&](const Row& r) { return captions == 2 || (captions == 3 && !covers(*r.say, false, w, h).empty() && covers(*r.say, true, w, h).empty()); };
+        std::stable_partition(rows.begin(), rows.end(), high);
+        const int ups = (int) std::count_if(rows.begin(), rows.end(), high), low = h - 3 - (int) rows.size();
         for (size_t r = 0; r < rows.size(); ++r) {
+            const int first = (int) r < ups ? 2 : low;
             const Being* b = who(rows[r].say->who);
             const auto voice = voices.find(rows[r].say->who);
             const V colour = voice != voices.end() ? voice->second : !b ? V {1, 1, 1} : sixteen && b->card->ega.x >= 0 ? b->card->ega : b->card->colour, black {};
@@ -894,6 +897,28 @@ std::string Place::lines() const {
     return o;
 }
 
+std::string Place::covers(const Say& s, bool top, int w, int h) const {
+    const int n = (int) glyphs(s.words).size(), wide = std::max(12, w - 14), rows = (n + wide - 1) / wide;
+    const float a = top ? 2.f : h - 3.f - rows, b = a + rows, half = std::min(n, wide) * .5f + 1;
+    for (double u : {.1, .5, .9}) {
+        const double t = s.at + s.over * u;
+        const Eye eye = camera(t, w, h);
+        for (auto& o : beings) {
+            if (o.thing || o.card->solid || t < o.from || t >= o.gone) continue;
+            bool walks, sits;
+            const V feet = stand(o, t, walks, sits);
+            float x, y, z, hx, hy, hz;
+            if (!eye.place(feet, x, y, z) || !eye.place(feet + V {0, o.card->tall, 0}, hx, hy, hz)) continue;
+            const Say* q = saying(o.name, t);
+            const float tall = std::max(y - hy, q ? 6.2f : 0.f);
+            const Drawing& g = o.card->sizes[fitting(*o.card, tall).a];
+            const float up = y - g.rows + 1;
+            if (up < b && up + g.head > a && std::abs(x - w * .5f) < half + g.face * .5f) return o.name;
+        }
+    }
+    return "";
+}
+
 std::vector<Moan> Place::check(int w, int h) {
     std::vector<Moan> out = moans;
     const double end = length();
@@ -953,11 +978,19 @@ std::vector<Moan> Place::check(int w, int h) {
     for (auto& u : unseens) if (u.first) { out.push_back({u.line, u.who + " is in view from " + secs(u.first) + " to " + secs(u.last)}); u.first = u.last = 0; }
     for (auto& s : says) {
         const std::string words = s.who + "'s \"" + s.words.substr(0, 24) + "\" at " + secs(s.at);
+        if (captions == 1 || captions == 2) if (const std::string on = covers(s, captions == 2, w, h); !on.empty()) out.push_back({s.line, words + ": the words lie on " + on + "'s face (captions clear)"});
         if (away[s.line]) out.push_back({s.line, words + ": the face is not in the picture"});
         if (hidden[s.line]) out.push_back({s.line, words + ": something stands in front of the face"});
         if (unread[s.line]) out.push_back({s.line, words + ": the face is less than 7 cells wide"});
         if (glyphs(s.words).size() / s.over > 22) out.push_back({s.line, words + ": too fast to read"});
         for (auto& q : says) if (&q > &s && q.who == s.who && q.at < s.at + s.over && s.at < q.at + q.over) out.push_back({q.line, q.who + " says two things at once at " + secs(q.at)});
+    }
+    std::vector<const Card*> told1;
+    for (auto& b : beings) if (!b.card->solid && std::find(told1.begin(), told1.end(), b.card) == told1.end()) {
+        told1.push_back(b.card);
+        for (auto& g : b.card->sizes) {
+            if (g.mouths > 1) { out.push_back({b.line, "card " + b.card->name + " has " + std::to_string(g.mouths) + " mouths in its size of " + std::to_string(g.rows) + " rows: % is where the mouth goes, so draw the rest with another sign"}); break; }
+        }
     }
     for (auto& p : lost) out.push_back({who(p.first)->line, p.first + " stands on nothing at " + secs(p.second)});
     for (auto& p : wet) out.push_back({who(p.first)->line, p.first + " is under water at " + secs(p.second)});

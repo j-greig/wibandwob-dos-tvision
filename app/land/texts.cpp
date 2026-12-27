@@ -422,7 +422,7 @@ extern const char* const kCardsText;
 const char* const kCardsText =
     R"~~~(# Cards are drawings that stand in the world and always face us. Small sizes first: the one that fits the distance is shown.
 #   card NAME  colour  tall (blocks)  extras
-#   size N         the next N rows are the drawing. % is the mouth, ◕ blinks. For a being, the head ends at the row with ┬.
+#   size N         the next N rows are the drawing. % is the mouth (in a solid drawing with more than one, they are leaves), ◕ blinks. For a being, the head ends at the row with ┬.
 #   step / other   what the last rows of that size become as it walks;   sit   when it sits
 # extras: solid (filled to its outline, no legs)   full (with solid: a row is filled from its first mark to its last, as for a disc)   ega=#RRGGBB (its colour when there are only 16)
 
@@ -1096,13 +1096,13 @@ size 10
 _ _ ___ ___ _
 |;|_|;|_|;|_|
 |   .---.   |
-|  /     \  |
+|  /     \  |)~~~"
+    R"~~~(
 | |       | |
 | |       | |
 | |       | |
 | |       | |
-)~~~"
-    R"~~~(| |       | |
+| |       | |
 |_|       |_|
 
 card fence #B98A54 1.4
@@ -1476,10 +1476,10 @@ size 27
 │  ││  │               │               │  ││  │
 └──┘│  │               │               │  │└──┘
     │  │               │               │  │
-    │  │               │               │  │
+    │  │               │               )~~~"
+    R"~~~(│  │
     │  └───────────────┴───────────────┘  │
-    ├───)~~~"
-    R"~~~(──────────────────────────────────┤
+    ├─────────────────────────────────────┤
     │  ╭─────╮  ┌─────────────┐  ╭─────╮  │
     │  │ ╭─╮ │  │╫╫╫╫╫╫╫╫╫╫╫╫╫│  │ ╭─╮ │  │
     │  │ ╰─╯ │  │╫╫╫╫╫╫╫╫╫╫╫╫╫│  │ ╰─╯ │  │
