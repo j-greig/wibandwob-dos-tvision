@@ -1477,6 +1477,7 @@ put LIST, LINE, COLUMN, X   limit LIST 40 (the oldest go)   sort LIST   sort LIS
                     id=self is the app's own window: run glide id=self x={x} y=4 ms=500
                     five a second for ever, or eight at once; one that only looks or hears hardly counts. Of those too soon the last of a
                     kind waits and is done; the others are in `trouble` of app_state
+                    a place in 3D with it: run open_land world=hill   run land_line line="say wib \"hello\" at=now" (land_words says all a line can)
 
 EXPRESSIONS  + - * / %  == != < <= > >=  and or not  ( )  "text"; + adds numbers and joins words, & always joins; true is 1, false is 0
 if(c, a, b) random(1, 6) chance(20) pick(list) pick("a", "b", "c") floor round(x, 2) abs min max sin len upper lower has(text, part)

@@ -26,6 +26,7 @@ const char* const kSame = " id type actor source name x y w h width height ";   
 
 float number(const KV& kv, const char* k, float d) { auto i = kv.find(k); return i == kv.end() || i->second.empty() ? d : (float)std::atof(i->second.c_str()); }
 std::string to1(double v) { char b[32]; std::snprintf(b, sizeof b, "%.1f", v); return b; }
+std::string to2(double v) { char b[32]; std::snprintf(b, sizeof b, "%.2f", v); return b; }
 const std::string* textOf(const std::string& name) { for (const auto& w : land::worlds()) if (w.first == name) return &w.second; return nullptr; }
 
 class TLandView : public TArtView {
@@ -328,8 +329,15 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
     } else if (name == "land_line") {
         wrong = strange(name, kv, " line ");
         if (!wrong.empty()) return wrong;
-        const std::string line = p.str("line");
+        std::string line = p.str("line");
         if (line.empty()) return "err missing line (land_words lists what one can say)";
+        for (size_t i = 0; (i = line.find("=now", i)) != std::string::npos; ++i) {         // at=now is the second the window is at, until=now+20 is 20 later
+            char* end = nullptr;
+            const char* rest = line.c_str() + i + 4;
+            const double more = *rest == '+' ? std::strtod(rest + 1, &end) : 0;
+            const size_t stop = end && end > rest + 1 ? (size_t)(end - line.c_str()) : i + 4;
+            if (stop == line.size() || line[stop] == ' ') line.replace(i + 1, stop - i - 1, to2(v->at + more));
+        }
         land::Place next;                                               // a line that is refused changes nothing
         for (const auto& l : v->place->written()) next.line(l);
         wrong = next.line(line);
@@ -360,7 +368,7 @@ WW_DESK_FEATURE(land) {
     f.commands = {
         {"open_land", "A window onto a place of blocks and drawings, as it plays: world=hill|edge|small, or text= a world of your own, | between its lines; mode= t= play=0|1 voices=0|1 [x= y= w= h= title=]. Keys: space holds it, v the voices, arrows go round, + - nearer and further, c the film's own camera, m the display, , . two seconds, r from the start, w the next world", false},
         {"land_new", "Another world in the window: world= or text= [id=]", false},
-        {"land_line", "One more line for the world in the window, as in a world file: line=\"put tree 4 9\"", false},
+        {"land_line", "One more line for the world in the window, as in a world file: line=\"put tree 4 9\". now is the second it is at: line=\"walk wib 3 9 at=now over=2\", line=\"weather rain at=now until=now+20\"", false},
         {"land_show", "What the window shows: mode=ega|ega64|vga|cga|green|amber|film, t=seconds, play=0|1, voices=0|1 (Wib and Wob say their lines aloud)", false},
         {"land_camera", "Turn the camera by hand: turn=degrees round, up=degrees, away=blocks; film=1 gives it back to the film", false},
         {"land_words", "Everything a line of a world can say, and every material, drawing and display", false},
