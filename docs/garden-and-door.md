@@ -44,7 +44,7 @@ Niff is `modules/wibwob-2026/primers/being-niff-small.txt`, whole. The test comp
 
 | command | does |
 |---|---|
-| `open_garden` (`x= y= w= h=`) | opens the window, or brings it to the front: there is one garden. Returns its id |
+| `open_garden` (`x= y= w= h=`) | opens the window, or brings it to the front: there is one garden. Returns its id, and `already_open` when it was open: then it stays where it was |
 | `garden action=state` | the report, and changes nothing; it is not logged as an act |
 
     cmd:garden

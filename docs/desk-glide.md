@@ -16,6 +16,7 @@
 - `delay=` waits first. `stagger=` lets the windows leave one after another, the back one first.
 - A new glide for a window takes over from the old one, from where it is.
 - What is inside a window keeps its size while it rolls, so a text is not wrapped again.
+- `move_window`, `resize_window` and `move_many` end the glide of the window they name: it stays where they put it.
 - `desk_undo` takes a glide back as one step.
 - Menu: Tools > Desk things. All of it follows the desk's clock (`docs/desk-clock.md`).
 

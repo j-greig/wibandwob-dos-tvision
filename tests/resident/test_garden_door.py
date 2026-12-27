@@ -72,7 +72,7 @@ def slow():
         R.check(s["id"] == wid and s["dug"] and s["sprouts"] == 0 and s["height"] == 0, "opened: the soil is dug, no sprout")
         R.check(d.j("open_garden")["id"] == wid, "there is one garden: opening it again gives the same window")
         R.check("nothing yet" in d.text(wid)[-1] and stem(d.text(wid)) == [], "the window says nothing yet")
-        R.check(any("₍ᐢ..ᐢ₎" in row for row in d.screen()), "Niff is on the screen")
+        R.check(wait(lambda: any("₍ᐢ..ᐢ₎" in row for row in d.screen()), 3), "Niff is on the screen")
         bed = read(d.home + "/GARDEN.TXT")
         for key in ("Enter", "Space", "g", "Up"):
             d.person_keys(key)

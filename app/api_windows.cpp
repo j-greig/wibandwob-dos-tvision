@@ -182,6 +182,7 @@ std::string api_move_window(TWwdosApp& app, const std::string& id, int x, int y)
 {
     TWindow* w = app.findWindowById(id);
     if (!w) return kNoWindow;
+    ww::stopGlide(w);          // or the glide puts it back at its next step
     relocateExact(w, TRect(x, y, x + w->size.x, y + w->size.y));
     app.publishWindowEvent("state_changed", id);
     return kDone;
@@ -191,6 +192,7 @@ std::string api_resize_window(TWwdosApp& app, const std::string& id, int width, 
 {
     TWindow* w = app.findWindowById(id);
     if (!w) return kNoWindow;
+    ww::stopGlide(w);
     const TPoint at = w->origin;
     relocateExact(w, TRect(at.x, at.y, at.x + width, at.y + height));
     app.publishWindowEvent("state_changed", id);

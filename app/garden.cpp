@@ -254,8 +254,9 @@ void open(TWwdosApp& app, const KV& kv) {
 std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* handled) {
     *handled = true;
     if (name == "open_garden") {
+        const bool there = g_window != nullptr;
         open(app, kv);
-        return "{\"ok\":true,\"id\":\"" + g_window->id + "\"}";
+        return "{\"ok\":true,\"id\":\"" + g_window->id + "\"" + (there ? ",\"already_open\":true,\"says\":\"there is one garden: it came to the front and stayed where it was\"" : "") + "}";
     }
     if (Params(kv).str("action", "state") != "state") return "err action is state; there is nothing to do in the garden";
     return "{\"ok\":true,\"id\":\"" + std::string(g_window ? g_window->id : "") + "\"," + garden::stateJson().substr(1);
@@ -268,7 +269,7 @@ bool matches(TWindow* w) { return dynamic_cast<TGardenWindow*>(w) != nullptr; }
 
 WW_DESK_FEATURE(garden) {
     f.commands = {
-        {"open_garden", "Open Niff's garden: bare soil, and after days of real time one sprout. Nothing makes it faster (optional x, y, w, h)", false},
+        {"open_garden", "Open Niff's garden: bare soil, and after days of real time one sprout. Nothing makes it faster (optional x, y, w, h). There is one garden: when it is open it comes to the front, and the answer has already_open", false},
         {"garden", "action=state: the report (\"nothing yet\" or \"one sprout\"), the sprout's height in characters, how old the garden is, when Niff last hummed and when it last rained there. Changes nothing", false},
     };
     f.exec = exec;

@@ -17,8 +17,10 @@ import numpy as np  # noqa: E402
 
 import film_check  # noqa: E402
 from cells_paint import Painter, read_cells, write_cells  # noqa: E402
-from deskstep import SteppedDesk  # noqa: E402
-from film_bubble import bubble  # noqa: E402
+from deskstep import Covered, SteppedDesk  # noqa: E402
+from film import Line  # noqa: E402
+from film_bubble import bubble, hush, say  # noqa: E402
+from film_sound import Mix, clip as clip_of  # noqa: E402
 from resident_lib import Results  # noqa: E402
 
 R = Results()
@@ -56,10 +58,64 @@ def test_kit():
 
 
 def test_letters():
-    rows, t = bubble("Is it raining? I ask for the plants.", big=1)
+    rows, _, _ = bubble("Is it raining? I ask for the plants.", big=1)
     R.check(len({len(r) for r in rows[:-1]}) == 1 and len(rows[0]) <= 80, "the rows of a bubble are as long as each other")
     R.check(" " not in "".join(rows[:-1]), "a bubble covers what is under it")
     R.check(refused(lambda: bubble("incomprehensibilities", big=2)) and refused(lambda: bubble("ᐢ")), "what does not fit, or has no letter, is refused")
+
+
+def test_bubble_sides():
+    with SteppedDesk("sides", cols=80, rows=50, texture="░") as d:
+        for side in ("above", "below", "left", "right"):
+            say(d, "wib", "Is it here?", 40, 22, side=side, rows=48)
+            d.step()
+            ch, _, paper = d.step()
+            white = np.argwhere(paper[1:-1] == 15)
+            (y0, x0), (y1, x1) = white.min(0), white.max(0)
+            tip = {"above": y1 == 22, "below": y0 == 22, "left": x1 == 40, "right": x0 == 40}[side]
+            R.check(tip and paper[23, 40] == 15, f"{side}: the tail ends at the point {x0, y0, x1, y1}")
+            hush(d, "wib")
+        R.check(refused(lambda: say(d, "wib", "Raining", 5, 22, side="left")), "no room on that side is refused")
+        R.check(refused(lambda: say(d, "wib", "Raining", 5, 46, side="below", rows=48)), "a bubble does not hang out of the desk")
+
+
+def test_own_clips():
+    folder = Path(TMP, "clips")
+    folder.mkdir()
+    for n in ("01 wib.wav", "10.wav", "only-in-here.wav", "door.wav"):
+        Mix(.1).save(folder / n)
+    line = lambda text, clip="": Line(0, 1, "pat", text, 1, 1, clip=clip)
+    got = [clip_of(folder, l, n, TMP) for n, l in ((1, line("Hello")), (2, line("Only in here.")), (3, line("Third")), (10, line("Ten")), (4, line("x", "clips/door.wav")))]
+    R.check([g and g.name for g in got] == ["01 wib.wav", "only-in-here.wav", None, "10.wav", "door.wav"], f"each line finds its recording {got}")
+    Mix(.1).save(folder / "1.mp3.wav")
+    R.check(refused(lambda: clip_of(folder, line("Hello"), 1)), "two for one line are refused")
+
+
+def test_covered_for_a_second():
+    class Fake:
+        def __init__(self, *frames):
+            self.frames = list(frames)
+
+        def covered(self):
+            return self.frames.pop(0)
+    long, brief = [("w1", ["a", "b"])], [("w1", ["a"])]
+    d, eye = Fake(long, brief, brief, brief, [], brief), Covered(1)
+    got = [eye.look(d, k * .5) for k in range(6)]
+    R.check(got == [[], [], [("w1", ["a"])], [], [], []], f"only what stays covered for a second is said, and once {got}")
+
+
+def test_move_ends_a_glide():
+    with SteppedDesk("moves", cols=80, rows=30) as d:
+        r = d.do("open_garden", x=2, y=8)
+        again = d.do("open_garden", x=30, y=8)
+        R.check("already_open" not in r and again["already_open"] and again["id"] == r["id"], "a second open_garden says that there is one garden")
+        d.do("glide", id=r["id"], x=2, y=0, ms=400)
+        d.step()
+        d.do("move_window", id=r["id"], x=5, y=-20)
+        for _ in range(15):
+            d.step()
+        w = d.do("get_state")["windows"][0]
+        R.check((w["x"], w["y"]) == (5, -20), f"a window that is moved in the middle of a glide stays there {w['x'], w['y']}")
 
 
 def clip(name, pictures):
