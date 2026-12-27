@@ -8,7 +8,7 @@ void Eye::aim(V from, V to, float lens, int cols, int rows) {
     right = cross({0, 1, 0}, ahead);
     right = size(right) < 1e-4f ? V {1, 0, 0} : unit(right);
     up = cross(ahead, right);
-    fx = w / 2.f / std::tan(clamp(lens, 5, 140) * kTurn / 2);
+    fx = w / 2.f / std::tan(clamp(lens, .5f, 140) * kTurn / 2);
     fy = fx / 2;                                // a cell is twice as tall as it is wide
 }
 V Eye::way(float x, float y) const { return unit(ahead + right * ((x - w / 2.f) / fx) - up * ((y - h / 2.f) / fy)); }

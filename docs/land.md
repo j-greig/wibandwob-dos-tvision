@@ -77,6 +77,7 @@ python3 tools/land.py film walk.land walk.mp4 --sound song.wav
 ## Where they look, and what they see
 
 - `look wib 0,20,60`, `look wib wob`, `look wib us at=9`: seen from behind a head has no face. So somebody can have their back to us for a whole film and turn round once. Without the line everybody faces us, always.
+- A camera far off with a narrow lens draws nearly without perspective, so blocks line up: `camera 0 17 -1000 look=0,17,0 lens=1.2` shows 20 blocks across.
 - `camera from=wib look=0,30,90` looks out of Wib's eyes. A later shot with `from=wib` and another `look=` turns the head on the spot.
 - Two windows with the same world and `from=wib` in one, `from=wob` in the other show one second twice.
 - `rainbow at=2 over=3`: 42 degrees round the shadow of whoever looks, as in life. The camera, Wib and Wob each have their own, and it comes along when they walk. The sun has to be behind and lower than 42 degrees: `hour 18` and `sky west=159` puts it in the north. Try `app/land/worlds/bow.land`.
@@ -87,6 +88,8 @@ A world in a window can know whether anybody is looking. The arrows turn the hea
 
 - `shy wob at=10 over=45`: while Wob is on the screen the story stands still. Wind, sea and birds go on. It runs only in a window: a film goes straight through.
 - `answer wib "hey!"`, `answer wob "The sea is the other way."`: what they say the first time somebody looks, the second time, and so on.
+- `view wib "it's me." around=0`, `view wob "No. It is me." around=90`, `up=88` straight above: places to stand. Whoever goes round by hand and comes within 14 degrees (`within=`) is drawn to it, and the line is said; the next line there the next time. `land_state` says `views` (found, all) and `view`.
+- Try `open_land world=us voices=1`: one heap of blocks that says WIB, WOB or US by where you stand. Its material has `east=` (another colour on the faces that look east and west), and `sky noon=89` puts the shadow straight below.
 - `meet wib at=55`: the story waits there until Wib is on the screen.
 - `spot`: the arrows turn a head that stays where it is. Without it the camera goes round what is in the middle.
 - `camera ... take=1`: leads whoever holds the camera there, once, and then lets go.

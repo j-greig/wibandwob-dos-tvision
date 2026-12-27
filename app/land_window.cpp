@@ -46,6 +46,7 @@ public:
         at = 0;
         held = seen = false;
         looks = 0;
+        view = -1; visits.clear(); found = 0;
         owed = lift = 0;
         soft.stop();
         display.clear();
@@ -55,7 +56,7 @@ public:
     void draw() override {
         const auto t0 = std::chrono::steady_clock::now();
         const land::Shot s = shot();
-        const land::Look here {live, looks, since, seen};
+        const land::Look here {live, looks, since, seen, view >= 0 ? line : -1};
         picture = place->frame(at, std::max(1, size.x), std::max(1, size.y), held ? &s : nullptr, display, &here);
         cost = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
         std::vector<TScreenCell> row((size_t)std::max(1, size.x));
@@ -73,7 +74,8 @@ public:
     void take() {
         if (held) return;
         const land::Eye e = place->camera(at, std::max(1, size.x), std::max(1, size.y));
-        far = 16;
+        const float off = land::size(e.look - e.at);
+        far = off < 4 ? 16 : std::min(2000.f, off);                          // round what the shot looks at
         lens = 2 * std::atan(size.x / 2.f / e.fx) / land::kTurn;
         middle = place->onTheSpot() ? e.at : e.at + e.ahead * far;          // on the spot, the middle is one's own head
         yaw = std::atan2(e.ahead.x, e.ahead.z) / land::kTurn;
@@ -82,9 +84,10 @@ public:
     }
     void turn(float right, float up) {
         take();
+        turned = live;
         if (place->onTheSpot()) { owed -= right * 1.6f; lift -= up; return; }          // a head turns there, it is not there at once; right is right
         yaw += right; pitch = std::max(-30.f, std::min(88.f, pitch + up)); }
-    void near(float k) { take(); far = std::max(3.f, std::min(300.f, far * k)); }
+    void near(float k) { take(); far = std::max(3.f, std::min(2000.f, far * k)); }
     land::Shot shot() const {
         land::Shot s;
         const float a = yaw * land::kTurn, b = pitch * land::kTurn;
@@ -95,6 +98,23 @@ public:
         s.lens = lens;
         s.drift = 0;
         return s;
+    }
+    // Close to a view they are drawn to it, once they stop turning, and somebody says what is to be said there.
+    void stand(float dt) {
+        const int at1 = place->standing(yaw, pitch);
+        if (at1 < 0) { view = -1; return; }
+        const int here = place->lineAt(at1, 1);
+        if (here != view) {
+            const int n = ++visits[here];
+            found += n == 1;
+            view = here; line = place->lineAt(here, n); since = live;
+            const auto& s = place->view(line).say;
+            if (aloud) speak::say({{s.who, s.words, ""}});
+        }
+        if (live - turned < .35) return;
+        const float k = 1 - std::exp(-dt * 6);
+        yaw += std::remainder(place->view(here).around - yaw, 360.f) * k;
+        pitch += (place->view(here).up - pitch) * k;
     }
     std::string mode() const { return display.empty() ? place->shows(at) : display; }
 
@@ -140,6 +160,9 @@ public:
     float yaw {0}, pitch {0}, far {16}, cost {0}, lens {58};
     double live {0}, since {0};                                         // the clock of the wind and the sea, and when somebody last looked
     int looks {0};
+    int view {-1}, line {-1}, found {0};                                // the view they stand in, what is said there, how many they have found
+    std::map<int, int> visits;
+    double turned {-1};                                                 // when the camera was last turned by hand
     bool seen {false}, aloud {false};                                   // seen: one who is shy is in view, and the story waits
     float owed {0}, lift {0};                                           // how far the head still has to turn
 
@@ -186,9 +209,10 @@ protected:
             lens += (2 * std::atan(size.x / 2.f / e.fx) / land::kTurn - lens) * k;
             owed = lift = 0;
         }
+        if (held && dt > 0 && !place->onTheSpot()) stand((float) dt);
         bool any = false;
         for (const auto& s : picture.seen) any |= !s.out && s.hidden < .7f && place->shy(s.name, at);
-        if (any && !seen) { ++looks; since = live; const land::Heard h = place->answered(looks); if (aloud && !h.who.empty()) speak::say({{h.who, h.what, ""}}); }
+        if (any && !seen) { ++looks; since = live; view = -1; const land::Heard h = place->answered(looks); if (aloud && !h.who.empty()) speak::say({{h.who, h.what, ""}}); }
         seen = any;
         if (!seen) at += dt;
         const double wait = place->meets(was, at);
@@ -291,7 +315,7 @@ std::string listed(const std::vector<std::string>& all) {
 std::string state(TLandView& v) {
     v.drawView();                                                       // as it is now, not as it was at the last tick
     std::ostringstream o;
-    o << "{\"world\":" << json_quote(v.name) << ",\"t\":" << to1(v.at) << ",\"length\":" << to1(v.place->length()) << ",\"playing\":" << (v.playing ? "true" : "false") << ",\"waits\":" << (v.seen ? "true" : "false") << ",\"looks\":" << v.looks << ",\"mode\":\"" << v.mode()
+    o << "{\"world\":" << json_quote(v.name) << ",\"t\":" << to1(v.at) << ",\"length\":" << to1(v.place->length()) << ",\"playing\":" << (v.playing ? "true" : "false") << ",\"waits\":" << (v.seen ? "true" : "false") << ",\"looks\":" << v.looks << ",\"views\":[" << v.found << "," << v.place->viewsToFind() << "],\"view\":" << (v.view < 0 ? json_quote("") : json_quote(v.place->view(v.line).say.words)) << ",\"mode\":\"" << v.mode()
       << "\",\"camera\":" << (v.held ? "{\"turned\":" + to1(v.yaw) + ",\"above\":" + to1(v.pitch) + ",\"away\":" + to1(v.far) + "}" : "\"film\"") << ",\"seen\":[";
     const TPoint corner = v.makeGlobal({0, 0});
     bool any = false;
@@ -352,7 +376,7 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
         if (p.on("film")) v->held = false;
         else {
             v->turn(number(kv, "turn", 0), number(kv, "up", 0));
-            if (p.has("away")) v->far = std::max(3.f, std::min(300.f, number(kv, "away", 16)));
+            if (p.has("away")) v->far = std::max(3.f, std::min(2000.f, number(kv, "away", 16)));
         }
     } else { *handled = false; return ""; }
     if (!wrong.empty()) return wrong;

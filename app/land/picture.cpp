@@ -308,11 +308,11 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
     const Painter* const painter = &painterOf(modeName);
     const bool sixteen = modeName == "ega" || modeName == "ega64";
     groundAt(t);
-    const Say* const answer = now1 && now1->looks > 0 && !answers.empty() && live >= now1->since && live < now1->since + answers[(size_t) (now1->looks - 1) % answers.size()].over + .5
+    const Say* const answer = now1 && now1->view >= 0 ? (now1->view < (int) views.size() && live < now1->since + views[now1->view].say.over + .5 ? &views[now1->view].say : nullptr) : now1 && now1->looks > 0 && !answers.empty() && live >= now1->since && live < now1->since + answers[(size_t) (now1->looks - 1) % answers.size()].over + .5
         ? &answers[(size_t) (now1->looks - 1) % answers.size()] : nullptr;
     const Solid solid = solidAt(t);
     const Bend bend = bendAt(t);
-    const Day noon = day(hour.now(t), air.west);        // as it is at the middle of the ground
+    const Day noon = day(hour.now(t), air.west, air.noon);        // as it is at the middle of the ground
     const float water = sea.now(t), far = fog.now(t);
     const bool wet = water > -900;
     const Eye eye = [&] {
@@ -402,7 +402,7 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
     plainAir.stars = 0;
     float bow = 0, bowWide = 7;
     for (auto& b : bows) if (t >= b.from && t < b.to) { bow = .85f * clamp((float) ((t - b.from) / b.over)) * clamp((float) ((b.to - t) / b.over)); bowWide = b.wide; }
-    const float reach = far > 1e4f ? 320.f : far;                               // how far a look goes: the fog's end, or 320
+    const float reach = far > 1e4f ? std::max(320.f, size(eye.look - eye.at) + 200) : far;       // how far a look goes: the fog's end, or 320, or past what a camera far away looks at
     auto bare = [&](V from, V way) {
         Spot s;
         V lies;                                 // where on the flat ground it is
@@ -426,7 +426,7 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
                 // Long low waves of ground, wider and fainter the further off, and then only the light at the edge of it.
                 const float roll = std::sin(p.z * .11f + 2.2f * std::sin(p.x * .021f)) + .6f * std::sin(p.z * .037f - p.x * .013f + 1);
                 V c = ground(s.hit, p) * (1 + .05f * clamp(roll, -1, 1) * clamp(1.4f - at / 500));
-                s.colour = haze(mix(c, mix(d.low, c, .35f), clamp((at - 60) / 900)), std::min(at, far), way);
+                s.colour = haze(mix(c, mix(d.low, c, .35f), clamp((at - 60 - std::max(0.f, size(eye.look - eye.at) - 250)) / 900)), std::min(at, far), way);
                 if (!sunk) return s;
             }
         }
@@ -445,7 +445,7 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
                 back = unit(back);
                 V there;
                 const Hit r = bend.flat() ? cast(solid, p + up * .02f, back, 70) : bend.cast(solid, p + up * .02f, back, 70, there);
-                V seen = r ? times(r.face == 2 ? stuffs.all[r.stuff].top : stuffs.all[r.stuff].side, d.shade + d.sunlight * .4f) : heaven(Air {air.west, air.clouds * .7f, 0, air.tint, air.squares}, back, live);
+                V seen = r ? times(r.face == 2 ? stuffs.all[r.stuff].top : r.face == 1 ? stuffs.all[r.stuff].east : stuffs.all[r.stuff].side, d.shade + d.sunlight * .4f) : heaven(Air {air.west, air.clouds * .7f, 0, air.tint, air.squares}, back, live);
                 if (r && stuffs.all[r.stuff].glow) seen = stuffs.all[r.stuff].top;
                 const float skim = std::pow(1 - clamp(-dot(way, up)), 3.f);
                 const V flat = bend.ball() ? bend.in(p) : p;
@@ -636,6 +636,7 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
             rows = std::max(long1, whole * .7f);
             stands *= bend.open(s.feet);
         }
+        if (bend.flat() && !s.b->thing) rows = std::max(rows, card.tall * eye.fy / z * .7f);          // somebody seen from above looks up, and is not a dot
         if (stands < .02f) { f.seen.push_back(seen); continue; }
         if (!s.b->thing) top = {0, top.y > .3f ? 1.f : -1.f, 0};                // a face is straight or on its head, never at a slant
         const bool leans = top.y > -.8f || stands < .98f;
@@ -851,6 +852,27 @@ Heard Place::answered(int looks) const {
     if (answers.empty() || looks < 1) return {};
     const Say& s = answers[(size_t) (looks - 1) % answers.size()];
     return {0, s.over, .6, s.words, "", s.who};
+}
+
+int Place::standing(float around, float up) const {
+    auto way = [](float a, float u) { return V {std::sin(a * kTurn) * std::cos(u * kTurn), std::sin(u * kTurn), std::cos(a * kTurn) * std::cos(u * kTurn)}; };
+    int best = -1;
+    float least = 1e9f;
+    for (size_t i = 0; i < views.size(); ++i) {
+        const float off = std::acos(clamp(dot(way(views[i].around, views[i].up), way(around, up)), -1, 1)) / kTurn;
+        if (off <= views[i].within && off < least - 1e-3f) { best = (int) i; least = off; }
+    }
+    return best;
+}
+int Place::lineAt(int view, int visit) const {
+    std::vector<int> same;
+    for (size_t i = 0; i < views.size(); ++i) if (views[i].around == views[view].around && views[i].up == views[view].up) same.push_back((int) i);
+    return same[(size_t) std::max(0, visit - 1) % same.size()];
+}
+int Place::viewsToFind() const {
+    int n = 0;
+    for (size_t i = 0; i < views.size(); ++i) n += lineAt((int) i, 1) == (int) i;
+    return n;
 }
 
 std::string Place::lines() const {

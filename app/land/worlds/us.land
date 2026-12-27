@@ -1,0 +1,145 @@
+# us: one heap of blocks: it says WIB from the south, WOB from the east, US from straight above. A thing to play (docs/land.md, view).
+mode vga
+hour 13
+sky noon=89
+sky clouds=.12
+stuff ink K #F4F0E0 #E0447C _ _ flat grain=0 east=#E8B020
+stuff lawn f #3F6A58 #35584C .___,____ .___ grain=0
+plain 8 stuff=lawn
+fill ink 0 19 -8 15 1 1
+fill ink 0 19 -7 15 1 1
+fill ink -6 19 -6 2 1 1
+fill ink -1 19 -6 2 1 1
+fill ink 7 19 -6 2 1 1
+fill ink -6 19 -5 2 1 1
+fill ink -1 19 -5 2 1 1
+fill ink 7 19 -5 2 1 1
+fill ink -6 19 -4 2 1 1
+fill ink -1 19 -4 2 1 1
+fill ink 7 19 -4 2 1 1
+fill ink -6 19 -3 2 1 1
+fill ink -1 19 -3 2 1 1
+fill ink 7 19 -3 2 1 1
+fill ink -6 19 -2 2 1 1
+fill ink -1 19 -2 2 1 1
+fill ink 7 19 -2 2 1 1
+fill ink -6 19 -1 2 1 1
+fill ink -1 19 -1 2 1 1
+fill ink 4 19 -1 7 1 1
+fill ink -6 19 0 2 1 1
+fill ink -1 19 0 2 1 1
+fill ink 4 19 0 7 1 1
+fill ink -6 19 1 2 1 1
+fill ink -1 19 1 2 1 1
+fill ink 2 19 1 2 1 1
+fill ink -6 19 2 2 1 1
+fill ink -1 19 2 2 1 1
+fill ink 2 19 2 2 1 1
+fill ink -6 19 3 2 1 1
+fill ink -1 19 3 2 1 1
+fill ink 2 19 3 2 1 1
+fill ink -6 19 4 2 1 1
+fill ink -1 19 4 2 1 1
+fill ink 2 19 4 2 1 1
+fill ink -6 19 5 2 1 1
+fill ink -1 19 5 2 1 1
+fill ink 2 19 5 2 1 1
+fill ink -6 19 6 2 1 1
+fill ink -1 19 6 2 1 1
+fill ink 2 19 6 2 1 1
+fill ink -6 19 7 2 1 1
+fill ink -1 19 7 2 1 1
+fill ink 4 19 7 7 1 1
+fill ink -6 19 8 2 1 1
+fill ink -1 19 8 2 1 1
+fill ink 4 19 8 7 1 1
+fill ink -4 20 -7 1 1 1
+fill ink 0 20 -7 1 1 1
+fill ink 5 20 -7 1 1 1
+fill ink -6 20 -5 1 1 1
+fill ink 6 20 -1 1 1 1
+fill ink 4 20 0 2 1 1
+fill ink -1 20 1 1 1 1
+fill ink -6 20 4 1 1 1
+fill ink 1 20 5 1 1 1
+fill ink -6 20 6 1 1 1
+fill ink 1 20 7 1 1 1
+fill ink -5 21 -8 1 1 1
+fill ink -3 21 -8 1 1 1
+fill ink 0 21 -8 1 1 1
+fill ink 3 21 -8 1 1 1
+fill ink -7 21 -6 1 1 1
+fill ink -7 21 -4 1 1 1
+fill ink -7 21 -2 1 1 1
+fill ink -7 21 2 1 1 1
+fill ink -7 21 4 1 1 1
+fill ink 7 21 8 1 1 1
+fill ink -5 22 -8 1 1 1
+fill ink -3 22 -8 1 1 1
+fill ink 0 22 -8 1 1 1
+fill ink 3 22 -8 1 1 1
+fill ink -7 22 -6 1 1 1
+fill ink -7 22 -4 1 1 1
+fill ink -7 22 -2 1 1 1
+fill ink -7 22 2 1 1 1
+fill ink -7 22 4 1 1 1
+fill ink 7 22 8 1 1 1
+fill ink -5 23 -8 1 1 1
+fill ink -3 23 -8 1 1 1
+fill ink 0 23 -8 1 1 1
+fill ink 6 23 -6 1 1 1
+fill ink 6 23 -4 1 1 1
+fill ink 6 23 -2 1 1 1
+fill ink -7 23 2 1 1 1
+fill ink -7 23 4 1 1 1
+fill ink -7 23 5 1 1 1
+fill ink -7 23 6 1 1 1
+fill ink 4 23 7 3 1 1
+fill ink -3 24 -8 1 1 1
+fill ink 0 24 -8 1 1 1
+fill ink 3 24 -8 1 1 1
+fill ink -7 24 -4 1 1 1
+fill ink 7 24 -2 1 1 1
+fill ink -7 24 2 1 1 1
+fill ink -7 24 4 1 1 1
+fill ink 7 24 8 1 1 1
+fill ink -3 25 -8 1 1 1
+fill ink 0 25 -8 1 1 1
+fill ink 7 25 -4 1 1 1
+fill ink 7 25 -2 1 1 1
+fill ink -7 25 2 1 1 1
+fill ink -7 25 4 1 1 1
+fill ink 3 25 8 1 1 1
+fill ink -3 26 -8 1 1 1
+fill ink 0 26 -8 1 1 1
+fill ink -1 26 -4 1 1 1
+fill ink 6 26 -1 1 1 1
+fill ink -7 26 0 1 1 1
+fill ink 4 26 0 2 1 1
+fill ink -1 26 1 1 1 1
+fill ink 1 26 4 1 1 1
+fill ink -1 26 5 1 1 1
+fill ink -1 26 6 1 1 1
+fill ink 5 26 7 1 1 1
+being wib -4 -1
+being wob 5 -5
+being scramble 0 6
+camera 647 455 -624 look=0,17,0 lens=1.25 drift=0 at=0
+camera 562 424 -720 look=0,17,0 lens=1.25 drift=0 at=50
+say wib "it's saying something." at=1.5 over=1.6
+say wob "It is rubble." at=4.5 over=1.4
+say wib "go round it!" at=8 over=1.2
+say wob "Or over it." at=20 over=1.3
+say scramble "or stay here." at=32 over=1.4
+view wib "wib! it's me!" around=0
+view wib "still me." around=0
+view wib "I like it here." around=0
+view wob "No. Wob. It is me." around=-90
+view wob "Still me." around=-90
+view wob "I am on my side." around=-90
+view scramble "biw." around=180
+view scramble "bow." around=90
+view wib "oh. it's us." up=88 over=2
+view wob "The ground has said so the whole time." up=88 over=3
+view scramble "there's a cat in it." up=88 over=2
+length 50

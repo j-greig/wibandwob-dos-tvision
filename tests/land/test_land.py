@@ -52,7 +52,7 @@ tries = {
     "raft": ("raft r boat 0 14 0", 0), "move": ("raft r boat 0 14 0\nmove r 9 14 0 at=1 over=1", 3), "lamp": ("hour 23\nlamp 0 12 0", 0), "birds": ("birds 0 14 0", 0), "eyes": ("eyes 0 10 -12", 0),
     "being": ("being wib 0 0", 0), "walk": ("being wib 0 0\nwalk wib 9 0", 3), "stand": ("being wib 0 0\nstand wib 9 0 at=1", 3), "sit": ("being wib 0 -9\nsit wib", 1), "look": ("being wib 0 -9\nlook wib 0,10,40", 1), "rainbow": ("hour 18\nsky west=159\nrainbow over=.1", 1),
     "ride": ("being wib 0 0\nraft r boat 9 14 0\nride wib r at=1", 2), "leave": ("being wib 0 0\nleave wib at=1", 2), "say": ('being wib 0 0\nsay wib "hello"', .9), "sing": ('being wib 0 0\nsing wib "hello"', .5),
-    "shy": None, "meet": None, "note": None, "tune": None, "answer": None, "spot": None, "captions": ('being wib 0 0\nsay wib "hello"\ncaptions top', .5), "camera": ("camera 9 30 -9 cut=1", 0), "stuff": ("stuff grass g #FF00FF #FF00FF _ _\ngrow flat 0 0 9 9 y=15", 0),
+    "shy": None, "meet": None, "note": None, "tune": None, "answer": None, "spot": None, "view": None, "captions": ('being wib 0 0\nsay wib "hello"\ncaptions top', .5), "camera": ("camera 9 30 -9 cut=1", 0), "stuff": ("stuff grass g #FF00FF #FF00FF _ _\ngrow flat 0 0 9 9 y=15", 0),
     "span": ('span "hold" -9 0 9 0 y=14 at=1', 2),
     "planet": ("planet 12", 0), "fold": ("fold east 4 60 at=1 over=1", 3),
     "drawn": ("drawn lines", 0), "thread": ("thread \"hello\" -9 11 0 0 14 0 9 11 0 over=1", 2),
@@ -172,6 +172,14 @@ with tempfile.TemporaryDirectory() as tmp:
 dusk = "mode cga\nhour {}\nsky west=0\ngrow island 0 0 20 y=10 high=1\nbeing wib -2 0\nbeing wob 3 0\ncamera 0 11 -14 look=0,15,0 cut=1\nlength 10"
 face = {h: [int(f.paper[int(s["y"]) + 1, int(s["x"]) + 1]) for s in f.seen] for h in (12, 19.9) for f in [land.World(dusk.format(h)).frame(1)]}
 ok("on a sky of their own colour somebody is drawn on the dark", face[12][0] == 0xFF55FF and face[19.9][0] == 0, face)
+
+# another colour on the faces that look east and west
+heap = "stuff ink K #FFFFFF #FF0000 _ _ grain=0{}\nfill ink -3 12 -3 6 6 6\ncamera {} 15 {} look=0,15,0 cut=1"
+front = [same(land.World(FLAT + heap.format("", x, z)).frame(0), land.World(FLAT + heap.format(" east=#00FF00", x, z)).frame(0)) for x, z in ((0, -30), (30, 0))]
+ok("east= changes a block from the side and not from the front", front == [True, False], front)
+for text, says in (("stuff ink K #FFFFFF #FF0000 _ _ east=green", "#RRGGBB"), ('view wib "me" within=0', "1 to 90"), ("view wib", "needs the words")):
+    m = land.World("being wib 0 0\n" + text).moans
+    ok(f'"{text}" is answered', len(m) == 1 and says in m[0][1], m)
 
 # the ground bent
 half = 3.14159 * 12
