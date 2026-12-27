@@ -2,6 +2,8 @@
 // desk's own checker reads it again when the link is opened. The text is left on this site
 // under a short name (worker/index.js, handover); it holds no visitor's words but the wish.
 
+import { slip } from "./slips.js";
+
 const STARTS = new Set("app about colours colour size can let keep calc list head foot text centre big ticker line gap button field page check choice tabs show feed table tint meter chart art dye menu item box row at if else end every when key start do part use for edge snug limit ground touch map tile sign".split(" "));
 
 export async function pack({ text, wish }, base) {
@@ -25,6 +27,8 @@ export async function pack({ text, wish }, base) {
   }
   if (deep > 0 || art) return no(lines.length, "an end is missing");
   if (!lines.some((l) => /^\s*button\s/.test(l))) return no(lines.length, "a tool needs at least one button");
+  const found = slip(lines.join("\n"));
+  if (found) return no(found.line, found.reason);
   const title = lines[0].trim().slice(4);
   const left = await fetch(new URL("/t", base), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: lines.join("\n"), wish }) });
   if (!left.ok) return { ok: false, reason: await left.text() };

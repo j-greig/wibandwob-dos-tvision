@@ -1,9 +1,11 @@
 // The desk: a WibWob-DOS desktop in a sandboxed frame. It holds the open tool and checks its text.
 // Nothing in a tool can reach this page, the network or a file: its language has no words for it.
 import "../desk/wibwob-embed.js";
+import { slip } from "./slips.js";
 
 const here = new URL("../desk/", import.meta.url).href;
 const LIMIT = 12000;
+const plainLabel = (words, doing) => (doing === "type" ? words.replace(/:$/, "") : words);
 export const TALLEST = 22;    // rows of the desk that every screen has
 
 export class Desk {
@@ -26,6 +28,7 @@ export class Desk {
       this.frame.addEventListener("ready", resolve, { once: true });
       this.frame.addEventListener("error", (e) => reject(new Error(e.detail?.message || "The desk did not start.")), { once: true });
     });
+    this.frame.setAttribute("press", "");     // a tool answers the first click
     this.frame.setAttribute("keep", "");      // it runs while the visitor is reading the chat below or above it
     this.place.append(this.frame);
     await ready;
@@ -50,7 +53,8 @@ export class Desk {
     if (!/^app \S/.test(text.trim())) return "The first line must be: app NAME";
     if (/^\s*can\s+(?!sound\s*$)/m.test(text)) return "A tool here may only have: can sound";
     if (/(^|[:;]|\bdo\b)\s*run\s/m.test(text)) return "A tool here may not use run.";
-    return "";
+    const found = slip(text);
+    return found ? `line ${found.line}: ${found.reason}` : "";
   }
 
   async show(text, from) {
@@ -107,10 +111,22 @@ export class Desk {
     return { pressed, faults };
   }
 
-  async use(step) {
+  /** Let the desk's own clock run: a minute of a tool's time takes four seconds. */
+  async wait(seconds) {
+    const pace = 16;
+    await this.ask("desk_clock", { rate: pace });
+    await new Promise((r) => setTimeout(r, (seconds * 1000) / pace));
+    await this.ask("desk_clock", { rate: 1 });
+    return { ok: true };
+  }
+
+  async use(given) {
+    // A field shows as "Name:" and a chosen button as "▸ Join"; its label is without them.
+    const bare = String(given.what || "").replace(/^[\s\[▸►]+|[\s\]]+$/g, "");
+    const step = { ...given, what: plainLabel(bare, given.do) };
     if (step.do === "press") return this.ask("app_press", { id: this.open, what: step.what });
     if (step.do === "type") return this.ask("app_fill", { id: this.open, what: step.what, text: step.text || "" });
-    if (step.do === "wait") { await new Promise((r) => setTimeout(r, Math.min(3, Math.max(0, Number(step.text) || 1)) * 1000)); return { ok: true }; }
+    if (step.do === "wait") return this.wait(Math.min(120, Math.max(1, Number(step.text) || 1)));
     return { ok: false, reason: "do is press, type or wait." };
   }
 }

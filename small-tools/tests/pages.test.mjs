@@ -16,11 +16,11 @@ test("both sites", { timeout: 110000 }, async (t) => {
     await page.goto(TOOLS);
     await said(page, "is open");
     const faults = await page.evaluate(async () => {
-      const [{ App }, { READY }] = [await import("/js/page.js"), await import("/js/ready.js")];
+      const [{ App }, { READY, MORE }] = [await import("/js/page.js"), await import("/js/ready.js")];
       const out = [];
-      for (const r of READY) {
-        const made = await App.page.make({ text: r.text, wish: r.wish });
-        if (!made.ok || made.faults.length || !made.everyButtonPressed.length) out.push([r.wish, made.reason || made.faults]);
+      for (const r of [...READY, ...MORE]) {
+        const made = await App.page.make({ text: r.text, wish: r.wish || r.kind });
+        if (!made.ok || made.faults.length || !made.everyButtonPressed.length) out.push([r.kind, made.reason || made.faults]);
       }
       return out;
     });
@@ -71,5 +71,46 @@ test("both sites", { timeout: 110000 }, async (t) => {
     assert.equal((await read(other, "name")).name, "Walk sign-up");
   });
 
-  await Promise.all([ready, made, kept, handed]);
+  const first = t.test("the first click and the first tap on a tool press its button", async () => {
+    for (const phone of [false, true]) {
+      const context = await b.newContext(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1300, height: 950 } });
+      const page = await context.newPage();
+      await page.goto(TOOLS);
+      await said(page, "is open");
+      const at = await page.evaluate(async () => {
+        const { desk } = (await import("/js/page.js")).App.page;
+        const [w, box] = [await desk.ask("describe", { id: desk.open }), desk.frame.getBoundingClientRect()];
+        return { x: box.x + (w.x + 25.5) * box.width / desk.cols, y: box.y + (w.y + 10.5) * box.height / desk.rows };      // on "Give a number"
+      });
+      await (phone ? page.touchscreen.tap(at.x, at.y) : page.mouse.click(at.x, at.y));
+      await page.waitForFunction(() => /Last number given: 1/.test(document.getElementById("words").textContent), null, { timeout: 8000 });
+      await context.close();
+    }
+  });
+
+  const slips = t.test("a small model's usual slips: colons in labels, slow timers, blank lines, a fault with no reason", async () => {
+    const page = await b.newPage({ viewport: { width: 1300, height: 900 } });
+    await page.goto(TOOLS);
+    await said(page, "is open");
+    const got = await page.evaluate(async () => {
+      const [{ App }, { READY }] = [await import("/js/page.js"), await import("/js/ready.js")];
+      const by = (kind) => READY.find((r) => r.kind === kind);
+      await App.page.show({ ...by("timer"), from: "you" });
+      const timer = await App.page.use([{ do: "press", what: "[Start]" }, { do: "wait", text: "60" }]);
+      const blank = await App.page.make({ wish: "names", text: 'app Names\nlist names = ""\nbutton A : add names "x"' });
+      const mute = await App.page.report({ works: false, tried: "Pressed it" });
+      await App.page.make({ wish: "names", text: 'app Names\nlet who = ""\nlist names\nfield who Name\nbutton Add : add names who\nshow names 4' });
+      const typed = await App.page.use([{ do: "type", what: "Name:", text: "Ann" }, { do: "press", what: "Add" }]);
+      return { timer: timer.words.join(" "), blank, mute: mute.ok, typed: typed.seen };
+    });
+    const [, m, sec] = got.timer.match(/(\d):(\d\d)/);
+    const left = m * 60 + Number(sec);
+    assert.ok(left >= 110 && left <= 121, got.timer);
+    assert.match(got.blank.reason, /^line 2: .*only: list names/);
+    assert.equal(got.mute, false);
+    assert.equal(got.typed[0].refused, undefined);
+    assert.ok((got.typed[1].words || got.typed[1].newWords).some((w) => /Ann/.test(w)), JSON.stringify(got.typed));
+  });
+
+  await Promise.all([ready, made, kept, handed, first, slips]);
 });

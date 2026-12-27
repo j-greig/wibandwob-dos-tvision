@@ -3,9 +3,11 @@
 // straight to the provider they chose.
 
 import { DurableObject } from "cloudflare:workers";
+import { neurons, counted } from "./cost.js";
 
 const PATHS = /^\/v1\/chat\/completions$/;
-const MAX_BODY = 100_000;
+const FULL = "Today's free chats are used up. Add your own key in AI model settings to carry on. The ready tools still work without a chat.";
+const MAX_BODY = 160_000;
 
 const cors = (extra = {}) => ({
   "Access-Control-Allow-Origin": "*",
@@ -30,7 +32,7 @@ export function ourOrigin(request, env) {
 }
 
 /** Keep only what a chat needs, and bound it. */
-export function cleanBody(body) {
+export function cleanBody(body, think = "", model = "") {
   if (!Array.isArray(body?.messages) || !body.messages.length || body.messages.length > 80) return null;
   const roles = new Set(["system", "user", "assistant", "tool", "developer"]);
   if (!body.messages.every((m) => roles.has(m?.role))) return null;
@@ -39,8 +41,21 @@ export function cleanBody(body) {
   if (!/Small Tools|Fernside Walkers/.test(system)) return null;
   const out = { messages: body.messages, stream: body.stream === true, max_tokens: Math.min(Number(body.max_tokens) || 4000, 4000), temperature: 0.3 };
   if (Array.isArray(body.tools) && body.tools.length && body.tools.length <= 20) { out.tools = body.tools; out.tool_choice = "auto"; }
+  // Thinking first can use up the 90 seconds a chat has. THINK names who may: maker, tester, both.
+  const thinks = think === "both" || think === (/You are Wob/.test(system) ? "tester" : "maker");
+  if (/gemma/.test(model)) out.chat_template_kwargs = { enable_thinking: thinks };
+  else out.reasoning_effort = thinks ? "low" : "none";
   if (out.stream) out.stream_options = { include_usage: true };
   return out;
+}
+
+/** Ask the model; if nothing has come back after a while, ask once more. */
+export async function soon(run, wait) {
+  const late = Symbol("late");
+  const asked = run();
+  asked.catch(() => {});
+  const first = await Promise.race([asked, new Promise((r) => setTimeout(r, wait, late))]);
+  return first === late ? run() : first;
 }
 
 async function chat(request, env) {
@@ -51,14 +66,19 @@ async function chat(request, env) {
   const text = await request.text();
   if (text.length > MAX_BODY) return say(413, "That conversation is too long. Start a new chat.");
   let body;
-  try { body = cleanBody(JSON.parse(text)); } catch { body = null; }
+  try { body = cleanBody(JSON.parse(text), env.THINK, env.MODEL); } catch { body = null; }
   if (!body) return say(400, "That request is not one of this site's own.");
   const meter = env.METER.get(env.METER.idFromName("all"));
   const spare = await meter.take(request.headers.get("CF-Connecting-IP") || "unknown", Number(env.CALLS_PER_DAY), Number(env.CALLS_PER_VISITOR));
-  if (spare !== "ok") return say(429, spare === "visitor" ? "You have used today's free chats. Add your own key in AI model settings to carry on." : "Today's free chats are used up. Add your own key in AI model settings to carry on. The ready tools still work without a chat.");
+  if (spare !== "ok") return say(429, spare === "visitor" ? "You have used today's free chats. Add your own key in AI model settings to carry on." : FULL);
+  // Book the most this call can cost, then put back what it did not use.
+  const most = neurons({ prompt_tokens: text.length / 3, completion_tokens: body.max_tokens }, env.PRICES);
+  if (!(await meter.book(most, Number(env.NEURONS_PER_DAY)))) return say(429, FULL);
+  const settle = (usage) => meter.settle(most - neurons(usage, env.PRICES));
   try {
-    const answer = await env.AI.run(env.MODEL, body);
-    if (body.stream) return new Response(answer, { headers: cors({ "Content-Type": "text/event-stream", "Cache-Control": "no-store" }) });
+    const answer = await soon(() => env.AI.run(env.MODEL, body), Number(env.WAIT_MS) || 20000);
+    if (body.stream) return new Response(counted(answer, settle), { headers: cors({ "Content-Type": "text/event-stream", "Cache-Control": "no-store" }) });
+    if (answer?.usage) await settle(answer.usage);
     return Response.json(answer, { headers: cors({ "Cache-Control": "no-store" }) });
   } catch (error) {
     console.error("model failed", error?.message);
@@ -125,6 +145,20 @@ export class Meter extends DurableObject {
     const id = [...new Uint8Array(bytes).slice(0, 10)].map((b) => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("");
     await this.ctx.storage.put(`tool:${id}`, text);
     return id;
+  }
+
+  async book(most, perDay) {
+    const kept = (await this.ctx.storage.get("spent")) || {};
+    const day = new Date().toISOString().slice(0, 10);
+    const spent = kept.day === day ? kept.spent : 0;
+    if (spent + most > perDay) return false;
+    await this.ctx.storage.put("spent", { day, spent: spent + most });
+    return true;
+  }
+
+  async settle(unused) {
+    const kept = await this.ctx.storage.get("spent");
+    if (kept) await this.ctx.storage.put("spent", { ...kept, spent: Math.max(0, kept.spent - unused) });
   }
 
   async take(address, perDay, perVisitor) {

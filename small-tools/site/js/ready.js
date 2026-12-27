@@ -17,7 +17,7 @@ colour
 gap
 centre {if(given > serving, (given - serving) & " waiting", "Nobody is waiting")}
 gap
-button Next please : serving = serving + 1 if serving < given; ring
+button Next please : ring if serving < given; serving = serving + 1 if serving < given
 button Give a number : given = given + 1
 button Start again : serving = 0; given = 0
 foot Last number given: {given}`,
@@ -43,9 +43,9 @@ button + Tea : teas = teas + 1
 button Clear : cakes = 0; teas = 0; paid = 0
 gap
 text Paid with
-button 5 : paid = 5
-button 10 : paid = 10
-button 20 : paid = 20
+button 5 : paid = paid + 5
+button 10 : paid = paid + 10
+button 20 : paid = paid + 20
 colour white
 text {if(paid == 0, " ", if(paid >= total, "Change " & money(paid - total), "Not enough"))}
 colour
@@ -146,3 +146,188 @@ button Next : shown = 0; n = if(n < count(words), n + 1, 1)
 foot You knew {known}`,
   },
 ];
+
+// More ways to write one, for an agent only: the page does not show these.
+export const MORE = [
+  {
+    kind: "scores", text: `app Score board
+about Keeps the score of two teams, who can change ends
+colours white on blue
+size 40
+keep home = 0
+keep away = 0
+keep swapped = 0
+row 18 *
+centre {if(swapped, "AWAY", "HOME")}
+centre {if(swapped, "HOME", "AWAY")}
+end
+row 18 *
+big {pad(if(swapped, away, home), -2)}
+big {pad(if(swapped, home, away), -2)}
+end
+gap
+button Home + : home = home + 1
+button Away + : away = away + 1
+button Home - : home = max(0, home - 1)
+button Away - : away = max(0, away - 1)
+button Change ends : swapped = not swapped
+button Start again : home = 0; away = 0; swapped = 0
+foot {if(home == away, "Level", if(home > away, "Home leads", "Away leads"))}`,
+  },
+  {
+    kind: "draw", text: `app Who goes next
+about Draws one name at a time and never the same one twice
+colours yellow on magenta
+size 40
+list names = "Ana", "Bo", "Cy", "Dee"
+list done
+let n = 0
+let now = "?"
+let drawing = 0
+head {count(names) - count(done)} STILL TO DRAW
+gap
+big {if(drawing, "?", now)}
+gap
+button Draw : drawing = count(done) < count(names)
+button Start again : clear done; now = "?"
+every 0.1 if drawing : n = random(1, count(names)); now = item(names, n); drawing = item(done, find(done, now)) == now; add done now if not drawing
+gap
+show done 6
+foot {if(count(done) == count(names), "Everybody has been drawn", "Press Draw")}`,
+  },
+  {
+    kind: "quiz", text: `app Times tables
+about Asks a sum, checks the answer and keeps the score
+colours white on green
+size 40
+let a = 2
+let b = 3
+let answer = ""
+let good = 0
+let says = "Type the answer, then Check"
+keep right = 0
+keep asked = 0
+start : a = random(2, 10); b = random(2, 10)
+head {right} RIGHT OUT OF {asked}
+gap
+big {a} x {b}
+gap
+field answer Answer
+button Check : do mark if answer != ""
+do mark : good = answer == a * b; says = if(good, "Yes! " & a * b, "Not yet, try again"); asked = asked + 1; answer = ""; do next if good
+do next : right = right + 1; a = random(2, 10); b = random(2, 10)
+button Skip : says = "It was " & a * b; a = random(2, 10); b = random(2, 10); answer = ""
+gap
+centre {says}
+button Start again : right = 0; asked = 0; says = "Type the answer, then Check"`,
+  },
+  {
+    kind: "order", text: `app Who goes when
+about Puts the names you type in a fair random order
+colours white on blue
+size 40
+let who = ""
+list names
+list order
+let next = ""
+let mixing = 0
+head WHO GOES WHEN
+field who Name
+button Add : say "{who} is there already" if who != "" and item(names, find(names, who)) == who; do put if who != "" and item(names, find(names, who)) != who
+do put : add names who; who = ""
+button Mix : clear order; mixing = count(names) > 0
+button Start again : clear names; clear order; mixing = 0
+every 0.1 if mixing : next = item(names, random(1, count(names))); add order next if item(order, find(order, next)) != next; mixing = count(order) < count(names)
+gap
+show names 4
+text IN THIS ORDER
+show order 6
+foot {if(mixing, "Mixing...", plural(count(names), "name"))}`,
+  },
+  {
+    kind: "surprise", text: `app Musical chairs
+about Stops the music at a moment nobody can guess
+colours white on magenta
+size 40
+can sound
+let left = 0
+let going = 0
+let says = "Press Start with the music"
+keep rounds = 0
+head MUSICAL CHAIRS
+gap
+big {if(going, "DANCE", "STOP")}
+gap
+centre {says}
+gap
+button Start : do begin if not going
+button Stop now : going = 0; says = "Stopped"
+do begin : left = random(10, 40); going = 1; says = "Listen..."
+every 1 if going : left = left - 1; do finish if left <= 0
+do finish : going = 0; rounds = rounds + 1; says = "Find a chair!"; ring
+foot Rounds: {rounds}`,
+  },
+  {
+    kind: "signup", text: `app Trip sign-up
+about Takes names for a trip with 8 seats
+colours white on blue
+size 40
+let who = ""
+let phone = ""
+list going
+calc free = 8 - count(going)
+head SEATS LEFT: {free}
+field who Name
+field phone Phone
+button Join : say "The trip is full" if free == 0 and who != ""; do join if free > 0 and who != ""
+do join : add going "{who} | {phone}"; who = ""; phone = ""
+button Take off : drop going if count(going) > 0
+gap
+table going 8 Name, Phone
+foot {if(free == 0, "The trip is full", "Choose a name, then Take off")}`,
+  },
+  {
+    kind: "split", text: `app Share the cost
+about Shares a cost between people
+colours yellow on brown
+size 40
+let cost = ""
+let people = 2
+let extra = 0
+calc total = cost * (1 + extra / 100)
+head SHARE THE COST
+field cost Cost
+text Between {people}
+button - : people = max(1, people - 1)
+button + : people = people + 1
+gap
+text With {extra}% on top: {money(total)}
+button None : extra = 0
+button 10% : extra = 10
+button 20% : extra = 20
+gap
+text Each pays
+big {pad(money(total / people), -7)}
+button Clear : cost = ""; people = 2; extra = 0`,
+  },
+  {
+    kind: "checklist", text: `app Before we open
+about A list of jobs to tick, and how many are left
+colours black on cyan
+size 40
+let door = 0
+let urn = 0
+let float = 0
+calc done = door + urn + float
+head BEFORE WE OPEN
+gap
+check door Unlock the side door
+check urn Fill the urn
+check float Count the float
+gap
+meter done of 3
+button Start again : door = 0; urn = 0; float = 0
+foot {if(done == 3, "Everything is done", (3 - done) & " still to do")}`,
+  },
+];
+export const KINDS = [...READY, ...MORE].map((r) => r.kind);

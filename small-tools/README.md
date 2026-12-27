@@ -26,7 +26,7 @@ npm test                          # in another terminal
 ```
 
 - Tools site: http://localhost:8787. Club: http://127.0.0.1:8787.
-- `npm run dev:real` uses the real model through your Cloudflare account. `node tests/bench.mjs` then asks it for 12 tools and counts how many pass.
+- `npm run dev:real` uses the real model through your Cloudflare account. `node tests/bench.mjs` then asks it for 24 tools and counts how many pass; it was never tuned on the last 12. Read the tools yourself too: `bench-out/`.
 - After changing a `.hocon`: `KIT=<checkout of agentic-web> npm run build`.
 
 ## How it is made
@@ -37,17 +37,25 @@ npm test                          # in another terminal
 | what they can do on the page | `site/site-actions.js` |
 | the page | `site/js/page.js` |
 | the desktop, its limits, pressing the buttons | `site/js/desk.js` |
+| a model's usual slips, each with its mend | `site/js/slips.js` |
 | the language, as the model is taught it | `site/js/language.js`, `site/js/ready.js` |
 | what other sites' assistants can do | `site/bridge/bridge-actions.js`, `site/js/pack.js` |
-| both sites, the free model, links | `worker/index.js` |
+| both sites, the free model, links | `worker/index.js`, `worker/cost.js` |
 
 ## Safety and privacy
 
 - A tool runs in a sandboxed frame. The page refuses any tool that asks for more than sound, and a person must allow the sound.
 - What you type into a tool stays in your browser, unless you copy its link. "Copy link" puts the whole tool in the part of the address that no server sees.
 - A tool that another site asked for is kept on our server under a short name, with the sentence that asked for it.
+- The free chats have a ceiling for each day, in calls and in cost (`NEURONS_PER_DAY`: 90,000 is about one dollar).
 - Your own model key goes straight to the provider you choose. Our server refuses a request that carries one.
 - Throwing a tool away asks you first. So does contacting another site.
+
+## Does it work?
+
+- 27 December 2026, DeepSeek V4.1 Flash, 24 everyday wishes, one try each: 22 tools right, 1 partly, 1 wrong. About half a cent and 45 seconds a tool.
+- Each tool was read and pressed by a second Claude session, not by the page's tester. The page's tester passed 20 and was right each time.
+- The lesson was improved between rounds from what went wrong, so fresh wishes may do a little worse.
 
 ## Limits
 
