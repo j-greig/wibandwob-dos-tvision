@@ -20,7 +20,8 @@ A fresh machine: `tools/cloud_setup.sh`, or `python3 -m pip install -r tools/req
 A `Line(from, to, who, words, x, y)` is a speech bubble whose tail points at x, y. Its letters are three cells wide (`big=1`, 23 to a line at 80
 columns) or six and twice as high (`big=2`, 11 to a line), because the desk's own letters are too small to read on a phone at 80 columns. A bubble that would not fit
 stops the film with a message. It stands over the point; `side="left"`, `"right"` or `"below"` puts it there, and one beside the point
-folds its words into the room on that side; `room=12` is the most letters in a row. A bubble moved to fit keeps its tail on the point. `tools/film_bubble.py` has `say` and `hush` for use without the kit.
+folds its words into the room on that side; `room=12` is the most letters in a row. A bubble moved to fit keeps its tail on the point.
+With no y (`Line(1, 4, "wib", "Hello.", 20)`) it goes to the rows where it covers the fewest letters and drawings at the moment it comes. `tools/film_bubble.py` has `say` and `hush` for use without the kit.
 
 `--voices` has Wib and Wob speak their lines (`docs/voices.md`; fetch the voice once), one file a line in `my-film/voice/`. A changed line
 gets a new file. 
@@ -35,7 +36,8 @@ number (`01.wav` or `1 wib.mp3` is the first line) or is called by its words (`i
 - `apps/*.app` in the film's folder are on the desk's shelf: `open_app called=NAME`.
 - `used.json` beside the film counts the commands it used (`tools/stretch.py used` reads them).
 
-`m.tune("C4 E4 G4 - C5:2", at=0, beat=.25, wave="square")`, `m.note`, `m.noise`, `m.file`. `Mix.lines(lines, folder)` and `voices(lines, folder)` take
+`m.tune("C4 E4 G4 - C5:2", at=0, beat=.25, wave="square")`, `m.note`, `m.noise`, `m.file`. `sound(m)` may call `m.lines(LINES, VOICE_FOLDER,
+gain=.8)` itself: a line is placed once. `Mix.lines(lines, folder)` and `voices(lines, folder)` take
 the lines and the folder, so they work for any film.
 
 ## check

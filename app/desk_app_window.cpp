@@ -72,11 +72,41 @@ const char* large(char c, bool roomy = true) {
     if (std::isalpha((unsigned char)c)) return letters[std::toupper((unsigned char)c) - 'A'];
     switch (c) {
         case ' ': return "00000"; case ':': return "02020"; case '.': return "00002"; case ',': return "00024"; case '-': return "00700"; case '+': return "02720";
-        case '/': return "11244"; case '^': return "25200"; case '\'': return "22000"; case '!': return "22202"; case '?': return "71202"; case '%': return "51245"; case '$': return "36763"; default: return nullptr;
+        case '/': return "11244"; case '^': return "25200"; case '\'': return "22000"; case '!': return "22202"; case '?': return "71202"; case '%': return "51245"; case '$': return "36763"; case '"': return "55000"; case '(': return "24442"; case ')': return "21112"; case '=': return "07070"; case '&': return "25257"; case '*': return "52500"; case ';': return "02024"; default: return nullptr;
     }
 }
 
 int largeWide(char c) { c = (char)std::toupper((unsigned char)c); return c == 'M' || c == 'N' || c == 'W' ? 5 : 3; }
+
+// Words as large letters in a width: on more lines when they are long, and with M, N and W as narrow as the others when only that
+// fits. A letter there is no large one for stands small among them. No lines: none of it can be large, or a word is wider than it all.
+struct Large {
+    std::vector<std::string> lines;
+    bool roomy = true;
+    static std::vector<std::string> letters(const std::string& t) {
+        std::vector<std::string> out;
+        for (size_t i = 0; i < t.size(); ++i) if (((unsigned char)t[i] & 0xC0) == 0x80 && !out.empty()) out.back() += t[i]; else out.push_back(std::string(1, t[i]));
+        return out;
+    }
+    static int cells(const std::string& c, bool roomy) { return c.size() == 1 && large(c[0]) ? (roomy ? largeWide(c[0]) : 3) : std::max(1, strwidth(TStringView(c))); }
+    static int wide(const std::string& t, bool roomy) { int w = -1; for (const auto& c : letters(t)) w += cells(c, roomy) + 1; return w; }
+    Large(std::string t, int width) {
+        for (size_t p; (p = t.find("\xC2\xB0")) != std::string::npos;) t.replace(p, 2, "^");        // degrees
+        for (char& c : t) if (c == '\x01') c = '"';
+        if (std::none_of(t.begin(), t.end(), [](char c) { return c != ' ' && large(c); })) return;
+        for (const bool r : {true, false}) if (wide(t, r) <= width) { roomy = r; lines = {t}; return; }
+        for (const bool r : {true, false}) {
+            std::vector<std::string> folded;
+            std::istringstream in(t);
+            for (std::string word; in >> word;) {
+                if (wide(word, r) > width) { folded.clear(); break; }
+                if (!folded.empty() && wide(folded.back() + " " + word, r) <= width) folded.back() += " " + word;
+                else folded.push_back(word);
+            }
+            if (!folded.empty() && (lines.empty() || folded.size() < lines.size())) { roomy = r; lines = folded; }
+        }
+    }
+};
 
 class TAppView : public TArtView {
 public:
@@ -91,7 +121,8 @@ public:
 
     // "" or what is wrong; the window then keeps what it had.
     // fresh: as if it were opened now. Otherwise an app that is open goes on from where it stood.
-    std::string load(const std::string& text, bool fresh = false) {
+    // given: values it is opened with, name by name.
+    std::string load(const std::string& text, bool fresh = false, const KV& given = {}) {
         const App before = app;
         App next;
         const std::string err = next.parse(text);
@@ -99,6 +130,7 @@ public:
         const std::string was = app.source.empty() ? kept() : app.kept();
         app = next;
         app.restore(was);
+        for (const auto& v : given) { app.values[v.first] = deskapp::Value(v.second); app.changed = true; }
         app.run = [this](const std::string& c, const KV& kv) { return want(c, kv); };
         app.where = [this](const std::string& name, const std::string& what, int& out) {
             return arrange::number(name == "self" || name == "me" ? static_cast<TWindow*>(owner) : arrange::called(name), what, out);
@@ -484,7 +516,9 @@ private:
         if (!may().has(s)) return command + " needs \"can " + ww::scopeName(s) + "\"" + (s == ww::Scope::Out ? ", which no app has" : "");
         const double t = nowS();
         burst = std::max(0., burst - (t - lastRun) / kRunEvery);        // parts of one count too, or one that runs five a second is refused after eight
-        const double costs = s == ww::Scope::Look ? .1 : 1;
+        const auto says = [&](const char* k, const char* v) { const auto at = kv.find(k); return at != kv.end() && at->second == v; };
+        const bool unseen = says("window", "0") || says("unseen", "1");      // a click of a few milliseconds is as cheap as a look
+        const double costs = s == ww::Scope::Look || (command == "synth" && unseen) ? .1 : 1;
         if (burst > kRunBurst - costs) {                      // the last one of a kind waits and is done; one before it, that was waiting, is not
             std::string kind = command;
             for (const char* k : {"id", "win", "name", "what"}) if (const auto v = kv.find(k); v != kv.end()) kind += " " + v->second;
@@ -729,6 +763,7 @@ private:
         switch (it.kind) {
             case Item::Text: { const std::string t = app.fill(it.text); return wide(t) <= w ? 1 : (int)wrap(t, w).size(); }
             case Item::Button: return 2;
+            case Item::Big: { const int n = (int)Large(app.fill(it.text), w).lines.size(); if (n) return n * 4 - 1; return std::max(3, (int)wrap(app.fill(it.text), w).size()); }
             case Item::Head: case Item::Foot: return 1;
             case Item::Row: { int h = 0; const auto kids = within(i); if (crowded(i, kids, w)) return tall(kids, w); const auto ws = shares(i, kids, w); for (size_t k = 0; k < kids.size(); ++k) if (!app.items[(size_t)kids[k]].placed) h = std::max(h, measure(kids[k], ws[k])); return h; }
             case Item::Box: return 2 + tall(within(i), std::max(1, w - 4));
@@ -1088,32 +1123,36 @@ private:
         for (const auto& g : m.signs) for (int k = 0; k < wide(g.words) && k < (int)g.words.size(); ++k) {
             const int x = g.x + k;
             if (!m.in(x, g.y) || x < left || x >= left + w || g.y < over_ || g.y >= over_ + h) continue;
-            put(x0 + x - left, y + g.y - over_, 1, g.words.substr((size_t)k, 1), over(ink, app.tile(m.at(x, g.y)).colour));
+            TColorAttr a = over(ink, app.tile(m.at(x, g.y)).colour);
+            if (g.colour.ink >= 0 || g.colour.paper >= 0) a = over(a, g.colour);
+            else if (const auto p = a.getBackground(); p.isBIOS() && ww::contrast((uchar)a.getForeground().asBIOS(), (uchar)p.asBIOS()) < 3) a.setForeground(TColorBIOS(ww::plainInk((uchar)p.asBIOS())));
+            put(x0 + x - left, y + g.y - over_, 1, g.words.substr((size_t)k, 1), a);
         }
         for (const auto& t : m.things) one(t.x, t.y, t.tile, true);
         if (me >= 0) one(m.things[(size_t)me].x, m.things[(size_t)me].y, "@", true);
     }
 
-    void big(const Spot& s, int y, std::string t, TColorAttr lit) {
-        const std::string plain = t;
-        for (size_t p; (p = t.find("\xC2\xB0")) != std::string::npos;) t.replace(p, 2, "^");        // degrees
-        int all = -1;
-        for (char c : t) all += largeWide(c) + 1;
-        const bool roomy = all <= s.w;                        // else M, N and W are as narrow as the others
-        if (!roomy) all = (int)t.size() * 4 - 1;
-        bool known = all <= s.w;
-        for (char c : t) known = known && large(c);
-        if (!known) { put(s.x + std::max(0, (s.w - wide(plain)) / 2), y + 1, s.w, plain, lit); return; }
-        int x = s.x + (s.w - all) / 2;
-        for (char c : t) {
-            const char* g = large(c, roomy);
-            const int cells = roomy ? largeWide(c) : 3;
-            for (int r = 0; r < 3; ++r)
-                for (int col = 0, w = cells - 1; col <= w; ++col) {
-                    const bool up = (g[r * 2] - '0') >> (w - col) & 1, down = r < 2 && ((g[r * 2 + 1] - '0') >> (w - col) & 1);
-                    if (up || down) put(x + col, y + r, 1, up && down ? "\xE2\x96\x88" : up ? "\xE2\x96\x80" : "\xE2\x96\x84", lit);
-                }
-            x += cells + 1;
+    void big(const Spot& s, int y, const std::string& t, TColorAttr lit) {
+        const Large all(t, s.w);
+        if (all.lines.empty()) {
+            const auto small = wrap(t, s.w);
+            y += small.size() < 3 ? 1 : 0;
+            for (const auto& l : small) put(s.x + std::max(0, (s.w - wide(l)) / 2), y++, s.w, l, lit);
+        }
+        for (const auto& line : all.lines) {
+            int x = s.x + (s.w - Large::wide(line, all.roomy)) / 2;
+            for (const auto& c : Large::letters(line)) {
+                const char* g = c.size() == 1 ? large(c[0], all.roomy) : nullptr;
+                const int last = Large::cells(c, all.roomy) - 1;
+                if (!g) put(x, y + 1, last + 1, c, lit);
+                else for (int r = 0; r < 3; ++r)
+                    for (int col = 0; col <= last; ++col) {
+                        const bool up = (g[r * 2] - '0') >> (last - col) & 1, down = r < 2 && ((g[r * 2 + 1] - '0') >> (last - col) & 1);
+                        if (up || down) put(x + col, y + r, 1, up && down ? "\xE2\x96\x88" : up ? "\xE2\x96\x80" : "\xE2\x96\x84", lit);
+                    }
+                x += last + 2;
+            }
+            y += 4;
         }
     }
 };
@@ -1175,6 +1214,14 @@ std::string screensApp() {
     return "app Screens\nabout The screens that come with this desk. Enter opens one.\nsize 34\ncolours yellow on brown\ncan desk\nlet list all" + names +
            "\nhead {count(all)} SCREENS\nshow all 14 : run open_screen called=\"{chosen(all)}\"\nfoot Enter opens one\n";
 }
+// open_app called=chat who=wib: the words of a command that are values of the app. x y w h and the like are the window's.
+KV givenTo(const App& a, const KV& kv) {
+    static const std::set<std::string> windows = {"x", "y", "w", "h", "width", "height", "id", "called", "another", "kept", "title", "said"};
+    KV out;
+    for (const auto& v : a.values) if (!windows.count(v.first) && kv.count(v.first)) out[v.first] = Params(kv).str(v.first.c_str());
+    return out;
+}
+
 std::string openText(TWwdosApp& app, const std::string& name, const std::string& text, const KV& kv) {
     const Params p(kv);
     TRect r;
@@ -1184,10 +1231,10 @@ std::string openText(TWwdosApp& app, const std::string& name, const std::string&
     if (!err.empty()) return "err " + err;
     if (look.whole) { look.width = std::min(160, TProgram::deskTop->size.x - 2); look.height = TProgram::deskTop->size.y; }
     auto* w = new TAppWindow(given ? r : TRect(0, 0, look.width + 2, 12), name);
-    w->view->load(text);
+    w->view->load(text, false, givenTo(look, kv));
     w->dress();
     if (p.has("kept")) w->view->app.restore(p.str("kept"));
-    w->setTitle(look.title);
+    w->setTitle(p.str("title", look.title.c_str()));
     if (!given) {
         if (const int more = w->view->wants(look.width); !look.whole && (!look.sized || more <= look.width + 8)) look.width = more;       // a drawing or map is seen whole
         const TPoint desk = TProgram::deskTop->size;
@@ -1211,7 +1258,10 @@ std::string open(TWwdosApp& app, const KV& kv) {
     const std::string name = ww::slug(Params(kv).str("called"));
     if (name.empty()) return openText(app, "", shelfApp(), kv);
     for (TWindow* w : ww::deskWindows())                      // one window for each app: its values are one set
-        if (auto* a = dynamic_cast<TAppWindow*>(w)) if (a->view->name == name && !Params(kv).on("another")) { a->select(); return "{\"ok\":true,\"id\":" + json_quote(a->view->id) + "}"; }
+        if (auto* a = dynamic_cast<TAppWindow*>(w)) if (a->view->name == name && !Params(kv).on("another")) {
+            a->select();
+            for (const auto& v : givenTo(a->view->app, kv)) { a->view->app.values[v.first] = deskapp::Value(v.second); a->view->app.changed = true; a->view->go(v.first + " = " + v.first); }
+            return "{\"ok\":true,\"id\":" + json_quote(a->view->id) + "}"; }
     std::string text;
     if (!g_apps.read(name, text)) return "err there is no app " + name + ": app_list has them, new_app about= makes one";
     return openText(app, name, text, kv);
@@ -1329,6 +1379,7 @@ void tick(TWwdosApp& app) {
         if (!w) continue;                     // it closed before its turn
         KV kv = a.kv;
         for (const char* k : {"id", "win"}) if (kv.count(k) && (kv[k] == "self" || kv[k] == "me")) kv[k] = a.window;
+            else if (kv.count(k) && !kv[k].empty() && !ww::deskFind(app, kv[k])) if (TWindow* t = arrange::called(kv[k])) kv[k] = ww::deskIdOf(app, t);      // by its title
         if (kv.count("line")) for (size_t p = 0; (p = kv["line"].find("id=self", p)) != std::string::npos; p += 3) kv["line"].replace(p + 3, 4, a.window);
         const std::string said = ww::deskRunAs(app, a.command, kv, resident::Who{w->view->app.title, resident::Source::App});
         w = dynamic_cast<TAppWindow*>(ww::deskFind(app, a.window));
@@ -1490,7 +1541,7 @@ bool takesKey(TEvent& ev) {
 WW_DESK_FEATURE(desk_app) {
     f.commands = {
         {"new_app", "Make an app from a sentence and open it: about=\"a timer for tea, 4 minutes\" [called= open=0 mind=1 to have a larger model write it] (docs/desk-apps.md)", false},
-        {"open_app", "Open an app from the shelf: called= x= y= w= h= (another=1: one more window of it, with values of its own); without called=, the shelf itself", false},
+        {"open_app", "Open an app from the shelf: called= x= y= w= h= (another=1: one more window of it, with values of its own) title=, and any value of the app by its name: open_app called=chat who=wib other=wob title=wib another=1; without called=, the shelf itself", false},
         {"open_screen", "Open one of the screens that come with the desk, or the list of them: called=whale-top", false},
         {"screen_list", "The screens that come with the desk, and what each is", false},
         {"app_list", "The apps on the shelf, what each is for, who it is from and what it may do", false},

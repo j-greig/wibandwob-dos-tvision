@@ -74,6 +74,7 @@ def voices(lines, folder, home=".", wpm=190):
 class Mix:
     def __init__(self, seconds):
         self.a = np.zeros((round(seconds * RATE), 2), np.float32)
+        self.spoken = set()
 
     def put(self, sound, at, gain=1.0, pan=0.0):
         """pan: -1 is left, 1 is right. What is before the start or after the end is cut."""
@@ -113,9 +114,12 @@ class Mix:
         return at
 
     def lines(self, lines, folder, home=".", gain=1.0):
+        """Each line's recording at its time. One that is there already is not laid over itself, which would double it: film.py places
+        what the film's own sound(m) has not."""
         for n, l in enumerate(lines, 1):
             path = clip(folder, l, n, home)
-            if path:
+            if path and (str(path), l.at) not in self.spoken:
+                self.spoken.add((str(path), l.at))
                 self.file(path, l.at, gain)
 
     @staticmethod

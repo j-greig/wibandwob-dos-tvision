@@ -95,7 +95,7 @@ struct Map {
     std::string floor = " ";
     std::vector<std::string> base;                            // a letter for each cell, what moves taken out
     std::vector<Thing> things;                                // what moves; the player's tile is @
-    struct Sign { int x, y; std::string words; };
+    struct Sign { int x, y; std::string words; Ink colour; };
     std::vector<Sign> signs;
     const std::string& at(int x, int y) const { return base[(size_t)y * w + x]; }
     std::string& at(int x, int y) { return base[(size_t)y * w + x]; }
