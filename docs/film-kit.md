@@ -41,6 +41,8 @@ the lines and the folder, so they work for any film.
 ## check
 
 - Words that a window or a sprite covers for a second or more, with the time and the window. `--covered 3` waits longer, `--covered 0` lists all.
+- The grid: every character in its own cell, 80 x 50 unless `SIZE` says more. A film with `SMOOTH = True` is not looked at, because its windows glide
+  between the cells. For any file: `python3 tools/film_check.py film.mp4` (`--grid 80x71`).
 - Flashing (`tools/film_check.py`, which takes any film file): more than three flashes in a second, light or red, as in WCAG 2.3.1. It is a help, not
   a certificate.
 - Your own checks: every program in `~/.cache/wibwob/film-checks/` (or `WWDOS_FILM_CHECKS`) is given the file's path; anything but exit 0 is a

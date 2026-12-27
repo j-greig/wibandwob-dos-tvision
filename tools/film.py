@@ -196,7 +196,7 @@ def make(a):
 
 
 def check(a):
-    path, wrong = Path(a.what), 0
+    path, wrong, grid = Path(a.what), 0, film_check.GRID
     if path.is_dir():
         eye, said = Covered(a.covered), 0
         with SteppedDesk("check", **FILM.desk) as d:
@@ -208,7 +208,9 @@ def check(a):
                         print(f"{f / FPS - a.covered:7.2f} s  covered in {i} for {a.covered:g} s or more: {' '.join(words)}")
         if not said:
             print(f"no words are covered for {a.covered:g} s")
-        path = FILM.dir / "film.mp4"
+        path, grid = FILM.dir / "film.mp4", None if FILM.smooth else FILM.size
+        if FILM.smooth:
+            print("grid: not checked, SMOOTH lets windows glide between the cells")
         if not path.exists():
             print(f"no {path} yet, so flashing was not looked for")
             return 1
@@ -223,7 +225,7 @@ def check(a):
         wrong |= most < -60
     else:
         print("sound: none")
-    return wrong | bool(film_check.your_checks(path)) | film_check.main([str(path)])
+    return wrong | bool(film_check.your_checks(path)) | film_check.main([str(path)], grid)
 
 
 def join(a):
