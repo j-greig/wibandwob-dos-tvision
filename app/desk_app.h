@@ -161,7 +161,7 @@ public:
     // Goes on from where the app stood before its text was changed: every value, list and map whose own line is the same
     // has what it held, and every timer whose line is the same goes on from where it was. In place of begin().
     void goOn(const App& before, double now);
-    mutable std::string unfound;                              // field() asked an answer for a word that is not in it
+    mutable std::string unfound;                              // field() asked an answer for a word that is not in it. Told by app_state only: `said` may well be the answer to another command for a moment
     std::string wrong;                                        // why something it did by itself was refused, until the window has read it
     bool tick(double now);                                    // true when something ran
     std::string act(const std::string& actions);              // "" or an error

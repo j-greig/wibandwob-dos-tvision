@@ -321,7 +321,7 @@ def onDesk():
         d.do("app_set", called="a", what="odd", to=1)
         for _ in range(20):
             d.step(look=False)
-        R.check("no shore in the answer" in app()["trouble"], f"a word that is not in an answer: {app()['trouble']}")
+        R.check("no shore in the answer" in app().get("not_found", "") and not app()["trouble"], f"a word that is not in an answer is told, not drawn over the window: {app()}")
         d.do("window_title", id=b, title="ours")
         d.do("app_write", called="b", text="app b\nlet v = 1\ntext {v} more")
         for _ in range(5):

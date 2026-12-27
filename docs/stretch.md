@@ -47,6 +47,8 @@ So we have used the desk as a stage for puppets: drawn elsewhere, moved by a scr
 
 It is mended when the maker has typed the same line again, it worked, and their way round it is deleted.
 
+A mend can break a piece. `python3 tools/stretch.py again FOLDER ...` plays finished pieces on the desk as it is now and says which look different from their own `film.mp4`. On 27 Dec it caught a mend that wrote a warning over the one word a film was about. A piece made of chance may differ for a good reason: look at it.
+
 **A stranger looks.** Somebody who knows nothing about it sees only the piece and says what is going on, what they would show a friend, and where they drifted off. It is not a score.
 
 **The next one starts elsewhere.** A different kind of start, a different part of the desk, a different feeling. Keep what surprised you, also when it failed.
