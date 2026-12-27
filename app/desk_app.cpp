@@ -18,6 +18,7 @@
 #include "core/words.h"
 
 namespace deskapp {
+int reading = 0;
 namespace {
 
 const size_t kMostText = 2000, kMostItems = 300, kMostLines = 800, kMostSource = 24000;
@@ -95,6 +96,7 @@ std::string fieldOf(const std::string& json, const std::string& name) {
     return out;
 }
 double chance() {
+    if (reading) return 0.5;                                  // see desk_app.h
     static ww::Dice r;
     return std::uniform_real_distribution<double>(0, 1)(r());
 }
@@ -1008,6 +1010,7 @@ std::string App::pressed(int i, const std::string& option) {
 
 // Every expression and every action is read once with nothing let out, so a mistake shows before the window opens.
 std::string App::check() {
+    struct Reading { Reading() { ++reading; } ~Reading() { --reading; } } const quiet;
     std::string err;
     auto at = [](int line, const std::string& why) { return "line " + std::to_string(line) + ": " + why; };
     auto wellFilled = [&](const std::string& t) {

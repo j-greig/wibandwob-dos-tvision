@@ -47,6 +47,7 @@ std::vector<std::string> words(const std::string& s) {
     return out;
 }
 int pick(int n) {
+    if (reading) return 0;
     static ww::Dice r;
     return (int)(r()() % (unsigned)std::max(1, n));
 }

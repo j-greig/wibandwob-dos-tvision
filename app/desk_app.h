@@ -218,4 +218,8 @@ bool takesKey(TEvent& ev);                                    // the app in fron
 std::string withFrom(const std::string& text, const std::string& from);
 bool shelved(const std::string& name, std::string& text);      // an app of this desk's shelf, by the name it has there
 
+// Above 0 while a program is read to find its mistakes. It is read again whenever its file is touched, and reading it must not
+// throw the dice, or a desk with a seed plays two different games according to how fast the disk was.
+extern int reading;
+
 }  // namespace deskapp
