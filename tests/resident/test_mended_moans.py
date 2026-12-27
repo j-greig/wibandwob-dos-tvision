@@ -638,6 +638,61 @@ def studios():
         R.check(text[20][10] != " " and "ok" == d.do("paint_cell", id=paint, x=50, y=20, fg=12), "a line that leaves it keeps its slope, and bare has room for more")
         at = d.win(d.do("film_open", x=5, y=3, w=60, h=20)["id"])
         R.check((at["x"], at["y"], at["w"], at["h"]) == (5, 3, 60, 20), "film_open goes where it is asked to")
+    with Asked("fork", cols=80, rows=40) as d:
+        d.do("tape", on=1)
+        one = d.do("open_text_editor", x=2, y=2, w=30, h=10)["id"]
+        d.do("send_text", id=one, content="tea")
+        for _ in range(20):
+            d.step(look=False)
+        d.do("move_window", id=one, x=30, y=12)
+        d.do("open_text_editor", x=5, y=20, w=30, h=10)
+        for _ in range(20):
+            d.step(look=False)
+        d.do("tape", on=0)
+        d.do("tape_fork", at=0.2)
+        d.step(look=False)
+        there = d.do("get_state")["windows"]
+        R.check([(w["x"], w["y"]) for w in there] == [(2, 2)], "a tape of a stepped desk goes back to a moment with all that was there")
+        R.check("tea" in str(d.do("window_text", id=there[0]["id"])) if there else False, "and to what was written")
+    with Asked("small", cols=80, rows=40) as d:
+        def refused(name, **kw):
+            try:
+                return d.do(name, **kw) and ""
+            except Exception as e:
+                return str(e)
+        R.check("move_window" in refused("later", ms=100, line="move_windw id=w1 x=1"), "a command planned for later is refused at once when there is no such command")
+        d.do("later", ms=100, line="tile")
+        R.check("Open Image" in refused("resident_menu", choose="File>Open"), "a menu item that is not there: what the menu has")
+        with tempfile.TemporaryDirectory() as tmp:
+            i = d.do("open_text_editor", x=3, y=4, w=30, h=10)["id"]
+            d.do("send_text", id=i, content="tea")
+            d.step(look=False)
+            for name, file in (("save_workspace", "desk.json"), ("screenshot", "shot.txt")):
+                d.do(name, path=f"{tmp}/{file}")
+                R.check(os.path.getsize(f"{tmp}/{file}") > 100, f"{name} path= writes there")
+            d.do("close_all")
+            d.do("open_workspace", path=f"{tmp}/desk.json")
+            there = d.do("get_state")["windows"]
+            R.check([(w["x"], w["y"]) for w in there] == [(3, 4)], "and the saved desk opens from there")
+            R.check("no.json" in refused("open_workspace", path=f"{tmp}/no.json"), "a desk that cannot be opened says why")
+            d.do("close_all")
+        if not (Path(__file__).resolve().parents[3] / "wibandwob-backrooms").exists():   # there it would call a model
+            d.do("open_backrooms_tv", theme="tea", x=2, y=2, w=50, h=20)
+            w = d.do("get_state")["windows"][0]
+            R.check((w["x"], w["y"], w["w"], w["h"]) == (2, 2, 50, 20), "the backrooms television opens where it is told")
+            d.do("close_all")
+        d.do("guestbook_sign", name="moth", text="nice lamp")
+        R.check("26-12-2026 12:0" in str(d.do("get_guestbook")), "the guestbook keeps the desk's time")
+        room = d.do("open_room_chat", x=2, y=2, w=50, h=20)["id"]
+        d.do("room_presence", participants='["moth","wib"]')
+        d.do("room_chat_receive", sender="moth", text="hello")
+        for _ in range(3):
+            d.step(look=False)
+        seen = str(d.do("window_text", id=room))
+        R.check("2 people" in str(d.do("look_glance")), "the people in a room can be names alone")
+        rows = " ".join(r["text"] for r in d.do("look_study", x=0, y=0, w=60, h=24)["rows"])
+        R.check("moth: hello" in seen and "??:??" not in rows and "[12:00] moth" in rows, "and a message without a time gets the desk's")
+        R.check("list" in refused("room_presence", participants="moth"), "and what is no list is refused")
 
 
 def voices():

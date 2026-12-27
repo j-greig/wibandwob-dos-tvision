@@ -5,6 +5,7 @@
 #include "wwdos_app.h"
 
 #include "browser_view.h"
+#include "desk_clock.h"
 #include "core/json_utils.h"
 #include "figlet_text_view.h"
 #include "figlet_utils.h"
@@ -120,7 +121,7 @@ std::string api_room_chat_receive(TWwdosApp&, const std::string& sender, const s
     auto* msg = new RoomChatMessage;
     msg->sender = sender;
     msg->text = text;
-    msg->ts = ts.empty() ? "??:??" : ts;
+    msg->ts = normaliseMsgTs(ts.empty() ? std::to_string((long long)ww::wallTime()) : ts);
     putCommand(cmRoomChatReceive, msg);
     return "ok";
 }
@@ -134,7 +135,7 @@ static std::string quotedAfter(const std::string& s, size_t pos, size_t& end)
     return end == std::string::npos ? "" : s.substr(pos, end - pos);
 }
 
-// participants_json: objects with an "id" and maybe a "name", which stands in for it on screen.
+// participants_json: objects with an "id" and maybe a "name", which stands in for it on screen; or names alone.
 std::string api_room_presence(TWwdosApp&, const std::string& json)
 {
     if (!getRoomChatWindow()) return kNoRoom;
@@ -149,6 +150,16 @@ std::string api_room_presence(TWwdosApp&, const std::string& json)
         const std::string shown = name != std::string::npos && name < next ? quotedAfter(json, name, nameEnd) : "";
         if (nameEnd != std::string::npos) p.name = shown;
         participants->push_back(p);
+    }
+    if (json.find('{') == std::string::npos)
+        for (size_t pos = 0; (pos = json.find('"', pos)) != std::string::npos; pos = end + 1) {
+            if ((end = json.find('"', pos + 1)) == std::string::npos) break;
+            const std::string who = json.substr(pos + 1, end - pos - 1);
+            participants->push_back({who, who});
+        }
+    if (participants->empty() && json.find_first_not_of("[] \t\r\n") != std::string::npos) {
+        delete participants;
+        return "err participants is a list: [\"moth\",\"wib\"] or [{\"id\":\"1\",\"name\":\"moth\"}]";
     }
     putCommand(cmRoomPresence, participants);
     return "ok";

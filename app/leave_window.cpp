@@ -7,6 +7,7 @@
 //
 // A drawing is never lost by someone else's hand: a mark on a signed sheet, on an older one, or on one left
 // in an earlier sitting goes on a copy at the top of the stack. The last 16 sheets are kept.
+#include "desk_clock.h"
 #include "desk_feature.h"
 
 #include "core/json_utils.h"
@@ -64,7 +65,7 @@ std::string fileOf(int n) { return dir() + "/" + std::to_string(n) + ".WWP"; }
 
 std::string stampNow() {
     char b[32];
-    std::time_t t = std::time(nullptr);
+    std::time_t t = ww::wallTime();
     std::strftime(b, sizeof b, "%Y-%m-%d %H:%M", std::localtime(&t));
     return b;
 }

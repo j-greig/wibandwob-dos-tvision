@@ -19,10 +19,10 @@ struct Params;
 void api_cascade(TWwdosApp& app);
 void api_tile(TWwdosApp& app);
 void api_close_all(TWwdosApp& app);
-std::string api_save_workspace(TWwdosApp& app);
+std::string api_save_workspace(TWwdosApp& app, const std::string& path);   // path "": workspaces/last_workspace.json and a dated copy
 bool api_save_workspace_path(TWwdosApp& app, const std::string& path);
-bool api_open_workspace_path(TWwdosApp& app, const std::string& path);
-std::string api_screenshot(TWwdosApp& app);
+std::string api_open_workspace_path(TWwdosApp& app, const std::string& path);   // "", or why not
+std::string api_screenshot(TWwdosApp& app, const std::string& path);
 std::string api_get_state(TWwdosApp& app);
 std::string api_get_canvas_size(TWwdosApp& app);
 void api_set_pattern_mode(TWwdosApp& app, const std::string& mode);

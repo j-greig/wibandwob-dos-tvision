@@ -4,6 +4,7 @@
 #define Uses_TFrame
 #define Uses_TScrollBar
 #include "wwdos_app.h"
+#include "screen_text.h"
 #include "command_params.h"
 
 #include "core/json_utils.h"
@@ -19,6 +20,7 @@
 #include "window_type_registry.h"
 #include "windows/frame_animation_window.h"
 
+#include <fstream>
 #include <algorithm>
 #include <cstdlib>
 #include <sstream>
@@ -279,8 +281,15 @@ std::string api_close_window(TWwdosApp& app, const std::string& id)
 void api_cascade(TWwdosApp& app) { app.cascade(); }
 void api_tile(TWwdosApp& app) { app.tile(); }
 void api_close_all(TWwdosApp& app) { app.closeAll(); }
-std::string api_screenshot(TWwdosApp& app)
+std::string api_screenshot(TWwdosApp& app, const std::string& path)
 {
+    if (!path.empty()) {
+        const bool coloured = path.size() > 4 && path.compare(path.size() - 4, 4, ".ans") == 0;
+        std::ofstream out(path);
+        out << (coloured ? ww::screenAnsi() : ww::screenText());
+        out.close();
+        return out ? "ok saved " + path : "err cannot write " + path;
+    }
     const std::string saved = app.takeScreenshot(false);
     return saved.empty() ? "err logs/screenshots cannot be written" : "ok saved" + saved;
 }

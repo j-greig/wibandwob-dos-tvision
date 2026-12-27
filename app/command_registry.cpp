@@ -97,7 +97,8 @@ const auto kTerminal = kSound;
 // ── The rest ─────────────────────────────────────────────────────────────────
 
 std::string openWorkspace(Call& c) {
-    return api_open_workspace_path(c.app, c.str("path")) ? "ok" : "err open workspace failed";
+    const std::string why = api_open_workspace_path(c.app, c.str("path"));
+    return why.empty() ? "ok" : "err " + why;
 }
 
 std::string patternMode(Call& c) {
@@ -141,8 +142,9 @@ std::string openGradient(Call& c) {
 }
 
 std::string openBackroomsTv(Call& c) {
+    TRect box;
     if (!c.has("theme")) {   // the dialog the menu shows
-        api_spawn_backrooms_tv(c.app, nullptr);
+        api_spawn_backrooms_tv(c.app, c.bounds(box));
         return "ok";
     }
     BackroomsChannel ch;
@@ -150,7 +152,7 @@ std::string openBackroomsTv(Call& c) {
     ch.turns = std::max(1, c.num("turns", ch.turns));
     if (c.has("primers")) ch.primers = c.str("primers");
     if (c.has("model")) ch.model = c.str("model");
-    api_spawn_backrooms_tv(c.app, nullptr, &ch);
+    api_spawn_backrooms_tv(c.app, c.bounds(box), &ch);
     return "ok";
 }
 
@@ -256,9 +258,9 @@ const Command kCommands[] = {
     {"cascade", "", does<api_cascade>, false, "Cascade all windows on desktop"},
     {"tile", "", does<api_tile>, false, "Tile all windows on desktop"},
     {"close_all", "", does<api_close_all>, false, "Close all windows"},
-    {"save_workspace", "", says<api_save_workspace>, false, "Save current workspace in workspaces/; answers with the file"},
+    {"save_workspace", "", [](Call& c) { return api_save_workspace(c.app, c.str("path")); }, false, "Save current workspace in workspaces/, or in the file path=; answers with the file"},
     {"open_workspace", "path!", openWorkspace, true, "Open workspace from a path"},
-    {"screenshot", "", says<api_screenshot>, false, "The screen as text in logs/screenshots/, plain (.txt) and with its colours (.ans); answers with the files. desk_frame file= writes its cells where you say"},
+    {"screenshot", "", [](Call& c) { return api_screenshot(c.app, c.str("path")); }, false, "The screen as text in logs/screenshots/, plain (.txt) and with its colours (.ans), or one file path= (with colours when it ends in .ans); answers with the files. desk_frame file= writes its cells where you say"},
     {"pattern_mode", "", patternMode, false, "Set pattern mode: continuous or tiled"},
     {"set_theme_mode", "mode!", [](Call& c) { return api_set_theme_mode(c.app, c.str("mode")); }, true,
         "Set theme mode: light or dark"},

@@ -78,7 +78,7 @@ std::string dateTime(std::time_t t) {
                   tm.tm_year + 1900, tm.tm_hour, tm.tm_min);
     return buf;
 }
-std::string nowStamp() { return dateTime(std::time(nullptr)); }
+std::string nowStamp() { return dateTime(ww::wallTime()); }
 
 bool mkdirs(const std::string& path) {
     std::string cur;

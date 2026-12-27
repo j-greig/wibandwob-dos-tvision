@@ -498,8 +498,9 @@ std::string patternMode(Call& c) {   // continuous|tiled
     return "ok";
 }
 
-std::string openWorkspace(Call& c) {
-    return api_open_workspace_path(c.app, c.str("path")) ? "ok" : "err open workspace failed";
+std::string openWorkspace(Call& c) {   // answers "ok", where the registry's gives the id of a window
+    const std::string why = api_open_workspace_path(c.app, c.str("path"));
+    return why.empty() ? "ok" : "err " + why;
 }
 
 // moves = "id,x,y[,w,h];id,x,y;..." applied in one IPC round trip (glide, fall).
@@ -537,7 +538,7 @@ std::string importState(Call& c) {
     std::string content = buffer.str();
     if (content.find("\"version\"") == std::string::npos || content.find("\"windows\"") == std::string::npos)
         return "err invalid snapshot";
-    if (api_open_workspace_path(c.app, path)) return "ok";
+    if (api_open_workspace_path(c.app, path).empty()) return "ok";
     // A state snapshot has "rect" where a workspace has "bounds": try it again under that name.
     if (content.find("\"bounds\"") == std::string::npos)
         for (size_t pos = 0; (pos = content.find("\"rect\"", pos)) != std::string::npos; pos += 8)
@@ -547,9 +548,9 @@ std::string importState(Call& c) {
     if (!out.is_open()) return "err cannot write import temp";
     out << content;
     out.close();
-    bool ok = api_open_workspace_path(c.app, tmp);
+    const std::string why = api_open_workspace_path(c.app, tmp);
     ::unlink(tmp.c_str());
-    return ok ? "ok" : "err import apply failed";
+    return why.empty() ? "ok" : "err " + why;
 }
 
 template <typename Draw>
@@ -587,8 +588,8 @@ const Verb kVerbs[] = {
     {"resize_window", "", [](Call& c) {
         return c.has("id") && c.sized() ? api_resize_window(c.app, c) : "err missing id/width/height"; }},
     {"move_many", "moves", moveMany},
-    {"pattern_mode", "", patternMode},
     {"open_workspace", "path!", openWorkspace},
+    {"pattern_mode", "", patternMode},
     {"export_state", "", exportState},
     {"import_state", "path!", importState},
     {"send_text", "id or content", [](Call& c) {
