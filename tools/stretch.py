@@ -31,6 +31,8 @@ def commands():
     said = {}
     for path in sorted((REPO / "app").glob("*.cpp")) + sorted((REPO / "app" / "sound").glob("*.cpp")):
         text = path.read_text(errors="replace")
+        if not re.search(r"\bcommands = |Capability|Call& c", text):
+            continue                      # a table of something else, such as the presets of a window
         for m in over_lines.finditer(text):
             said.setdefault(m[1], "".join(re.findall(r'"((?:[^"\\]|\\.)*)"', m[2])))
         for line in text.splitlines():

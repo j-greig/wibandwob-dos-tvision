@@ -46,6 +46,8 @@ with tempfile.TemporaryDirectory() as kit:
     import time
     time.sleep(1)
     tool("--mended", "words along a path in 3D", "--how", "thread")
+    ok("the first words are enough when one fits", tool("--mended", "the door") == "" and "the door" not in tool())
+    ok("not when several do", "several" in tool("--mended", "a day"))
     ok("mended", "asked: words along" not in tool() and "mended: thread" in tool("--news"))
 print(f"\n{faults} faults")
 sys.exit(bool(faults))

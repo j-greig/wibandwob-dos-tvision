@@ -261,6 +261,20 @@ private:
 TGenerativeLabView::TGenerativeLabView(const TRect& bounds, TScrollBar* bar)
     : TScriptView(bounds, bar, "generative", "generative_stream.py") {}
 
+const char* const TGenerativeLabView::kNoPreset =
+    "err preset is game-of-life, corners-bleed, eno-bloom, coral-reef, mycelium, crystal, tidal, erosion, aurora, spiral-life or random";
+bool TGenerativeLabView::isPreset(const std::string& name) {
+    if (name.empty() || name == "random") return true;
+    for (const Preset& p : kPresets) if (name == p.name) return true;
+    return false;
+}
+void TGenerativeLabView::start(const std::string& name, int with) {
+    if (name == "random") presetIndex = kRandom;
+    for (int i = 0; i < kRandom; ++i) if (name == kPresets[i].name) presetIndex = i;
+    if (with >= 0) seed = with;
+    if (!name.empty() || with >= 0) launch();
+}
+
 std::string TGenerativeLabView::preset() const { return presetIndex < kRandom ? kPresets[presetIndex].name : "random"; }
 void TGenerativeLabView::nextPreset() { presetIndex = (presetIndex + 1) % (kRandom + 1); }
 
@@ -418,6 +432,7 @@ std::string TGenerativeLabView::handleApiAction(const std::string& action, const
     if (action == "set_preset") {
         const std::string wanted = text("name");
         const int index = number("index", -1);
+        if (!isPreset(wanted)) return no(kNoPreset + 4);
         if (wanted == "random") presetIndex = kRandom;
         else if (!wanted.empty()) { for (int i = 0; i < kRandom; ++i) if (wanted == kPresets[i].name) presetIndex = i; }
         else if (index >= 0 && index <= kRandom) presetIndex = index;
