@@ -49,7 +49,7 @@ def language(d):
     for expr, want in (("1 + 2 * 3", "7"), ("(1 + 2) * 3", "9"), ("7 / 2", "3.5"), ("1 / 0", "0"), ("-x + 10", "3"), ("-7 % 3", "2"), ("s + x", "tea7"),
                        ("\"2\" + 2", "4"), ("x > 3 and not (x == 8)", "1"), ("if(x > 9, \"big\", \"small\")", "small"), ("count(l)", "3"), ("item(l, 2)", "a"),
                        ("item(l, 9)", ""), ("last(l)", "3"), ("sum(l)", "3"), ("mmss(3725)", "1:02:05"), ("mmss(65)", "1:05"), ("money(2 / 3)", "0.67"),
-                       ("upper(s)", "TEA"), ("has(s, \"EA\")", "1"), ("repeat(\"*\", 3)", "***"), ("round(2.345, 1)", "2.3"), ("random(4, 4)", "4"), ("l", "3"),
+                       ("upper(s)", "TEA"), ("fold(\"one two three\", 7, 2)", "three"), ("fold(\"one\", 7, 2)", ""), ("has(s, \"EA\")", "1"), ("repeat(\"*\", 3)", "***"), ("round(2.345, 1)", "2.3"), ("random(4, 4)", "4"), ("l", "3"),
                        ("replace(\"the goat, goat\", \"goat\", \"cow\")", "the cow, cow"), ("join(l)", "b a 3"), ("join(l, \"+\")", "b+a+3"), ("mmss(65, 2)", "01:05")):
         got = value(expr)
         R.check(got == want, f"{expr} is {want}" + ("" if got == want else f", not {got!r}"))
