@@ -429,7 +429,7 @@ std::string api_window_colour(TWwdosApp& app, const std::string& id,
     // The palettes know eight papers for a coloured window, and three for one with a picture of its own: the frame is told the rest.
     const bool told = c.bg > 7 || (!rich && c.bg >= 0 && c.bg != 1 && c.bg != 3 && c.bg != 7);
     auto* f = told ? setFrame(w) : dynamic_cast<TSetFrame*>(w->frame);
-    if (told && !f) return "err this window draws a frame of its own, and takes blue|cyan|grey only";
+    if (told && !f && !rich) return "err this window draws a frame of its own, and takes blue|cyan|grey only";
     if (f) f->paper = told ? c.bg : -1;
     ww::setWindowColour(w, c);
     ww::redrawDeep(w);

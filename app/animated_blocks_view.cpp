@@ -26,11 +26,18 @@ static const TColorAttr kAnsi16[16] = {
     TColorAttr(TColorRGB(0xFF,0xFF,0xFF), TColorRGB(0x00,0x00,0x00)), // White
 };
 
+// Pink, cyan, light red and green: as bright as each other, within a tenth of white.
+static const TColorAttr kCalm[4] = {
+    TColorAttr(TColorRGB(0xFF,0x55,0xFF), TColorRGB(0x00,0x00,0x00)), TColorAttr(TColorRGB(0x00,0xAA,0xAA), TColorRGB(0x00,0x00,0x00)),
+    TColorAttr(TColorRGB(0xFF,0x55,0x55), TColorRGB(0x00,0x00,0x00)), TColorAttr(TColorRGB(0x00,0xAA,0x00), TColorRGB(0x00,0x00,0x00)),
+};
+
 class TAnimatedBlocksView : public TArtView {
 public:
     explicit TAnimatedBlocksView(const TRect& r) : TArtView(r, "blocks", 42) { options &= ~ofSelectable; }
     void draw() override;
     std::string describeState() const override;
+    bool calm {false};                              // colours of one brightness, for a film: nothing flashes
 private:
     std::vector<TScreenCell> lineBuf;
 };
@@ -53,14 +60,18 @@ void TAnimatedBlocksView::draw() {
             int shifted = moveRight ? (x + frame) : (x - frame);
             int idx = shifted % 16;
             if (idx < 0) idx += 16;
-            lineBuf[x] = TScreenCell('\xDB', kAnsi16[idx]);
+            lineBuf[x] = TScreenCell('\xDB', calm ? kCalm[idx / 4] : kAnsi16[idx]);
         }
         writeLine(0, y, W, 1, lineBuf.data());
     }
 }
 
 std::string TAnimatedBlocksView::describeState() const {
-    return "zigzag blocks animation at phase " + std::to_string(frame) + running();
+    return std::string(calm ? "calm " : "") + "zigzag blocks animation at phase " + std::to_string(frame) + running();
 }
 
 TWindow* createAnimatedBlocksWindow(const TRect& bounds) { return artWindow<TAnimatedBlocksView>(bounds, "Animated Blocks"); }
+
+void calmBlocks(TWindow* w) {
+    w->forEach([](TView* v, void*) { if (auto* blocks = dynamic_cast<TAnimatedBlocksView*>(v)) { blocks->calm = true; blocks->drawView(); } }, nullptr);
+}

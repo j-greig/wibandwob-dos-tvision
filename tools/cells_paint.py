@@ -6,9 +6,11 @@
     P.layers(layers, cell=24)                            # windows between the cells: SteppedDesk.layers(), as yuv420p bytes
 
 Frames, blocks and shades are drawn from their rules, so lines meet at every size. Letters come from DejaVu Sans Mono
-and, for what it lacks, the other fonts here, made to fit one cell.
+and, for what it lacks, the other fonts here, made to fit one cell, or two where the desk gives a character two (its
+second cell holds 0).
 """
 import os
+import unicodedata
 from typing import NamedTuple
 
 import numpy as np
@@ -26,7 +28,7 @@ YUV = np.rint((EGA @ _K.T) * np.array([219, 224, 224], np.float32) / 255 + np.ar
 FONTS = ["/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
          "/usr/share/fonts/truetype/freefont/FreeMono.ttf", "/usr/share/fonts/truetype/freefont/FreeSerif.ttf",
          "/usr/share/fonts/truetype/noto/NotoSerifTibetan-Regular.ttf", "/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf",
-         "/usr/share/fonts/opentype/unifont/unifont.otf"]
+         "/usr/share/fonts/opentype/unifont/unifont.otf", "/usr/share/fonts/opentype/unifont/unifont_upper.otf"]
 FONTS = [f for f in FONTS if os.path.exists(f)]
 # up, right, down, left: 0 nothing, 1 thin, 2 double, 3 thick
 BOX = {}
@@ -132,6 +134,7 @@ class _Atlas:
         self.n = 1
         self.at = np.full(0x20000, -1, np.int32)
         self.at[[0, 32, 0xA0]] = 0
+        self.halves = np.zeros((0x20000, 2), np.int32)    # of a wide character: the mask of its left and of its right half
         size = 8
         while ImageFont.truetype(FONTS[0], size + 1).getlength("M") <= w + .3:
             size += 1
@@ -139,7 +142,9 @@ class _Atlas:
         self.base = round(self.h * .5 + size * .36)
         self.blank = [bytes(f.getmask("\U0001fbff")) for f in self.fonts]
 
-    def draw(self, c):
+    def draw(self, c, wide=1):
+        """The mask of a character, fitted to one cell or to two."""
+        W = self.w * wide
         s = _special(c, self.w, self.h)
         if s is not None:
             return s
@@ -148,33 +153,45 @@ class _Atlas:
             if k.getbbox() and bytes(k) != none:
                 break
         n = max(1, round(f.getlength(c)))
-        pad = self.w
+        pad = W
         im = Image.new("L", (n + 2 * pad, self.h * 2))
         ImageDraw.Draw(im).text((pad, self.h // 2 + self.base), c, font=f, fill=255, anchor="ls")
         a = np.asarray(im)
         ink = np.flatnonzero(a.max(0))
         x0, x1 = min(ink[0], pad), max(ink[-1] + 1, pad + n)
-        if n <= self.w + 1 and ink[0] >= pad - 1 and ink[-1] <= pad + n:
-            x0, x1 = pad - (self.w - n) // 2, pad - (self.w - n) // 2 + self.w
+        if n <= W + 1 and ink[0] >= pad - 1 and ink[-1] <= pad + n:
+            x0, x1 = pad - (W - n) // 2, pad - (W - n) // 2 + W
         part = Image.fromarray(a[self.h // 2:self.h // 2 + self.h, x0:x1])
-        if part.width > self.w:                    # a glyph wider than its cell is made narrower
-            part = part.resize((self.w, self.h), Image.LANCZOS)
-        elif part.width < self.w:
-            full = Image.new("L", (self.w, self.h))
-            full.paste(part, ((self.w - part.width) // 2, 0))
+        if part.width > W:                         # a glyph wider than its cells is made narrower
+            part = part.resize((W, self.h), Image.LANCZOS)
+        elif part.width < W:
+            full = Image.new("L", (W, self.h))
+            full.paste(part, ((W - part.width) // 2, 0))
             part = full
         return np.asarray(part)
 
+    def add(self, mask):
+        if self.n == len(self.masks):
+            self.masks = np.concatenate([self.masks, np.zeros_like(self.masks)])
+        self.masks[self.n] = mask
+        self.n += 1
+        return self.n - 1
+
     def index(self, ch):
-        i = self.at[np.minimum(ch, 0x1FFFF)]
+        code = np.minimum(ch, 0x1FFFF)
+        i = self.at[code]
         if (i < 0).any():
             for o in np.unique(ch[i < 0]):
-                if self.n == len(self.masks):
-                    self.masks = np.concatenate([self.masks, np.zeros_like(self.masks)])
-                self.masks[self.n] = self.draw(chr(int(o)))
-                self.at[min(int(o), 0x1FFFF)] = self.n
-                self.n += 1
-            i = self.at[np.minimum(ch, 0x1FFFF)]
+                c, k = chr(int(o)), min(int(o), 0x1FFFF)
+                self.at[k] = self.add(self.draw(c))
+                if unicodedata.east_asian_width(c) in "WF":
+                    both = self.draw(c, 2)
+                    self.halves[k] = self.add(both[:, :self.w]), self.add(both[:, self.w:])
+            i = self.at[code]
+        left = self.halves[code[..., :-1]]
+        two = (left[..., 0] > 0) & (code[..., 1:] == 0)
+        i[..., :-1][two] = left[two][:, 0]
+        i[..., 1:][two] = left[two][:, 1]
         return i
 
 

@@ -25,7 +25,7 @@ The app decides each cell of each sprite separately:
  air = -1 (ground)    ─▶ show only on the bare desk; any window hides it, frame included
 ```
 
-A cell that shows takes the background colour of the cell under it, unless `bg=` is given. One-row views in
+A cell that shows takes the background colour of the cell under it, another sprite's too, unless `bg=` is given. One-row views in
 the application group, in front of the desk, draw the cells. A click on a sprite cell goes to the view under it.
 The IPC `screenshot` text does not include sprites; read the terminal (tmux `capture-pane`) to check them.
 

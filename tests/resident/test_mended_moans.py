@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
-"""Lines that makers typed and that did not do what they expected, typed again (docs/stretch.md). About 5 s."""
+"""Lines that makers typed and that did not do what they expected, typed again (docs/stretch.md). About 10 s."""
 import os
 import sys
 import tempfile
+import unicodedata
 from pathlib import Path
+
+import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "tools"), str(Path(__file__).resolve().parent)]
+import film_bubble  # noqa: E402
+from cells_paint import Painter  # noqa: E402
 from deskstep import SteppedDesk  # noqa: E402
 from resident_lib import Results  # noqa: E402
 
@@ -113,7 +118,100 @@ def main():
         lab = d.do("open_generative_lab", preset="aurora", seed=3, x=2, y=2, w=70, h=24)
         R.check("not_read" not in lab and '"preset":"aurora"' in str(d.desk.ipc("gen_lab", id=lab["id"], action="get_info")), f"aurora: {lab}")
         R.check("aurora" in refused("open_generative_lab", preset="fog"), "one there is not is refused with the list")
+    second()
     R.finish()
+
+
+def second():
+    """Letters, names, sprites, the sun and the rain."""
+    with SteppedDesk("mended", cols=120, rows=40) as d:
+        def refused(cmd, **kv):
+            try:
+                return "" if d.do(cmd, **kv) else ""
+            except RuntimeError as e:
+                return str(e)
+
+        def win(i):
+            return next(w for w in d.do("get_state")["windows"] if w["id"] == i)
+
+        def text(y):
+            return "".join(chr(c) for c in d.step()[0][y] if c)
+
+        print("\n[letters] big letters without figlet, folded to the window, in its colours")
+        f = d.do("open_figlet_text", text="It rained all night", font="letters", x=2, y=2, w=40, h=14, frameless=1)
+        d.do("window_colour", id=f["id"], colour="pink", ink=0)
+        ch, ink, paper = d.step()
+        R.check("not_read" not in f and [win(f["id"])[k] for k in "xywh"] == [2, 2, 40, 14], f"open_figlet_text x y w h: {f}")
+        inside = ch[3:17, 2:42], ink[3:17, 2:42], paper[3:17, 2:42]
+        marks = np.isin(inside[0], [ord(c) for c in "█▀▄"])
+        R.check(marks[:6].any() and marks[6:].any(), "two rows of letters")
+        R.check((inside[1][marks] == 0).all() and (inside[2] == PINK).mean() > .9, "black on pink")
+        d.do("close_window", id=f["id"])
+
+        print("\n[wide] a character two cells wide is drawn over both, and never half")
+        m = d.do("open_monster_verse", x=2, y=2, w=61, h=20)["id"]
+        d.do("open_monster_portal", x=64, y=2, w=50, h=20)
+        ch, ink, paper = d.step()
+        wide = [(y, x) for y in range(4, 22) for x in range(3, 62) if unicodedata.east_asian_width(chr(ch[y, x])) == "W"]
+        R.check(len(wide) > 10 and all(ch[y, x + 1] == 0 for y, x in wide), f"{len(wide)} wide ones have their two cells")
+        picture = Painter().rgb(ch, ink, paper, cell=12).astype(int)
+        y, x = next((y, x) for y, x in wide if chr(ch[y, x]) == "🦇")
+        bat = picture[y * 24:(y + 1) * 24, x * 12:(x + 2) * 12].max(2) > 90
+        R.check(bat[:, :12].any() and bat[:, 12:].any() and not (bat[:, :12] == bat[:, 12:]).all(), "a bat has a left and a right half")
+        d.do("close_window", id=m)
+
+        print("\n[names] a window by its title")
+        a, b = (d.do("open_text_editor", title=t, x=x, y=10, w=30, h=8)["id"] for t, x in (("Bank", 5), ("Post", 50)))
+        d.do("move_window", id="bank", x=20, y=12)
+        R.check((win(a)["x"], win(a)["y"]) == (20, 12), "move_window id=bank")
+        d.do("window_title", id=b, title="Bank")
+        R.check("not found" in refused("move_window", id="Bank", x=1, y=1), "not when two have it")
+        d.do("window_title", id=b, title="")
+        R.check("═ " not in text(11)[50:80] and "─ " not in text(11)[50:80], f"no title, no hole in the line: {text(11)[50:80]}")
+        d.do("close_all")
+
+        print("\n[sprites] letters on a sprite stand on its paper")
+        d.do("open_text_editor", x=5, y=5, w=40, h=10)
+        d.do("sprite", name="floor", x=10, y=8, air=2, bg=4, fg=15, solid=1, text="          \n          ")
+        d.do("sprite", name="legs", x=12, y=8, air=2, fg=14, text="/ \\")
+        _, _, paper = d.step()
+        R.check((paper[9, 10:20] == 4).all(), f"no holes: {paper[9, 8:22]}")
+        d.do("sprite_clear")
+        d.do("pan", dx=7, dy=3)
+        film_bubble.say(d, "wib", "hello", 40, 30)
+        tip = [text(y)[40] for y in range(28, 34)]
+        R.check("╱" in tip or "│" in tip, f"a bubble's tail is where it was asked, under a moved camera: {tip}")
+        film_bubble.hush(d, "wib")
+        d.do("pan_home")
+        d.do("close_all")
+
+        print("\n[sun] it rains on the lit ground, and the shade says whole words")
+        d.do("open_text_editor", x=30, y=8, w=40, h=12)
+        d.do("sun", on=1, hour=8, label=0)
+        dry = d.step()[0].copy()
+        d.do("weather", action="rain")
+        for _ in range(60):
+            d.step(look=False)
+        rain = sum(int((d.step()[0] == ord(c)).sum()) - int((dry == ord(c)).sum()) for c in "|/\\")
+        R.check(rain > 20, f"{rain} drops")
+        d.do("weather", action="clear", now=1)
+        d.do("sun", words=0)
+        R.check("not_read" not in d.do("sun", words=0) and not any("frog" in text(y) for y in range(1, 39)), "sun words=0")
+        d.do("sun", on=0)
+        d.do("close_all")
+
+        print("\n[blocks] calm")
+        c = d.do("open_blocks", calm=1, x=2, y=2, w=60, h=20)
+        _, ink, _ = d.step()
+        R.check("not_read" not in c and set(ink[4:20, 4:60].ravel().tolist()) == {2, 3, 12, 13}, f"four colours of one brightness: {sorted(set(ink[4:20, 4:60].ravel().tolist()))}")
+
+        print("\n[tempo] bpm= everywhere")
+        d.do("open_tr808"), d.do("open_tracker")
+        for cmd, kv in (("tr808", {"action": "tempo"}), ("tracker", {"action": "tempo"}), ("mosh_tempo", {})):
+            for key in ("bpm", "value"):
+                d.do(cmd, **kv, **{key: 97 if key == "bpm" else 98})
+                R.check(f'"tempo":{97 if key == "bpm" else 98}' in str(d.desk.ipc(cmd, **({"action": "state"} if kv else {"bpm": 97 if key == "bpm" else 98}))), f"{cmd} {key}=")
+        R.check('"scope":"desktop"' in str(d.desk.ipc("mosh_scope", scope="desktop")) and c["id"] in str(d.desk.ipc("mosh_scope", value="window", id=c["id"])), "mosh_scope value=window id=")
 
 
 if __name__ == "__main__":

@@ -52,7 +52,7 @@ struct Box {
 struct Being { double lift {0}, want {0}, foot {0}; std::string says; };
 
 struct State {
-    bool on {false}, there {false}, sees {false}, asleep {true}, self {true}, down {false};
+    bool on {false}, there {false}, sees {false}, asleep {true}, self {true}, down {false}, level {false};
     double at {0}, pace {8}, cam {0};
     int place {-1}, roof {0}, beat {0};
     Being wib, wob;
@@ -266,6 +266,10 @@ void advance() {
     if (!g.there) g.at += g.pace * kStep;
     if (g.at >= most()) { g.at = most(); if (!g.there) { g.there = true; tell("there"); } }
     feet();
+    if (g.level) {                                  // whoever stands lower holds their end higher, as fast as the ground asks
+        const double high = std::min(g.wib.foot, g.wob.foot);
+        for (Being* b : {&g.wib, &g.wob}) b->lift = b->want = std::min<double>(kReach, b->foot - high);
+    }
     for (Being* b : {&g.wib, &g.wob}) { const double m = 16 * kStep, d = b->want - b->lift; b->lift += std::max(-m, std::min(m, d)); }
     count();
     std::vector<Box*> order, done;
@@ -372,7 +376,7 @@ void turn(bool to) {
     g.on = to;
     if (to) {
         g.boxes.clear();
-        g.there = g.sees = g.down = false;
+        g.there = g.sees = g.down = g.level = false;
         g.place = -1; g.roof = country::houseTop(); g.due = 0; g.beat = 0;
         g.wib = g.wob = Being();
         g.catSays.clear();
@@ -458,6 +462,7 @@ std::string command(const std::string& name, const std::map<std::string, std::st
         if (to) {
             g.wib.want = lift("wib", g.wib.want);
             g.wob.want = lift("wob", g.wob.want);
+            g.level = num("level", g.level && !has("wib") && !has("wob")) != 0;      // to say how high is to hold it oneself again
             g.down = num("down", g.down) != 0;
             g.asleep = num("asleep", g.asleep) != 0;
         }

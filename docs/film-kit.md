@@ -48,6 +48,7 @@ the lines and the folder, so they work for any film.
 - Your own checks: every program in `~/.cache/wibwob/film-checks/` (or `WWDOS_FILM_CHECKS`) is given the file's path; anything but exit 0 is a
   fault. They run on every film with sound that `film`, `join`, `tools/land.py film` or `deskstep.film` makes, so a check of your voices or music
   is never forgotten.
+- `open_blocks calm=1` is the moving colour floor in four colours of one brightness, for a film: without it, it flashes too much.
 - Size, length, and whether the sound is silent or cut off. Exit 1 when the film flashes too much or its sound track is silent; covered words are only listed.
 
 Test: `python3 tests/test_film_kit.py` (about 20 s).

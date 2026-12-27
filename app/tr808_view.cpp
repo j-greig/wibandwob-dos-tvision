@@ -607,8 +607,9 @@ std::string TTR808View::apiAction(const std::string& action,
     } else if (action == "toggle") {
         if (eng_.playing()) stop(); else play();
     } else if (action == "tempo") {
-        if (!has(kv, "bpm")) return "err missing bpm";
-        setTempo(toInt(get(kv, "bpm"), eng_.tempo()));
+        const char* key = has(kv, "bpm") ? "bpm" : has(kv, "value") ? "value" : "tempo";
+        if (!has(kv, key)) return "err missing bpm";
+        setTempo(toInt(get(kv, key), eng_.tempo()));
     } else if (action == "select") {
         int s = selArg("instrument", -1, bad);
         if (bad || s < 0) return "err unknown instrument";

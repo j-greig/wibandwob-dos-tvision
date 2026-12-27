@@ -70,8 +70,9 @@ def bubble(text, big=1, room=None, cols=80, tail=0.25, side="above"):
 
 
 def say(desk, name, text, x, y, ink=0, paper=15, big=1, room=None, tail=0.25, cols=80, side="above", rows=None):
-    """The bubble with the tip of its tail at x, y. One above or below is moved sideways to stay on the desk, and its tail stays
-    where it was asked; one beside has only the room there is on that side. rows: how high the desk is, to refuse a bubble that would hang out of it."""
+    """The bubble with the tip of its tail at x, y of the screen as the camera stands now; it stays on that place of the desk
+    when the camera moves. One above or below is moved sideways to stay on the screen; one beside has only the room there is
+    on that side. rows: how high the desk is, to refuse a bubble that would hang out of it."""
     space = cols if side not in ("left", "right") else cols - x if side == "right" else x + 1
     text_rows, dx, dy = bubble(text, big, room, space, tail, side)
     w = max(map(len, text_rows))
@@ -83,7 +84,8 @@ def say(desk, name, text, x, y, ink=0, paper=15, big=1, room=None, tail=0.25, co
         left = max(0, min(cols - w, left))         # the outermost two columns are the bubble's corners
     if top < 0 or rows and top + len(text_rows) > rows:
         raise ValueError(f"the bubble of {name} is {len(text_rows)} rows high and does not fit {side} row {y}")
-    desk.do("sprite", name=f"say-{name}", x=left, y=top, win="", air=2, front=1, fg=ink, bg=paper, text="\n".join(text_rows))
+    pan = desk.do("pan_state")                     # a sprite's place is on the desk, not on the screen
+    desk.do("sprite", name=f"say-{name}", x=left + pan["x"], y=top + pan["y"], win="", air=2, front=1, fg=ink, bg=paper, text="\n".join(text_rows))
 
 
 def hush(desk, name):
