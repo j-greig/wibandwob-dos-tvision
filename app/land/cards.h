@@ -1,0 +1,40 @@
+// Cards: drawings that stand in the world and face us (cards/*.card), at every size from a dot up.
+#pragma once
+#include <map>
+#include <string>
+#include <vector>
+
+#include "vec.h"
+
+namespace land {
+
+enum Pose { kStand, kStep, kOther, kSit };
+
+struct Drawing {
+    int rows {0}, cols {0}, head {0}, face {0}; // head: rows from the top that are filled; face: how wide the head is
+    std::vector<std::vector<uint32_t>> poses[4];
+    std::vector<uint8_t> inside;                // rows * cols: belongs to the filled part
+};
+struct Card {
+    std::string name;
+    V colour {1, 1, 1}, ega {-1, 0, 0};         // ega: with only 16 colours; below 0, the same one
+    float tall {3};
+    bool solid {false};
+    std::vector<Drawing> sizes;                 // small first
+};
+
+class Cards {
+public:
+    Cards();
+    const Card* find(const std::string& name) const;
+    std::string add(const std::string& text);   // a .card file; "" or what is wrong
+    std::vector<std::string> names() const;
+private:
+    std::map<std::string, Card> all;
+};
+
+// Which drawing to show when it should be `rows` tall: a, and as rows grows more and more cells of b.
+struct Pick { int a, b; float into; };
+Pick fitting(const Card& c, float rows);
+
+}  // namespace land
