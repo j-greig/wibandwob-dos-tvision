@@ -137,6 +137,12 @@ def screens(d):
     d.ipc("focus_window", id=w)
     d.person_keys("Right")
     R.check(wait(lambda: "2 3" in "\n".join(d.text(w)), 2), "an arrow with something written for it does that and does not walk")
+    put(d, "let home = 0\nmap park\n#########\n#w,,,,,D#\n#.......#\n#########\nend\ntile , green slow 9 any\ntile . brown any : leave \"=\"\ntile = grey\n"
+           "tile w yellow seek \"D\" 0.05\ntile D brown solid : home = by\ntext {home} worn {left(park, \"=\")} grass {left(park, \",\")}\nbutton Dig : swap park \",\" \".\" 2", "park")
+    w = d.j("open_app", called="park")["id"]
+    R.check(wait(lambda: "w worn 5 grass 6" in " ".join(d.text(w)), 4), f"one that seeks goes round what is hard, leaves its marks and arrives: {d.text(w)[-4:]}")
+    d.ipc("app_press", id=w, what="Dig")
+    R.check(wait(lambda: "grass 4" in " ".join(d.text(w)), 2), "swap with a number swaps that many")
     put(d, "let list l = \"1\", \"2\"\nlimit l 2\nlet open2 = 0\npart door n what\nbutton Door $n : open$n = 1\nif open$n\ntext $what\nend\nend\nrow\nuse door 2 \"a hat\"\nend\n"
            "button Add : add l 3\ntext {join(l, \"+\")}", "parts")
     w = d.j("open_app", called="parts")["id"]

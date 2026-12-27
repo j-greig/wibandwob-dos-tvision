@@ -84,7 +84,9 @@ struct Tile {
     bool any = false;                                         // what walks by itself sets off its actions too
     bool slide = false;                                       // ice: the player goes on over it
     bool sideways = false;                                    // the player walks left and right only
-    enum Way { Still, Wander, Chase, Flee, Left, Right, Up, Down } way = Still;
+    enum Way { Still, Wander, Chase, Flee, Seek, Left, Right, Up, Down } way = Still;
+    std::string goal;                                         // the letter a seek goes to
+    double slow = 1;                                          // how hard a step onto it is, for a seek
     double seconds = 0.5;                                     // between steps
     std::string act;
     int line = 0;
@@ -188,6 +190,8 @@ private:
     bool creep(double now);                                   // what walks by itself
     bool fly(const std::string& map, size_t thing, double now);   // one that goes on in a line; false when it is gone
     bool roll(const std::string& map, size_t thing);
+    std::vector<double> wayTo(const Map& m, const std::string& goal) const;
+    bool seek(const std::string& map, size_t thing, const std::vector<double>& far, double now);
     void touch(const std::string& map, int thing, const std::string& by);            // it met the player
     struct { std::string map, tile; int x = 0, y = 0; } about_;        // the one thing or cell the ACTIONS of a tile are about: `become`
     void meant(const std::string& map, const std::string& tile, int x, int y) { about_.map = map; about_.tile = tile; about_.x = x; about_.y = y; }

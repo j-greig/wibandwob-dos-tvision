@@ -57,7 +57,7 @@ sounding keys lit, the last notes with who played each, and its voice, patch, oc
     exec_command name=synth action=gate value=500
     exec_command name=synth action=audio on=0
     exec_command name=synth action=state
-    exec_command name=synth action=render notes="A-4" voice=pcspk dur=1000 ms=1000 [from_ms= to_ms=]
+    exec_command name=synth action=render notes="A-4" voice=pcspk dur=1000 ms=1000 [from_ms= to_ms=] [file=out.wav]
 
 `note`, `notes` and `open` open a window when there is none; the others need one. An app's sounds, and those of anybody with
 `unseen=1`, need no window. Every action but `render`
@@ -68,7 +68,7 @@ answers with the window's state:
      "recent":[{"note":"G-4","midi":67,"voice":"fm","patch":"bass","vel":100,"dur_ms":112,"ago_ms":40,"who":"wib"},...]}
 
 `render` plays nothing. It renders the notes to a buffer and answers with numbers about it, the same for the same
-notes every time:
+notes every time (`file=` keeps the sound as a WAV, for a film):
 
     {"ok":true,"rate":22050,"samples":22050,"ms":1000,"fnv":"1587c6fa70f41e7c","peak":9010,"rms":0.275,
      "up_crossings":439,"notes":1}

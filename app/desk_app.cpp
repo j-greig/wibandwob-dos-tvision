@@ -887,6 +887,17 @@ std::string App::parse(const std::string& text) {
                 const std::string w = word(words);
                 const Tile::Way way = w == "wander" ? Tile::Wander : w == "chase" ? Tile::Chase : w == "flee" ? Tile::Flee : Tile::Still;
                 if (way != Tile::Still) { t.way = way; if (!words.empty() && (std::isdigit((unsigned char)words[0]) || words[0] == '.')) t.seconds = std::max(0.1, std::atof(word(words).c_str())); }
+                else if (w == "seek") {
+                    t.way = Tile::Seek;
+                    t.seconds = 0.3;
+                    t.goal = bare(word(words));
+                    if (strwidth(TStringView(t.goal)) != 1) return bad("seek LETTER, then the seconds a step takes: tile p yellow seek \"D\" 0.3");
+                    if (!words.empty() && (std::isdigit((unsigned char)words[0]) || words[0] == '.')) t.seconds = std::max(0.05, std::atof(word(words).c_str()));
+                }
+                else if (w == "slow") {
+                    t.slow = std::atof(word(words).c_str());
+                    if (t.slow < 1) return bad("slow 3: a step onto it is as hard as three, for those who seek");
+                }
                 else if (w == "sideways") t.sideways = true;
                 else if (w == "slide") t.slide = true;
                 else if (w == "any") t.any = true;
@@ -906,7 +917,7 @@ std::string App::parse(const std::string& text) {
                 else colours += w + " ";
             }
             if (name.empty() || strwidth(TStringView(name)) != 1) return bad("tile LETTER, one letter of the map: tile k yellow take : has_key = 1");
-            if (!inkOf(colours, t.colour)) return bad("a tile has a colour, a \"letter\" to show, and solid take push wander chase flee fly; not \"" + trim(colours) + "\"");
+            if (!inkOf(colours, t.colour)) return bad("a tile has a colour, a \"letter\" to show, and solid take push wander chase flee seek fly; not \"" + trim(colours) + "\"");
             if (name == "@" && t.colour.ink < 0) t.colour.ink = 15;
             if (t.glyph == "\x02") t.glyph = "\\";
             tiles[name == "\x02" ? "\\" : name] = t;
@@ -1224,7 +1235,7 @@ std::string App::act(const std::string& actions) {
         }
         const size_t eq = part.find('=');
         const std::string name = trim(part.substr(0, eq));
-        if (eq == std::string::npos || !isName(name) || (eq + 1 < part.size() && part[eq + 1] == '=')) return "cannot do: " + part + " (name = value, add, top, drop, put, limit, sort, tick, clear, say, after, swap, place, make, reset, do, focus, restart, ring, run)";
+        if (eq == std::string::npos || !isName(name) || (eq + 1 < part.size() && part[eq + 1] == '=')) return "cannot do: " + part + " (name = value, add, top, drop, put, limit, sort, tick, clear, say, after, swap, place, make, leave, reset, do, focus, restart, ring, run)";
         if (sums.count(name)) return name + " is a calc: it is worked out, not set";
         if (!values.count(name)) return "nothing is called " + name + ": let " + name + " = 0 makes it";
         const Value v = eval(trim(part.substr(eq + 1)), &err);
@@ -1455,13 +1466,17 @@ tile ! yellow fly up 0.1                                   what is hit does its 
 tile o red roll left 0.3 : place yard "@" 2 3              again at the other side, for ever); pace left 0.3 (turns round at walls)
 tile @ white on red "☺" sideways                          sideways: the player walks left and right only
 tile _ blue on cyan slide                                 slide: ice, the player goes on over it until something is in the way
-tile : brown any : become "P" if by == "G"                any: also when a wandering, chasing or fleeing one walks onto it
+tile : brown any : become "P" if by == "G"                any: also when a wandering, chasing, fleeing or seeking one walks onto it
+tile w yellow seek "D" 0.3                                seek: it goes to the nearest D by the easiest way, also slantwise. At a D the
+tile D brown solid : become "h" if by == "w"               ACTIONS of D are done, solid or not: here it turns into an h, which may seek
+tile , green any slow 3 : leave "."                       something else. slow 3: a step there is as hard as three. leave: the ground
+                                                           under whoever came is that letter now
 In ACTIONS of a tile `by` is who came: "@" the player, "G" the G came to the player, "!" a ! hit it; the ACTIONS of tile @ are done when
 something flying hits the player. become "P" changes that one alone: the one that came by itself, or the thing the player walked into.
 What moves stands on whatever is round it, and a tile with no ground of its own has the floor's.
 sign yard 3 2 Kitchen       words on a map; the first cell is 1 1; with a colour: sign yard 3 2 "Kitchen" yellow. Tiles are for every map. The arrows walk in the map that is
 seen, with nothing written for it; `walk left` is the same as an action, and `key left : ...` is done instead of walking.
-In actions: swap yard "D" "." (every D becomes .)   place yard "C" X Y (moves it there)   make yard "!" X Y (one more)   reset yard
+In actions: swap yard "D" "." (every D becomes .; swap yard "D" "." 5 is five of them, by chance)   place yard "C" X Y (moves it there)   make yard "!" X Y (one more)   reset yard
 In expressions: x(yard) y(yard) = where the player is, x(yard, "C") for others; left(yard, "k") = how many there are;
 on(yard, "C", "P") = how many C stand on a P (a thing hides what it stands on);
 see(yard, X, Y) = the letter in that cell; over(yard, "P") = the letter P stands on
