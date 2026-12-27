@@ -128,8 +128,6 @@ std::string api_paint_stamp_figlet(TWwdosApp& app, const std::string& id, const 
 // FIGlet
 void api_spawn_figlet_text(TWwdosApp& app, const TRect* bounds, const std::string& text, const std::string& font,
                            bool frameless, bool shadowless);
-void api_spawn_figlet_text_at(TWwdosApp& app, const std::string& text, const std::string& font, int x, int y,
-                              bool frameless, bool shadowless);
 std::string api_figlet_set_text(TWwdosApp& app, const std::string& id, const std::string& text);
 std::string api_figlet_set_font(TWwdosApp& app, const std::string& id, const std::string& font);
 std::string api_figlet_set_color(TWwdosApp& app, const std::string& id, const std::string& fg, const std::string& bg);

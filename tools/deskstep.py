@@ -9,10 +9,13 @@
     film(script, seconds, "out.mp4", cols=160, rows=50, cell=12)     # script(desk, frame) is called before each frame
     film(..., smooth=True)                               # windows that glide move by pixels, not by cells: for close shots
     film(..., words=True)                                # prints the words that a window or a sprite covers for a second or more
+    d.sound("out.wav", seconds=3)                        # what the desk itself sounded like; film() lays it under the picture
+    SteppedDesk("film", apps="my-apps")                  # its own apps are there: my-apps/bee.app is open_app called=bee
 
 film() cuts the time into parts and films each on a desk of its own, all at once; the parts join because the same seed and
 the same script give the same desk. A part first runs its desk up to where it starts, without drawing it.
 """
+import collections
 import json
 import os
 import shutil
@@ -33,25 +36,39 @@ BINARY = os.environ.get("WWDOS_BIN", str(HERE.parent / "build" / "app" / "wwdos"
 
 class SteppedDesk:
     def __init__(self, name="film", binary=BINARY, cols=160, rows=50, fps=25, seed=1, wall="2026-12-26T12:00", theme=("dark", "ega"),
-                 texture=" ", ground=(1, 0), env=None):
+                 texture=" ", ground=(1, 0), env=None, apps=None):
         self.ms = 1000 / fps
         self.n = 0
         self.deep = None
+        self.used = collections.Counter()
         self.dir = tempfile.mkdtemp(prefix=f"deskstep-{name}-", dir="/dev/shm" if os.path.isdir("/dev/shm") else None)
         self.desk = Desk(f"{name}{os.getpid()}", str(Path(binary).resolve()), cols=cols, rows=rows,
-                         env={"WWDOS_SOUND_OUT": "null", "PATH": "/usr/bin:/bin", "WWDOS_RATE": "0", "WWDOS_SEED": str(seed), "WWDOS_WARM": "0", **(env or {})})
+                         env={"WWDOS_SOUND_OUT": "step", "WWDOS_TR808_AUDIO": "1", "PATH": self._path(), "WWDOS_RATE": "0", "WWDOS_SEED": str(seed), "WWDOS_WARM": "0", **(env or {})})
         self.desk.start()
+        for a in sorted(Path(apps).glob("*.app")) if apps else ():
+            (Path(self.desk.home) / "APPS").mkdir(exist_ok=True)
+            shutil.copy(a, Path(self.desk.home) / "APPS")
         self.do("desk_clock", wall=wall)
         self.do("set_theme_mode", mode=theme[0])
         self.do("set_theme_variant", variant=theme[1])
         self.do("desktop_texture", char=texture)
         self.do("desktop_color", fg=ground[0], bg=ground[1])
 
+    def _path(self):
+        """The machine's own programs, and node for the voices when it is somewhere else (beside things a film must not find)."""
+        node = shutil.which("node")
+        if node:
+            os.makedirs(f"{self.dir}/bin")
+            os.symlink(os.path.realpath(node), f"{self.dir}/bin/node")
+        return "/usr/bin:/bin" + (f":{self.dir}/bin" if node else "")
+
     def do(self, cmd, **kv):
         """Runs a command. A dict when the answer is one, else its text. Raises when the desk refuses."""
         r = self.desk.ipc(cmd, **kv)
         if r.startswith("err") or r.startswith('{"error"'):
-            raise RuntimeError(f"{cmd} {kv}: {r[:300]}")
+            short = {k: v if len(str(v)) < 80 else str(v)[:77] + "..." for k, v in kv.items()}      # a song or an app is long, and what is wrong is short
+            raise RuntimeError(f"{cmd}: {r[:600]}\n  asked with {short}")
+        self.used[kv["name"] if cmd == "exec_command" and "name" in kv else cmd] += 1
         try:
             return json.loads(r)
         except ValueError:
@@ -67,6 +84,10 @@ class SteppedDesk:
         self.do("desk_step", ms=ms, file=f"{self.dir}/f")
         self.deep = read_deep(f"{self.dir}/f")      # ink, paper and colours of 256, when a window shows more than the sixteen
         return read_cells(f"{self.dir}/f")
+
+    def sound(self, path, seconds=0):
+        """Writes what the desk has sounded like since it opened, or only the last seconds. Says how loud: 0 is silence."""
+        return self.do("sound", action="save", path=os.path.abspath(path), ms=round(seconds * 1000, 3))["peak"]
 
     def layers(self):
         """What the desk shows now, for Painter.layers: windows on their way stand between the cells."""
@@ -111,7 +132,7 @@ class Covered:
 
 
 def _part(job):
-    script, first, last, out, cell, crf, smooth, words, kw = job
+    script, first, last, out, cell, crf, smooth, words, whole, kw = job
     paint, eye, fps = Painter(), Covered(), kw.get("fps", 25)
     with SteppedDesk(f"p{first}", **kw) as d:
         ff = None
@@ -134,28 +155,44 @@ def _part(job):
         ff.stdin.close()
         if ff.wait():
             raise RuntimeError(f"ffmpeg failed on {out}")
+        if whole:                                  # this desk has lived through all of it
+            name, skip = whole
+            loud = d.sound(name + ".wav", (last - skip) / fps)
+            Path(name + ".json").write_text(json.dumps({"loud": loud, "used": {k: n for k, n in d.used.items() if k not in OWN}}))
     return out
 
 
-def film(script, seconds, out, cell=12, desks=None, crf=17, sound=None, smooth=False, words=False, start=0, **kw):
-    """script must be a function at the top of a module. sound: a file laid under the picture. start: seconds to leave out."""
+OWN = {"desk_clock", "set_theme_mode", "set_theme_variant", "desktop_texture", "desktop_color", "desk_step", "desk_layers", "desk_frame", "sound", "look_layout", "chrome_set"}
+
+
+def film(script, seconds, out, cell=12, desks=None, crf=17, sound=None, smooth=False, words=False, start=0, desk_sound=1., used=None, **kw):
+    """script must be a function at the top of a module. sound: a file laid under the picture, with what the desk itself
+    sounds like (desk_sound: how loud, 0 leaves it out). start: seconds to leave out. used: a file for the commands it used, counted."""
     skip = round(start * kw.get("fps", 25))
     total = round(seconds * kw.get("fps", 25)) - skip
     desks = max(1, min(desks or os.cpu_count() or 1, total))
     tmp = tempfile.mkdtemp(prefix="deskfilm-")
     cuts = [skip + total * i // desks for i in range(desks + 1)]
-    jobs = [(script, a, b, f"{tmp}/{i:03d}.mp4", cell, crf, smooth, words, kw) for i, (a, b) in enumerate(zip(cuts, cuts[1:]))]
+    jobs = [(script, a, b, f"{tmp}/{i:03d}.mp4", cell, crf, smooth, words, (f"{tmp}/desk", skip) if b == cuts[-1] else None, kw) for i, (a, b) in enumerate(zip(cuts, cuts[1:]))]
     try:
         with ProcessPoolExecutor(desks, mp_context=get_context("fork")) as pool:
             parts = list(pool.map(_part, jobs))
         Path(f"{tmp}/list").write_text("".join(f"file '{p}'\n" for p in parts))
         cmd = ["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", f"{tmp}/list"]
-        if sound:
-            cmd += ["-i", sound, "-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "256k", "-shortest"]
+        desk = json.loads(Path(f"{tmp}/desk.json").read_text())
+        if used:
+            Path(used).write_text(json.dumps(dict(sorted(desk["used"].items())), indent=0) + "\n")
+        tracks = [(t, g) for t, g in ((sound, 1), (desk["loud"] and desk_sound and f"{tmp}/desk.wav", desk_sound)) if t]
+        for t, _ in tracks:
+            cmd += ["-i", str(t)]
+        if tracks:
+            each = "".join(f"[{i}:a]aresample=48000,aformat=channel_layouts=stereo,volume={g}[a{i}];" for i, (_, g) in enumerate(tracks, 1))
+            both = "".join(f"[a{i}]" for i in range(1, len(tracks) + 1)) + f"amix=inputs={len(tracks)}:normalize=0" + (",alimiter=limit=0.95:level=0" if len(tracks) > 1 or desk_sound > 1 else "")
+            cmd += ["-filter_complex", each + both + "[a]", "-map", "0:v", "-map", "[a]", "-c:a", "aac", "-b:a", "256k", "-shortest"]
         subprocess.run([*cmd, "-c:v", "copy", "-movflags", "+faststart", out], check=True)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    if sound:
+    if tracks:
         from film_check import your_checks
         if your_checks(out):
             sys.exit(f"{out} is made, and it is not right yet: see above")

@@ -3,6 +3,7 @@
 
   python3 tools/moans.py [--md FILE] [--home DIR ...]   every desk's MOANS, the screens kit and tools/land.py
   python3 tools/moans.py --say "WORDS" [--about COMMAND]   one more, from somebody who is making something
+      [--send private|public]                           and tell the makers too (docs/moan-box.md)
   python3 tools/moans.py --mended "WORDS" [--how "..."]  this one is mended: hidden until it happens again
   python3 tools/moans.py --news                         what was mended and how, the latest first: try your line again
 
@@ -12,7 +13,10 @@ import argparse
 import json
 import os
 import pathlib
+import signal
 import time
+import urllib.error
+import urllib.request
 
 KIT = pathlib.Path(os.environ.get("WWDOS_KIT_HOME") or pathlib.Path.home() / ".wwdos-kit")
 
@@ -22,6 +26,22 @@ def say(words, about):
     KIT.mkdir(parents=True, exist_ok=True)
     with open(KIT / "moans.jsonl", "a") as f:
         f.write(json.dumps({"t": round(time.time()), "words": words[:2000], "name": about}) + "\n")
+
+
+def send(words, about, public):
+    """The same words to the makers' box; answers with a number and a key to follow it by."""
+    box = os.environ.get("MOAN_BOX", "https://moans.wibandwob.com")
+    body = {"kind": "broken" if about != "-" else "moan", "words": words, "about": "" if about == "-" else about, "public": public}
+    ask = urllib.request.Request(box + "/api/moans", json.dumps(body).encode(),
+                                 {"content-type": "application/json", "user-agent": "wibwob-dos-moans"})
+    try:
+        with urllib.request.urlopen(ask, timeout=20) as r:
+            said = json.load(r)
+    except urllib.error.HTTPError as e:
+        raise SystemExit(f"kept here, but the box said no: {e.read(300).decode(errors='replace')}")
+    except OSError as e:
+        raise SystemExit(f"kept here, but the box could not be reached: {e}")
+    print(f"{said['ref']} is in the box. Its key is {said['key']}. See {box}/#{said['ref']}.{said['key']}")
 
 
 def gather(homes=()):
@@ -58,12 +78,16 @@ def main():
     a.add_argument("--home", nargs="*", default=[])
     a.add_argument("--say")
     a.add_argument("--about", default="-")
+    a.add_argument("--send", choices=("private", "public"), help="with --say: private, only the makers read it; public, everybody does")
     a.add_argument("--mended")
     a.add_argument("--how", default="")
     a.add_argument("--news", action="store_true")
     o = a.parse_args()
+    if hasattr(signal, "SIGPIPE"):
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)      # | head
     if o.say:
-        return say(o.say, o.about)
+        say(o.say, o.about)
+        return send(o.say, o.about, o.send == "public") if o.send else None
     if o.news:
         for words, (when, how) in sorted(mended().items(), key=lambda m: -m[1][0]):
             print(f"- {time.strftime('%H:%M', time.localtime(when))} {words}\n  mended: {how or 'no word on how'}")

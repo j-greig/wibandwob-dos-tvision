@@ -371,8 +371,8 @@ def paint(d):
     d.ipc("resize_window", id=wid, width=100, height=34)
     R.check(any("edge" in row for row in painted(d, wid)), "what the small window hid is there when it grows again")
     R.check(where(d, "Palette") is not None, "the palette is drawn")
-    x, y = where(d, "Palette")
-    for _ in range(20):         # the screen may be read half drawn
+    for _ in range(20):         # the screen may be read half drawn, or before the window grew
+        x, y = where(d, "Palette") or (0, 0)
         rows = d.screen_with_colours().split("\n")
         if rows[y + 14] == rows[y + 16]: break
         time.sleep(0.1)

@@ -52,7 +52,8 @@ double clockMs() {
     const auto plain = [] { return streamRunning() ? streamClockMs() : duration<double, std::milli>(steady_clock::now() - t0).count(); };
     if (!ww::clockTouched()) return plain();
     const auto desk = [] { return duration<double, std::milli>(ww::Clock::now() - t0).count(); };
-    static const double from = plain() - desk();
+    // A desk that is seeded and stopped has nothing of the real clock in it: its sound begins at 0.
+    static const double from = ww::clockSeeded() && !ww::clockRate() ? -desk() : plain() - desk();
     return from + desk();
 }
 
@@ -130,12 +131,15 @@ static void removeCache() {
     ::rmdir(d.c_str());
 }
 
-bool sendToSpeakers(const std::vector<Note>& notes, double nowMs) {
+bool sendToSpeakers(const std::vector<Note>& notes, double nowMs, std::vector<uint64_t>* ids) {
     if (!synthAudioEnabled() || notes.empty()) return false;
     if (streamRunning()) {
         // Into the one stream, each note at its own sample: in time, sharing the speaker and the FM channels.
         const int64_t base = sampleForClock(nowMs);
-        for (const auto& n : notes) mixer().schedule(n, base + msToSample(n.atMs));
+        for (const auto& n : notes) {
+            const uint64_t id = mixer().schedule(n, base + msToSample(n.atMs));
+            if (ids) ids->push_back(id);
+        }
         return true;
     }
     if (!tr808::playerAvailable()) return false;   // no stream (WWDOS_SOUND_OUT=off): one afplay per phrase
@@ -178,14 +182,13 @@ static W* findOrFront(const KV& kv) {
 }
 
 static TRect boundsFrom(const KV& kv, int w, int h) {
-    if (kvHas(kv, "x") && kvHas(kv, "y") && kvHas(kv, "w") && kvHas(kv, "h")) {
-        const int x = toInt(kvGet(kv, "x"), 0), y = toInt(kvGet(kv, "y"), 0);
-        return TRect(x, y, x + toInt(kvGet(kv, "w"), w), y + toInt(kvGet(kv, "h"), h));
-    }
+    // Any of the four may be left out: a place without a size, a size in the middle.
+    w = std::max(16, toInt(kvGet(kv, "w"), w));
+    h = std::max(6, toInt(kvGet(kv, "h"), h));
     TRect r(0, 0, w, h);
     if (TDeskTop* d = TProgram::deskTop) {
         const int dx = std::max(0, (d->size.x - w) / 2), dy = std::max(0, (d->size.y - h) / 2);
-        r.move(dx, dy);
+        r.move(toInt(kvGet(kv, "x"), dx), toInt(kvGet(kv, "y"), dy));
     }
     return r;
 }
@@ -466,8 +469,17 @@ static std::string openScore(const KV& kv) {
 
 std::string command(const std::string& name, const KV& kv) {
     if (name == "open_synth") return openSynth(kv);
+    if (name == "sound" && kvHas(kv, "muffle")) {
+        char* end = nullptr;
+        const std::string much = kvGet(kv, "muffle");
+        const double v = std::strtod(much.c_str(), &end);
+        if (*end || !(v >= 0 && v <= 1)) return "err muffle goes from 0 (off) to 1 (behind a thick wall)";
+        if (!streamRunning()) return "err this desk has no sound stream to muffle (WWDOS_SOUND_OUT=off)";
+        mixer().setMuffle(v, std::max(0.0, std::min(600000.0, std::atof(kvGet(kv, "ms", "0").c_str()))));
+        return "{\"ok\":true,\"muffle\":" + much + "}";
+    }
     if (name == "sound")
-        return streamCommand(kvGet(kv, "action", "state"), kvHas(kv, "ms") ? std::atof(kvGet(kv, "ms").c_str()) : 1000.0);
+        return streamCommand(kvGet(kv, "action", "state"), std::atof(kvGet(kv, "ms").c_str()), kvGet(kv, "path"));
     if (name == "open_event_score") return openScore(kv);
     if (name == "open_tracker") return openTracker(kv);
     if (name == "jam") return jamCommand(kv);
@@ -481,7 +493,7 @@ std::string command(const std::string& name, const KV& kv) {
             std::string err;
             Pcm src = voice::spoken(who, kvGet(kv, "word"), &err);
             if (!src) return "err " + err;
-            Pcm p = voice::sung(who, kvGet(kv, "word"), midi, std::max(50, std::min(8000, toInt(kvGet(kv, "dur"), 2000))), &err);
+            Pcm p = voice::sung(who, kvGet(kv, "word"), midi, std::max(50, std::min(8000, toInt(kvGet(kv, "dur"), 2000))), &err, toInt(kvGet(kv, "stretch"), 0) != 0);
             if (!p) return "err " + err;
             char h[24];
             std::snprintf(h, sizeof(h), "%016llx", (unsigned long long)fnv1a(*p));
@@ -592,7 +604,8 @@ std::string command(const std::string& name, const KV& kv) {
     if (name == "hear") {
         // of= (not source=, which names the caller's standing)
         const std::string src = kvGet(kv, "of", "all");
-        if (src != "all" && src != "synth" && src != "tr808" && src != "voice") return "err of is all|synth|tr808|voice";
+        if (src != "all" && src != "synth" && src != "tr808" && src != "voice" && src != "rain") return "err of is all|synth|tr808|voice|rain";
+        if (truthy(kvGet(kv, "last"))) return ears().newest(clockMs(), src == "all" ? "" : src, kvGet(kv, "window"), kvGet(kv, "who"));
         const double secs = kvHas(kv, "seconds") ? std::atof(kvGet(kv, "seconds").c_str()) : 4.0;
         std::string rep = ears().report(clockMs(), secs, src == "all" ? "" : src, toInt(kvGet(kv, "row_ms"), 125),
                                         kvGet(kv, "window"));
@@ -614,7 +627,12 @@ std::string command(const std::string& name, const KV& kv) {
         if (!w) {
             const std::string id = kvGet(kv, "id");
             if (!id.empty() && id != "auto") return "err synth window not found";
-            if (action != "open" && action != "note" && action != "notes" && action != "play")
+            // An app is heard without a window over what it shows; so is anybody who says unseen=1.
+            if (action != "open" && (resident::currentWho().source == resident::Source::App || truthy(kvGet(kv, "unseen")))) {
+                static auto* alone = new TSynthView(TRect(0, 0, 60, 16));
+                return alone->apiAction(action, kv);
+            }
+            if (action != "open" && action != "note" && action != "notes" && action != "play" && action != "sing")
                 return "err no synth window (action=open opens one)";
             openSynth({});
             w = frontMost<TSynthWindow>();

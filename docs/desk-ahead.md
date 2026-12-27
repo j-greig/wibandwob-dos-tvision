@@ -6,6 +6,7 @@ it will be. Change something and the pane changes with it.
 | command | what |
 |---|---|
 | `open_ahead s=8 [x= y= w= h=]` | a pane that shows what is behind it, 8 seconds from now (1 to 120) |
+| `open_ahead ink=8 hold=800` | the future in one colour on black, so nobody takes it for now; one future stays 800 ms at least before another replaces it, so a changed mind does not flicker |
 | `ahead_turn [id=] s=` or `by=` | how far it looks. In the pane: arrows, wheel, PgUp, PgDn |
 | `ahead_state` | panes, copies, planned commands |
 | `desk_ahead ms=8000 [file=PATH]` | the whole desk 8 seconds from now, as rows of text or as cells |

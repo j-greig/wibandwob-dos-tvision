@@ -36,6 +36,40 @@ def main():
         w = next(w for w in d.do("get_state")["windows"] if w["id"] == wid)
         R.check(w["title"] == "ours", f"open_cube title=: {w}")
 
+        at = lambda i: next(w for w in d.do("get_state")["windows"] if w["id"] == i)
+        box = dict(x=30, y=30, w=40, h=9)
+        for cmd, kv in (("open_text_editor", {"title": "mine"}), ("open_figlet_text", {"text": "SOUP"})):
+            w = at(d.do(cmd, **box, **kv)["id"])
+            R.check({k: w[k] for k in box} == box, f"{cmd} x y w h: {w}")
+        R.check(d.do("open_primer", path=os.path.join(REPO, "README.md")).get("id"), "open_primer says which window")
+
+        print("\n[place] a pan that takes time, a click on its frame, a sprite on a window that changes colour")
+        i = d.do("open_cube", x=60, y=10, w=20, h=10)["id"]
+        d.do("glide", id=i, x=20, y=20, ms=1000)
+        d.do("pan_to", x=10, y=0, ms=2000, ease="linear")
+        for _ in range(26):
+            d.step(look=False)
+        R.check(0 < d.do("pan_state")["x"] < 10, "half way")
+        for _ in range(30):
+            d.step(look=False)
+        w = at(i)
+        R.check(d.do("pan_state")["x"] == 10 and (w["world_x"], w["world_y"]) == (20, 20), f"and there, with the window where it was sent: {w}")
+        d.do("pan_home")
+        d.do("app_write", called="b", text="app b\nlet n = 0\nground {if(n, \"red\", \"blue\")}\nbutton GO : n = n + 1\ngap\ngap\ngap\ngap")
+        i = d.do("open_app", called="b", x=100, y=4)["id"]
+        w = at(i)
+        d.do("sprite", name="c", text="(o)", win=i, x=6, y=4, fg=15)
+        paper = lambda: int(d.step()[2][w["y"] + 5, w["x"] + 7])
+        blue = paper()
+        d.do("pointer", x=w["x"] + 5, y=w["y"] + 1, ms=0)
+        d.do("pointer", ms=400, do="click")
+        before = []
+        for _ in range(14):
+            d.step(look=False)
+            before.append(d.do("app_state", id=i)["values"]["n"])
+        R.check(before[8] == "0" and before[-1] == "1", f"the click is on its frame: {before}")
+        R.check(paper() != blue, "the sprite's paper is the window's")
+
         print("\n[moans] counted, without what was written")
         a = ask("create_window", type="cube", wobble=9)
         R.check(a.get("not_read") == "wobble", f"a word nobody read is told: {a}")

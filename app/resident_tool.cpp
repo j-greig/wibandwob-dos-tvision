@@ -24,10 +24,15 @@
 #include <dirent.h>
 #include <fstream>
 #include <map>
+#include <memory>
+#include <random>
 #include <set>
 #include <sstream>
 #include <sys/stat.h>
 #include <vector>
+
+#include "desk_arrange.h"
+#include "desk_clock.h"
 
 namespace tools {
 namespace {
@@ -38,8 +43,8 @@ using resident::Who;
 
 long long nowMs() {
     using namespace std::chrono;
-    static const steady_clock::time_point t0 = steady_clock::now();
-    return duration_cast<milliseconds>(steady_clock::now() - t0).count();
+    static const ww::Clock::time_point t0 = ww::Clock::now();      // the desk's own clock: it stops and steps with the desk
+    return duration_cast<milliseconds>(ww::Clock::now() - t0).count();
 }
 std::string str(const KV& kv, const char* k, const std::string& d = "") {
     auto it = kv.find(k);
@@ -198,6 +203,7 @@ struct Machine {
     Who author{"", Source::Visitor};
     std::string error;
     int calls = 0;
+    std::unique_ptr<std::mt19937> dice;
 };
 
 // ---------------------------------------------------------------- the window
@@ -287,7 +293,7 @@ struct Run {
             ++i;
         }
         auto need = [&](size_t n) { if (a.size() < n) err = f + " needs " + std::to_string(n) + " arguments"; return a.size() >= n; };
-        std::time_t now = std::time(nullptr);
+        std::time_t now = ww::wallTime();
         std::tm tm{};
         localtime_r(&now, &tm);
         int w = m.view ? m.view->size.x : 0, h = m.view ? m.view->size.y : 0;
@@ -298,7 +304,21 @@ struct Run {
         if (f == "W") return num(w);
         if (f == "H") return num(h);
         if (f == "KEY$") return strv(m.key);
-        if (f == "RND") { if (!need(1)) return Val(); long long n = std::max(1LL, a[0].num()); return num(std::rand() % n); }
+        if (f == "RND") { if (!need(1)) return Val(); long long n = std::max(1LL, a[0].num()); if (!m.dice) m.dice = std::make_unique<std::mt19937>(ww::dice()); return num((long long)((*m.dice)() % (unsigned long long)n)); }
+        if (f == "WINX" || f == "WINY" || f == "WINW" || f == "WINH") {      // WINX("Notes"): where a window is, by its id or its title
+            if (!need(1)) return Val();
+            int d = 0;
+            return arrange::number(arrange::called(a[0].text()), std::string(1, (char)std::tolower(f[3])), d) ? num(d) : num(-9999);
+        }
+        if (f == "FIELD$") {                                                   // FIELD$(RESULT$, "word")
+            if (!need(2)) return Val();
+            const std::string s = a[0].text(), key = "\"" + a[1].text() + "\":";
+            size_t p = s.find(key);
+            if (p == std::string::npos) return strv("");
+            p = s.find_first_not_of(' ', p + key.size());
+            if (p == std::string::npos) return strv("");
+            return strv(s[p] == '"' ? s.substr(p + 1, s.find('"', p + 1) - p - 1) : s.substr(p, s.find_first_of(",}]", p) - p));
+        }
         if (f == "LEN") { if (!need(1)) return Val(); return num((long long)a[0].text().size()); }
         if (f == "STR$") { if (!need(1)) return Val(); return strv(a[0].text()); }
         if (f == "VAL") { if (!need(1)) return Val(); return num(a[0].num()); }
@@ -491,7 +511,7 @@ struct Run {
             kv["actor"] = m.author.actor;
             kv["source"] = resident::sourceName(m.author.source == Source::Console ? Source::Visitor : m.author.source);
             std::string r = resident::hooks().exec ? resident::hooks().exec(n, kv) : "err no exec";
-            m.vars["RESULT$"] = strv(r.substr(0, 200));
+            m.vars["RESULT$"] = strv(r.substr(0, 4000));
         } else {
             err = "unknown statement " + w;
         }

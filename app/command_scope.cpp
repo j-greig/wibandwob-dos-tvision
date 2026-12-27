@@ -29,7 +29,7 @@ const Row kRows[] = {
                   "window_title window_colour window_shadow window_frame create_window new_paint_canvas send_text send_figlet paint_* figlet_set_* "
                   "pattern_mode set_theme_mode set_theme_variant reset_theme desktop_preset desktop_texture desktop_color desktop_gallery "
                   "pan pan_to pan_home sprite sprite_clear sun sun_* carry carry_* dive dive_* still still_* downstairs downstairs_* removals removals_* wild wild_* when_* weather garden "
-                  "desk_undo desk_redo roll roll_front glide glass pour_more pour_edit thing_make thing_open thing_mend thing_drop film_play scramble_pet scramble_call scramble_home new_app app_*"},
+                  "desk_undo desk_redo roll roll_front glide glass pour_more pour_edit thing_make thing_open thing_mend thing_drop film_play warm_window scramble_pet scramble_call scramble_home new_app app_*"},
 };
 // What the rows above would let through and should not: a file by its path, or everybody's windows at once.
 const char* const kNotSo = "paint_save paint_load paint_export wild_harvest app_send app_import app_export close_all";
@@ -69,6 +69,7 @@ Scope scopeOf(const std::string& command, const std::map<std::string, std::strin
     }
     if (command == "find") return str("where") == "open" ? Scope::Look : Scope::Out;   // the rest of it is the person's own papers
     if (command == "create_window") return str("type").empty() ? Scope::Desk : scopeOf("open_" + str("type"), kv);
+    if (command == "sound" && str("action") == "save") return Scope::Out;
     if (fits(kNotSo, command)) return Scope::Out;
     // A file is named by its path in many commands; one that is only a name stays in the desk's own shelves.
     for (const char* k : {"path", "file"}) if (str(k).find('/') != std::string::npos || str(k).find("..") != std::string::npos) return Scope::Out;

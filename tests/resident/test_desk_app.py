@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Desk apps (docs/desk-apps.md): the language, an app from a sentence, what an app may do, and what it keeps.
 
-    WWDOS_BIN=build/app/wwdos python3 tests/resident/test_desk_app.py [language window screens sentences may mind]
+    WWDOS_BIN=build/app/wwdos python3 tests/resident/test_desk_app.py [language window screens sentences may mind desk]
 
 Starts its own desktops (tmux -L deskapptest, or DESKAPP_TEST_NAME). About 35 s, no model.
 """
@@ -56,7 +56,7 @@ def language(d):
     for body, words in (("", "nothing in the window"), ("fly me", "line 2: an app has no \"fly\""), ("text {nobody}", "nothing is called nobody"), ("text {1 +}", "missing at the end"),
                         ("text {(1}", "bracket is not closed"), ("text hi\nbutton Go : nobody = 1", "line 3: nothing is called nobody"), ("button Go", "what it does"),
                         ("let x = 1\nlet x = 2\ntext hi", "there already"), ("show nobody", "no list nobody"), ("art\n  o", "says end"), ("text {fly(1)}", "no fly()"),
-                        ("text " + "{" + "(" * 60 + "1" + ")" * 60 + "}", "too many brackets"), ("text hi\nevery 1 if nobody : ring", "line 3"), ("text x\n" * 500, "400 lines")):
+                        ("text " + "{" + "(" * 60 + "1" + ")" * 60 + "}", "too many brackets"), ("text hi\nevery 1 if nobody : ring", "line 3"), ("text x\n" * 900, "800 lines"), ("text hi\nevery 0.01 : ring", "0.04 is the fastest")):
         r = put(d, body, "bad")
         R.check(r.startswith("err") and words in r, f"a mistake is told: {words}" + ("" if words in r else f" / {r}"))
     # Two lines that set each other off end by themselves.
@@ -209,7 +209,7 @@ def sentences(d):
 
 
 def may(d):
-    body = "can sound note desk out\nlet n = 0\nbutton Talk : run say text=hello\nbutton Post : run board_post text=\"from an app\"\nbutton Open : run open_quadra\nbutton Shell : run open_terminal exec=\"touch /tmp/no\"\nbutton File : run open_text_view path=/etc/passwd\nbutton Shut : run close_window id=self\nbutton Many : run get_state; run get_state; run get_state; run get_state; run get_state; run get_state; run get_state; run get_state; run get_state\ntext {n}"
+    body = "can sound note desk out\nlet n = 0\nbutton Talk : run say text=hello\nbutton Post : run board_post text=\"from an app\"\nbutton Open : run open_quadra\nbutton Shell : run open_terminal exec=\"touch /tmp/no\"\nbutton File : run open_text_view path=/etc/passwd\nbutton Shut : run close_window id=self\nbutton Many : run window_title id=self title=x; run window_title id=self title=x; run window_title id=self title=x; run window_title id=self title=x; run window_title id=self title=x; run window_title id=self title=x; run window_title id=self title=x; run window_title id=self title=x; run window_title id=self title=x\ntext {n}"
     put(d, body, "guest", actor="mallory")
     w = d.j("open_app", called="guest")["id"]
     s = d.j("app_state", id=w)
@@ -265,5 +265,69 @@ def mind():
         d.stop()
 
 
+DESK_APP = """app a
+can desk
+can sound
+let n = 0
+let on = 0
+let far = 0
+let hit = ""
+let gone = 0
+let odd = 0
+touch : hit = "{touchx} {touchy}"
+when not touching : gone = 1 if hit != ""
+every 0.1 if on : n = n + 1; run pan_to x={if(n % 2, 3, 0)}; on = 0 if n == 20
+every 0.5 : far = window("{to}", "x") - window("self", "x")
+every 0.5 if odd : run pan_state; far = field(said, "shore")
+dye "/" green
+art
+/a/
+end
+dye
+art
+/b/
+end
+text {neighbours()}|{neighbours("right")}|{neighbours("down")}|{window("b", "w")}
+"""
+
+
+def onDesk():
+    """An app that asks about the desk round it. On a stopped clock."""
+    sys.path.insert(0, f"{os.path.dirname(os.path.abspath(__file__))}/../../tools")
+    from deskstep import SteppedDesk
+    with SteppedDesk("deskapp", cols=80, rows=50) as d:
+        at = lambda i: next(w for w in d.do("get_state")["windows"] if w["id"] == i)
+        app = lambda: d.do("app_state", called="a")
+        d.do("app_write", called="b", text="app b\nlet v = 1\ntext {v}")
+        d.do("app_write", called="a", text=DESK_APP.replace("{to}", "w2"))
+        a = d.do("open_app", called="a", x=4, y=4)["id"]
+        w = at(a)
+        b = d.do("open_app", called="b", x=w["x"] + w["w"], y=6)["id"]
+        c = d.do("open_app", called="b", x=10, y=w["y"] + w["h"], another=1)["id"]
+        for _ in range(20):
+            d.step(look=False)
+        R.check(app()["can"] == "look desk" and app()["asks"], "can lines add up: the desk is given, sound is asked for")
+        R.check(app()["values"]["far"] == str(w["w"]) and b == "w2", f"window() measures: {app()['values']}")
+        line = next(l for l in d.do("window_text", id=a)["lines"] if "|" in l)
+        R.check(line.split("|")[1:3] == [b, c] and sorted(line.split("|")[0].split()) == [b, c], f"neighbours: {line}")
+        d.do("app_touch", id=a, x=3, y=2, held=1)
+        R.check(app()["values"]["hit"] == "3 2" and app()["values"]["gone"] == "0", f"a touch says where: {app()['values']}")
+        d.do("app_touch", id=a, held=0)
+        R.check(app()["values"]["gone"] == "1", "and when it is over")
+        d.do("app_set", called="a", what="on", to=1)
+        for _ in range(100):
+            d.step(look=False)
+        R.check(app()["values"]["n"] == "20" and d.do("pan_state")["x"] == 0, "the last run of many is not lost")
+        d.do("app_set", called="a", what="odd", to=1)
+        for _ in range(20):
+            d.step(look=False)
+        R.check("no shore in the answer" in app()["trouble"], f"a word that is not in an answer: {app()['trouble']}")
+        d.do("window_title", id=b, title="ours")
+        d.do("app_write", called="b", text="app b\nlet v = 1\ntext {v} more")
+        for _ in range(5):
+            d.step(look=False)
+        R.check(at(b)["title"] == "ours", "a title that was given stays")
+
+
 if __name__ == "__main__":
-    run_suite(R, {"language": with_desk(language), "window": with_desk(window), "screens": with_desk(screens), "sentences": with_desk(sentences), "may": with_desk(may), "mind": mind})
+    run_suite(R, {"language": with_desk(language), "window": with_desk(window), "screens": with_desk(screens), "sentences": with_desk(sentences), "may": with_desk(may), "mind": mind, "desk": onDesk})

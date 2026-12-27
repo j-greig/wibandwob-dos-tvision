@@ -48,6 +48,7 @@ class Line(NamedTuple):
     big: int = 1
     side: str = "above"             # where the bubble stands: above, below, left or right of the point
     clip: str = ""                  # a recording of the line, in the film's folder
+    room: int = 0                   # letters in a row at most; 0 is what there is room for
 
 
 START = '''"""{name}. Make it with tools/film.py still|film|check {name}"""
@@ -59,6 +60,7 @@ SECONDS = 8
 SEED = 7
 BARS = False                    # the menu bar and the status line
 SMOOTH = True                   # gliding windows move by pixels
+DESK_SOUND = 1                  # how loud the desk's own sound is (synth, voices, drum machine); 0 leaves it out
 VOICE = "voice"                 # the folder of the lines' recordings: 01.wav is the first line's, or give a line clip="name.wav"
 
 LINES = [                       # from, to, who, words, where the tail points
@@ -96,7 +98,8 @@ class Film:
         self.smooth = getattr(self.m, "SMOOTH", False)
         self.voice = self.dir / getattr(self.m, "VOICE", "voice")
         self.rows = self.size[1] - (2 if getattr(self.m, "BARS", True) else 0)
-        self.desk = dict(cols=self.size[0], rows=self.size[1], fps=FPS, seed=getattr(self.m, "SEED", 1), **getattr(self.m, "DESK", {}))
+        apps = self.dir / "apps"
+        self.desk = dict(apps=str(apps) if apps.is_dir() else None, cols=self.size[0], rows=self.size[1], fps=FPS, seed=getattr(self.m, "SEED", 1), **getattr(self.m, "DESK", {}))
 
     def play(self, d, f):
         if f == 0 and not getattr(self.m, "BARS", True):
@@ -105,7 +108,7 @@ class Film:
         self.m.script(d, f)
         for i, l in enumerate(self.lines):
             if f == round(l.at * FPS):
-                say(d, f"{l.who}{i}", l.text, l.x, l.y, ink=l.ink, paper=l.paper, big=l.big, side=l.side, cols=self.size[0], rows=self.rows)
+                say(d, f"{l.who}{i}", l.text, l.x, l.y, ink=l.ink, paper=l.paper, big=l.big, side=l.side, room=l.room or None, cols=self.size[0], rows=self.rows)
             if f == round(l.to * FPS):
                 hush(d, f"{l.who}{i}")
 
@@ -187,12 +190,13 @@ def make(a):
         cut = FILM.dir / "piece.wav"
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(first), "-t", str(last - first), "-i", str(track), str(cut)], check=True)
         track = cut
-    film(play, last, str(out), cell=FILM.cell, sound=track and str(track), smooth=FILM.smooth, start=first, crf=a.crf, **FILM.desk)
+    film(play, last, str(out), cell=FILM.cell, sound=track and str(track), smooth=FILM.smooth, start=first, crf=a.crf,
+         desk_sound=getattr(FILM.m, "DESK_SOUND", 1), used=None if piece else str(FILM.dir / "used.json"), **FILM.desk)
     print(out)
 
 
 def check(a):
-    path, wrong = Path(a.what), 0
+    path, wrong, grid = Path(a.what), 0, film_check.GRID
     if path.is_dir():
         eye, said = Covered(a.covered), 0
         with SteppedDesk("check", **FILM.desk) as d:
@@ -204,7 +208,9 @@ def check(a):
                         print(f"{f / FPS - a.covered:7.2f} s  covered in {i} for {a.covered:g} s or more: {' '.join(words)}")
         if not said:
             print(f"no words are covered for {a.covered:g} s")
-        path = FILM.dir / "film.mp4"
+        path, grid = FILM.dir / "film.mp4", None if FILM.smooth else FILM.size
+        if FILM.smooth:
+            print("grid: not checked, SMOOTH lets windows glide between the cells")
         if not path.exists():
             print(f"no {path} yet, so flashing was not looked for")
             return 1
@@ -219,7 +225,7 @@ def check(a):
         wrong |= most < -60
     else:
         print("sound: none")
-    return wrong | bool(film_check.your_checks(path)) | film_check.main([str(path)])
+    return wrong | bool(film_check.your_checks(path)) | film_check.main([str(path)], grid)
 
 
 def join(a):

@@ -245,7 +245,12 @@ std::string layers(TWwdosApp& app, const std::string& path, const std::string& o
         --desk->lockFlag;
         std::copy(before.begin(), before.end(), desk->buffer);
         Picture over = whole;
-        for (size_t i = 0; i < over.cells.size(); ++i) if (!std::memcmp(&whole.cells[i], &plain.cells[i], sizeof(FileCell))) over.cells[i] = {kClear, 0, 0, 0};
+        // A bubble's white cell over a white window looks the same as the window and is over it all the same.
+        std::vector<bool> stands(over.cells.size());
+        for (TView* v = TProgram::application->first(); v && v != desk; v = v->nextView())
+            if (v->state & sfVisible) for (int y = std::max(0, (int)v->origin.y); y < std::min(over.h, v->origin.y + v->size.y); ++y)
+                for (int x = std::max(0, (int)v->origin.x); x < std::min(over.w, v->origin.x + v->size.x); ++x) stands[(size_t)y * over.w + x] = true;
+        for (size_t i = 0; i < over.cells.size(); ++i) if (!stands[i] && !std::memcmp(&whole.cells[i], &plain.cells[i], sizeof(FileCell))) over.cells[i] = {kClear, 0, 0, 0};
         all.push_back(std::move(over));
     }
     const std::string wrote = write(path, all);

@@ -662,11 +662,12 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
         const std::string id = str(kv, "id");
         if (id.empty()) return "err warm_window needs id=";
         if (!warmable(app, id)) return "err no window " + id + " that can be warm";
-        const std::string by = str(kv, "by", "20");
+        const bool to = kv.count("to");
+        const std::string by = to ? str(kv, "to") : str(kv, "by", "20");
         char* end = nullptr;
         const double d = std::strtod(by.c_str(), &end);
-        if (by.empty() || *end || !(d >= -100 && d <= 100)) return "err by is -100 to 100";
-        warm(id, d, resident::currentWho().actor);
+        if (by.empty() || *end || !(d >= (to ? 0 : -100) && d <= 100)) return to ? "err to is 0 to 100" : "err by is -100 to 100";
+        warm(id, to ? d - heatOf(id) : d, resident::currentWho().actor);
         findSpot(app);
         return "{\"ok\":true,\"id\":" + json_quote(id) + ",\"warmth\":" + one(heatOf(id)) + ",\"warm\":" + json_quote(g_spot) + "}";
     }
@@ -750,7 +751,7 @@ void catComes(bool right) {
 WW_DESK_FEATURE(warm_spot) {
     f.commands = {
         {"warm_spot", "Which window is the warm spot, how warm every window is and why, and where Scramble is and what she is doing", false},
-        {"warm_window", "Warm a window by hand: id= [by=20] (-100 to 100). The warmest window over the threshold is the warm spot", false},
+        {"warm_window", "Warm a window by hand: id= by=20 (-100 to 100), or to=60 (0 to 100). The warmest window over the threshold is the warm spot", false},
         {"warm_rates", "Read or set how warmth and Scramble move: threshold half_life notice stretch step_ms stride linger tune_rest", false},
         {"scramble_call", "Call Scramble to a window: id= (front: the window in front; default: the warm spot). She comes in her own time and stays a while", false},
         {"scramble_home", "Send Scramble home from the desk until she is called", false},

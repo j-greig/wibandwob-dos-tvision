@@ -247,7 +247,7 @@ def keys(d):
     print("\n[frameless] a drawing with no frame has no warm mark on it")
     for bare in ("1", "0"):
         i = d.j("exec_command", name="open_primer", path="modules/wibwob-2026/primers/scramble-sitting.txt",
-                x=20, y=10, w=40, h=12, frameless=bare, want_id=1)["id"]
+                x=20, y=10, w=40, h=12, frameless=bare)["id"]
         d.j("warm_window", id=i, by=60)
         if bare == "1":
             time.sleep(1.5)

@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """The 3D parts without a desk: python3 tests/land/test_land.py (a few seconds)."""
-import pathlib, sys
+import pathlib, subprocess, sys, tempfile
 
 import numpy as np
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "tools"))
+import film_check
 import land
 
 EGA = {0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xAA5500, 0xAAAAAA,
@@ -85,5 +86,44 @@ for name, text, says in (("a face behind a wall", seen + 'fill brick 0 10 -4 9 9
 ok("somebody who is out of sight is not told of", not any("in view" in x[1] for x in land.World(FLAT.splitlines()[0] + "\n" + seen + "fill brick 0 10 -4 9 9 1\nunseen wib at=2 over=2").check()))
 f = land.World(FLAT + "being wib 0 0\ncamera 0 60 -120 look=0,10,0 cut=1\nsay wib \"can you read this\" at=1 over=2").frame(2)
 ok("whoever speaks far off is drawn big enough to read", f.seen[0]["face"] >= 7, f.seen)
+# every character in one cell of the one grid
+def refuses(what, do):
+    try:
+        do()
+    except (ValueError, SystemExit):
+        return ok(what, True)
+    ok(what, False)
+
+
+def clip(name, pictures):
+    out = f"{tmp}/{name}.mp4"
+    h, w = pictures[0].shape[:2]
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", "4", "-i", "-", "-crf", "16", "-pix_fmt", "yuv420p", out], input=b"".join(p.tobytes() for p in pictures), check=True)
+    return out
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    text = (REPO / "app/land/worlds/said.land").read_text()
+    w = land.World(text)
+    refuses("a picture of 40 columns is refused", lambda: land.picture(w.frame(1, 40, 25)))
+    f = w.frame(12)
+    refuses("a letter between two cells is refused", lambda: land.put(f, 3.5, 2, "no"))
+    land.put(f, 4, 2, "in the grid", 0xFFFFFF, 0)
+    land.put_big(f, 4, 5, "and large", 0xFFFFFF, 0)
+    good = land.picture(f)
+    ok("words in the grid pass the check", film_check.off_grid(clip("good", [good] * 4)) == [], film_check.off_grid(f"{tmp}/good.mp4"))
+    words = good[2 * 32:3 * 32, 4 * 16:15 * 16].copy()
+    for name, laid, y, x in (("between the cells", words, 1000, 205), ("of another size", words.repeat(2, 0).repeat(2, 1)[:, :352], 1008, 200)):
+        over = good.copy()
+        over[y:y + laid.shape[0], x:x + laid.shape[1]] = laid
+        ok(f"letters {name} are found in a finished film", film_check.off_grid(clip("bad", [over] * 4)) != [])
+    # the film tool keeps its name from a film that fails
+    true = land.picture
+    land.picture = lambda f, cell=16: np.roll(true(f, cell), 5, 1)
+    refuses("a film off the grid is not made", lambda: land.film(text, f"{tmp}/f.mp4", fps=4, end=1.))
+    land.picture = true
+    ok("it is kept as refused", not pathlib.Path(tmp, "f.mp4").exists() and pathlib.Path(tmp, "f.refused.mp4").exists())
+    land.film([(.5, text), (9, FLAT)], f"{tmp}/g.mp4", fps=4, end=1., draw=lambda f, t: land.put_big(f, 2, 2, "hello", 0xFFFFFF, 0))
+    ok("a film of two worlds with words of its own is made", pathlib.Path(tmp, "g.mp4").exists())
 print(f"\n{len(bad)} faults")
 sys.exit(bool(bad))

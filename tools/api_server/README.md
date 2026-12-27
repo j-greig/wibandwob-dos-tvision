@@ -425,7 +425,6 @@ columns A-F, rows 1-4; a span sets w/h when not given) · `{"anchor":"bottom-lef
 
 IPC: the app wakes its event loop as soon as a client connects (a helper thread polls the socket), so one round trip
 is about 1 ms instead of a 20 ms idle tick, and `cmd:batch lines=base64:<lines>` runs many commands in one message.
-`open_primer want_id=1` answers `{"ok":true,"id":"wN"}`.
 
 A mirror of the screen must read it with `tmux capture-pane -e -p -N`: without `-N` tmux drops the trailing blank
 cells of each line, and a status line that ends in grey spaces comes back black.

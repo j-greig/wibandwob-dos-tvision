@@ -79,7 +79,8 @@ film_font() {      # ༼ and ༽: one file from the release, else the whole pack
   if [ -w /usr/share/fonts ] && mkdir -p $dir && download $f $dir/.$f.$$; then mv $dir/.$f.$$ $dir/$f; return; fi
   apt_get fonts-noto-core
 }
-film_packages() { film_font & local f=$!; film_python && wait $f; }
+film_letters() { command -v figlet >/dev/null || apt_get figlet; }
+film_packages() { { film_font; film_letters; } & local f=$!; film_python && wait $f; }
 packages() {
   desk_packages
   if [ -n "$DESK" ]; then one_at_a_time film_packages </dev/null >/tmp/wwdos-film-packages.log 2>&1 &

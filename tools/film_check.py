@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""Looks for flashing in a film that could harm people with photosensitive epilepsy.
+"""Looks for letters that are off the grid, and for flashing that could harm people with photosensitive epilepsy.
 
-    python3 tools/film_check.py film.mp4 [more.mp4]        # exit 1 when one of them flashes too much
+    python3 tools/film_check.py film.mp4 [more.mp4]        # exit 1 when one of them has either
+    python3 tools/film_check.py --grid 80x71 film.mp4       # another grid than 80 x 50: 80x71 is 9:16
 
-The rule is WCAG 2.3.1's: no more than three flashes in any one second. A flash is a pair of opposite changes of a tenth or more
+The grid is James's rule, 27 Dec 2026: every character sits in one cell of the one grid, 80 x 50. No letter between two cells, none of
+another size, no caption or title laid over the picture. Each cell of the picture is held against every character we can draw.
+
+The rule for flashing is WCAG 2.3.1's: no more than three flashes in any one second. A flash is a pair of opposite changes of a tenth or more
 of full light where the darker side is under 0.8, or a pair to and from saturated red, over a quarter or more of any part of
 the screen a third as wide and a third as high. Each picture is looked at 192 pixels wide. It is a help and no
 certificate: a broadcaster asks for a test with approved equipment.
@@ -12,6 +16,7 @@ import json
 import os
 import subprocess
 import sys
+import unicodedata
 from collections import deque
 from pathlib import Path
 
@@ -90,6 +95,67 @@ def flashes(path):
     return bad
 
 
+GRID = 80, 50
+LIKE, STRAY, LOUD = 0.9, 5, 14            # how like a character a cell must be; how many cells may fail; how much light counts as drawn
+
+
+def _alphabet(cell):
+    """Every character the tools can draw at this size, each as a row of numbers with no mean and length one."""
+    from cells_paint import _Atlas
+    here = Path(__file__).resolve().parents[1]
+    chars = {chr(c) for a, b in ((33, 127), (161, 384), (0x2B0, 0x400), (0x2010, 0x2040), (0x2190, 0x2300), (0x2500, 0x2700)) for c in range(a, b)}
+    for q in [*here.glob("app/land/cards/*.card"), *here.glob("app/land/*.txt"), *here.glob("app/land/worlds/*.land"), here / "app/land/picture.cpp", here / "app/land/paint.cpp"]:
+        chars |= {c for c in q.read_text() if ord(c) > 126 and ord(c) < 0x1FFFF}
+    atlas = _Atlas(cell)
+    drawn = []
+    for c in sorted(c for c in chars if unicodedata.category(c)[0] not in "CMZ"):
+        try:
+            drawn.append(atlas.draw(c))
+        except (IndexError, RuntimeError):     # a character that leaves no mark, or that no font here has
+            pass
+    m = np.stack(drawn).reshape(len(drawn), -1).astype(np.float32)
+    m -= m.mean(1, keepdims=True)
+    size = np.linalg.norm(m, axis=1, keepdims=True)
+    m = m[size[:, 0] > 1] / size[size[:, 0] > 1]
+    return m
+
+
+def off_grid(path, cols=80, rows=50, every=0.25):
+    """[(first second, last second, the most cells that hold no whole character)]: the stretches where something is off the grid."""
+    w, h, fps = shape(path)
+    if w % cols or h % rows or h // rows != 2 * (w // cols):
+        return [(0.0, 0.0, cols * rows)]
+    cell, step = w // cols, max(1, round(fps * every))
+    known = _alphabet(cell)
+    ff = subprocess.Popen(["ffmpeg", "-v", "error", "-i", str(path), "-vf", f"select=not(mod(n\\,{step})),format=gray", "-fps_mode", "passthrough", "-f", "rawvideo", "-"], stdout=subprocess.PIPE)
+    bad, n = [], 0
+    while len(raw := ff.stdout.read(w * h)) == w * h:
+        a = np.frombuffer(raw, np.uint8).reshape(rows, 2 * cell, cols, cell).transpose(0, 2, 1, 3).reshape(rows * cols, -1)
+        a = a[np.ptp(a, axis=1) > LOUD * 2].astype(np.float32)
+        a -= a.mean(1, keepdims=True)
+        size = np.linalg.norm(a, axis=1, keepdims=True)
+        a = a / np.maximum(size, 1e-6)
+        stray = int((np.abs(a @ known.T).max(1) < LIKE).sum()) if len(a) else 0
+        t = n * step / fps
+        if stray > STRAY:
+            if bad and t - bad[-1][1] < 2 * step / fps + 1e-6:
+                bad[-1] = bad[-1][0], t, max(stray, bad[-1][2])
+            else:
+                bad.append((t, t, stray))
+        n += 1
+    if ff.wait() or not n:
+        raise RuntimeError(f"ffmpeg could not read {path}")
+    return bad
+
+
+def on_grid(path, cols=80, rows=50, name=None):
+    """Says where the film leaves the grid. -> True when it never does"""
+    bad = off_grid(path, cols, rows)
+    for a, b, k in bad:
+        print(f"{name or path}: {a:.2f} to {b:.2f} s: up to {k} cells hold something that is not a character in its cell. Every letter goes in the {cols} x {rows} grid", file=sys.stderr)
+    return not bad
+
+
 def your_checks(path):
     """Runs your own programs on a finished film or sound: each program in WWDOS_FILM_CHECKS (~/.cache/wibwob/film-checks) gets the
     file's path, and anything but exit 0 is a fault. A tool that makes sound can leave a check there. -> how many found a fault"""
@@ -106,9 +172,15 @@ def your_checks(path):
     return bad
 
 
-def main(paths):
+def main(paths, grid=GRID):
+    """grid: columns and rows, or None for a film whose windows glide between the cells"""
     wrong = 0
     for p in paths:
+        if grid:
+            fine = on_grid(p, *grid)
+            wrong += not fine
+            if fine:
+                print(f"{p}: every character is in the {grid[0]} x {grid[1]} grid")
         bad = flashes(p)
         wrong += bool(bad)
         for first, kind, count, last in bad:
@@ -119,6 +191,9 @@ def main(paths):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2 or sys.argv[1].startswith("-"):
+    args, grid = sys.argv[1:], GRID
+    if args[:1] == ["--grid"] and len(args) > 2:
+        grid, args = tuple(map(int, args[1].split("x"))), args[2:]
+    if not args or args[0].startswith("-"):
         sys.exit(__doc__)
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(main(args, grid))

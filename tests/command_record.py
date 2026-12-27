@@ -70,7 +70,7 @@ def specs(ed, paint, fig, lab, tmp):
         ("preview_figlet", {"text": "ab cd", "font": "small", "width": 12, "info": "true"}),
         # what opens a window
         ("open_primer", {"path": primer, **BOX, "title": "p", "frameless": "1", "shadowless": "true",
-                         "colour": "blue", "ink": 3, "want_id": 1}),
+                         "colour": "blue", "ink": 3}),
         ("open_primer", {"path": PRIMERS + primer, "colour": "no-colour"}),
         ("open_primer", {"path": "/tmp/nothing-here.txt"}),
         ("open_figlet_text", {"text": "hey", "font": "small", "x": 4, "y": 4, "shadow": "false"}),

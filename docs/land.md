@@ -10,6 +10,7 @@ James's rule, 27 Dec 2026: the ground is 3D, everything that stands on it is a f
 
 - The ground is drawn one whole character at a time: a flat colour for each face, with the material's marks typed on it. No half blocks.
 - `put tree`, `put tower`, `put wibhouse` stand a drawing (a card). `grow wood` scatters them.
+- `put shed`, `shedopen`, `shedlit` are one shed with its doors shut, open, and lit from inside at dusk: change it on the way with `being door1 0 0 as=shed until=2` and `being door2 0 0 as=shedopen at=2`. `being scramble 3 0 as=conecat` is Scramble in a vet's cone.
 - The big sizes of the castle, houses, tower, eyed tree and flower are copied from the brand kit (heartbeat `.claude/skills/termsong-v3/brand/parts`). Copy, never redraw.
 - `raft` and `write` are still made of blocks.
 
@@ -112,17 +113,25 @@ A world in a window can know whether anybody is looking. The arrows turn the hea
 - A `desk_frame` file ends in `P256` and a table of 256 colours when a window shows more than sixteen; `tools/deskstep.py` films them. `open_cells` and `tools/widefilm.py` still read sixteen.
 - `app/land_window.cpp`; test: `python3 tests/resident/test_land.py` (5 s).
 
-## Your own things over the top (Python)
+## The one grid
+
+James's rule, 27 Dec 2026: every character sits in one cell of the one 80 x 50 grid (80 x 71 for 9:16). No letter between two cells, none of another size, no caption or title laid over the picture, no close-up on a coarser grid.
+
+- `land.picture` refuses fewer than 80 columns. For a close-up, bring the camera nearer.
+- `film` holds each cell of the finished picture against every character we can draw. A film that fails is not made: it is kept as `NAME.refused.mp4`, with the seconds that are wrong.
+- The same check for any file: `python3 tools/film_check.py film.mp4`.
+
+## Your own things in the grid (Python)
 
 ```python
 import land
-world = land.World(open("walk.land").read())
-f = world.frame(12.5)            # f.ch, f.ink, f.paper: 50 x 80 arrays; f.seen: where each face is, how wide, how hidden
-f.ch[2, 5] = ord("!")            # draw a window, a title, a graph
-rgb = land.picture(f)
+def draw(f, t):                                         # f.ch, f.ink, f.paper: 50 x 80 arrays; f.seen: where each face is, how wide, how hidden
+    land.put(f, 5, 2, "one character a cell", 0xFFFFFF, 0)
+    land.put_big(f, 5, 4, "for a phone", 0xFFFFFF, 0)   # letters 3 cells wide and 5 high, made of block characters: 26 to a line
+land.film([(17.6, wood), (99, home)], "walk.mp4", "song.wav", draw=draw)    # one world, or several with the second each ends
 ```
 
-Use one `World` per thread. `captions off` leaves the words to you.
+`captions off` leaves the words to you. Do not write your own loop to ffmpeg: it goes round the check.
 
 ## The parts
 

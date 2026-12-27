@@ -36,7 +36,7 @@ def run_ops(api: httpx.Client, ops: list[dict], ids: dict[str, str] | None = Non
             q = cat[o["name"]]
             rect = {"x": o.get("x", 0), "y": o.get("y", 0), "w": o.get("w", q["width"]), "h": o.get("h", q["height"])}
             r = api.post("/menu/command", json={"command": "open_primer", "args": {
-                "path": q["path"], **{c: str(v) for c, v in rect.items()}, "want_id": "1"}})
+                "path": q["path"], **{c: str(v) for c, v in rect.items()}}})
             r.raise_for_status()
             ids[o["as"]] = json.loads(r.json()["result"])["id"]
         else:

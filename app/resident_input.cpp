@@ -541,6 +541,19 @@ std::string ownerOf(TView* v) {
     return g_owned.count(v) ? "resident" : "person";
 }
 
+void deliverNow() {
+    for (int n = 0; n < 200 && !g_queue.empty() && !residentLoop(); ++n) {
+        TEvent ev = {};
+        if (g_resDown) takeEvent(ev);                          // what comes between a down and its up
+        else {
+            Item item = g_queue.front();
+            g_queue.pop_front();
+            if (item.kind == Kind::Event && !item.target) deliverRaw(item, ev); else deliverAddressed(item);
+        }
+        if (ev.what != evNothing) TProgram::application->handleEvent(ev);
+    }
+}
+
 bool takeEvent(TEvent& ev) {
     // 1. Between the resident's mouse down and up, its own pointer events come first.
     if (g_resDown) {

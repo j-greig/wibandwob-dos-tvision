@@ -224,7 +224,12 @@ std::string api_scroll_window(TWwdosApp& app, const std::string& id, const std::
     }, &bar);
     if (!bar) return "{\"error\":\"Window has no vertical scroll bar\"}";
 
-    if (!to.empty()) bar->setValue(bar->minVal + std::atoi(to.c_str()) - 1);
+    auto number = [](const std::string& s) { char* end; std::strtol(s.c_str(), &end, 10); return *end == 0; };
+    if (!to.empty() && to != "end" && to != "start" && !number(to)) return "err to is a line, from 1, or start or end";
+    if (!by.empty() && !number(by)) return "err by is a number of lines, below 0 for up";
+    if (to == "end") bar->setValue(bar->maxVal);
+    else if (to == "start") bar->setValue(bar->minVal);
+    else if (!to.empty()) bar->setValue(bar->minVal + std::atoi(to.c_str()) - 1);
     else if (!by.empty()) bar->setValue(bar->value + std::atoi(by.c_str()));
     return "{\"success\":true,\"line\":" + std::to_string(bar->value - bar->minVal + 1) +
            ",\"last\":" + std::to_string(bar->maxVal - bar->minVal + 1) + "}";

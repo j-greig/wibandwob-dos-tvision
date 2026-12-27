@@ -116,8 +116,39 @@ class World:
 _glyphs, _lock = {}, threading.Lock()
 
 
+COLS = 80
+
+
+def put(f, x, y, words, ink=None, paper=None):
+    """Words into the grid from cell x, y: one character a cell. What falls outside is left out. No paper: the colour that is there."""
+    if x != int(x) or y != int(y):
+        raise ValueError(f"{words!r} at {x}, {y}: a character sits in a cell, so x and y are whole numbers")
+    h, w = f.ch.shape
+    for i, c in enumerate(words):
+        at = int(y), int(x) + i
+        if 0 <= at[0] < h and 0 <= at[1] < w:
+            f.ch[at] = ord(c)
+            if ink is not None:
+                f.ink[at] = ink
+            if paper is not None:
+                f.paper[at] = paper
+
+
+def put_big(f, x, y, words, ink, paper=None):
+    """The same in letters three cells wide and five high, each made of block characters. A space is left as it is, unless there is a paper."""
+    from film_bubble import letters
+    for r, row in enumerate(letters(words)):
+        for i, c in enumerate(row):
+            if c != " " or paper is not None:
+                put(f, x + i, y + r, c, ink, paper)
+
+
 def picture(f, cell=16):
-    """The frame as RGB pixels, each character cell wide and twice as tall."""
+    """The frame as RGB pixels, each character cell wide and twice as tall. It draws the whole grid and nothing else: there is no way to
+    draw a letter by itself, or larger, and lay it over a picture. Words go in the grid first (put, put_big)."""
+    if f.ch.shape[1] < COLS:
+        raise ValueError(f"{f.ch.shape[1]} columns: a picture is one grid of {COLS} x 50 characters (James, 27 Dec 2026). Go nearer with the camera, "
+                         "and write words into the grid with land.put or land.put_big")
     with _lock:
         if cell not in _glyphs:
             sys.path.insert(0, str(HERE))
@@ -136,14 +167,22 @@ def picture(f, cell=16):
     return out
 
 
-def frames(text, times, w=80, h=50, cell=16):
-    """RGB pictures in order, drawn on every core."""
+def frames(text, times, w=80, h=50, cell=16, draw=None):
+    """RGB pictures in order, drawn on every core. text: a world, or [(until this second, world), ...] for a film of several.
+    draw(f, t): changes the characters of a frame before it is drawn."""
     mine = threading.local()
+    scenes = text if isinstance(text, list) else [(float("inf"), text)]
 
     def one(t):
-        if not hasattr(mine, "world"):
-            mine.world = World(text)
-        return picture(mine.world.frame(t, w, h), cell)
+        if not hasattr(mine, "worlds"):
+            mine.worlds = {}
+        k = next((i for i, s in enumerate(scenes) if t < s[0] - 1e-6), len(scenes) - 1)
+        if k not in mine.worlds:
+            mine.worlds[k] = World(scenes[k][1])
+        f = mine.worlds[k].frame(t, w, h)
+        if draw:
+            draw(f, t)
+        return picture(f, cell)
 
     n = os.cpu_count() or 2
     with concurrent.futures.ThreadPoolExecutor(n) as pool:
@@ -156,22 +195,29 @@ def frames(text, times, w=80, h=50, cell=16):
             yield f.result()
 
 
-def film(text, out, sound=None, fps=24, start=0., end=None, w=80, h=50, cell=16):
-    end = end or World(text).length
+def film(text, out, sound=None, fps=24, start=0., end=None, w=80, h=50, cell=16, draw=None):
+    """Makes the film and looks at it. One with a letter off the grid is not given its name: it stays beside it as NAME.refused.mp4."""
+    from film_check import on_grid, your_checks
+    end = end or World(text[-1][1] if isinstance(text, list) else text).length
+    out = pathlib.Path(out)
+    made, refused = out.with_suffix(".part" + out.suffix), out.with_suffix(".refused" + out.suffix)
     times = np.arange(round(start * fps), round(end * fps)) / fps
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w * cell}x{h * cell * 2}", "-r", str(fps), "-i", "-"]
     if sound:
         cmd += ["-ss", str(start), "-i", str(sound), "-c:a", "aac", "-b:a", "256k", "-shortest"]
     cmd += ["-vf", "scale=out_color_matrix=bt709:out_range=tv", "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-pix_fmt", "yuv420p",
-            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart", str(out)]
+            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-movflags", "+faststart", str(made)]
     p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
-    for a in frames(text, times, w, h, cell):
+    for a in frames(text, times, w, h, cell, draw):
         p.stdin.write(a.tobytes())
     p.stdin.close()
     if p.wait():
         sys.exit("land: ffmpeg could not make the film")
+    if not on_grid(made, w, h, out):
+        made.replace(refused)
+        sys.exit(f"land: refused, {out} is not made. To see it: {refused}")
+    made.replace(out)
     if sound:
-        from film_check import your_checks
         if your_checks(out):
             sys.exit(f"land: {out} is made, and it is not right yet: see above")
 

@@ -31,6 +31,7 @@
 #include <csignal>
 #include <cstring>
 #include <memory>
+#include <set>
 #include <sstream>
 #include <type_traits>
 
@@ -190,7 +191,8 @@ private:
 };
 
 std::map<int, std::unique_ptr<Copy>> g_copies;      // by how many seconds ahead
-bool g_changed = false;                             // somebody did something since the copies were made
+std::set<int> g_stale;                              // of those: somebody did something since the copy was made
+bool g_changed = false;                             // the same, not yet told to each
 
 // ---------------------------------------------------------------- the panes
 
@@ -220,6 +222,7 @@ public:
                 const bool on = seen && gx >= 0 && gy >= 0 && gx < c->second->w && gy < c->second->h;
                 row[x] = on ? c->second->cells[(size_t)gy * c->second->w + gx] : none;
                 // half of a wide letter at an edge of the pane is no letter
+                if (on && ink >= 0) row[x].attribute = TColorAttr(TColorBIOS(ink & 15), TColorBIOS(0));
                 if ((x == 0 && row[x].character.isWideCharTrail()) || (x == size.x - 1 && row[x].character.isWide())) { blank.attribute = row[x].attribute; row[x] = blank; }
             }
             writeBuf(0, y, size.x, 1, row.data());
@@ -240,6 +243,8 @@ public:
     std::string describeState() const override { return "this patch of the desk as it will be " + seconds(ahead); }
 
     int ahead;
+    int ink = -1;                   // the future in one colour on black; -1: as it will be
+    int hold = 0;                   // ms that one future is shown at least, before another takes its place
 };
 
 class TAheadWindow : public TTileWindow, public ww::AnyColour {
@@ -269,10 +274,15 @@ void follow(TWwdosApp& app, bool stepped) {
     for (auto* v : g_panes) if (std::find(want.begin(), want.end(), v->ahead) == want.end() && (int)want.size() < kMostCopies) want.push_back(v->ahead);
     for (auto i = g_copies.begin(); i != g_copies.end();) i = std::find(want.begin(), want.end(), i->first) == want.end() ? g_copies.erase(i) : std::next(i);
     static std::map<int, std::unique_ptr<Copy>> next;       // on a live desk the old picture stays up until the new one is there
+    static std::map<int, double> since;                     // when each distance got the future it shows
     static double last = 0;
-    const bool anew = g_changed && (stepped || realMs() - last > kAgainMs);
-    if (anew) { g_changed = false; last = realMs(); }
+    const bool due = stepped || realMs() - last > kAgainMs;
+    if (g_changed && due) { g_changed = false; last = realMs(); for (int s : want) g_stale.insert(s); }
     for (int s : want) {
+        int hold = 0;
+        for (auto* v : g_panes) if (v->ahead == s) hold = std::max(hold, v->hold);
+        const bool anew = g_stale.count(s) && (!hold || nowMs() - since[s] >= hold);
+        if (anew || !g_copies.count(s)) { g_stale.erase(s); since[s] = nowMs(); }
         auto& c = g_copies[s];
         auto& n = next[s];
         const bool old = c && ((!stepped && c->age() > kFreshMs) || !c->fits() || !c->good());
@@ -299,13 +309,24 @@ void follow(TWwdosApp& app, bool stepped) {
 
 // ---------------------------------------------------------------- commands
 
+const char* dress(TAheadView* v, const Params& p) {
+    const int ink = p.num("ink", v->ink), hold = p.num("hold", v->hold);
+    if (ink < -1 || ink > 15) return "err ink is a colour from 0 to 15, or -1 for the colours it will have";
+    if (hold < 0 || hold > 60000) return "err hold goes from 0 to 60000 ms";
+    v->ink = ink;
+    v->hold = hold;
+    return nullptr;
+}
+
 const char* spawn(TWwdosApp& app, const KV& kv) {
     const Params p(kv);
     const int s = p.num("s", 10);
     if (s < 1 || s > kMostS) return "err s goes from 1 to 120 seconds";
     TRect r;
     if (!p.bounds(r)) { const TPoint d = TProgram::deskTop->size; r = TRect(d.x / 2 - 24, d.y / 2 - 9, d.x / 2 + 24, d.y / 2 + 9); }
-    ww::deskInsert(app, new TAheadWindow(r, s));
+    auto* w = new TAheadWindow(r, s);
+    if (const char* err = dress(w->view, p)) { TObject::destroy(w); return err; }
+    ww::deskInsert(app, w);
     return nullptr;
 }
 
@@ -317,6 +338,7 @@ std::string turn(TWwdosApp& app, const KV& kv) {
     if (!w) return "err no pane that looks ahead";
     const int s = p.num("s", w->view->ahead) + p.num("by", 0);
     if (s < 1 || s > kMostS) return "err s goes from 1 to 120 seconds";
+    if (const char* err = dress(w->view, p)) return err;
     w->view->turn(s);
     return "ok";
 }
@@ -429,14 +451,14 @@ void tick(TWwdosApp& app) {
 // A key or a click may change what is to come. A mouse that only passes does not.
 void afterEvent(TWwdosApp&, TEvent& e) { if (e.what & (evKeyDown | evMouseDown | evMouseUp | evMouseWheel)) g_changed = true; }
 
-KV keep(TWindow* w) { return pane(w) ? KV{{"s", std::to_string(pane(w)->view->ahead)}} : KV{}; }
+KV keep(TWindow* w) { return pane(w) ? KV{{"s", std::to_string(pane(w)->view->ahead)}, {"ink", std::to_string(pane(w)->view->ink)}, {"hold", std::to_string(pane(w)->view->hold)}} : KV{}; }
 
 }  // namespace
 
 WW_DESK_FEATURE(desk_ahead) {
     f.commands = {
-        {"open_ahead", "A pane that shows its own patch of the desk as it will be s= seconds from now (10; 1 to 120), worked out by a copy of the desk that runs ahead: [x= y= w= h=]", false},
-        {"ahead_turn", "How far a pane looks ahead: id= (the newest) s= or by=", false},
+        {"open_ahead", "A pane that shows its own patch of the desk as it will be s= seconds from now (10; 1 to 120), worked out by a copy of the desk that runs ahead: [x= y= w= h=] ink=8 (the future in one colour on black, so it is not taken for now) hold=800 (one future stays at least so many ms before another replaces it)", false},
+        {"ahead_turn", "How far a pane looks ahead: id= (the newest) s= or by=, also ink= hold=", false},
         {"ahead_state", "The panes that look ahead, the copies that run for them, and the commands planned with later", false},
         {"desk_ahead", "The whole desk as it will be ms= (1000) from now, as rows of text, or as cells in file=; line=<any command> runs that on the copy first, so a command can be tried without doing it", false},
         {"later", "Run line=<any command> when the desk's clock is ms= further on; clear=1 forgets all that is planned", false},
