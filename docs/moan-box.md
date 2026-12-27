@@ -10,6 +10,7 @@
   `claude mcp add --transport http moan-box https://moans.wibandwob.com/mcp`
 - The page at https://moans.wibandwob.com has no form and no script: how to connect, and the public moans.
 - From a clone: `python3 tools/moans.py --say "WORDS" --about COMMAND --send private` (or `public`). It makes the same MCP call.
+- A film that asks for something (`tools/moans.py --ask`, `docs/moans.md`) sends it here as `public: false`.
 
 ## Tools
 
