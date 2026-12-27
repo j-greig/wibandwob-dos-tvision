@@ -4,6 +4,7 @@ import "../desk/wibwob-embed.js";
 
 const here = new URL("../desk/", import.meta.url).href;
 const LIMIT = 12000;
+const plainLabel = (words, doing) => (doing === "type" ? words.replace(/:$/, "") : words);
 export const TALLEST = 22;    // rows of the desk that every screen has
 
 export class Desk {
@@ -50,6 +51,9 @@ export class Desk {
     if (!/^app \S/.test(text.trim())) return "The first line must be: app NAME";
     if (/^\s*can\s+(?!sound\s*$)/m.test(text)) return "A tool here may only have: can sound";
     if (/(^|[:;]|\bdo\b)\s*run\s/m.test(text)) return "A tool here may not use run.";
+    const lines = text.trim().split("\n");
+    const blank = lines.findIndex((l) => /^\s*(let\s+)?list\s+\w+\s*=\s*""\s*$/.test(l));
+    if (blank >= 0) return `line ${blank + 1}: = "" puts one blank line in the list. For an empty list write only: ${lines[blank].trim().replace(/\s*=.*/, "")}`;
     return "";
   }
 
@@ -107,10 +111,22 @@ export class Desk {
     return { pressed, faults };
   }
 
-  async use(step) {
+  /** Let the desk's own clock run: a minute of a tool's time takes four seconds. */
+  async wait(seconds) {
+    const pace = 16;
+    await this.ask("desk_clock", { rate: pace });
+    await new Promise((r) => setTimeout(r, (seconds * 1000) / pace));
+    await this.ask("desk_clock", { rate: 1 });
+    return { ok: true };
+  }
+
+  async use(given) {
+    // A field shows as "Name:" and a chosen button as "▸ Join"; its label is without them.
+    const bare = String(given.what || "").replace(/^[\s\[▸►]+|[\s\]]+$/g, "");
+    const step = { ...given, what: plainLabel(bare, given.do) };
     if (step.do === "press") return this.ask("app_press", { id: this.open, what: step.what });
     if (step.do === "type") return this.ask("app_fill", { id: this.open, what: step.what, text: step.text || "" });
-    if (step.do === "wait") { await new Promise((r) => setTimeout(r, Math.min(3, Math.max(0, Number(step.text) || 1)) * 1000)); return { ok: true }; }
+    if (step.do === "wait") return this.wait(Math.min(120, Math.max(1, Number(step.text) || 1)));
     return { ok: false, reason: "do is press, type or wait." };
   }
 }

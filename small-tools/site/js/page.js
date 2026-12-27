@@ -109,6 +109,7 @@ export class App {
 
   async report({ works, tried, problem = "" }) {
     if (!this.tool) return { ok: false, reason: "No tool is open." };
+    if (!works && !problem.trim()) return { ok: false, reason: "Say in problem what it showed and what it should have shown." };
     this.tool.test = { works, tried, problem };
     await this.desk.show(this.tool.text, OURS);      // what the tester typed does not stay in it
     this.draw(await this.desk.look());

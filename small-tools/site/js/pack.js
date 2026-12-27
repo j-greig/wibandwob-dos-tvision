@@ -19,6 +19,7 @@ export async function pack({ text, wish }, base) {
     if (!STARTS.has(word)) return no(i + 1, `a tool has no "${word.slice(0, 30)}"`);
     if (word === "can" && line !== "can sound") return no(i + 1, "a tool may only have: can sound");
     if (/(^|[:;]|\bdo\b)\s*run\s/.test(line)) return no(i + 1, "a tool may not use run");
+    if (/^(let\s+)?list\s+\w+\s*=\s*""$/.test(line)) return no(i + 1, `= "" puts one blank line in the list; an empty list is only: ${line.replace(/\s*=.*/, "")}`);
     if (word === "art" || word === "map") { art = true; continue; }
     if (["box", "row", "if", "menu", "part", "for"].includes(word)) deep++;
     if (word === "end" && --deep < 0) return no(i + 1, "this end closes nothing");

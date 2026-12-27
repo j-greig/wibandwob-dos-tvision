@@ -30,7 +30,7 @@ export function ourOrigin(request, env) {
 }
 
 /** Keep only what a chat needs, and bound it. */
-export function cleanBody(body) {
+export function cleanBody(body, think = "") {
   if (!Array.isArray(body?.messages) || !body.messages.length || body.messages.length > 80) return null;
   const roles = new Set(["system", "user", "assistant", "tool", "developer"]);
   if (!body.messages.every((m) => roles.has(m?.role))) return null;
@@ -39,6 +39,9 @@ export function cleanBody(body) {
   if (!/Small Tools|Fernside Walkers/.test(system)) return null;
   const out = { messages: body.messages, stream: body.stream === true, max_tokens: Math.min(Number(body.max_tokens) || 4000, 4000), temperature: 0.3 };
   if (Array.isArray(body.tools) && body.tools.length && body.tools.length <= 20) { out.tools = body.tools; out.tool_choice = "auto"; }
+  // Thinking first makes a small model take a minute to write twenty lines. THINK names who may: maker, tester, both.
+  const who = /You are Wob/.test(system) ? "tester" : "maker";
+  out.chat_template_kwargs = { enable_thinking: think === "both" || think === who };
   if (out.stream) out.stream_options = { include_usage: true };
   return out;
 }
@@ -51,7 +54,7 @@ async function chat(request, env) {
   const text = await request.text();
   if (text.length > MAX_BODY) return say(413, "That conversation is too long. Start a new chat.");
   let body;
-  try { body = cleanBody(JSON.parse(text)); } catch { body = null; }
+  try { body = cleanBody(JSON.parse(text), env.THINK); } catch { body = null; }
   if (!body) return say(400, "That request is not one of this site's own.");
   const meter = env.METER.get(env.METER.idFromName("all"));
   const spare = await meter.take(request.headers.get("CF-Connecting-IP") || "unknown", Number(env.CALLS_PER_DAY), Number(env.CALLS_PER_VISITOR));

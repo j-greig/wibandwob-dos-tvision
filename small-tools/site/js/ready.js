@@ -17,7 +17,7 @@ colour
 gap
 centre {if(given > serving, (given - serving) & " waiting", "Nobody is waiting")}
 gap
-button Next please : serving = serving + 1 if serving < given; ring
+button Next please : ring if serving < given; serving = serving + 1 if serving < given
 button Give a number : given = given + 1
 button Start again : serving = 0; given = 0
 foot Last number given: {given}`,
@@ -43,9 +43,9 @@ button + Tea : teas = teas + 1
 button Clear : cakes = 0; teas = 0; paid = 0
 gap
 text Paid with
-button 5 : paid = 5
-button 10 : paid = 10
-button 20 : paid = 20
+button 5 : paid = paid + 5
+button 10 : paid = paid + 10
+button 20 : paid = paid + 20
 colour white
 text {if(paid == 0, " ", if(paid >= total, "Change " & money(paid - total), "Not enough"))}
 colour

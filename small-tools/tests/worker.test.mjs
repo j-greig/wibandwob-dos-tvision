@@ -31,7 +31,7 @@ test("a whole tool travels inside a link", () => {
 });
 
 test("pack names the line to mend", async () => {
-  for (const [text, line] of [["button A : ring", 1], ["app A\nwindow x", 2], ["app A\ncan network\nbutton B : ring", 2], ["app A\nbutton B : run x", 2], ["app A\nrow\nbutton B : ring", 3]]) {
+  for (const [text, line] of [["button A : ring", 1], ["app A\nwindow x", 2], ["app A\ncan network\nbutton B : ring", 2], ["app A\nbutton B : run x", 2], ["app A\nrow\nbutton B : ring", 3], ["app A\nlist x = \"\"\nbutton B : ring", 2]]) {
     const no = await pack({ text, wish: "" }, AT);
     assert.equal(no.ok, false);
     assert.match(no.reason, new RegExp(`^Line ${line}:`));

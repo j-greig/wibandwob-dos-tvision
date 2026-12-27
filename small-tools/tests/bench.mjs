@@ -29,11 +29,17 @@ async function one({ wish, n }) {
   const started = Date.now();
   const calls = [];
   page.on("response", (r) => { if (r.url().includes("/v1/")) calls.push(r.status()); });
-  await page.goto("http://localhost:8787/");
+  await page.goto(process.env.SITE || "http://localhost:8787/");
   await page.waitForFunction(() => /is open/.test(document.getElementById("said").textContent), null, { timeout: 60000 });
+  // The turn is over when no model call has been made for eight seconds after a verdict.
+  await page.evaluate(() => {
+    window.quiet = 0;
+    setInterval(() => { window.quiet++; }, 1000);
+    const real = window.fetch;
+    window.fetch = (...a) => { window.quiet = 0; return real(...a); };
+  });
   await ask(page, wish);
-  const finished = await page.waitForFunction(() => document.getElementById("test").dataset.works !== "", null, { timeout: 150000 }).then(() => true, () => false);
-  await page.waitForTimeout(3000);
+  const finished = await page.waitForFunction(() => /did not finish within|free chats/.test(document.querySelector('[data-ns-slot="chat"]').innerText) || (document.getElementById("test").dataset.works !== "" && window.quiet > 8), null, { timeout: 150000 }).then(() => true, () => false);
   const now = await read(page, "name", "test", "said", "words", "text");
   const works = await page.evaluate(() => document.getElementById("test").dataset.works);
   const chat = await page.locator('[data-ns-slot="chat"]').innerText();

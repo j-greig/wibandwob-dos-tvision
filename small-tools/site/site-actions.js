@@ -33,7 +33,7 @@ export function registerActions(actions) {
           properties: {
             do: { type: "string", enum: ["press", "type", "wait"] },
             what: { type: "string", maxLength: 40, description: "The button's or field's words, exactly as get_tool shows them." },
-            text: { type: "string", maxLength: 80, description: "What to type, or the seconds to wait, at most 3." },
+            text: { type: "string", maxLength: 80, description: "What to type, or how many of the tool's seconds to wait, at most 120. They pass quickly." },
           },
         },
       },
@@ -45,7 +45,7 @@ export function registerActions(actions) {
     properties: {
       works: { type: "boolean", description: "True only when the words on the tool were right after your steps." },
       tried: { type: "string", minLength: 5, maxLength: 200, description: "What you did and what it showed, such as: Two cakes and a tea came to 6.20." },
-      problem: { type: "string", maxLength: 200, description: "What was wrong, and what it should have shown." },
+      problem: { type: "string", maxLength: 200, description: "Needed when works is false: what it showed, and what it should have shown." },
     },
   }, (args) => App.page.report(args));
 

@@ -12,7 +12,8 @@ can sound                only if it rings
 let x = 0                a value that starts again each time
 keep x = 0               a value that is remembered
 calc total = a * 2       follows other values by itself. Never set it in an action
-list jobs = "one", "two" a remembered list. Lines may have cells: "Ann | 2"
+list jobs                a remembered list, empty. list jobs = "one", "two" starts with two lines.
+                         A line may have cells: "Ann | 2"
 head WORDS   foot WORDS  bars at the top and bottom, one each
 text WORDS   centre WORDS   gap   line
 big WORDS                large digits. At most 9 letters. Use pad(x, -7) so it stands still
@@ -28,7 +29,10 @@ when CONDITION : ACTIONS           once, each time it becomes true
 start : ACTIONS                    when it opens
 if CONDITION ... else ... end      on lines of their own: seen only while true
 
-ACTIONS are parted by ; and done in order. Each may end in: if CONDITION
+ACTIONS are parted by ; and done in order. An action may end in: if CONDITION
+  The if stands last and is for that one action only, so repeat it where it is needed:
+    add names "{who}" if count(names) < 12; say "It is full" if count(names) >= 12
+  if(c, a, b) is for values, never round an action. Use count(names), never a second number that counts too
   x = x + 1    ring    say "Words {x}"    add jobs "{who} | 0"    drop jobs (the chosen line)
   clear jobs   put jobs, 2, 1, "new" (line 2, cell 1)    sort jobs    after 2 x = 0
 WORDS may hold {expressions}: text {count(jobs)} jobs
