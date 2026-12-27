@@ -538,7 +538,7 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
         const float a = (float) live * (.35f + .1f * chance(k, b.line)) + k * 2.4f, r = b.wide * (.6f + .5f * chance(k, 3));
         float x, y, z;
         if (eye.place(b.at + V {std::cos(a) * r, 1.5f * std::sin(a * 1.7f + k), std::sin(a) * r}, x, y, z))
-            stamp((int) x, (int) y, z, std::fmod(live * 2.2 + k * .37, 1) < .5 ? 'v' : 0x02C6, mix(V {.1f, .1f, .15f}, V {.9f, .9f, .9f}, d.dark), nullptr);
+            stamp((int) x, (int) y, z, std::fmod(live * 2.2 + k * .37, 1) < .5 ? 'v' : '^', mix(V {.1f, .1f, .15f}, V {.9f, .9f, .9f}, d.dark), nullptr);
     }
     for (auto& q : weathers) if (t >= q.from && t < q.to) {
         const float room = 26, in = clamp((float) (t - q.from) / 3) * clamp((float) (q.to - t) / 3);
