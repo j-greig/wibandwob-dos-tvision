@@ -746,6 +746,11 @@ def studios():
         d.do("scramble_expand")
         d.do("close_all")
         d.step(look=False)
+        for _ in range(2):                                     # two floors laid in turns called each other for ever
+            d.do("downstairs", on=1)
+            d.do("desk_cells")
+            d.step(look=False)
+            d.do("downstairs", on=0)
         d.do("open_glass", x=3, y=3, w=1, h=16)
         d.do("open_glass", x=9, y=3, w=40, h=1)
         d.step(look=False)

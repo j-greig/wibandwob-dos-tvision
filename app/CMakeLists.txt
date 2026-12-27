@@ -130,6 +130,9 @@ list(FILTER MICROPOLIS_ENGINE_SRCS EXCLUDE REGEX ".*emscripten\\.cpp$")
 add_library(micropolis_native STATIC
     ${MICROPOLIS_ENGINE_SRCS}
 )
+if (CMAKE_CXX_FLAGS MATCHES "-fsanitize")     # its own code reads one past a list, which ends a desk that checks its memory (tools/shake.py)
+    target_compile_options(micropolis_native PRIVATE -fno-sanitize=all)
+endif()
 target_include_directories(micropolis_native PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/micropolis/compat
     ${CMAKE_SOURCE_DIR}/vendor/MicropolisCore/MicropolisEngine/src

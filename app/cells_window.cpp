@@ -30,6 +30,7 @@
 #include "core/json_utils.h"
 #include "ega_theme.h"
 #include "screen_text.h"
+#include "floors.h"
 #include "wibwob_background.h"
 
 #include <cstdint>
@@ -321,10 +322,9 @@ std::string layers(TWwdosApp& app, const std::string& path, const std::string& o
 
 // The bare desktop: a picture from a file, over whatever the desktop would have drawn there.
 Picture g_ground;
-bool (*g_floorBefore)(int, TScreenCell*, int) = nullptr;
 
 bool paintGround(int y, TScreenCell* row, int width) {
-    if (g_ground.cells.empty()) return g_floorBefore && g_floorBefore(y, row, width);
+    if (g_ground.cells.empty()) return false;
     for (int x = 0; x < width; ++x) {
         const bool in = x < g_ground.w && y < g_ground.h;
         const FileCell c = in ? g_ground.cells[(size_t)y * g_ground.w + x] : FileCell{' ', 7, 0, 0};
@@ -340,10 +340,7 @@ std::string ground(const std::string& path) {
     Picture p;
     if (!path.empty() && !readCells(path, p)) return "err path is a file of cells that can be read";
     g_ground = std::move(p);
-    if (TWibWobBackground::floor != paintGround) {
-        g_floorBefore = TWibWobBackground::floor;
-        TWibWobBackground::floor = paintGround;
-    }
+    ww::layFloor(paintGround);
     TProgram::deskTop->background->drawView();
     return "ok";
 }
