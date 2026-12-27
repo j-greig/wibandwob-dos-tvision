@@ -28,6 +28,24 @@ test("both sites", { timeout: 110000 }, async (t) => {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
   });
 
+  const pressed = t.test("on a laptop the box is in view, and a card pressed at once is the only app that opens, in view", async () => {
+    const page = await b.newPage({ viewport: { width: 1280, height: 720 } });
+    await page.goto(TOOLS);
+    await page.locator('#agent-app [placeholder^="Type"]').first().waitFor();
+    assert.ok(await page.evaluate(() => document.querySelector('#agent-app [placeholder^="Type"]').getBoundingClientRect().bottom < innerHeight));
+    const cards = page.locator("#ready button");
+    await cards.nth(1).click();
+    await cards.nth(3).click();
+    await said(page, "Speaker timer is open");
+    await page.waitForTimeout(1500);
+    const now = await page.evaluate(async () => {
+      const { App } = await import("/js/page.js");
+      const box = document.getElementById("desk").getBoundingClientRect();
+      return { name: document.getElementById("name").textContent, windows: (await App.page.desk.ask("get_state")).windows.length, seen: box.top >= 0 && box.bottom <= innerHeight };
+    });
+    assert.deepEqual(now, { name: "Speaker timer", windows: 1, seen: true });
+  });
+
   const made = t.test("a tool is made, tried by the second agent, and handed over empty", async () => {
     const page = await b.newPage({ viewport: { width: 1300, height: 900 } });
     await page.goto(TOOLS);
@@ -112,5 +130,5 @@ test("both sites", { timeout: 110000 }, async (t) => {
     assert.ok((got.typed[1].words || got.typed[1].newWords).some((w) => /Ann/.test(w)), JSON.stringify(got.typed));
   });
 
-  await Promise.all([ready, made, kept, handed, first, slips]);
+  await Promise.all([ready, pressed, made, kept, handed, first, slips]);
 });

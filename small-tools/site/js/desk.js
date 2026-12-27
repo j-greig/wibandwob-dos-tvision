@@ -11,11 +11,12 @@ export const TALLEST = 22;    // rows of the desk that every screen has
 export class Desk {
   constructor(place) { this.place = place; this.open = null; this.count = 0; this.queue = Promise.resolve(); }
 
-  /** How many cells fit, and how large a cell is, so the letters stay sharp. */
+  /** How many cells fit, and how large a cell is: sharp letters, but large ones before sharp ones. */
   static size(width, height) {
     const dots = Math.max(1, Math.round(devicePixelRatio || 1));
-    const steps = [2, 1.5, 1.25, 1].map((n) => n * 8).filter((cell) => Number.isInteger((cell * dots) / 8));
-    const cell = steps.find((c) => width / c >= 43 && height / (2 * c) >= TALLEST) || Math.min(8, Math.floor((width / 43) * 4) / 4);
+    const fits = [2, 1.5, 1.25, 1].map((n) => n * 8).filter((c) => width / c >= 43 && height / (2 * c) >= TALLEST);
+    const sharp = fits.find((c) => Number.isInteger((c * dots) / 8));
+    const cell = (sharp >= 12 ? sharp : fits[0]) || Math.min(8, Math.floor((width / 43) * 4) / 4);
     return { cell, cols: Math.max(43, Math.floor(width / cell)), rows: Math.max(TALLEST, Math.floor(height / (cell * 2))) };
   }
 
@@ -23,13 +24,16 @@ export class Desk {
     const box = this.place.getBoundingClientRect();
     const { cell, cols, rows } = Desk.size(box.width, box.height);
     Object.assign(this, { cols, rows });
-    this.frame = window.WibwobEmbed.create({ src: `${here}desk.html`, label: "The desk, where the tool runs", cols, rows, cell, bars: "off", autoplay: "", boot: { empty: true, files: {}, commands: [] } });
+    // The desk only draws cells of whole screen dots. Where that would leave it small, it is drawn at 8 and enlarged.
+    const stretch = Number.isInteger((cell * Math.max(1, Math.round(devicePixelRatio || 1))) / 8) || cell < 8 ? 1 : cell / 8;
+    this.frame = window.WibwobEmbed.create({ src: `${here}desk.html`, label: "The desk, where the tool runs", cols, rows, cell: cell / stretch, bars: "off", autoplay: "", boot: { empty: true, files: {}, commands: [] } });
     const ready = new Promise((resolve, reject) => {
       this.frame.addEventListener("ready", resolve, { once: true });
       this.frame.addEventListener("error", (e) => reject(new Error(e.detail?.message || "The desk did not start.")), { once: true });
     });
     this.frame.setAttribute("press", "");     // a tool answers the first click
     this.frame.setAttribute("keep", "");      // it runs while the visitor is reading the chat below or above it
+    if (stretch > 1) this.frame.style.transform = `scale(${stretch})`;
     this.place.append(this.frame);
     await ready;
     await this.ask("desktop_gallery", { on: "true" });     // the whole screen is desk: no menu bar

@@ -27,6 +27,7 @@ npm test                          # in another terminal
 
 - Tools site: http://localhost:8787. Club: http://127.0.0.1:8787.
 - `npm run dev:real` uses the real model through your Cloudflare account. `node tests/bench.mjs` then asks it for 24 tools and counts how many pass; it was never tuned on the last 12. Read the tools yourself too: `bench-out/`.
+- `node tests/film.mjs tools|ready|club FOLDER` films the real sites for the video: pictures with their times.
 - `node tests/club.mjs` asks the club for apps with the real model and opens the links it gives.
 - After changing a `.hocon`: `KIT=<checkout of agentic-web> npm run build`.
 

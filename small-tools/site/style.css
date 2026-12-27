@@ -54,6 +54,18 @@ summary { cursor: pointer; min-height: 32px; }
   .shelves { order: 3; padding: 14px; } .about { order: 4; grid-template-columns: 1fr; padding: 14px; }
   #desk { height: 432px; }
 }
+/* A laptop's window is short: the box to type in and the whole app stay on one screen. */
+@media (min-width: 900px) and (max-height: 860px) {
+  .left { padding: 14px 16px; }
+  h1 { font-size: 44px; }
+  .lead { font-size: 18px; margin: 6px 0 8px; }
+  .tries { margin-top: 0; font-size: 14px; }
+  .try { padding: 3px 8px; }
+  #assistant-status { margin: 8px 0 6px; }
+  #desk { height: clamp(528px, calc(100vh - 180px), 704px); }
+  body #agent-app.ns-composed-app [data-ns-slot="chat"],
+  body #agent-app [data-ns-slot="chat"] > * { height: clamp(240px, calc(100vh - 480px), 480px); min-height: 0; }
+}
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 
 /* Examples that fill the box */
