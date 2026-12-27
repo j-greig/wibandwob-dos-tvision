@@ -93,6 +93,20 @@ def main():
         assert d.j("pour_state")["streams"] == []
         ok("open_pour", text="a\n\nverylongwordthatcannotfitinanywindow ok\n", x=2, y=2, w=12, h=9)
         assert "ok" in pour()["windows"][0]["text"] and pour()["over"] == 0, pour()
+        ok("close_window", id=pour()["windows"][0]["id"])
+
+        # big letters are 3 cells wide and 5 high; a word taken out leaves its place to the others, which glide there
+        ok("open_pour", text="I do not miss you.", big=1, x=2, y=2, w=46, h=12)
+        ok("desk_step", ms=1500)
+        assert whole()["over"] == 0 and wait(lambda: any("▌" in l or "▐" in l for l in d.screen())), "the letters are drawn big"
+        assert ok("pour_edit", find="not ", put="") == "ok x=19 y=3"
+        assert pour()["text"] == "I do miss you." and pour()["moving"] == 2, pour()
+        ok("desk_step", ms=1500)
+        assert pour()["moving"] == 0
+        ok("resize_window", id=pour()["windows"][0]["id"], width=20, height=7)
+        assert whole()["windows"][0]["text"] == "I do", pour()
+        ok("close_window", id=pour()["windows"][0]["id"])
+        ok("open_pour", text="last", x=2, y=2, w=12, h=9)
         assert d.ipc("pour_more", stream="nobody").startswith("err")
     finally:
         d.stop()
