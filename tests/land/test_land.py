@@ -125,5 +125,8 @@ with tempfile.TemporaryDirectory() as tmp:
     ok("it is kept as refused", not pathlib.Path(tmp, "f.mp4").exists() and pathlib.Path(tmp, "f.refused.mp4").exists())
     land.film([(.5, text), (9, FLAT)], f"{tmp}/g.mp4", fps=4, end=1., draw=lambda f, t: land.put_big(f, 2, 2, "hello", 0xFFFFFF, 0))
     ok("a film of two worlds with words of its own is made", pathlib.Path(tmp, "g.mp4").exists())
+dusk = "mode cga\nhour {}\nsky west=0\ngrow island 0 0 20 y=10 high=1\nbeing wib -2 0\nbeing wob 3 0\ncamera 0 11 -14 look=0,15,0 cut=1\nlength 10"
+face = {h: [int(f.paper[int(s["y"]) + 1, int(s["x"]) + 1]) for s in f.seen] for h in (12, 19.9) for f in [land.World(dusk.format(h)).frame(1)]}
+ok("on a sky of their own colour somebody is drawn on the dark", face[12][0] == 0xFF55FF and face[19.9][0] == 0, face)
 print(f"\n{len(bad)} faults")
 sys.exit(bool(bad))

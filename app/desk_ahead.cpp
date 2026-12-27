@@ -5,6 +5,7 @@
 //   ahead_state                           the panes, the copies that run for them, and what is planned
 //   desk_ahead [ms= line= file=]          the whole desk ms from now, as text or cells; line= first runs a command there,
 //                                         which is a way to try a command and leave no trace of it
+//   desk_ahead ask= [until= ms= every=]    when the answer to a command will be another one, or have a word in it
 //   later ms= line=                       runs a command when the desk's clock gets there; later clear=1 forgets them all
 //
 // The process forks. The copy has every window, sprite, timer and die that the desk has; its clock is stopped and then
@@ -58,6 +59,7 @@ const int kAgainMs = 200;           // a desk where much is done does not make a
 const int kFreshMs = 10000;         // terminals and other desks go their own way, so a copy is not kept for ever
 
 bool g_copy = false;                // this process is a copy
+void answer(TWwdosApp& app);        // in a copy: what it has to say each time it stops
 double nowMs() { return std::chrono::duration<double, std::milli>(ww::Clock::now().time_since_epoch()).count(); }
 double realMs() { return std::chrono::duration<double, std::milli>(Real::now().time_since_epoch()).count(); }
 
@@ -173,6 +175,7 @@ private:
         first(app);
         for (Ask a; read(mine, &a, sizeof a) == (ssize_t)sizeof a;) {
             if (a.ms > 0) ww::clockRun(app, a.ms);
+            answer(app);
             ww::featuresScreenShow();
             const bool same = fits();
             if (same) std::memcpy((void*)cells, (const void*)TScreen::screenBuffer, bytes);
@@ -363,11 +366,37 @@ resident::Who g_tryAs;
 char* g_said = nullptr;                 // what the desk answered there; shared
 const size_t kSaid = 4096;
 
-void tryLine(TWwdosApp& app) {
-    if (g_try.empty()) return;
+std::string g_ask;                      // the line it runs again each time it stops
+
+void runThere(TWwdosApp& app, const std::string& line) {
+    if (line.empty()) return;
     std::string name;
-    const KV words = ww::commandWords(g_try, name);
+    const KV words = ww::commandWords(line, name);
     std::snprintf(g_said, kSaid, "%s", ww::deskRunAs(app, name, words, g_tryAs).c_str());
+}
+void tryLine(TWwdosApp& app) { runThere(app, g_try); }
+void answer(TWwdosApp& app) { runThere(app, g_ask); }
+
+// When will the answer to ask= be another one, or have until= in it? Looks every so many ms, as far as ms.
+std::string whenChanged(TWwdosApp& app, const std::string& until, int ms, int every) {
+    for (int i = 0; i < kTries; ++i) {
+        Copy copy(app, tryLine);
+        const double start = nowMs();
+        std::string first;
+        for (int at = 0;; at = std::min(ms, at + every)) {
+            copy.go(start + at);
+            if (!copy.look(true)) break;
+            const std::string said = g_said;
+            if (at == 0) first = said;
+            const bool there = until.empty() ? said != first : said.find(until) != std::string::npos;
+            if (there || at == ms) {
+                std::ostringstream o;
+                o << "{\"ok\":true,\"changes\":" << (there ? "true" : "false") << ",\"ms\":" << at << ",\"now\":" << json_quote(first) << ",\"then\":" << json_quote(said) << "}";
+                return o.str();
+            }
+        }
+    }
+    return "err the copy did not get there";
 }
 
 std::string ahead(TWwdosApp& app, const KV& kv) {
@@ -376,11 +405,20 @@ std::string ahead(TWwdosApp& app, const KV& kv) {
     if (g_copy) return "err this is already a copy of the desk";
     if (ms < 0 || ms > kMostS * 1000) return "err ms goes from 0 to 120000";
     g_try = p.str("line");
+    g_ask.clear();
     g_tryAs = resident::currentWho();
     if (!g_said) {
         void* m = mmap(nullptr, kSaid, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
         if (m == MAP_FAILED) return "err no memory for a copy";
         g_said = (char*)m;
+    }
+    if (p.has("ask")) {
+        const int every = p.num("every", 100);
+        if (every < 20) return "err every is 20 ms or more";
+        g_ask = p.str("ask");
+        const std::string said = g_ask.empty() ? "err ask is a command, such as get_state" : whenChanged(app, p.str("until"), p.has("ms") ? ms : 30000, every);
+        g_ask.clear();
+        return said;
     }
     std::unique_ptr<Copy> made;
     for (int i = 0; i < kTries && !(made && made->shown); ++i) {
@@ -460,7 +498,7 @@ WW_DESK_FEATURE(desk_ahead) {
         {"open_ahead", "A pane that shows its own patch of the desk as it will be s= seconds from now (10; 1 to 120), worked out by a copy of the desk that runs ahead: [x= y= w= h=] ink=8 (the future in one colour on black, so it is not taken for now) hold=800 (one future stays at least so many ms before another replaces it)", false},
         {"ahead_turn", "How far a pane looks ahead: id= (the newest) s= or by=, also ink= hold=", false},
         {"ahead_state", "The panes that look ahead, the copies that run for them, and the commands planned with later", false},
-        {"desk_ahead", "The whole desk as it will be ms= (1000) from now, as rows of text, or as cells in file=; line=<any command> runs that on the copy first, so a command can be tried without doing it", false},
+        {"desk_ahead", "The whole desk as it will be ms= (1000) from now, as rows of text, or as cells in file=; line=<any command> runs that on the copy first, so a command can be tried without doing it; ask=<any command> [until=TEXT every=100] says in how many ms its answer will be another one, or have TEXT in it", false},
         {"later", "Run line=<any command> when the desk's clock is ms= further on; clear=1 forgets all that is planned", false},
     };
     f.exec = exec;

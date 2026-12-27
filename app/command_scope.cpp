@@ -61,6 +61,11 @@ Scope scopeOf(const std::string& command, const std::map<std::string, std::strin
         const auto words = ww::commandWords(kv.at("line"), name);
         return name == "glide" ? Scope::Out : scopeOf(name, words);
     }
+    if (command == "desk_ahead" && kv.count("ask")) {            // it asks that again and again: only what looks and changes nothing
+        std::string name;
+        const auto words = ww::commandWords(kv.at("ask"), name);
+        if (name == "desk_ahead" || scopeOf(name, words) != Scope::Look) return Scope::Out;
+    }
     if ((command == "later" || command == "desk_ahead") && kv.count("line")) {   // the same, some time later or on a copy
         std::string name;
         const auto words = ww::commandWords(kv.at("line"), name);

@@ -119,6 +119,13 @@ def tried():
         assert len(d.windows()) == 1
         assert sorted((str(p), p.stat().st_size) for p in home.rglob("*") if p.is_file()) == before, "a copy wrote a file"
         assert len(children(d)) == 1
+        d.ipc("later", ms=1500, line="window_title id=w1 title=turned")
+        a = d.j("desk_ahead", ask="get_state", until="turned", ms=4000)
+        assert a["changes"] and 1300 <= a["ms"] <= 1700 and "turned" in a["then"] and "turned" not in a["now"], a
+        a = d.j("desk_ahead", ask="get_state", until="never", ms=300)
+        assert not a["changes"] and a["ms"] == 300, a
+        assert "err may" in d.ipc("desk_ahead", ask="cascade", may="look", actor="guest")
+        d.ipc("later", clear=1)
         for bad in (dict(ms=-1), dict(ms=999999)):
             assert d.ipc("desk_ahead", **bad).startswith("err")
         assert d.ipc("later", ms=5).startswith("err") and d.ipc("open_ahead", s=0).startswith("err")

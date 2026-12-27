@@ -11,6 +11,7 @@ it will be. Change something and the pane changes with it.
 | `ahead_state` | panes, copies, planned commands |
 | `desk_ahead ms=8000 [file=PATH]` | the whole desk 8 seconds from now, as rows of text or as cells |
 | `desk_ahead ms=500 line=<any command>` | try a command on the copy and see the result; this desk is not touched |
+| `desk_ahead ask=<any command> [until=TEXT ms=30000 every=100]` | in how many ms the answer to that command will be another one, or have TEXT in it: `ask="app_state id=Coin" until=heads` says how long after now, so the pane can be given that `s=` |
 | `later ms=3000 line=<any command>` | run a command when the desk's clock is 3 seconds on; `later clear=1` forgets them |
 
 Tools menu: "Ten seconds from now".

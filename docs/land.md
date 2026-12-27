@@ -45,6 +45,7 @@ python3 tools/land.py film walk.land walk.mp4 --sound song.wav
 - `mode vga`: 256 of VGA's 262,144, picked for each picture. 240 are the world's, so the desk round a window keeps its sixteen.
 - `mode cga`: black, cyan, magenta, white.
 - `mode green`, `mode amber`: one phosphor in four strengths. Wib, Wob and Scramble are its brightest.
+- Where the display has few colours and the sky takes the colour of Wib or Wob, they are drawn in their colour on black.
 - `mode cga at=4` changes the display on the way.
 - Nothing newer than 1993: there is no full colour.
 - `cycle #0000AA #5555FF #00AAAA speed=3` is palette rotation: whatever shows one of these colours shows the next, so the sea runs and nothing is redrawn.
