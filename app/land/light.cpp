@@ -70,6 +70,15 @@ V sky(const Day& d, const Air& a, V way, double t, bool sun) {
     return c;
 }
 
+V rainbow(const Day& d, V way, V under, float strength, float wide) {
+    if (d.up <= 0 || strength <= 0) return under;
+    static const V kBands[6] = {hex(0xFF5555), hex(0xFFAA00), hex(0xFFFF55), hex(0x55FF55), hex(0x5555FF), hex(0xAA00AA)};        // from the outside in
+    const float off = std::acos(clamp(-dot(way, d.sun), -1, 1)) / kTurn, u = (42 + wide / 2 - off) / wide;
+    if (u >= 0 && u < 1) return mix(under, kBands[(int) (u * 6)], strength);
+    if (u >= 1) return mix(under, V {1, 1, 1}, .16f * strength);         // the sky inside it is lighter
+    return under;
+}
+
 V lit(const Solid& s, const Day& d, const std::vector<Lamp>& lamps, const std::vector<Post>& posts, V at, V out) {
     const V off = at + out * .02f;
     const V side = std::fabs(out.y) > .5f ? V {1, 0, 0} : cross(out, V {0, 1, 0}), other = cross(side, out);

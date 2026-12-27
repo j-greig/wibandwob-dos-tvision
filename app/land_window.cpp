@@ -10,6 +10,9 @@
 #include "desk_clock.h"
 #include "desk_feature.h"
 #include "land/place.h"
+#include "sound/soft.h"
+#include "sound/sound_host.h"
+#include "speak.h"
 
 #include <cstring>
 #include <sstream>
@@ -40,7 +43,10 @@ public:
         place = std::move(p);
         name = called;
         at = 0;
-        held = false;
+        held = seen = false;
+        looks = 0;
+        owed = lift = 0;
+        soft.stop();
         display.clear();
         return "";
     }
@@ -48,7 +54,8 @@ public:
     void draw() override {
         const auto t0 = std::chrono::steady_clock::now();
         const land::Shot s = shot();
-        picture = place->frame(at, std::max(1, size.x), std::max(1, size.y), held ? &s : nullptr, display);
+        const land::Look here {live, looks, since, seen};
+        picture = place->frame(at, std::max(1, size.x), std::max(1, size.y), held ? &s : nullptr, display, &here);
         cost = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
         std::vector<TScreenCell> row((size_t)std::max(1, size.x));
         for (int y = 0; y < size.y; ++y) {
@@ -66,18 +73,25 @@ public:
         if (held) return;
         const land::Eye e = place->camera(at, std::max(1, size.x), std::max(1, size.y));
         far = 16;
-        middle = e.at + e.ahead * far;
+        lens = 2 * std::atan(size.x / 2.f / e.fx) / land::kTurn;
+        middle = place->onTheSpot() ? e.at : e.at + e.ahead * far;          // on the spot, the middle is one's own head
         yaw = std::atan2(e.ahead.x, e.ahead.z) / land::kTurn;
         pitch = std::asin(land::clamp(-e.ahead.y, -1, 1)) / land::kTurn;
         held = true;
     }
-    void turn(float right, float up) { take(); yaw += right; pitch = std::max(-30.f, std::min(88.f, pitch + up)); }
+    void turn(float right, float up) {
+        take();
+        if (place->onTheSpot()) { owed -= right * 1.6f; lift -= up; return; }          // a head turns there, it is not there at once; right is right
+        yaw += right; pitch = std::max(-30.f, std::min(88.f, pitch + up)); }
     void near(float k) { take(); far = std::max(3.f, std::min(300.f, far * k)); }
     land::Shot shot() const {
         land::Shot s;
         const float a = yaw * land::kTurn, b = pitch * land::kTurn;
+        const V way {std::sin(a) * std::cos(b), -std::sin(b), std::cos(a) * std::cos(b)};
         s.look = middle;
-        s.eye = middle - V {std::sin(a) * std::cos(b), -std::sin(b), std::cos(a) * std::cos(b)} * far;
+        s.eye = middle - way * far;
+        if (place->onTheSpot()) { s.eye = middle; s.look = middle + way; }
+        s.lens = lens;
         s.drift = 0;
         return s;
     }
@@ -122,7 +136,11 @@ public:
     double at {0};
     bool playing {true}, held {false};
     V middle;
-    float yaw {0}, pitch {0}, far {16}, cost {0};
+    float yaw {0}, pitch {0}, far {16}, cost {0}, lens {58};
+    double live {0}, since {0};                                         // the clock of the wind and the sea, and when somebody last looked
+    int looks {0};
+    bool seen {false}, aloud {false};                                   // seen: one who is shy is in view, and the story waits
+    float owed {0}, lift {0};                                           // how far the head still has to turn
 
 protected:
     bool press(const KeyDownEvent& k) override {
@@ -133,8 +151,9 @@ protected:
             case '+': case '=': near(.85f); break;
             case '-': near(1.18f); break;
             case ' ': playing = !playing; break;
+            case 'v': aloud = !aloud; break;
             case 'c': held = false; break;
-            case 'r': at = 0; break;
+            case 'r': at = 0; looks = 0; seen = false; break;
             case ',': at = std::max(0., at - 2); break;
             case '.': at = std::min(place->length(), at + 2); break;
             case 'm': { const auto& all = land::modes(); size_t i = 0; while (mode() != all[i].name) ++i; display = all[(i + 1) % all.size()].name; break; }
@@ -144,11 +163,45 @@ protected:
         drawView();
         return true;
     }
+    sound::SoftVoice soft;
     void restart() override { last = ww::Clock::now(); }
     void step() override {
         const auto now = ww::Clock::now();
-        if (playing) at += std::min(.5, std::chrono::duration<double>(now - last).count());
-        if (at > place->length()) at = 0;                               // and round again
+        const double was = at, dt = playing ? std::min(.5, std::chrono::duration<double>(now - last).count()) : 0;
+        live += dt;
+        if (std::fabs(owed) + std::fabs(lift) > .01f) {
+            const float k = 1 - std::exp((float) -dt * 7);
+            yaw += owed * k; owed -= owed * k;
+            pitch = std::max(-30.f, std::min(60.f, pitch + lift * k)); lift -= lift * k;
+        }
+        const double led = place->takes(at);
+        if (held && led >= 0 && at < led + 5) {                         // led to where the film wants them, and then free again
+            const land::Eye e = place->camera(place->length(), std::max(1, size.x), std::max(1, size.y));
+            const float k = 1 - std::exp((float) -dt * 1.3f);
+            const float to = std::atan2(e.ahead.x, e.ahead.z) / land::kTurn, down = std::asin(land::clamp(-e.ahead.y, -1, 1)) / land::kTurn;
+            middle = middle + (e.at - middle) * k;
+            yaw += std::remainder(to - yaw, 360.f) * k;
+            pitch += (down - pitch) * k;
+            lens += (2 * std::atan(size.x / 2.f / e.fx) / land::kTurn - lens) * k;
+            owed = lift = 0;
+        }
+        bool any = false;
+        for (const auto& s : picture.seen) any |= !s.out && s.hidden < .7f && place->shy(s.name, at);
+        if (any && !seen) { ++looks; since = live; const land::Heard h = place->answered(looks); if (aloud && !h.who.empty()) speak::say({{h.who, h.what, ""}}); }
+        seen = any;
+        if (!seen) at += dt;
+        const double wait = place->meets(was, at);
+        if (wait >= 0 && !place->met(wait, picture)) at = wait;
+        if (dt > 0 && !seen) for (const auto& h : place->heard(was, at)) {
+            if (!h.who.empty()) { if (aloud && (h.who == "wib" || h.who == "wob")) speak::say({{h.who, h.what, ""}}); continue; }
+            sound::Note n;
+            n.midi = sound::parseNote(h.what);
+            n.durMs = h.over * 1000;
+            n.vel = std::max(1, (int) (h.loud * 127));
+            if (n.midi >= 0 && sound::softPatch(h.tone, n.patch)) soft.at(sound::clockMs(), n, "land", h.tone);
+        }
+        soft.tick(sound::clockMs());
+        if (at > place->length()) { if (place->anyShy()) at = place->length(); else at = 0; }          // and round again, unless it happens once
         last = now;
         ++frame;
     }
@@ -200,6 +253,7 @@ std::string show(TLandView& v, const KV& kv) {
         v.at = t;
     }
     if (p.has("play")) v.playing = p.on("play");
+    if (p.has("voices")) v.aloud = p.on("voices");
     return "";
 }
 std::string begin(TLandView& v, const KV& kv) {
@@ -211,9 +265,10 @@ std::string begin(TLandView& v, const KV& kv) {
     return text ? v.begin(p.str("world"), *text) : "err world is one of" + all + ", or give text=";
 }
 
+std::string opened;                                                     // the id of the window that came last
 const char* spawn(TWwdosApp& app, const KV& kv) {
     static std::string said;
-    said = strange("open_land", kv, " world text mode t play title ");
+    said = strange("open_land", kv, " world text mode t play title voices ");
     if (!said.empty()) return said.c_str();
     const Params p(kv);
     TRect r;
@@ -223,7 +278,7 @@ const char* spawn(TWwdosApp& app, const KV& kv) {
     if (p.has("world") || p.has("text")) said = begin(*v, kv);
     if (said.empty()) said = show(*v, kv);
     if (!said.empty()) { TObject::destroy(w); return said.c_str(); }
-    ww::deskInsert(app, w);
+    opened = ww::deskInsert(app, w);
     return nullptr;
 }
 
@@ -235,7 +290,7 @@ std::string listed(const std::vector<std::string>& all) {
 std::string state(TLandView& v) {
     v.drawView();                                                       // as it is now, not as it was at the last tick
     std::ostringstream o;
-    o << "{\"world\":" << json_quote(v.name) << ",\"t\":" << to1(v.at) << ",\"length\":" << to1(v.place->length()) << ",\"playing\":" << (v.playing ? "true" : "false") << ",\"mode\":\"" << v.mode()
+    o << "{\"world\":" << json_quote(v.name) << ",\"t\":" << to1(v.at) << ",\"length\":" << to1(v.place->length()) << ",\"playing\":" << (v.playing ? "true" : "false") << ",\"waits\":" << (v.seen ? "true" : "false") << ",\"looks\":" << v.looks << ",\"mode\":\"" << v.mode()
       << "\",\"camera\":" << (v.held ? "{\"turned\":" + to1(v.yaw) + ",\"above\":" + to1(v.pitch) + ",\"away\":" + to1(v.far) + "}" : "\"film\"") << ",\"seen\":[";
     const TPoint corner = v.makeGlobal({0, 0});
     bool any = false;
@@ -254,7 +309,7 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
     *handled = true;
     const Params p(kv);
     if (name == "land_words") return "{\"words\":" + json_quote(land::Place::language()) + "}";
-    if (name == "open_land") { const char* err = spawn(app, kv); return err ? err : "ok"; }
+    if (name == "open_land") { const char* err = spawn(app, kv); return err ? err : "{\"ok\":true,\"id\":" + json_quote(opened) + "}"; }
     if (name.rfind("land_", 0) != 0) { *handled = false; return ""; }
     TLandView* v = find(app, kv);
     if (!v) return "err no land window (open_land)";
@@ -281,7 +336,7 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
         if (!wrong.empty()) return "err " + wrong;
         *v->place = std::move(next);
     } else if (name == "land_show") {
-        wrong = strange(name, kv, " mode t play ");
+        wrong = strange(name, kv, " mode t play voices ");
         if (wrong.empty()) wrong = show(*v, kv);
     } else if (name == "land_camera") {
         wrong = strange(name, kv, " turn up away film ");
@@ -303,10 +358,10 @@ TWindow* create(const TRect& r) { return artWindow<TLandView>(r, "land"); }
 
 WW_DESK_FEATURE(land) {
     f.commands = {
-        {"open_land", "A window onto a place of blocks and drawings, as it plays: world=hill|edge|small, or text= a world of your own, | between its lines; mode= t= play=0|1 [x= y= w= h= title=]. Keys: space holds it, arrows go round, + - nearer and further, c the film's own camera, m the display, , . two seconds, r from the start, w the next world", false},
+        {"open_land", "A window onto a place of blocks and drawings, as it plays: world=hill|edge|small, or text= a world of your own, | between its lines; mode= t= play=0|1 voices=0|1 [x= y= w= h= title=]. Keys: space holds it, v the voices, arrows go round, + - nearer and further, c the film's own camera, m the display, , . two seconds, r from the start, w the next world", false},
         {"land_new", "Another world in the window: world= or text= [id=]", false},
         {"land_line", "One more line for the world in the window, as in a world file: line=\"put tree 4 9\"", false},
-        {"land_show", "What the window shows: mode=ega|ega64|vga|cga|green|amber|film, t=seconds, play=0|1", false},
+        {"land_show", "What the window shows: mode=ega|ega64|vga|cga|green|amber|film, t=seconds, play=0|1, voices=0|1 (Wib and Wob say their lines aloud)", false},
         {"land_camera", "Turn the camera by hand: turn=degrees round, up=degrees, away=blocks; film=1 gives it back to the film", false},
         {"land_words", "Everything a line of a world can say, and every material, drawing and display", false},
         {"land_state", "The world, its lines, the second it is at, where each face is on the screen, and moans: what spoils this picture", false},

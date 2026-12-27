@@ -23,6 +23,8 @@ struct Air {                                                    // the rest of w
     V tint {1, 1, 1};
     bool squares {true};                                        // the sky in flat bands, not one smooth fade
 };
+// A rainbow stands 42 degrees round the shadow of whoever looks, so every pair of eyes has its own. Lays it over a colour that comes from `way`.
+V rainbow(const Day& d, V way, V under, float strength, float wide);
 V sky(const Day& d, const Air& a, V way, double t, bool sun = true);
 
 // The light on a face that looks out along `out`, before the stuff's own colour.

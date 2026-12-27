@@ -322,6 +322,18 @@ struct Words {
         if (!there) { fail("no raft called " + say(1)); return; }
         add(being(say(0)), {at(), 0, {num(2, 0), 0, num(3, 0)}, 2, say(1)});
     }
+    void look() {
+        auto* b = being(say(0));
+        if (!b) return;
+        Place::Gaze g {at(), {}, say(1), 1};
+        if (g.who == "us") g.kind = 2;
+        else if (g.who.find(',') != std::string::npos) { g.kind = 0; g.to = triple(g.who); }
+        else if (g.who.empty()) { fail("needs what to look at: us, a name, or x,y,z"); return; }
+        else being(g.who);
+        b->gazes.push_back(g);
+        std::stable_sort(b->gazes.begin(), b->gazes.end(), [](auto& x, auto& y) { return x.at < y.at; });
+    }
+    void rainbow() { p.bows.push_back({at(), val("until", 1e9), std::max(.05f, val("over", 3)), clamp(val("wide", 7), 1, 40), p.number()}); }
     void sit() { if (auto* b = being(say(0))) b->sits.push_back({at(), true}); }
     void stand() {
         auto* b = being(say(0));
@@ -340,6 +352,37 @@ struct Words {
 
     void voice() { p.voices[say(0)] = colour(str("colour", "#AAAAAA")); }
     void unseen() { if (being(say(0))) p.unseens.push_back({say(0), at(), val("over", 1), p.number()}); }
+    void shy() { if (being(say(0))) p.shies.push_back({say(0), at(), val("over", 30), p.number()}); }
+    void meet() { if (being(say(0))) p.meetings.push_back({say(0), at(), 0, p.number()}); }
+    void answer() {
+        if (!being(say(0))) return;
+        if (say(1).empty()) { fail("needs the words, in \"quotes\""); return; }
+        p.answers.push_back({0, val("over", std::max(1.4f, say(1).size() * .06f)), say(0), say(1), false, p.number()});
+    }
+    void note() {
+        const std::string n = say(0);
+        if (n.empty()) { fail("needs a note, as C-3 or F#4"); return; }
+        p.notes.push_back({at(), val("over", .25f), clamp(val("loud", .6f)), n, str("tone", "pluck"), ""});
+    }
+    void tune() {
+        const std::string all = say(0);
+        const double beat = val("beat", .25f);
+        const int times = std::max(1, std::min(200, (int) val("times", 1)));
+        if (beat < .02) { fail("beat= is seconds, .02 or more"); return; }
+        double t = at();
+        for (int k = 0; k < times; ++k) {
+            std::istringstream in(all);
+            for (std::string n; in >> n;) {
+                const size_t colon = n.find(':');
+                const double beats = colon == std::string::npos ? 1 : std::atof(n.c_str() + colon + 1);
+                n = n.substr(0, colon);
+                if (beats <= 0) { fail("a note lasts as in C-3:2, two beats"); return; }
+                if (n != "-") p.notes.push_back({t, val("over", (float) (beats * beat * .9)), clamp(val("loud", .4f)), n, str("tone", "pluck"), ""});
+                t += beats * beat;
+            }
+        }
+    }
+    void spot() { p.spot = true; }
     void cycle() {
         Place::Round r {{}, val("speed", 3), at(), val("until", 1e9)};
         for (auto& c : plain) r.colours.push_back(colour(c));
@@ -354,11 +397,17 @@ struct Words {
         s.at = at();
         if (!p.shots.empty() && s.at < p.shots.back().at) fail("write the camera's shots in order of time");
         s.cut = val("cut", 0) > 0;
+        s.take = val("take", 0) > 0;
         s.lens = val("lens", s.lens);
         s.drift = val("drift", s.drift);
         if (has("follow")) {
             s.follow = str("follow");
             s.away = val("away", s.away); s.up = val("up", s.up); s.around = val("around", 0); s.turn = val("turn", 0);
+        } else if (has("from")) {
+            s.from = str("from");
+            being(s.from);
+            if (!has("look")) { fail("from=" + s.from + " needs look=: x,y,z or a name"); return; }
+            if (!has("drift")) s.drift = .02f;
         } else s.eye = {need(0, "X Y Z, or follow=SOMEBODY"), need(1, "Y"), need(2, "Z")};
         const std::string look = str("look");
         if (look.find(',') != std::string::npos) { s.look = triple(look); if (has("follow")) fail("with follow=, look= takes a name"); }
@@ -375,6 +424,12 @@ struct Words {
         p.air.clouds = val("clouds", p.air.clouds); p.air.stars = val("stars", p.air.stars); p.air.west = val("west", p.air.west);
         p.air.squares = val("bands", p.air.squares) > 0;
         if (has("tint")) p.air.tint = colour(str("tint"));
+    }
+    void endless() {
+        p.plain = (int) need(0, "how high the ground is");
+        p.plainStuff = stuffOr("stuff", "sand");
+        p.mirage = clamp(val("mirage", 0), 0, 5);
+        if (p.plain < 1) { fail("the ground is 1 high or more"); p.plain = 1; }
     }
     void sea() { p.sea.add(at(), need(0, "how high the water is"), over()); if (has("colour")) p.seaColour = colour(str("colour")); }
     void fog() { p.fog.add(at(), need(0, "how far one can see"), over()); }
@@ -442,8 +497,10 @@ const std::vector<Verb>& table() {
         {"sea", "Y", "at over colour", "water up to this height; two of these make it rise or fall. No line, no sea: the world hangs in the sky", [](Words& w) { w.sea(); }},
         {"fog", "FAR", "at over", "nothing can be seen beyond this many blocks", [](Words& w) { w.fog(); }},
         {"weather", "snow|rain|petals|sparks", "at until many", "over the whole view", [](Words& w) { w.weather(); }},
+        {"rainbow", "", "at until over wide", "round the shadow of whoever looks, 42 degrees out, so the camera and each pair of eyes have their own. Needs a sun that is up and lower than 42 degrees; the lower, the bigger. over= to come and to go; wide= degrees", [](Words& w) { w.rainbow(); }},
         {"arrive", "X Z", "at over from to", "the ground appears block by block, outwards from here", [](Words& w) { w.arrive(); }},
 
+        {"plain", "Y", "stuff mirage", "ground that goes on without an end, this high; what is grown stands on it. mirage= so many degrees of it under the horizon show the sky by day, as over hot sand: 0 when left out, .5 is much", [](Words& w) { w.endless(); }},
         {"grow island", "X Z R", "y high thick rough stuff under", "ground that hangs in the air, or stands in a sea", [](Words& w) { w.grow(); }},
         {"grow hill", "X Z R", "high rough stuff under y", "raises the ground that is there", [](Words& w) { w.grow(); }},
         {"grow flat", "X Z WIDE DEEP", "y thick rough stuff under", "a plain", [](Words& w) { w.grow(); }},
@@ -470,6 +527,7 @@ const std::vector<Verb>& table() {
         {"being", "NAME X Z", "as y up at until sit", "somebody: wib, wob, scramble or the tower. The size follows the camera, from a dot to the whole figure", [](Words& w) { w.being(); }},
         {"walk", "NAME X Z", "at over speed y", "over the ground. With no at=, straight on from the last step", [](Words& w) { w.walk(); }},
         {"stand", "NAME X Z", "at y", "gets up; with a place, is there at once", [](Words& w) { w.stand(); }},
+        {"look", "NAME us|WHO|X,Y,Z", "at", "where they look from now on: at us, at somebody, at a place. Seen from behind they have no face. Without this line everybody looks at us", [](Words& w) { w.look(); }},
         {"sit", "NAME", "at", "sits down", [](Words& w) { w.sit(); }},
         {"ride", "NAME RAFT DX DZ", "at", "stands on a raft, this far from its middle, until the next step", [](Words& w) { w.ride(); }},
         {"leave", "NAME", "at", "is gone", [](Words& w) { w.leave(); }},
@@ -477,9 +535,15 @@ const std::vector<Verb>& table() {
         {"sing", "NAME \"words\"", "at over", "the same, with a singing mouth", [](Words& w) { w.speak(true); }},
         {"voice", "NAME", "colour", "somebody who is only heard: an echo, the sea. They can say and sing", [](Words& w) { w.voice(); }},
         {"unseen", "NAME", "at over", "nobody should see them now: check says when they are in view after all", [](Words& w) { w.unseen(); }},
+        {"note", "C-3", "at over tone loud", "a sound of the desk's own synth, in a window: tone= bass organ bell brass lead pluck chip air drone hum drop croak; loud= 0 to 1", [](Words& w) { w.note(); }},
+        {"tune", "\"C-3 E-3:2 - G-3\"", "at beat times over tone loud", "notes one after another, in a window: :2 lasts two beats, - is a rest, beat= seconds, times= again and again. It stops while the story waits", [](Words& w) { w.tune(); }},
+        {"shy", "NAME", "at over", "in a window, the story goes on only while nobody sees them. Look at them and everything they do waits; the wind and the sea do not. In a film it means nothing", [](Words& w) { w.shy(); }},
+        {"meet", "NAME", "at", "in a window, the story waits at this second until somebody sees them", [](Words& w) { w.meet(); }},
+        {"answer", "NAME \"words\"", "over", "what is said when somebody looks at one who is shy: the first line the first time, the next the next time", [](Words& w) { w.answer(); }},
+        {"spot", "", "", "whoever turns the camera by hand stands still and turns their head, and does not go round things", [](Words& w) { w.spot(); }},
         {"captions", "off|bottom|top", "", "where the words go", [](Words& w) { w.captions(); }},
 
-        {"camera", "X Y Z", "look follow away up around turn lens drift cut at", "a shot. look=X,Y,Z or a name. follow=wib away=9 up=3 around=40 turn=2 keeps near them (around: 0 is south, 90 west; turn: degrees a second). Shots flow into each other unless cut=1", [](Words& w) { w.camera(); }},
+        {"camera", "X Y Z", "look follow from away up around turn lens drift cut take at", "a shot. look=X,Y,Z or a name. follow=wib away=9 up=3 around=40 turn=2 keeps near them (around: 0 is south, 90 west; turn: degrees a second). from=wib look=0,20,50 looks out of their eyes. Shots flow into each other unless cut=1. take=1: somebody who holds the camera by hand is led here", [](Words& w) { w.camera(); }},
     };
     return t;
 }
@@ -522,7 +586,7 @@ std::string Place::line(const std::string& text) {
         std::string w;
         bool q = false;
         while (i < text.size() && text[i] != ' ' && text[i] != '\t' && text[i] != '\r') {
-            if (text[i] == '"') {
+            if (text[i] == '"' && !(words.size() && words[0] == "stuff")) {      // a mark of a material can be a "
                 q = true;
                 const size_t e = text.find('"', i + 1);
                 if (e == std::string::npos) return "a \" is never closed";

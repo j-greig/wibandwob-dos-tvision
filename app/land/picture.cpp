@@ -31,7 +31,7 @@ void Place::groundAt(double t) {
 }
 int Place::floorAt(float x, float z) const {
     const int i = (int) std::floor(x + .5f), k = (int) std::floor(z + .5f);
-    return base.inside(i, 0, k) ? floor[column(i, k)] : 0;
+    return std::max(plain, base.inside(i, 0, k) ? floor[column(i, k)] : 0);
 }
 const Place::Being* Place::who(const std::string& name) const { for (auto& b : beings) if (b.name == name) return &b; return nullptr; }
 
@@ -78,7 +78,7 @@ V Place::stand(const Being& b, double t, bool& walking, bool& sitting) const {
             V q = walking ? place(i, clamp((float) (t + k * .09), (float) s.at, (float) (s.at + s.over))) : v;
             int f = floorAt(q.x, q.z);
             const int x = (int) std::floor(q.x + .5f), z = (int) std::floor(q.z + .5f);
-            for (int y = f; y > 0 && nowAt >= 0; --y) if (now.get(x, y - 1, z)) { f = y; break; }      // the ground may have gone
+            for (int y = f; y > plain && nowAt >= 0; --y) if (now.get(x, y - 1, z)) { f = y; break; }      // the ground may have gone
             sum += f; ++n;
         }
         v.y = sum / n;
@@ -92,6 +92,14 @@ V Place::faceOf(const std::string& name, double t) const {
     for (auto& r : rafts) if (r.name == name) return r.at.now(t) + V {.5f, r.piece.H * .5f, .5f};
     return {};
 }
+bool Place::turned(const Being& b, V feet, V from, double t) const {
+    const Gaze* g = nullptr;
+    for (auto& q : b.gazes) if (q.at <= t) g = &q;
+    if (!g || g->kind == 2) return false;
+    const V to = (g->kind ? faceOf(g->who, t) : g->to + V {.5f, 0, .5f}) - feet, us = from - feet;
+    return to.x * us.x + to.z * us.z < -.17f * std::hypot(to.x, to.z) * std::hypot(us.x, us.z);         // a little past sideways
+}
+bool Place::shy(const std::string& name, double t) const { for (auto& u : shies) if (u.who == name && t >= u.at && t < u.at + u.over) return true; return false; }
 const Place::Say* Place::saying(const std::string& name, double t) const {
     for (auto& s : says) if (s.who == name && t >= s.at && t < s.at + s.over) return &s;
     return nullptr;
@@ -219,11 +227,14 @@ std::vector<std::pair<V, uint32_t>> Place::letters(const Thread& s, double t) co
     return all;
 }
 
-Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& display) {
+Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& display, const Look* now1) {
+    const double live = now1 ? now1->live : t;              // what moves by itself goes on while the story waits
     const std::string modeName = display.empty() ? shows(t) : display;
     const Painter* const painter = &painterOf(modeName);
     const bool sixteen = modeName == "ega" || modeName == "ega64";
     groundAt(t);
+    const Say* const answer = now1 && now1->looks > 0 && !answers.empty() && live >= now1->since && live < now1->since + answers[(size_t) (now1->looks - 1) % answers.size()].over + .5
+        ? &answers[(size_t) (now1->looks - 1) % answers.size()] : nullptr;
     const Solid solid = solidAt(t);
     const Day d = day(hour.now(t), air.west);
     const float water = sea.now(t), far = fog.now(t);
@@ -240,7 +251,7 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
 
     // Lights: the ones carried and placed, and the pieces that glow.
     std::vector<Lamp> lamps;
-    for (auto& f : fires) if (t >= f.from && t < f.to) lamps.push_back({f.on.empty() ? f.at + V {.5f, .5f, .5f} : faceOf(f.on, t) + V {.8f, -1, -.4f}, f.colour * (.94f + .06f * std::sin((float) t * 9 + f.line)), f.reach});
+    for (auto& f : fires) if (t >= f.from && t < f.to) lamps.push_back({f.on.empty() ? f.at + V {.5f, .5f, .5f} : faceOf(f.on, t) + V {.8f, -1, -.4f}, f.colour * (.94f + .06f * std::sin((float) live * 9 + f.line)), f.reach});
     std::vector<V> lit1;
     const float dusk = clamp(d.dark * 1.5f - .1f);
     if (dusk > 0) {
@@ -269,7 +280,7 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
     for (auto& b : beings) if (t >= b.from && t < b.gone) {
         Shown s {&b, {}, false, false};
         s.feet = stand(b, t, s.walks, s.sits) + V {.5f, 0, .5f};
-        shown.push_back(s);
+        if (b.thing || size(faceOf(b.name, t) - eye.at) > .9f) shown.push_back(s);                          // nobody sees their own face
         posts.push_back({s.feet, b.card->tall * .9f, b.card->solid ? b.card->tall * .3f : .7f});
     }
 
@@ -292,13 +303,37 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
     auto haze = [&](V c, float at, V way) {
         const float u = clamp((at - far * .35f) / (far * .65f));
         if (u <= 0) return c;
-        return mix(c, sky(d, Air {air.west, 0, 0, air.tint, air.squares}, unit(V {way.x, std::max(0.f, way.y), way.z}), t, false), std::pow(u, .8f));
+        return mix(c, sky(d, Air {air.west, 0, 0, air.tint, air.squares}, unit(V {way.x, std::max(0.f, way.y), way.z}), live, false), std::pow(u, .8f));
     };
     Air plainAir = air;                         // the sky without its stars, which are characters
     plainAir.stars = 0;
-    auto look = [&](V from, V way) {
+    float bow = 0, bowWide = 7;
+    for (auto& b : bows) if (t >= b.from && t < b.to) { bow = .85f * clamp((float) ((t - b.from) / b.over)) * clamp((float) ((b.to - t) / b.over)); bowWide = b.wide; }
+    auto bare = [&](V from, V way) {
         Spot s;
         s.hit = cast(solid, from, way, std::min(far, 320.f));
+        if (plain && way.y < -1e-5f) {
+            const float at = (plain - from.y) / way.y;
+            if (at > 0 && at < s.hit.far) {
+                const float under = std::asin(clamp(-way.y)) / kTurn, wave = .5f + .5f * std::sin((float) live * 1.7f + std::atan2(way.x, way.z) * 40) * std::sin((float) live * .9f + std::atan2(way.x, way.z) * 90);
+                if (under < mirage * (.45f + .55f * wave) && d.up > 0) {                 // hot air over the sand bends the sky up from below
+                    s.colour = mix(sky(d, plainAir, unit(V {way.x, -way.y * 2 + .01f, way.z}), live), d.low, .3f);
+                    s.far = at;
+                    return s;
+                }
+                const V p = from + way * at;
+                s.hit = Hit {};
+                s.hit.far = at; s.hit.stuff = plainStuff; s.hit.face = 2; s.hit.endless = true;
+                s.hit.x = (int) std::floor(clamp(p.x, -1e6f, 1e6f)); s.hit.y = plain - 1; s.hit.z = (int) std::floor(clamp(p.z, -1e6f, 1e6f));
+                s.hit.on = {p.x - std::floor(p.x), 1, p.z - std::floor(p.z)};
+                s.far = at; s.at = p;
+                // Long low waves of ground, wider and fainter the further off, and then only the light at the edge of it.
+                const float roll = std::sin(p.z * .11f + 2.2f * std::sin(p.x * .021f)) + .6f * std::sin(p.z * .037f - p.x * .013f + 1);
+                V c = ground(s.hit, p) * (1 + .05f * clamp(roll, -1, 1) * clamp(1.4f - at / 500));
+                s.colour = haze(mix(c, mix(d.low, c, .35f), clamp((at - 60) / 900)), std::min(at, far), way);
+                return s;
+            }
+        }
         if (wet && way.y < -1e-4f) {
             const float at = (water - from.y) / way.y;
             if (at > 0 && at < s.hit.far) {
@@ -307,7 +342,7 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
                 back.y = std::max(back.y, .02f);
                 back = unit(back);
                 const Hit r = cast(solid, p + up * .02f, back, 70);
-                V seen = r ? times(r.face == 2 ? stuffs.all[r.stuff].top : stuffs.all[r.stuff].side, d.shade + d.sunlight * .4f) : sky(d, Air {air.west, air.clouds * .7f, 0, air.tint, air.squares}, back, t);
+                V seen = r ? times(r.face == 2 ? stuffs.all[r.stuff].top : stuffs.all[r.stuff].side, d.shade + d.sunlight * .4f) : sky(d, Air {air.west, air.clouds * .7f, 0, air.tint, air.squares}, back, live);
                 if (r && stuffs.all[r.stuff].glow) seen = stuffs.all[r.stuff].top;
                 const float skim = std::pow(1 - clamp(-way.y), 3.f);
                 V deep = times(seaColour * 1.25f, d.shade + d.sunlight * .45f);
@@ -321,7 +356,12 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
             }
         }
         if (s.hit) { s.far = s.hit.far; s.at = from + way * s.far; s.colour = haze(ground(s.hit, s.at), s.far, way); }
-        else s.colour = far < 1e4f ? mix(sky(d, plainAir, way, t), haze({}, 1e9f, way), clamp(1 - way.y * 3) * clamp(200 / far)) : sky(d, plainAir, way, t);
+        else s.colour = far < 1e4f ? mix(sky(d, plainAir, way, live), haze({}, 1e9f, way), clamp(1 - way.y * 3) * clamp(200 / far)) : sky(d, plainAir, way, live);
+        return s;
+    };
+    auto look = [&](V from, V way) {
+        Spot s = bare(from, way);
+        if (bow > 0) s.colour = rainbow(d, way, s.colour, bow * clamp((s.far - 14) / 22), bowWide);             // it hangs in the rain between us and what is far
         return s;
     };
     bool lines = false;
@@ -335,9 +375,9 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
     std::vector<float> depth((size_t) w * h);
     const float sunward = std::atan2(d.sun.x, d.sun.z);
     if (lines) inLines(f, depth, eye, look, [&](V way) {
-        const V c = sky(d, air, way, t);
-        if (d.up > -6 && size(c - sky(d, air, way, t, false)) > .3f) return painter->mark(size(c - V {1, .95f, .62f}) < .05f ? ':' : '.', V {1, .9f, .4f}, black);        // the sun
-        const V star = c - sky(d, plainAir, way, t);
+        const V c = sky(d, air, way, live);
+        if (d.up > -6 && size(c - sky(d, air, way, live, false)) > .3f) return painter->mark(size(c - V {1, .95f, .62f}) < .05f ? ':' : '.', V {1, .9f, .4f}, black);        // the sun
+        const V star = c - sky(d, plainAir, way, live);
         if (star.x + star.y + star.z > .12f) return painter->mark(star.x + star.y + star.z > .5f ? '*' : '.', V {.8f, .8f, .75f}, black);
         if (d.dark > .6f && c.x > .9f) return painter->mark(':', V {.93f, .93f, .86f}, black);       // the moon
         return Cell {' ', painter->nearest(black), painter->nearest(black)};
@@ -353,14 +393,14 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
         const V dim = a.colour * .6f, light = mix(a.colour, V {1, 1, .92f}, .4f);
         if (a.wet) {
             const float off = std::remainder(std::atan2(way.x, way.z) - sunward, 2 * kPi);
-            const int beat = (int) std::floor(t * 2);
+            const int beat = (int) std::floor(live * 2);
             if (d.up > -2 && d.up < 40 && std::fabs(off) < .055f + .02f * chance(y, beat)) c = painter->mark((y + beat) % 2 ? 0x2550 : 0x2500, mix(d.low, V {1, .95f, .6f}, .7f), a.colour);      // the sun's road
-            else if (plain.ch == ' ' && chance((x + (int) std::floor(t * 1.5)) / 2, y, 77) > .86f) c = painter->mark(0x2248, light, a.colour);
+            else if (plain.ch == ' ' && chance((x + (int) std::floor(live * 1.5)) / 2, y, 77) > .86f) c = painter->mark(0x2248, light, a.colour);
             else c = plain;
             continue;
         }
         if (!a.hit) {
-            const V bright = sky(d, air, way, t) - sky(d, plainAir, way, t);
+            const V bright = sky(d, air, way, live) - sky(d, plainAir, way, live);
             const float star = bright.x + bright.y + bright.z;
             c = star > .12f ? painter->mark(star > .9f ? '+' : star > .5f ? '*' : 0x00B7, a.colour + bright, a.colour) : plain;
             continue;
@@ -372,8 +412,8 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
         }
         const Stuff& s = stuffs.all[a.hit.stuff];
         const std::vector<uint32_t>& set = a.hit.face == 2 ? s.marks : s.sideMarks;
-        const float roll = chance(a.hit.x, a.hit.z * 3 + a.hit.face, a.hit.y + (s.leaf ? (int) std::floor(t * .9f) : 0));
-        const uint32_t ch = set.empty() || s.glow ? 0 : set[(size_t) (roll * set.size())];
+        const float roll = chance(a.hit.x, a.hit.z * 3 + a.hit.face, a.hit.y + (s.leaf ? (int) std::floor(live * .9f) : 0));
+        const uint32_t ch = set.empty() || s.glow || (a.hit.endless && eye.fx / a.far < 1.2f) ? 0 : set[(size_t) (roll * set.size())];
         c = ch && plain.ch == ' ' ? painter->mark(ch, ch == 0x2592 || ch == 0x2591 || roll < .8f ? dim : light, a.colour) : plain;
     }
 
@@ -413,13 +453,14 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
     }
 
     // Cards, the furthest first.
+    std::vector<bool> drawnOn((size_t) w * h);              // a drop of rain falls behind the characters of a drawing, or a house loses its letters
     std::vector<std::pair<float, size_t>> order;
     for (size_t i = 0; i < shown.size(); ++i) order.push_back({-dot(shown[i].feet - eye.at, eye.ahead), i});
     std::sort(order.begin(), order.end());
     for (auto& o : order) {
         const Shown& s = shown[o.second];
         const Card& card = *s.b->card;
-        const Say* line = saying(s.b->name, t);
+        const Say* line = answer && answer->who == s.b->name ? answer : answer ? nullptr : saying(s.b->name, t);
         float x, y, z, hx, hy, hz;
         Seen seen {s.b->name, line ? line->words : "", 0, 0, 0, 0, true, s.b->thing};
         const bool ahead = eye.place(s.feet, x, y, z) && eye.place(s.feet + V {0, card.tall, 0}, hx, hy, hz);
@@ -445,8 +486,11 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
         const bool one = mode(modeName)->grey && !s.b->thing;                   // with one ink they are its brightest
         const V colour = one ? hex(mode(modeName)->palette.back()) : few ? card.ega : shade(card.colour), dark = one ? hex(mode(modeName)->palette.front()) : colour * (few ? 0 : s.b->thing ? .3f : .12f);
         const int pose = s.b->thing ? kStand : s.sits ? kSit : s.walks ? ((int) std::floor(t * 3.4 + o.second * .5) % 2 ? kOther : kStep) : kStand;
-        const bool blink = std::fmod(t + 1.7 * o.second, 3.9) < .13;
-        const int bottom = (int) std::floor(y + .5f) - 1, mid = (int) std::floor(x);
+        const bool back = !s.b->thing && turned(*s.b, s.feet, eye.at, t);
+        const bool blink = std::fmod(live + 1.7 * o.second, 3.9) < .13;
+        // Smaller than it should be and with its feet out of the picture, it is held by the face, or it would sink as it comes nearer.
+        const float held1 = clamp(.6f * (rows - card.sizes[pick.into < .5f ? pick.a : pick.b].rows), 0, std::max(0.f, y - h));
+        const int bottom = (int) std::floor(y - held1 + .5f) - 1, mid = (int) std::floor(x);
         // Drawn larger than they are, to be read, they would look over a ridge that hides them: then nothing is drawn.
         bool gone = false;
         if (!s.b->thing && rows > true1 * 1.15f) {
@@ -472,8 +516,9 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
                 if (in && r < g.head) { ++cells; if (!gone && cx >= 0 && cy >= 0 && cx < w && cy < h) hid += depth[(size_t) cy * w + cx] < z - .8f; else ++hid; }
                 if (ch == ' ' && !in) continue;
                 if (pick.a != pick.b && ((in ? .5f : chance(q - g.cols / 2, g.rows - r, 17)) < pick.into) != (which == 1)) continue;        // a face is whole; legs give way cell by cell
+                if (back && (ch == '%' || ch == 0x25D5 || ch == 0x25CB || ch == 0x25AA || ch == 0xFECC || ch == 0xFF61)) ch = ' ';       // a head from behind
                 if (ch == '%') {
-                    const int beat = (int) std::floor(t * (line && line->sung ? 5 : 9));
+                    const int beat = (int) std::floor(live * (line && line->sung ? 5 : 9));
                     const float m = chance(beat, (int) o.second, 3);
                     const bool wob = s.b->name == "wob";
                     ch = !line ? (wob ? 0x2500 : 0x25E1) : wob ? (m < .3f ? 0x2500 : m < .65f ? 'v' : 0x25BD) : (m < .3f ? 0x25E1 : m < .6f ? 'o' : 'O');
@@ -484,9 +529,9 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
                 if (lines) ink = s.b->thing ? mix(ink, card.colour, .5f) : V {1, 1, 1};
                 if (lines && in) { ink = s.b->thing ? mix(colour, card.colour, .5f) : V {1, 1, 1}; paper = black; }
                 else if (card.footPart > 0 && r >= g.rows * (1 - card.footPart)) { paper = shade(card.foot); ink = in ? paper * .3f : paper; }
-                if (card.flag && ch == 'W') { static const V kFlag[3] = {{1, .27f, .63f}, {1, .87f, 0}, {.33f, 1, 1}}; paper = kFlag[(q + (int) (t * 6)) % 3]; ink = V {.1f, .1f, .1f}; ch = (q + (int) (t * 5)) % 4 ? 'W' : 'w'; stamp(cx, cy, z - .8f, ch, ink, &paper); continue; }
+                if (card.flag && ch == 'W') { static const V kFlag[3] = {{1, .27f, .63f}, {1, .87f, 0}, {.33f, 1, 1}}; paper = kFlag[(q + (int) (live * 6)) % 3]; ink = V {.1f, .1f, .1f}; ch = (q + (int) (live * 5)) % 4 ? 'W' : 'w'; stamp(cx, cy, z - .8f, ch, ink, &paper); continue; }
                 if (card.glow && (ch == 'o' || ch == 'O')) { if (lines) ink = mix(ink, V {1, .9f, .4f}, dusk); else { paper = mix(paper, V {1, .9f, .5f}, dusk); ink = dusk > .2f ? paper : ink; } }
-                stamp(cx, cy, z - .8f, ch, ink, in ? &paper : nullptr);
+                if (stamp(cx, cy, z - .8f, ch, ink, in ? &paper : nullptr)) drawnOn[(size_t) cy * w + cx] = ch != ' ';
             }
             if ((pick.into < .5f) == (which == 0)) seen = {s.b->name, seen.saying, mid + .5f, bottom - g.rows + 1 + g.head * .5f, g.face, cells ? hid / (float) cells : 0, mid - g.face / 2 < 0 || mid + g.face / 2 >= w || bottom - g.rows + 1 < 0 || bottom - g.rows + g.head >= h, s.b->thing};
         }
@@ -502,7 +547,7 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
         if (!eye.place(e.at + V {.5f, .5f, .5f}, x, y, z)) continue;
         for (auto& s : shown) near1 = std::min(near1, size(s.feet - e.at));
         const float wide = eye.fx / z;
-        const uint32_t ch = near1 < 5 && std::fmod(t + e.line, 3.3) > .13 ? 0x25D5 : 0x2500;
+        const uint32_t ch = near1 < 5 && std::fmod(live + e.line, 3.3) > .13 ? 0x25D5 : 0x2500;
         if (wide > 2.5f) { const int apart = std::max(1, (int) (wide * .28f)); for (int k : {-apart, apart}) stamp((int) x + k, (int) y, z - 1.2f, ch, V {1, 1, .95f}, nullptr); }
     }
     for (auto& s : signs) {
@@ -514,23 +559,23 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
         for (int k = 1; k < 1 + (int) (eye.fy / z * 2); ++k) stamp((int) x, (int) y + k, z - .5f, 0x2502, board * .7f, nullptr);
     }
     for (auto& b : flocks) for (int k = 0; k < b.many; ++k) {
-        const float a = (float) t * (.35f + .1f * chance(k, b.line)) + k * 2.4f, r = b.wide * (.6f + .5f * chance(k, 3));
+        const float a = (float) live * (.35f + .1f * chance(k, b.line)) + k * 2.4f, r = b.wide * (.6f + .5f * chance(k, 3));
         float x, y, z;
         if (eye.place(b.at + V {std::cos(a) * r, 1.5f * std::sin(a * 1.7f + k), std::sin(a) * r}, x, y, z))
-            stamp((int) x, (int) y, z, std::fmod(t * 2.2 + k * .37, 1) < .5 ? 'v' : 0x02C6, mix(V {.1f, .1f, .15f}, V {.9f, .9f, .9f}, d.dark), nullptr);
+            stamp((int) x, (int) y, z, std::fmod(live * 2.2 + k * .37, 1) < .5 ? 'v' : '^', mix(V {.1f, .1f, .15f}, V {.9f, .9f, .9f}, d.dark), nullptr);
     }
     for (auto& q : weathers) if (t >= q.from && t < q.to) {
         const float room = 26, in = clamp((float) (t - q.from) / 3) * clamp((float) (q.to - t) / 3);
         const int n = (int) (q.many * in * (q.kind == 'r' ? 700 : 480));
         for (int k = 0; k < n; ++k) {
             V v = q.kind == 'r' ? V {-1.5f, -17, 0} : q.kind == 'k' ? V {.3f, 1.4f, .2f} : V {.8f, q.kind == 'p' ? -1.1f : -2.2f, .3f};
-            V p = V {chance(k, 1), chance(k, 2), chance(k, 3)} * room + v * (float) t;
-            if (q.kind != 'r') p = p + V {std::sin((float) t * .9f + k), 0, std::cos((float) t * .7f + k)} * .5f;
+            V p = V {chance(k, 1), chance(k, 2), chance(k, 3)} * room + v * (float) live;
+            if (q.kind != 'r') p = p + V {std::sin((float) live * .9f + k), 0, std::cos((float) live * .7f + k)} * .5f;
             auto wrap = [&](float a, float about) { a -= about - room / 2; return about - room / 2 + a - std::floor(a / room) * room; };
             const V mid = eye.at + eye.ahead * (room * .42f);
             p = {wrap(p.x, mid.x), wrap(p.y, mid.y), wrap(p.z, mid.z)};
             float x, y, z;
-            if (!eye.place(p, x, y, z) || z < 1) continue;
+            if (!eye.place(p, x, y, z) || z < 1 || (x >= 0 && y >= 0 && x < w && y < h && drawnOn[(size_t) y * w + (size_t) x])) continue;
             static const char* const kDots = "*+.";
             if (q.kind == 'r') { const V c = mix(V {.6f, .75f, .95f}, d.shade, .3f); stamp((int) x, (int) y, z, z < 9 ? 0x2502 : '\'', c, nullptr); }
             else if (q.kind == 'k') stamp((int) x, (int) y, z, z < 8 ? '*' : 0x00B7, V {1, .75f, .25f}, nullptr);
@@ -541,12 +586,14 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
     // The words, typed as they are said.
     if (captions) {
         std::vector<const Say*> on;
-        for (auto& s : says) if (t >= s.at && t < s.at + s.over + .5) on.push_back(&s);
+        if (answer) on.push_back(answer);
+        else for (auto& s : says) if (t >= s.at && t < s.at + s.over + .5 && !(now1 && now1->held)) on.push_back(&s);
         struct Row { std::vector<uint32_t> text; size_t typed; const Say* say; };
         std::vector<Row> rows;
         for (auto* s : on) {
             const std::vector<uint32_t> all = glyphs(s->words);
-            const size_t shown1 = (size_t) (all.size() * clamp((float) ((t - s->at) / (s->over * .8))) + .999f), wide = (size_t) std::max(12, w - 14);
+            const size_t shown1 = (size_t) (all.size() * clamp((float) (((s == answer ? live - now1->since : t - s->at)) / (s->over * .8))) + .999f), most = (size_t) std::max(12, w - 14);
+            const size_t wide = all.size() <= most ? most : std::min(most, all.size() / ((all.size() + most - 1) / most) + 6);      // rows about as long as each other
             size_t from = 0;
             while (from < all.size()) {
                 size_t to = std::min(all.size(), from + wide);
@@ -561,7 +608,7 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
             const auto voice = voices.find(rows[r].say->who);
             const V colour = voice != voices.end() ? voice->second : !b ? V {1, 1, 1} : sixteen && b->card->ega.x >= 0 ? b->card->ega : b->card->colour, black {};
             const int n = (int) rows[r].text.size(), x0 = (w - n) / 2, y = first + (int) r;
-            if (y < 0 || y >= h) continue;
+            if (y < 0 || y >= h || !rows[r].typed) continue;
             for (int k = -1; k <= n; ++k) if (x0 + k >= 0 && x0 + k < w)
                 f.cells[(size_t) y * w + x0 + k] = k < 0 || k == n || (size_t) k >= rows[r].typed ? Cell {' ', painter->nearest(black), painter->nearest(black)} : painter->mark(rows[r].text[k], colour, black);
         }
@@ -576,6 +623,24 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
     }
     if (modeName == "vga") atMost(f.cells, kVga);
     return f;
+}
+
+double Place::meets(double from, double to) const { for (auto& u : meetings) if (u.at >= from && u.at < to) return u.at; return -1; }
+bool Place::met(double at, const Frame& f) const {
+    for (auto& u : meetings) if (u.at == at) for (auto& s : f.seen) if (s.name == u.who && !s.out && s.hidden < .7f) return true;
+    return false;
+}
+double Place::takes(double t) const { double at = -1; for (auto& s : shots) if (s.take && s.at <= t) at = s.at; return at; }
+std::vector<Heard> Place::heard(double from, double to) const {
+    std::vector<Heard> out;
+    for (auto& n : notes) if (n.at >= from && n.at < to) out.push_back(n);
+    for (auto& s : says) if (s.at >= from && s.at < to) out.push_back({s.at, s.over, .6, s.words, "", s.who});
+    return out;
+}
+Heard Place::answered(int looks) const {
+    if (answers.empty() || looks < 1) return {};
+    const Say& s = answers[(size_t) (looks - 1) % answers.size()];
+    return {0, s.over, .6, s.words, "", s.who};
 }
 
 std::string Place::lines() const {
@@ -619,17 +684,22 @@ std::vector<Moan> Place::check(int w, int h) {
             const V p = stand(b, t, walks, sits);
             const int x = (int) std::floor(p.x + .5f), z = (int) std::floor(p.z + .5f);
             bool ground = false;
-            for (int y = floorAt(p.x, p.z); y > 0 && !ground; --y) ground = now.get(x, y - 1, z) != 0;
+            for (int y = floorAt(p.x, p.z); y > 0 && !ground; --y) ground = y == plain || now.get(x, y - 1, z) != 0;
             size_t k = 0;
             while (k + 1 < b.steps.size() && b.steps[k + 1].at <= t) ++k;
             if (b.steps[k].kind != 2 && b.steps[k].to.y < 0 && !ground && !lost.count(b.name)) lost[b.name] = t;
             else if (p.y + 1 < sea.now(t) && !wet.count(b.name)) wet[b.name] = t;
         }
+        if (!shots.empty() && !shots[shot].from.empty()) if (const Being* b = who(shots[shot].from)) ++looks[b->line];         // whose eyes these are
         const Eye e = camera(t, w, h);
         if (now.get((int) std::floor(e.at.x), (int) std::floor(e.at.y), (int) std::floor(e.at.z)))
             if (out.empty() || out.back().what.find("camera is in the ground") == std::string::npos) out.push_back({0, "the camera is in the ground at " + secs(t) + " (it was lifted out)"});
         bool cut = false;
-        for (auto& s : shots) cut |= s.cut && s.at > before && s.at <= t;
+        for (size_t i = 0; i < shots.size(); ++i) {
+            const Shot& s = shots[i];
+            cut |= s.cut && s.at > before && s.at <= t;
+            cut |= s.take && i && t > shots[i - 1].at && t <= s.at;           // a head is led there from wherever it is looking
+        }
         if (before >= 0 && !cut && size(e.ahead - was) / (t - before) > 1.2f) out.push_back({0, "the camera turns very fast at " + secs(t)});
         was = e.ahead; before = t;
     }

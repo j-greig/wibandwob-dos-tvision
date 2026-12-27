@@ -14,6 +14,8 @@ struct Shot {
     V eye {0, 14, -30}, look {0, 3, 0};
     std::string lookAt;                         // look at somebody
     std::string follow;                         // stay near somebody: away, up, around (degrees, 0 is south of them), turn (degrees a second)
+    bool take {false};                          // whoever holds the camera by hand is led here
+    std::string from;                           // out of somebody's eyes
     float away {12}, up {4}, around {0}, turn {0};
     float lens {58}, drift {.12f};              // lens: how many degrees wide; drift: how much the hand shakes, in blocks
 };

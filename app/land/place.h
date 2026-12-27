@@ -30,13 +30,25 @@ struct Frame { int w {0}, h {0}; std::vector<Cell> cells; std::vector<Seen> seen
 
 struct Moan { int line; std::string what; };    // line 0: about no line in particular
 
+struct Heard { double at {0}, over {0}, loud {.6}; std::string what, tone, who; };       // a note (what: C-3, tone: bell) or, with who, spoken words
+
+struct Look { double live {0}; int looks {0}; double since {0}; bool held {false}; };      // somebody is here: their own clock, how often they have looked at who is shy, since when, and whether the story waits
+
 class Place {
 public:
     Place();
     std::string line(const std::string& text);          // one line of the language; "" or what is wrong with it
     void load(const std::string& text);                 // every line; what is wrong goes to moans
     // held: this shot in place of the film's camera. display: this mode in place of the file's.
-    Frame frame(double t, int w = 80, int h = 50, const Shot* held = nullptr, const std::string& display = "");
+    Frame frame(double t, int w = 80, int h = 50, const Shot* held = nullptr, const std::string& display = "", const Look* here = nullptr);
+    bool shy(const std::string& name, double t) const;   // the story goes on only while nobody sees them
+    std::vector<Heard> heard(double from, double to) const;             // what begins to sound between these seconds
+    Heard answered(int looks) const;                    // what is said at this look; no who when nobody answers
+    double meets(double from, double to) const;         // when, between these seconds, the story waits until somebody is seen; below 0 is never
+    bool met(double at, const Frame& f) const;
+    double takes(double t) const;                       // the last second up to t at which the camera is taken back from the hand; below 0 is never
+    bool anyShy() const { return !shies.empty(); }
+    bool onTheSpot() const { return spot; }              // the camera by hand turns its head and does not go round
     std::vector<Moan> check(int w = 80, int h = 50);    // look through the whole film for what a viewer would miss
     double length() const;
     const std::vector<std::string>& written() const { return given; }
@@ -53,10 +65,12 @@ private:
     struct Fall { double at, over; Grid piece; V to; float from; int who; };                // a piece on its way down
     struct Raft { std::string name; Grid piece; Keys<V> at; float bob; int who; float deck(float dx, float dz) const; };
     struct Step { double at, over; V to; int kind; std::string on; };                       // kind: 0 walk there, 1 be there, 2 ride
+    struct Gaze { double at; V to; std::string who; int kind; };                            // kind: 0 at a place, 1 at somebody, 2 at whoever watches
     struct Being {
         std::string name; const Card* card; int line; double from {0}, gone {1e9};
         std::vector<Step> steps;
         std::vector<std::pair<double, bool>> sits;
+        std::vector<Gaze> gazes;                                                            // none: the face is always turned to us
         float lift {0};
         bool thing {false};                                                                 // stands where it was put
         float fall {0}, over {0};                                                           // it comes down from so high, or is drawn from the ground up
@@ -69,6 +83,7 @@ private:
     struct Flock { V at; int many; float wide; int line; };
     struct Unseen { std::string who; double at, over; int line; double first {0}, last {0}; };
     struct Round { std::vector<V> colours; float speed; double from, to; };                 // colours that change places
+    struct Bow { double from, to; float over, wide; int line; };                            // a rainbow
     struct Eyes { V at; int line; };
     struct Thread { std::vector<uint32_t> words; std::vector<V> through; V colour; float apart; double at, over; };     // words in one line through the world
 
@@ -89,16 +104,22 @@ private:
     std::vector<Tread> treads;
     std::vector<Weather> weathers;
     std::vector<Flock> flocks;
+    std::vector<Bow> bows;
     std::vector<Eyes> eyes;
     std::vector<Thread> threads;
     std::vector<std::pair<double, bool>> drawn; // true: in lines on black, false: in faces of colour
-    std::vector<Unseen> unseens;
+    std::vector<Unseen> unseens, shies, meetings;
+    std::vector<Say> answers;                   // what they say when they are looked at, one after the other
+    bool spot {false};
+    std::vector<Heard> notes;
     std::vector<Round> rounds;
     std::map<std::string, V> voices;            // somebody who is only heard
     std::vector<Shot> shots;
     Air air;
     Keys<float> hour {16.f}, sea {-1000.f}, fog {1e5f}, reach {1e5f};
     V seaColour {.13f, .33f, .60f};
+    int plain {0}, plainStuff {0};              // ground without an end, this high; 0 is none
+    float mirage {0};                           // how many degrees of it, under the horizon, show the sky
     float arriveX {0}, arriveZ {0};
     int seed {1}, captions {1};
     double told {0};
@@ -118,6 +139,7 @@ private:
     void lay(int x, int z, int height) { if (base.inside(x, 0, z)) floor[column(x, z)] = (int16_t) height; }
     const Being* who(const std::string& name) const;
     V stand(const Being& b, double t, bool& walking, bool& sitting) const;
+    bool turned(const Being& b, V feet, V from, double t) const;      // whether somebody standing at `from` sees their back
     V faceOf(const std::string& name, double t) const;
     const Say* saying(const std::string& name, double t) const;
     std::vector<std::pair<V, uint32_t>> letters(const Thread& s, double t) const;
