@@ -80,6 +80,7 @@ private:
         std::vector<std::pair<double, bool>> sits;
         std::vector<Gaze> gazes;                                                            // none: the face is always turned to us
         float lift {0};
+        Keys<V> dye {V {-1, 0, 0}};                                                         // their own colour, in place of the drawing's
         double afloat {1e9};                                                                // from then on it goes up and down with the sea
         bool thing {false};                                                                 // stands where it was put
         float fall {0}, over {0}, pop {0};                                                           // it comes down from so high, or is drawn from the ground up

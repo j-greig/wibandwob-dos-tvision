@@ -328,9 +328,13 @@ struct Words {
         for (auto& b : p.beings) if (b.name == name) { fail(name + " is already here: use walk, or stand with x and z"); return; }
         Place::Being b;
         b.name = name; b.card = c; b.line = p.number(); b.from = at(); b.gone = val("until", 1e9); b.lift = val("up", 0); b.pop = val("pop", 0);
+        if (has("colour")) b.dye.add(0, colour(str("colour")));
         b.steps.push_back({0, 0, {need(1, "X"), has("y") ? val("y", 0) : -1, need(2, "Z")}, 1, ""});
         if (has("sit")) b.sits.push_back({0, val("sit", 1) > 0});
         p.beings.push_back(b);
+    }
+    void dye() {
+        if (auto* b = being(say(0))) { if (!b->dye.any()) b->dye.add(0, b->card->colour); b->dye.add(at(), colour(say(1)), over()); }
     }
     void add(Place::Being* b, Place::Step s) {
         if (!b) return;
@@ -620,7 +624,8 @@ const std::vector<Verb>& table() {
         {"thread", "\"WORDS\" X Y Z X Y Z ...", "at over apart colour tall fly", "words in one line through all these places, let out over so many seconds, said again until the end is reached. Things in front hide it. apart= how many blocks from letter to letter. tall= big letters, that many blocks high. fly=1: said once, and the words travel the whole way together, the first letter ahead", [](Words& w) { w.thread(); }},
         {"eyes", "X Y Z", "", "eyes on a block, shut until somebody comes by", [](Words& w) { w.eyes(); }},
 
-        {"being", "NAME X Z", "as y up at until sit pop", "somebody: wib, wob, scramble or the tower. The size follows the camera, from a dot to the whole figure", [](Words& w) { w.being(); }},
+        {"being", "NAME X Z", "as y up at until sit pop colour", "somebody: wib, wob, scramble, the tower, or with as= any card. colour= in place of its own, and in drawn lines, where they are white. The size follows the camera, from a dot to the whole figure", [](Words& w) { w.being(); }},
+        {"dye", "NAME #COLOUR", "at over", "they change colour, as a thing does that was long in the sun", [](Words& w) { w.dye(); }},
         {"walk", "NAME X Z", "at over speed y near", "over the ground. With no at=, straight on from the last step. near=WHO or near=X,Y,Z: nearer to them by an equal share each second, so what comes from far off seems to grow all the way", [](Words& w) { w.walk(); }},
         {"stand", "NAME X Z", "at y", "gets up; with a place, is there at once", [](Words& w) { w.stand(); }},
         {"look", "NAME us|WHO|X,Y,Z", "at", "where they look from now on: at us, at somebody, at a place. Seen from behind they have no face. Without this line everybody looks at us", [](Words& w) { w.look(); }},

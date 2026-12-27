@@ -711,8 +711,9 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
             for (auto& l : lamps) { const float q = 1 - size(l.at - s.feet) / l.reach; if (q > 0) near2 = near2 + l.colour * (q * .8f); }
             return haze(times(c, {std::min(1.1f, near2.x), std::min(1.1f, near2.y), std::min(1.1f, near2.z)}), z, eye.ahead);
         };
+        const V dye = s.b->dye.now(t); const bool dyed = dye.x >= 0; const V hue = dyed ? dye : card.colour;
         const bool one = mode(modeName)->grey && !s.b->thing;                   // with one ink they are its brightest
-        const V colour = one ? hex(mode(modeName)->palette.back()) : few ? card.ega : shade(card.colour), dark = one ? hex(mode(modeName)->palette.front()) : colour * (few ? 0 : s.b->thing ? .3f : .12f);
+        const V colour = one ? hex(mode(modeName)->palette.back()) : few && !dyed ? card.ega : shade(hue), dark = one ? hex(mode(modeName)->palette.front()) : colour * (few ? 0 : s.b->thing ? .3f : .12f);
         const int pose = s.b->thing ? kStand : s.sits ? kSit : s.walks ? ((int) std::floor(t * 3.4 + o.second * .5) % 2 ? kOther : kStep) : kStand;
         const bool back = !s.b->thing && turned(*s.b, s.feet, bend.in(eye.at), t);
         const bool blink = std::fmod(live + 1.7 * o.second, 3.9) < .13;
@@ -773,8 +774,8 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
                 if (gone) continue;
                 V paper = colour, ink = in ? dark : colour;
                 if (lost && in) std::swap(paper, ink);
-                if (lines) ink = s.b->thing ? mix(ink, card.colour, .5f) : V {1, 1, 1};
-                if (lines && in) { ink = s.b->thing ? mix(colour, card.colour, .5f) : V {1, 1, 1}; paper = black; }
+                if (lines) ink = s.b->thing || dyed ? mix(ink, hue, .5f) : V {1, 1, 1};
+                if (lines && in) { ink = s.b->thing || dyed ? mix(colour, hue, .5f) : V {1, 1, 1}; paper = black; }
                 else if (card.footPart > 0 && r >= g.rows * (1 - card.footPart)) { paper = shade(card.foot); ink = in ? paper * .3f : paper; }
                 if (card.flag && ch == 'W') { static const V kFlag[3] = {{1, .27f, .63f}, {1, .87f, 0}, {.33f, 1, 1}}; paper = kFlag[(q + (int) (live * 6)) % 3]; ink = V {.1f, .1f, .1f}; ch = (q + (int) (live * 5)) % 4 ? 'W' : 'w'; stamp(cx, cy, before, ch, ink, &paper); continue; }
                 if (card.glow && (ch == 'o' || ch == 'O')) { if (lines) ink = mix(ink, V {1, .9f, .4f}, dusk); else { paper = mix(paper, V {1, .9f, .5f}, dusk); ink = dusk > .2f ? paper : ink; } }
