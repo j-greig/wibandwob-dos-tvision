@@ -161,6 +161,7 @@ public:
     // Goes on from where the app stood before its text was changed: every value, list and map whose own line is the same
     // has what it held, and every timer whose line is the same goes on from where it was. In place of begin().
     void goOn(const App& before, double now);
+    mutable std::string unfound;                              // field() asked an answer for a word that is not in it
     std::string wrong;                                        // why something it did by itself was refused, until the window has read it
     bool tick(double now);                                    // true when something ran
     std::string act(const std::string& actions);              // "" or an error
@@ -170,6 +171,8 @@ public:
     // Set by the window. run answers why it may not, or ""; what the command said comes later, in answered().
     std::function<std::string(const std::string& command, const std::map<std::string, std::string>& kv)> run;
     std::function<void()> ring;
+    std::function<std::string(const std::string& side)> beside;                // the ids of the windows next to its own
+    std::function<bool(const std::string& window, const std::string& what, int& out)> where;      // x y w h of a window
     void answered(const std::string& text);                   // the value `said`
     bool has(const std::string& name) const { return values.count(name) || lists.count(name) || sums.count(name); }
     bool changed = false;                                     // a kept value did, since the window last looked

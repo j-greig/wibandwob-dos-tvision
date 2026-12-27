@@ -66,7 +66,8 @@ class SteppedDesk:
         """Runs a command. A dict when the answer is one, else its text. Raises when the desk refuses."""
         r = self.desk.ipc(cmd, **kv)
         if r.startswith("err") or r.startswith('{"error"'):
-            raise RuntimeError(f"{cmd} {kv}: {r[:300]}")
+            short = {k: v if len(str(v)) < 80 else str(v)[:77] + "..." for k, v in kv.items()}      # a song or an app is long, and what is wrong is short
+            raise RuntimeError(f"{cmd}: {r[:600]}\n  asked with {short}")
         self.used[kv["name"] if cmd == "exec_command" and "name" in kv else cmd] += 1
         try:
             return json.loads(r)

@@ -22,6 +22,7 @@
 #include "core/json_utils.h"
 #include "desk_app.h"
 #include "desk_app_make.h"
+#include "desk_arrange.h"
 #include "desk_feature.h"
 #include "desk_windows.h"
 #include "ega_theme.h"
@@ -56,6 +57,8 @@ std::string mark(const std::string& text) {   // of the words a yes was given to
 }
 
 struct Ask { std::string window, command; KV kv; };
+TWwdosApp* g_app = nullptr;
+std::string g_hand;                           // the window of the app a hand is on
 std::vector<Ask> g_asks;                      // commands of apps; they wait for the tick, since one may close its own window
 std::map<std::string, bool> g_changed;        // apps whose file was written again; true: to be begun again, not gone on with
 
@@ -97,6 +100,10 @@ public:
         app = next;
         app.restore(was);
         app.run = [this](const std::string& c, const KV& kv) { return want(c, kv); };
+        app.where = [this](const std::string& name, const std::string& what, int& out) {
+            return arrange::number(name == "self" || name == "me" ? static_cast<TWindow*>(owner) : arrange::called(name), what, out);
+        };
+        app.beside = [this](const std::string& side) { return nextTo(side); };
         app.ring = [this] { if (may().has(ww::Scope::Sound)) ding(); };
         weigh();
         focus = -1;
@@ -203,6 +210,38 @@ public:
         const bool did = press(e);
         drawView();
         return did ? "" : "err nothing answers to " + k;
+    }
+    // A hand on the window, at a cell of the view: it comes down, moves while it is held, and goes.
+    bool touched(TPoint at) {
+        const auto k = std::find_if(app.keys.begin(), app.keys.end(), [](const auto& w) { return w.key == "touch"; });
+        if (k == app.keys.end()) return false;
+        const double x = std::max(0, std::min(size.x - 1, (int)at.x)) - all.x, y = std::max(0, std::min(size.y - 1, (int)at.y)) + top - all.y;
+        if (app.values["touching"].yes() && app.values["touchx"].number() == x && app.values["touchy"].number() == y) return true;
+        app.values["touchx"] = deskapp::Value(x);
+        app.values["touchy"] = deskapp::Value(y);
+        app.values["touching"] = deskapp::Value(1.0);
+        go(std::string(k->act));
+        return true;
+    }
+    void letGo() { const auto t = app.values.find("touching"); if (t != app.values.end() && t->second.yes()) go("touching = 0"); }
+    TPoint corner() { layout(size.x, size.y - (asks || !trouble.empty() ? 1 : 0)); return {all.x, all.y - top}; }       // where 0 0 of `at` and of `touch` is
+    // The windows that lie against this one or over it: all of them, or on one side.
+    std::string nextTo(const std::string& side) const {
+        std::string out;
+        if (!owner) return out;
+        const TRect me = owner->getBounds();
+        for (TWindow* w : ww::deskWindows()) {
+            const TRect r = w->getBounds();
+            if (w == owner || !(w->state & sfVisible) || r.a.x > me.b.x || r.b.x < me.a.x || r.a.y > me.b.y || r.b.y < me.a.y) continue;
+            if ((r.a.x == me.b.x || r.b.x == me.a.x) && (r.a.y == me.b.y || r.b.y == me.a.y)) continue;      // corner to corner
+            const int dx = r.a.x + r.b.x - me.a.x - me.b.x, dy = r.a.y + r.b.y - me.a.y - me.b.y;
+            // On the side where the middles are furthest apart, in window widths and heights.
+            const bool across = std::abs(dx) * (me.b.y - me.a.y + r.b.y - r.a.y) >= std::abs(dy) * (me.b.x - me.a.x + r.b.x - r.a.x);
+            if (!side.empty() && side != (across ? dx < 0 ? "left" : "right" : dy < 0 ? "up" : "down")) continue;
+            const std::string its = ww::deskIdOf(*g_app, w);
+            if (!its.empty()) out += (out.empty() ? "" : " ") + its;
+        }
+        return out;
     }
     int hidden() { return std::max(0, layout(size.x, 0) - (size.y - (asks || !trouble.empty() ? 1 : 0))); }     // rows there is no room for
     int empty() {                             // rows with nothing in them at the end of it
@@ -336,6 +375,7 @@ public:
             int chosen = -1;
             if (open >= 0) { int k = 0; dropped([&](int x, int y, int w, int item, const std::string&, bool) { if (at.y == y && at.x >= x && at.x < x + w) chosen = item; ++k; }); }
             const bool wasOpen = open >= 0;
+            bool hand = !popped && !wasOpen;
             open = -1;
             if (chosen >= 0) go(std::string(app.items[(size_t)chosen].act));
             else if (!popped) for (size_t n = spots.size(); n-- > 0;) {        // the one on top first
@@ -344,6 +384,7 @@ public:
                 const Item it = app.items[(size_t)s.item];
                 if (!it.holds()) { if (it.kind == Item::Box && it.placed) break; continue; }
                 focus = s.item;
+                hand = hand && it.kind == Item::Place;
                 if (it.kind == Item::Button) go(it.act);
                 else if (it.kind == Item::Check) flip(it);
                 else if (it.kind == Item::Field || it.kind == Item::Page) typed.put(app.values[it.name].text());
@@ -357,6 +398,7 @@ public:
                 }
                 break;
             }
+            if (hand && touched(at)) g_hand = id;
             drawView();
             clearEvent(ev);
             return;
@@ -409,6 +451,7 @@ protected:
 private:
     struct Spot { int item, x, y, w, h; deskapp::Ink page; };        // page: what is behind it, -1 for the window's own
     struct Frame { int x, y, w, h; };
+    Frame all{0, 0, 0, 0};                    // what is between the bars, since the last layout
     int open = -1, line = 0;                  // the menu that hangs down, and the line of it
     std::vector<Spot> spots;
     std::vector<TScreenCell> cells;
@@ -417,6 +460,7 @@ private:
     bool quiet = false;                       // `focus none`: nothing has it until somebody chooses
     int focus = -1, top = 0;
     double lastRun = 0, burst = 0;
+    std::map<std::string, Ask> waits;          // the newest of each kind that was too soon
     long refusals = 0;                         // commands it asked for too soon after the others
 
     std::string kept() const { std::string t; if (!name.empty()) g_kept.read(name, t); return t; }
@@ -441,12 +485,32 @@ private:
         const double t = nowS();
         burst = std::max(0., burst - (t - lastRun) / kRunEvery);        // parts of one count too, or one that runs five a second is refused after eight
         const double costs = s == ww::Scope::Look ? .1 : 1;
-        if (burst > kRunBurst - costs) return "too many commands at once: " + std::to_string(++refusals) + " not done, the last was " + command;
+        if (burst > kRunBurst - costs) {                      // the last one of a kind waits and is done; one before it, that was waiting, is not
+            std::string kind = command;
+            for (const char* k : {"id", "win", "name", "what"}) if (const auto v = kv.find(k); v != kv.end()) kind += " " + v->second;
+            const bool had = !waits.emplace(kind, Ask{id, command, kv}).second;
+            if (!had) return "";
+            waits[kind] = Ask{id, command, kv};
+            return "too many commands at once: " + std::to_string(++refusals) + " not done, the last was " + command;
+        }
         burst += costs;
         lastRun = t;
         g_asks.push_back({id, command, kv});
         return "";
     }
+public:
+    void waited() {                           // what was too soon, as soon as it is not
+        while (!waits.empty()) {
+            const double t = nowS(), left = std::max(0., burst - (t - lastRun) / kRunEvery);
+            if (left > kRunBurst - 1) return;
+            burst = left + 1;
+            lastRun = t;
+            g_asks.push_back(waits.begin()->second);
+            g_asks.back().window = id;
+            waits.erase(waits.begin());
+        }
+    }
+private:
     void ding() {
         sound::Note n;
         sound::softPatch("drop", n.patch);
@@ -593,7 +657,7 @@ private:
         for (const auto& i : app.items) down += i.kind == Item::Foot && i.up < 0;
         const std::vector<int> kids = within(-1);
         const int pad = width > 20 ? 1 : 0;
-        const Frame all{pad, up, std::max(1, width - 2 * pad), std::max(0, room - up - down)};
+        all = Frame{pad, up, std::max(1, width - 2 * pad), std::max(0, room - up - down)};
         int tall = up + flow(kids, all.x, all.y, all.w, all.h, all, {}) + down;
         const int flowed = tall;
         for (size_t n = 0; n < later.size(); ++n) {           // what is placed, over the rest; it may hold more of the kind
@@ -1057,14 +1121,19 @@ private:
 class TAppWindow : public TTileWindow, public ww::AnyColour {
 public:
     WW_COLOUR_PALETTE_OVERRIDE
-    // The frame is of the window's colours.
-    void dress() {
+    // The frame is of the window's colours: those of its ground, when that is one plain colour a frame can have.
+    int frameOf() const {                     // paper * 16 + ink, -1 when it has none
         const auto& a = view->app;
-        if (a.coloured) ww::setWindowColour(this, {a.scheme.page.paper & 7, a.scheme.lit.ink});
+        if (const int p = a.groundInk.paper; a.ground == " " && p >= 0 && p < 8) return p * 16 + (p == 7 || p == 3 ? 0 : 15);
+        return a.coloured ? (a.scheme.page.paper & 7) * 16 + a.scheme.lit.ink : -1;
+    }
+    void dress() {
+        const int c = frameOf();
+        if (c >= 0) ww::setWindowColour(this, {c / 16, c % 16});
         else ww::forgetWindow(this);
     }
     void redress() {                          // when `colours {...}` came out different
-        const int now = view->app.coloured ? view->app.scheme.page.paper * 16 + view->app.scheme.lit.ink : -1;
+        const int now = frameOf();
         if (grows) {                          // it has more to show than it had: the window follows, and stays so
             const int need = std::min(TProgram::deskTop->size.y, view->tallest() + 2);
             if (need > size.y) {
@@ -1241,7 +1310,8 @@ void tick(TWwdosApp& app) {
             if (auto* a = dynamic_cast<TAppWindow*>(w)) if (g_changed.count(a->view->name)) {
                 std::string text;
                 a->view->keepNow();
-                if (g_apps.read(a->view->name, text) && a->view->load(text, g_changed[a->view->name]).empty()) { a->dress(); a->setTitle(a->view->app.title); ww::redrawDeep(a); }
+                const std::string was = a->view->app.title;
+                if (g_apps.read(a->view->name, text) && a->view->load(text, g_changed[a->view->name]).empty()) { a->dress(); if (a->title && was == a->title) a->setTitle(a->view->app.title); ww::redrawDeep(a); }      // a title somebody gave it stays
             }
         g_changed.clear();
     }
@@ -1250,6 +1320,7 @@ void tick(TWwdosApp& app) {
         next = nowS() + 1;
         for (TWindow* w : ww::deskWindows()) if (auto* a = dynamic_cast<TAppWindow*>(w)) a->view->keepNow();
     }
+    for (TWindow* w : ww::deskWindows()) if (auto* a = dynamic_cast<TAppWindow*>(w)) if (!ww::clockSeeded() || ww::clockRate() || ww::clockStepping()) a->view->waited();
     if (g_asks.empty() || (ww::clockSeeded() && !ww::clockRate() && !ww::clockStepping())) return;     // in a film they are done in a step, always the same one
     const auto asks = std::move(g_asks);
     g_asks.clear();
@@ -1257,7 +1328,8 @@ void tick(TWwdosApp& app) {
         auto* w = dynamic_cast<TAppWindow*>(ww::deskFind(app, a.window));
         if (!w) continue;                     // it closed before its turn
         KV kv = a.kv;
-        for (const char* k : {"id", "win"}) if (kv.count(k) && kv[k] == "self") kv[k] = a.window;
+        for (const char* k : {"id", "win"}) if (kv.count(k) && (kv[k] == "self" || kv[k] == "me")) kv[k] = a.window;
+        if (kv.count("line")) for (size_t p = 0; (p = kv["line"].find("id=self", p)) != std::string::npos; p += 3) kv["line"].replace(p + 3, 4, a.window);
         const std::string said = ww::deskRunAs(app, a.command, kv, resident::Who{w->view->app.title, resident::Source::App});
         w = dynamic_cast<TAppWindow*>(ww::deskFind(app, a.window));
         if (!w) continue;
@@ -1265,6 +1337,15 @@ void tick(TWwdosApp& app) {
         if (said.rfind("err ", 0) == 0) w->view->trouble = said.substr(4);
         w->view->drawView();
     }
+}
+
+// The hand goes on over the desk while it is held, also outside the window, and it is let go wherever it is.
+void afterEvent(TWwdosApp& app, TEvent& ev) {
+    if (g_hand.empty() || !(ev.what & (evMouseMove | evMouseAuto | evMouseUp))) return;
+    auto* w = dynamic_cast<TAppWindow*>(ww::deskFind(app, g_hand));
+    if (w && ev.what != evMouseUp) { w->view->touched(w->view->makeLocal(ev.mouse.where)); return; }
+    g_hand.clear();
+    if (w) w->view->letGo();
 }
 
 std::string stateOf(TAppWindow* w) {
@@ -1340,8 +1421,11 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
         const std::string bad = writeApp(slug, deskapp::withFrom(text, from), p.on("fresh"));
         return bad.empty() ? "{\"ok\":true,\"called\":" + json_quote(slug) + ",\"from\":" + json_quote(from) + "}" : bad;
     }
-    auto* w = p.has("id") ? dynamic_cast<TAppWindow*>(ww::deskFind(app, p.str("id"))) : ww::frontWindow<TAppWindow>();
-    if (!w) return "err no app window" + (p.has("id") ? " " + p.str("id") : std::string());
+    TAppWindow* w = nullptr;                                  // by id=, by the called= it has on the shelf, else the front one
+    if (p.has("id")) w = dynamic_cast<TAppWindow*>(ww::deskFind(app, p.str("id")));
+    else if (!p.has("called")) w = ww::frontWindow<TAppWindow>();
+    else for (TWindow* k : ww::deskWindows()) if (auto* a = dynamic_cast<TAppWindow*>(k)) if (!w && a->view->name == ww::slug(p.str("called"))) w = a;
+    if (!w) return "err no app window " + (p.has("id") ? p.str("id") : p.str("called"));
     if (name == "app_state") return stateOf(w);
     if (name == "app_press") {
         // A visitor's press is the visitor's: it cannot be heard or leave words through an app the person allowed.
@@ -1351,6 +1435,13 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
     if (name == "app_key") {
         const std::string err = w->view->key(p.str("key"));
         return err.empty() ? stateOf(w) : err;
+    }
+    if (name == "app_touch") {
+        if (p.has("x") != p.has("y") || (!p.has("x") && p.on("held", true))) return "err app_touch x= y= [held=1], and held=0 alone lets go";
+        const TPoint o = w->view->corner();
+        if (p.has("x") && !w->view->touched({p.num("x") + o.x, p.num("y") + o.y})) return "err the app has no line touch : ACTIONS";
+        if (!p.on("held")) w->view->letGo();
+        return stateOf(w);
     }
     if (name == "app_fill" || name == "app_walk") {
         const std::string way = p.str("way");
@@ -1406,8 +1497,9 @@ WW_DESK_FEATURE(desk_app) {
         {"app_language", "How an app is written, in one page, with an example", false},
         {"app_read", "An app's text: called=", false},
         {"app_write", "Put an app on the shelf, or change one of your own: text= [called=]. An open window of it changes at once and goes on: values, lists, maps and timers whose own line is the same keep what they have (fresh=1: it begins again). Mistakes come back with their line", false},
-        {"app_state", "What an app holds now: id= (the front one without)", false},
+        {"app_state", "What an app holds now: id= or called= (the front one without), as with every app_ command that uses an open app", false},
         {"app_press", "Press something in an app by its words: id= what=Start", false},
+        {"app_touch", "Put a hand on an app that has touch : ACTIONS: id= x= y= (a cell, as in at X Y) held=1 (it stays down, so the next call strokes; held=0 lets go)", false},
         {"app_fill", "Type in a field of an app by its label: id= what=\"Your name\" text=Moth", false},
         {"app_key", "Press a key in an app: id= key=f6 (a letter, enter esc tab space left right up down f1 to f10)", false},
         {"app_walk", "Walk in the map of an app: id= way=left|right|up|down [steps=]", false},
@@ -1417,7 +1509,9 @@ WW_DESK_FEATURE(desk_app) {
     };
     f.exec = exec;
     f.tick = tick;
+    f.start = [](TWwdosApp& app) { g_app = &app; };
     f.keep = keep;
+    f.afterEvent = afterEvent;
     f.windowTypes = {{"app", spawn, matches, nullptr, 42, 14}};
     f.menu = {{"~M~ake an app...", "new_app"}, {"A~p~p shelf", "open_app"}, {"Scr~e~ens", "open_screen"}};
 }

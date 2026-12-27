@@ -62,8 +62,10 @@ int TSynthView::keyToSemitone(char ch) const {
     return -1;
 }
 
-void TSynthView::playNotes(const std::vector<Note>& notes, const std::string& who) {
+void TSynthView::playNotes(const std::vector<Note>& notes, const std::string& who, bool over) {
     if (notes.empty()) return;
+    if (over) mixer().drop(last_);
+    if (over || last_.size() > 512) last_.clear();
     const double asked = clockMs();
     const double now = asked + leadMs();   // where the stream places a sound asked for now
     TWindow* win = dynamic_cast<TWindow*>(owner);
@@ -89,7 +91,7 @@ void TSynthView::playNotes(const std::vector<Note>& notes, const std::string& wh
         ears().hear(h);
     }
     played_ += (long)notes.size();
-    if (sendToSpeakers(notes, asked)) sent_ += (long)notes.size();
+    if (sendToSpeakers(notes, asked, &last_)) sent_ += (long)notes.size();
     else silenced_ += (long)notes.size();
     if (!timer_) timer_ = setTimer(50, 50);
     drawView();
@@ -391,7 +393,7 @@ std::string TSynthView::apiAction(const std::string& action, const std::map<std:
         std::string err;
         phrase(notes, err);
         if (!err.empty()) return err;
-        playNotes(notes, currentActor());
+        playNotes(notes, currentActor(), toInt(kvGet(kv, "over"), 0) != 0);
     } else if (action == "sing") {
         // words="ma ri a" notes="C-4 E-4 G-4" step=ms dur=ms who=wib|wob: one word on each note.
         std::string who = kvGet(kv, "who", currentActor());
@@ -409,7 +411,7 @@ std::string TSynthView::apiAction(const std::string& action, const std::map<std:
             const int midi = parseNote(n[std::min(i, n.size() - 1)]);
             if (midi < 0) return "err not a note: " + n[std::min(i, n.size() - 1)];
             std::string err;
-            Pcm p = voice::sung(who, w[i], midi, dur, &err);
+            Pcm p = voice::sung(who, w[i], midi, dur, &err, toInt(kvGet(kv, "stretch"), 0) != 0);
             if (!p) return "err " + err;
             pcms.push_back(p);
             midis.push_back(midi);

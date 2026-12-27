@@ -18,9 +18,9 @@ A fresh machine: `tools/cloud_setup.sh`, or `python3 -m pip install -r tools/req
 ## What is said
 
 A `Line(from, to, who, words, x, y)` is a speech bubble whose tail points at x, y. Its letters are three cells wide (`big=1`, 23 to a line at 80
-columns) or six (`big=2`, 11 to a line), because the desk's own letters are too small to read on a phone at 80 columns. A bubble that would not fit
+columns) or six and twice as high (`big=2`, 11 to a line), because the desk's own letters are too small to read on a phone at 80 columns. A bubble that would not fit
 stops the film with a message. It stands over the point; `side="left"`, `"right"` or `"below"` puts it there, and one beside the point
-folds its words into the room on that side. `tools/film_bubble.py` has `say` and `hush` for use without the kit.
+folds its words into the room on that side; `room=12` is the most letters in a row. A bubble moved to fit keeps its tail on the point. `tools/film_bubble.py` has `say` and `hush` for use without the kit.
 
 `--voices` has Wib and Wob speak their lines (`docs/voices.md`; fetch the voice once), one file a line in `my-film/voice/`. A changed line
 gets a new file. 

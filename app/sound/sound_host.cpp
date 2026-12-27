@@ -131,12 +131,15 @@ static void removeCache() {
     ::rmdir(d.c_str());
 }
 
-bool sendToSpeakers(const std::vector<Note>& notes, double nowMs) {
+bool sendToSpeakers(const std::vector<Note>& notes, double nowMs, std::vector<uint64_t>* ids) {
     if (!synthAudioEnabled() || notes.empty()) return false;
     if (streamRunning()) {
         // Into the one stream, each note at its own sample: in time, sharing the speaker and the FM channels.
         const int64_t base = sampleForClock(nowMs);
-        for (const auto& n : notes) mixer().schedule(n, base + msToSample(n.atMs));
+        for (const auto& n : notes) {
+            const uint64_t id = mixer().schedule(n, base + msToSample(n.atMs));
+            if (ids) ids->push_back(id);
+        }
         return true;
     }
     if (!tr808::playerAvailable()) return false;   // no stream (WWDOS_SOUND_OUT=off): one afplay per phrase
@@ -482,7 +485,7 @@ std::string command(const std::string& name, const KV& kv) {
             std::string err;
             Pcm src = voice::spoken(who, kvGet(kv, "word"), &err);
             if (!src) return "err " + err;
-            Pcm p = voice::sung(who, kvGet(kv, "word"), midi, std::max(50, std::min(8000, toInt(kvGet(kv, "dur"), 2000))), &err);
+            Pcm p = voice::sung(who, kvGet(kv, "word"), midi, std::max(50, std::min(8000, toInt(kvGet(kv, "dur"), 2000))), &err, toInt(kvGet(kv, "stretch"), 0) != 0);
             if (!p) return "err " + err;
             char h[24];
             std::snprintf(h, sizeof(h), "%016llx", (unsigned long long)fnv1a(*p));

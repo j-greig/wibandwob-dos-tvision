@@ -59,7 +59,7 @@ TFigletTextView::TFigletTextView(const TRect& bounds, const std::string& text, c
 
 void TFigletTextView::render() {
     lettering = figlet::renderLines(text, font, size.x);
-    if (lettering.empty() && !text.empty()) lettering = {"[ " + text + " ]", "(figlet not available)"};
+    if (lettering.empty() && !text.empty()) lettering = {"[ " + text + " ]", "(no figlet program here)"};
     drawView();
 }
 

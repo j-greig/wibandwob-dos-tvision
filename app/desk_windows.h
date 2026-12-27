@@ -7,6 +7,8 @@
 #define Uses_TWindow
 #include <tvision/tv.h>
 
+#include <map>
+#include <string>
 #include <vector>
 
 namespace ww {
@@ -25,6 +27,9 @@ bool betweenCells(TWindow* w, double& x, double& y);
 
 // A command puts the window somewhere else: it is not on its way any more (desk_glide.cpp).
 void stopGlide(TWindow* w);
+
+// The camera goes to x, y: at once, or in ms= with ease= and delay= as a glide (desk_glide.cpp). Answers pan_state.
+std::string panTo(const std::map<std::string, std::string>& kv, int x, int y);
 
 // The front-most window of a class, or nullptr.
 template <class T> T* frontWindow()

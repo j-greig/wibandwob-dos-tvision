@@ -395,10 +395,40 @@ double pitchOf(const std::vector<int16_t>& pcm) {
     return f0s[f0s.size() / 2];
 }
 
-Pcm sung(const std::string& who, const std::string& word, int midi, double durMs, std::string* err) {
+// The same voice at the same pitch, k times as long: pieces of 30 ms laid half over each other, each taken where it fits the one before best.
+static Pcm slower(const std::vector<int16_t>& in, double k) {
+    const int piece = kRate * 30 / 1000, half = piece / 2, look = kRate * 8 / 1000;
+    const int n = (int)in.size();
+    if (n < piece + 2 * look) return std::make_shared<std::vector<int16_t>>(in);
+    std::vector<int16_t> out(in.begin(), in.begin() + piece);
+    int from = 0;
+    while (true) {
+        const int start = (int)out.size() - half;                      // where the next piece begins
+        const int want = (int)(start / k), next = from + half;         // next: what would have followed the last piece
+        if (want + piece + look >= n || next + half >= n) break;
+        int best = want;
+        double most = -1e300;
+        for (int c = std::max(0, want - look); c <= want + look; ++c) {
+            double fit = 0, size = 1;
+            for (int i = 0; i < half; i += 2) { fit += (double)in[next + i] * in[c + i]; size += (double)in[c + i] * in[c + i]; }
+            fit /= std::sqrt(size);
+            if (fit > most) { most = fit; best = c; }
+        }
+        for (int i = 0; i < half; ++i) {
+            const double up = (double)i / half;
+            out[start + i] = (int16_t)std::lrint(out[start + i] * (1 - up) + in[best + i] * up);
+        }
+        out.insert(out.end(), in.begin() + best + half, in.begin() + best + piece);
+        from = best;
+    }
+    out.insert(out.end(), in.begin() + std::min(n, from + piece), in.end());
+    return std::make_shared<std::vector<int16_t>>(std::move(out));
+}
+
+Pcm sung(const std::string& who, const std::string& word, int midi, double durMs, std::string* err, bool stretch) {
     Pcm src = spoken(who, word, err);
     if (!src) return nullptr;
-    const std::string key = singer(who).voice + "|" + word + "|" + std::to_string(midi) + "|" + std::to_string((long)durMs);
+    const std::string key = singer(who).voice + "|" + word + "|" + std::to_string(midi) + "|" + std::to_string((long)durMs) + (stretch ? "|s" : "");
     static std::map<std::string, Pcm> cache;
     static std::map<const std::vector<int16_t>*, double> pitches;
     {
@@ -420,6 +450,7 @@ Pcm sung(const std::string& who, const std::string& word, int midi, double durMs
     // Resample: reading the word faster raises its pitch to the note's (and shortens it).
     const double ratio = f0 > 0 ? noteHz(midi) / f0 : 1.0;
     const size_t maxOut = (size_t)std::max(1.0, durMs * kRate / 1000.0);
+    if (const double k = std::min(4.0, maxOut * ratio / src->size()); stretch && k > 1.05) src = slower(*src, k);
     auto out = std::make_shared<std::vector<int16_t>>();
     for (size_t i = 0;; ++i) {
         const double pos = i * ratio;

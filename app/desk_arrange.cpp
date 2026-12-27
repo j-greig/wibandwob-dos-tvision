@@ -4,6 +4,7 @@
 #define Uses_TWindow
 #define Uses_TView
 #include "desk_arrange.h"
+#include "core/words.h"
 
 #include "desk_feature.h"
 #include "desk_mosh.h"
@@ -39,6 +40,23 @@ static std::string idOf(TWindow* w) { return resident::hooks().idOf ? resident::
 TWindow* find(const std::string& id) {
     for (TWindow* w : windows()) if (idOf(w) == id) return w;
     return nullptr;
+}
+
+TWindow* called(const std::string& name) {
+    if (TWindow* w = find(name)) return w;
+    for (TWindow* w : windows()) if (core::lower(titleOf(w)) == core::lower(name)) return w;
+    return nullptr;
+}
+
+bool number(TWindow* w, const std::string& what, int& out) {
+    if (!w || what.size() != 1) return false;
+    switch (what[0]) {
+        case 'x': out = w->origin.x; return true;
+        case 'y': out = w->origin.y; return true;
+        case 'w': out = w->size.x; return true;
+        case 'h': out = w->size.y; return true;
+        default: return false;
+    }
 }
 
 bool isZoomed(TWindow* w) {

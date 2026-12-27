@@ -51,6 +51,14 @@ def stepped():
     try:
         for i, t in enumerate(["orbit", "life", "snake", "mycelium"]):
             assert "err" not in d.ipc("create_window", type=t, x=i % 2 * 60, y=i // 2 * 19, w=56, h=18)
+        # ink: the future in one colour
+        grey = dict(x=70, y=22, w=30, h=12)
+        dim = d.j("open_ahead", s=1, ink=8, hold=800, **grey)["id"]
+        for _ in range(3):
+            d.ipc("desk_step", ms=40)
+        assert len({c[4:] for row in patch(frame(d), **grey) for c in row}) == 1, "ink=8 is one colour"
+        d.ipc("close_window", id=dim)
+
         d.ipc("weather", action="snow")
         d.ipc("sprite", name="walker", text="o/", x=2, y=3, to_x=110, to_y=30, ms=5000, air=2, win="")
         d.ipc("later", ms="2500", line="move_window id=w1 x=20 y=9")

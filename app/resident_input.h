@@ -47,6 +47,9 @@ std::string ownerOf(TView* v);
 // Event loop integration, called from the application's getEvent()/putEvent().
 // takeEvent runs before the base getEvent: true means ev is final (skip the base).
 bool takeEvent(TEvent& ev);
+// All that waits in the queue, at once and without the resident's hand travelling to it: for a desk whose clock is
+// stopped, where a click belongs to a step and not to real time.
+void deliverNow();
 // afterBase runs after the base getEvent: it notes and routes the person's input
 // and delivers one resident item when the person is idle.
 void afterBase(TEvent& ev);

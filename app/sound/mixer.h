@@ -31,6 +31,8 @@ public:
     // Ends a held note at sample `at` (a key let go): its gate closes there and its release
     // follows. For a note scheduled with a long durMs, as MIDI input plays them.
     void release(uint64_t id, int64_t at);
+    // Takes these notes out: one that waits is not played, one that sounds is let go now.
+    void drop(const std::vector<uint64_t>& ids);
     // A recorded sound (a drum hit, 22050 Hz mono) at sample `at`, scaled by gain.
     void scheduleSample(Pcm pcm, double gain, int64_t at);
     // Takes a recorded sound out, waiting or sounding.

@@ -20,6 +20,7 @@ The app decides each cell of each sprite separately:
             ├─ a window ─▶ show if the cell is inside the frame and the sprite is unbound or bound to it
             └─ bare desk ─▶ show only if air >= 1
  unbound and air >= 1 ─▶ show everywhere, frames included
+ (air is 1 for a new sprite with no window, 0 for one on a window)
  air = 2              ─▶ show everywhere, bound or not
  air = -1 (ground)    ─▶ show only on the bare desk; any window hides it, frame included
 ```

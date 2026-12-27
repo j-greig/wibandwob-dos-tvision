@@ -28,6 +28,8 @@ struct Place {
 
 std::vector<TWindow*> windows();                 // the windows that count, front first
 TWindow* find(const std::string& id);            // among those, or nullptr
+TWindow* called(const std::string& name);        // by its id, or by its title in any case
+bool number(TWindow* w, const std::string& what, int& out);      // x, y, w or h
 Place placeOf(TWindow* w);
 bool isZoomed(TWindow* w);
 std::string titleOf(TWindow* w);

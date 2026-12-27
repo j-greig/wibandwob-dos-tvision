@@ -382,7 +382,18 @@ struct Reader {
             if (!from.empty()) for (size_t p = 0; (p = all.find(from, p)) != std::string::npos && all.size() < kMostText; p += to.size()) all.replace(p, from.size(), to);
             return Value(all.substr(0, kMostText));
         }
-        if (f == "field") return Value(fieldOf(t(0), t(1)));  // field(said, "word")
+        if (f == "window") {                                  // window("w3", "x"), window("Notes", "y"), window(self, "w")
+            int d = 0;
+            if (const std::string k = t(1); k != "x" && k != "y" && k != "w" && k != "h") { fail("window(\"w3\", \"x\"), or \"y\", \"w\", \"h\""); return {}; }
+            return app.where && app.where(t(0), t(1), d) ? Value((double)d) : Value(std::string());
+        }
+        if (f == "neighbours") return Value(app.beside ? app.beside(t(0)) : std::string());
+        if (f == "field") {                                   // field(said, "word")
+            // An answer with an empty list has nothing in it to tell: hear, before anything is heard.
+            if (app.unfound.empty() && t(0).rfind('{', 0) == 0 && t(0) != "{}" && t(0).find("[]") == std::string::npos && t(0).find("\"" + t(1) + "\":") == std::string::npos)
+                app.unfound = "no " + t(1) + " in the answer " + t(0).substr(0, 60);
+            return Value(fieldOf(t(0), t(1)));
+        }
         if (f == "has") return Value(lower(t(0)).find(lower(unmarked(t(1)))) != std::string::npos ? 1.0 : 0.0);
         if (f == "pad") {                                     // pad("tea", 8), pad(3, -5) to the right
             const int to = (int)std::max(-200.0, std::min(200.0, n(1))), w = strwidth(TStringView(t(0)));
@@ -608,7 +619,7 @@ std::string App::parse(const std::string& text) {
         if (rest.empty() || rest[0] == '#') continue;
         const std::string what = word(rest);
         // The part after " : " is what happens; a label with no action is a label.
-        static const char* const acting[] = {"button", "every", "when", "key", "start", "field", "check", "show", "item", "tabs", "choice", "table", "tile", "do"};
+        static const char* const acting[] = {"touch", "button", "every", "when", "key", "start", "field", "check", "show", "item", "tabs", "choice", "table", "tile", "do"};
         size_t colon = std::string::npos, after = 1;
         if (std::find(std::begin(acting), std::end(acting), what) != std::end(acting)) {
             colon = what == "start" && rest[0] == ':' ? 0 : outside(rest, " : ");
@@ -634,7 +645,7 @@ std::string App::parse(const std::string& text) {
         else if (what == "from") from = ww::clipText(rest, 40);
         else if (what == "size" && rest == "full") whole = true;
         else if (what == "size") { sized = true; std::sscanf(rest.c_str(), "%d%*[ x,]%d", &width, &height); width = std::max(16, std::min(160, width)); height = std::max(0, std::min(60, height)); }
-        else if (what == "can") can = ww::Scopes(rest);
+        else if (what == "can") can = ww::Scopes(can.words() + " " + rest);      // two lines add up
         else if (what == "colours") {
             if (rest.find('{') != std::string::npos) { schemeBy = rest; coloured = true; schemeOf("night", scheme); continue; }
             if (!schemeOf(rest, scheme)) return bad("colours is one of green cyan magenta red yellow brown blue blues grey phosphor amber night, or two colours such as: yellow on brown");
@@ -719,6 +730,7 @@ std::string App::parse(const std::string& text) {
         } else if (what == "text" || what == "centre" || what == "center") { item.kind = Item::Text; item.centred = what != "text"; add(item); }
         else if (what == "big") { item.kind = Item::Big; item.rows = 3; add(item); }
         else if (what == "ticker") { item.kind = Item::Ticker; clock = true; add(item); }
+        else if (what == "dye" && rest.empty()) dyes.clear();
         else if (what == "dye") {                             // dye "~" bright blue
             std::string words = rest;
             const size_t e = words.size() && words[0] == '"' ? words.find('"', 1) : std::string::npos;
@@ -918,6 +930,10 @@ std::string App::parse(const std::string& text) {
         } else if (what == "when") {
             if (label.empty() || act.empty()) return bad("when CONDITION : what happens");
             when.push_back(When{label, act, false, n});
+        } else if (what == "touch") {
+            if (!label.empty() || act.empty()) return bad("touch : what happens, with touchx and touchy; touching is 1 while the button is held");
+            keys.push_back(Key{"touch", act, n});             // a key no keyboard has
+            for (const char* v : {"touchx", "touchy", "touching"}) values.emplace(v, Value(0.0));
         } else if (what == "key") {
             if (label.empty() || act.empty()) return bad("key LETTER : what happens");
             keys.push_back(Key{lower(bare(label)), act, n});
@@ -1204,8 +1220,10 @@ std::string App::act(const std::string& actions) {
         if (eq == std::string::npos || !isName(name) || (eq + 1 < part.size() && part[eq + 1] == '=')) return "cannot do: " + part + " (name = value, add, top, drop, put, limit, sort, tick, clear, say, after, swap, place, make, reset, do, focus, restart, ring, run)";
         if (sums.count(name)) return name + " is a calc: it is worked out, not set";
         if (!values.count(name)) return "nothing is called " + name + ": let " + name + " = 0 makes it";
+        unfound.clear();
         const Value v = eval(trim(part.substr(eq + 1)), &err);
         if (!err.empty()) return err;
+        if (!unfound.empty()) refused = unfound;
         set(name, v);
     }
     settle();
@@ -1405,7 +1423,8 @@ meter A of B                a bar
 chart LIST ROWS             upright bars of the last numbers in a list, ROWS tall, the largest as tall as it goes
 art ... end                 a drawing, every blank kept; art centre puts it in the middle. {name:12} in any words takes 12 cells whatever name is;
                             {{ is a brace
-dye "~≈" bright blue        above a drawing: those letters of it have that colour. One line for each colour
+dye "~≈" bright blue        above a drawing: those letters of it, and of the drawings after it, have that colour. One line for each
+                            colour; a bare `dye` ends them
 menu TITLE ... end          in the bar at the top; in it: item LABEL : ACTIONS
 
 box TITLE ... end           a frame round what is in it. Room that is left over goes to a list, table, feed or page, else to the first box;
@@ -1446,17 +1465,24 @@ every SECONDS if CONDITION : ACTIONS
 when CONDITION : ACTIONS    once, each time it becomes true
 key LETTER : ACTIONS        also space enter esc left right up down f1 to f10. Letters go to a field while one is typed in; space goes
                             to `key space` first
+touch : ACTIONS             a hand on the window, where no button or field is: when it comes down, and at each cell it goes to while held.
+                            touchx touchy = the cell, counted as in `at X Y`; touching is 1 while it is held, so: when not touching : ...
 start : ACTIONS             when it opens
 ACTIONS are parted by ";" and done one after another; each may end in "if CONDITION", asked when its turn comes:
 NAME = EXPRESSION   say "Words, {name}" (a box, until a key)   after 1.5 ACTION   focus NAME (focus none leaves a field)   ring
 restart (all as it was at first)   do NAME: yours, from a line  do NAME : ACTIONS  and so `do serve if x > 0` does many things on one if
 add LIST X   top LIST X (at its head)   drop LIST (the chosen line)   drop LIST 2   drop LIST last   clear NAME   put LIST, 3, X (its third line)
 put LIST, LINE, COLUMN, X   limit LIST 40 (the oldest go)   sort LIST   sort LIST 2 down (by column 2)   tick LIST 2   run COMMAND name=value (of the desk; needs `can desk`)
-                    five a second for ever, or eight at once; one that only looks or hears hardly counts. A refused one is in `trouble` of app_state
+                    id=self is the app's own window: run glide id=self x={x} y=4 ms=500
+                    five a second for ever, or eight at once; one that only looks or hears hardly counts. Of those too soon the last of a
+                    kind waits and is done; the others are in `trouble` of app_state
 
 EXPRESSIONS  + - * / %  == != < <= > >=  and or not  ( )  "text"; + adds numbers and joins words, & always joins; true is 1, false is 0
 if(c, a, b) random(1, 6) chance(20) pick(list) pick("a", "b", "c") floor round(x, 2) abs min max sin len upper lower has(text, part)
-said = what the last `run` answered, a moment later. field(said, "word") is one thing in it. An app that listens:
+window("w3", "x") = where a window is, by its id or its title: x y w h; "" when there is none; window("self", "x") is this one
+neighbours() = the ids of the windows that touch this one or lie over it, one blank between; neighbours("left") only on that side (right up
+down): run app_set id={neighbours("left")} what=heat to=+1
+said = what the last `run` answered, a moment later. field(said, "word") is one thing in it; a word that is not there is trouble. An app that listens:
     every 0.1 : run hear last=1 of=voice; heard = field(said, "word")
 replace(text, "goat", "cow") = every goat in it a cow   join(l) join(l, ", ") = the lines of a list as one text
 mid(text, 4, 3) = 3 letters from the 4th   pad(text, 8) pad(text, -8) (blanks after, before) repeat("*", n) plural(n, "sock") = "2 socks" money(x) = 1.50 mmss(65) = 1:05 mmss(65, 2) = 01:05
