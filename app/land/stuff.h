@@ -13,6 +13,7 @@ struct Stuff {
     V top, side;
     std::vector<uint32_t> marks, sideMarks;     // characters scattered over a face; 0 is none
     bool lip {false}, glow {false}, leaf {false};
+    float grain {1};                            // how much one block differs from the next
 };
 
 class Stuffs {

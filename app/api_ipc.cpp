@@ -4,6 +4,7 @@
 #include "api_ipc.h"
 #include "app_api.h"
 #include "command_params.h"
+#include "moan.h"
 #include "command_registry.h"
 #include "command_scope.h"
 #include "core/base64_util.h"
@@ -483,6 +484,7 @@ std::string createWindow(Call& c) {
     if (const char* err = spec->open(c.app, c.kv)) return err;
     std::string id = api_take_last_registered_window_id(c.app);
     if (id.empty()) return "{\"success\":true}";
+    if (c.kv.count("title") && !Params::wasRead("title")) api_window_title(c.app, id, c.str("title"));      // a type that takes no title of its own
     std::string painted = colour.empty() && ink.empty() ? "" : api_window_colour(c.app, id, colour, ink);
     return "{\"success\":true,\"id\":\"" + id + "\"" +
            (painted.rfind("err", 0) == 0 ? ",\"colour_error\":\"" + painted + "\"" : "") + "}";
@@ -665,6 +667,8 @@ std::string run_command_line(TWwdosApp& app, const std::string& line, std::strin
     KV kv = parse_line(line, cmd);
     resident::ipcBegin(cmd, kv);
     const bool pass = kv.count("may");
+    std::set<std::string> outer;                    // one command can run another: each has its own list of what it read
+    outer.swap(Params::read());
     std::string resp = ww::refusal(cmd, kv);
     if (pass && resp.empty()) resp = notTheirs(app, cmd, kv);
     if (!resp.empty()) {
@@ -681,6 +685,12 @@ std::string run_command_line(TWwdosApp& app, const std::string& line, std::strin
             resp = runVerb(app, cmd, kv);
         }
     }
+    if (cmd != "batch") {
+        const std::string unread = ww::moanAbout(cmd == "exec_command" ? kv["name"] : cmd, kv, resp);
+        if (!unread.empty() && (resp.compare(0, 10, "{\"ok\":true") == 0 || resp.compare(0, 15, "{\"success\":true") == 0) && resp.back() == '}')      // so they hear of it now
+            resp.insert(resp.size() - 1, ",\"not_read\":\"" + unread + "\"");
+    }
+    outer.swap(Params::read());
     resp += "\n";
     resident::ipcEnd(cmd, kv, resp);
     return resp;

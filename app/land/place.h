@@ -59,6 +59,8 @@ private:
     struct Sign { V at; std::vector<uint32_t> words; int line; };
     struct Weather { char kind; double from, to; float many; };
     struct Flock { V at; int many; float wide; int line; };
+    struct Unseen { std::string who; double at, over; int line; double first {0}, last {0}; };
+    struct Round { std::vector<V> colours; float speed; double from, to; };                 // colours that change places
     struct Eyes { V at; int line; };
 
     std::vector<std::string> given;
@@ -78,6 +80,9 @@ private:
     std::vector<Weather> weathers;
     std::vector<Flock> flocks;
     std::vector<Eyes> eyes;
+    std::vector<Unseen> unseens;
+    std::vector<Round> rounds;
+    std::map<std::string, V> voices;            // somebody who is only heard
     std::vector<Shot> shots;
     Air air;
     Keys<float> hour {16.f}, sea {-1000.f}, fog {1e5f}, reach {1e5f};

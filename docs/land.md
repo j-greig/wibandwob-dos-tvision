@@ -23,6 +23,7 @@ python3 tools/land.py film walk.land walk.mp4 --sound song.wav
 - `mode ega`: the 16 standard colours, mixed with ░▒▓. Used when the file says nothing.
 - `mode vga`: 262,144 colours, soft skies and dusk.
 - `mode green`, `mode amber`: one phosphor in four strengths.
+- `cycle #0000AA #5555FF #00AAAA speed=3` is palette rotation: whatever shows one of these colours shows the next, so the sea runs and nothing is redrawn.
 - Another mode is one line in `kModes` (`app/land/paint.cpp`).
 
 ## Good to know
@@ -34,6 +35,9 @@ python3 tools/land.py film walk.land walk.mp4 --sound song.wav
 - The sun: two `hour` lines. It sets at 20, at the bearing `sky west=`. For a sunset behind somebody walking north, `west=0` and `around=0`.
 - Lit blocks (`put lamp`) come on by themselves at dusk, one by one.
 - The ground never moves under a walk: walkers go over whatever `grow` made. Build ground first, then paths, then pieces, then beings.
+- Big far hills look like one thing each. A `stuff` line with `grain=0` calms a near wall too.
+- `unseen wib at=28 over=2`: nobody should see Wib then, and `check` says from when to when they can.
+- `voice echo colour=#AAAAAA` is somebody who is only heard: `say echo "far?"`.
 - `rough=0` makes a flat place flat.
 - A picture depends only on the file and the second, so parts of a film can be made in any order.
 
@@ -81,6 +85,7 @@ Each is a file in `app/land/` that knows only the ones above it. None of them kn
 ## When something is hard to use
 
 - A wrong line is answered with the word you probably meant. `check` names hidden, small or missing faces, a blocked camera, walkers over holes, pieces nobody sees and lines too fast to read.
+- Every wrong line is counted with the desk's own moans: `python3 tools/moans.py` lists what trips people most (docs/moans.md). A word that many people try belongs in the table.
 - Anything else that cost you time: fix it here in the same pull request, or write it in the project's complaints folder.
 
 ## Where the parts came from

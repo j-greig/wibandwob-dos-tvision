@@ -46,7 +46,7 @@ tries = {
     "being": ("being wib 0 0", 0), "walk": ("being wib 0 0\nwalk wib 9 0", 3), "stand": ("being wib 0 0\nstand wib 9 0 at=1", 3), "sit": ("being wib 0 -9\nsit wib", 1),
     "ride": ("being wib 0 0\nraft r boat 9 14 0\nride wib r at=1", 2), "leave": ("being wib 0 0\nleave wib at=1", 2), "say": ('being wib 0 0\nsay wib "hello"', .9), "sing": ('being wib 0 0\nsing wib "hello"', .5),
     "captions": ('being wib 0 0\nsay wib "hello"\ncaptions top', .5), "camera": ("camera 9 30 -9 cut=1", 0), "stuff": ("stuff grass g #FF00FF #FF00FF _ _\ngrow flat 0 0 9 9 y=15", 0),
-    "mode": ("mode vga", 0), "seed": ("seed 5\ngrow island 0 0 9 y=16 high=3", 0), "size": None, "length": None,
+    "mode": ("mode vga", 0), "cycle": ("sea 12\ncycle #0000AA #5555FF #00AAAA speed=4", .3), "voice": ("voice echo colour=#AAAAAA\nsay echo \"far?\"", .5), "unseen": None, "seed": ("seed 5\ngrow island 0 0 9 y=16 high=3", 0), "size": None, "length": None,
 }
 verbs = [l.split(" ")[:2] for l in land.lib().land_language().decode().split("\n\n")[1:3] for l in l.splitlines() if l and l[0] != " " and not l.split(" ")[0].endswith(":")]
 words = {" ".join(v) if v[0] == "grow" else v[0] for v in verbs}
@@ -55,7 +55,7 @@ for word, given in tries.items():
     if not given:
         continue
     text, t = given
-    base = "\n".join(l for l in text.splitlines()[:-1]) if word in ("move", "walk", "stand", "sit", "ride", "leave", "say", "sing", "captions", "grow steps", "lamp") else ""
+    base = "\n".join(l for l in text.splitlines()[:-1]) if word in ("move", "walk", "stand", "sit", "ride", "leave", "say", "sing", "captions", "grow steps", "lamp", "cycle", "voice") else ""
     a, b = land.World(FLAT + text), land.World(FLAT + base)
     if word == "seed":
         b = land.World(FLAT + "seed 6\ngrow island 0 0 9 y=16 high=3")
@@ -71,10 +71,11 @@ for text, says in (("grwo hill 0 0 4", "did you mean"), ("put hose 0 0", "did yo
 seen = "being wib 0 0\n" + "camera follow=wib away=12 up=3 cut=1\n"
 for name, text, says in (("a face behind a wall", seen + 'fill brick 0 10 -4 9 9 1\nsay wib "hello there"', "in front of the face"),
                          ("a face out of the picture", 'being wib 0 0\ncamera 0 12 -12 look=0,12,-40\nsay wib "hello there"', "not in the picture"),
-                         ("somebody over a hole", seen + "take 0 0 5 at=1", "stands on nothing"), ("a piece nobody sees", seen + "put house 0 -18", "never seen"),
+                         ("somebody who should be out of sight", seen + "unseen wib at=2 over=2", "wib is in view from 2."), ("somebody over a hole", seen + "take 0 0 5 at=1", "stands on nothing"), ("a piece nobody sees", seen + "put house 0 -18", "never seen"),
                          ("too many words", seen + 'say wib "a very long line that nobody could read" over=1', "too fast")):
     m = land.World(FLAT.splitlines()[0] + "\n" + text).check()
     ok(f"check finds {name}", any(says in x[1] for x in m), m)
+ok("somebody who is out of sight is not told of", not any("in view" in x[1] for x in land.World(FLAT.splitlines()[0] + "\n" + seen + "fill brick 0 10 -4 9 9 1\nunseen wib at=2 over=2").check()))
 f = land.World(FLAT + "being wib 0 0\ncamera 0 60 -120 look=0,10,0 cut=1\nsay wib \"can you read this\" at=1 over=2").frame(2)
 ok("whoever speaks far off is drawn big enough to read", f.seen[0]["face"] >= 7, f.seen)
 print(f"\n{len(bad)} faults")

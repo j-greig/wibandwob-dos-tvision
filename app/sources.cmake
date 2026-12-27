@@ -170,6 +170,7 @@ set(WWDOS_BY_NAME
     house_life.cpp
     image_to_text.cpp
     mind.cpp
+    moan.cpp
     nano/grammar.cpp
     nano/model.cpp
     removals/draw.cpp

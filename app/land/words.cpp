@@ -274,11 +274,20 @@ struct Words {
     }
     void leave() { if (auto* b = being(say(0))) b->gone = at(); }
     void speak(bool sung) {
-        if (!being(say(0))) return;
+        if (!p.voices.count(say(0)) && !being(say(0))) return;
         if (say(1).empty()) { fail("needs the words, in \"quotes\""); return; }
         const double when = at(), takes = val("over", std::max(1.f, say(1).size() * (sung ? .11f : .06f)));
         p.says.push_back({when, takes, say(0), say(1), sung, p.number()});
         p.told = std::max(p.told, when + takes);
+    }
+
+    void voice() { p.voices[say(0)] = colour(str("colour", "#AAAAAA")); }
+    void unseen() { if (being(say(0))) p.unseens.push_back({say(0), at(), val("over", 1), p.number()}); }
+    void cycle() {
+        Place::Round r {{}, val("speed", 3), at(), val("until", 1e9)};
+        for (auto& c : plain) r.colours.push_back(colour(c));
+        if (r.colours.size() < 2) { fail("needs two colours or more, as #RRGGBB"); return; }
+        p.rounds.push_back(r);
     }
 
     // looking ----------------------------------------------------------------------------------------------------
@@ -352,11 +361,12 @@ namespace {
 struct Verb { const char* name; const char* takes; const char* keys; const char* says; std::function<void(Words&)> run; };
 const std::vector<Verb>& table() {
     static const std::vector<Verb> t = {
-        {"mode", "ega|vga|green|amber", "", "the display: ega when this line is left out", [](Words& w) { w.mode(); }},
+        {"mode", "NAME", "", "the display: ega when this line is left out. They are listed at the end of this page", [](Words& w) { w.mode(); }},
+        {"cycle", "#COLOUR #COLOUR ...", "speed at until", "palette rotation: whatever shows one of these colours shows the next, speed= times a second. In ega, #0000AA #5555FF #00AAAA makes the sea run", [](Words& w) { w.cycle(); }},
         {"length", "SECONDS", "", "how long the film is; the last thing that happens, and 2 s, when left out", [](Words& w) { w.length(); }},
         {"size", "WIDE HIGH DEEP", "", "how many blocks the world may take: 128 56 128 when left out", [](Words& w) { w.size(); }},
         {"seed", "N", "", "another number is another world", [](Words& w) { w.seed(); }},
-        {"stuff", "NAME LETTER #TOP #SIDE MARKS SIDEMARKS lip|glow|leaf", "", "a new material, or an old one changed. Marks are typed on the face, _ is a blank one", [](Words& w) { w.stuffLine(); }},
+        {"stuff", "NAME LETTER #TOP #SIDE MARKS SIDEMARKS lip|glow|leaf grain=N", "", "a new material, or an old one changed. Marks are typed on the face, _ is a blank one. grain= how much one block differs from the next: 1, or 0 for a calm wall", [](Words& w) { w.stuffLine(); }},
 
         {"hour", "H", "at over west", "the hour of the day. Sunrise 6, sunset 20; two of these make the sun move", [](Words& w) { w.hour(); }},
         {"sky", "", "clouds stars west tint bands", "west= the bearing where the sun sets: 0 north, 90 east. clouds= 0 to .5", [](Words& w) { w.sky(); }},
@@ -376,7 +386,7 @@ const std::vector<Verb>& table() {
 
         {"put", "PIECE X Z", "y up turn at over fall", "stands a piece on the ground. over= one block at a time; fall= dropped from that high", [](Words& w) { w.put(); }},
         {"block", "STUFF X Y Z", "at", "one block", [](Words& w) { w.block(); }},
-        {"fill", "STUFF X Y Z WIDE HIGH DEEP", "at over", "a box of them; X and Z are its middle", [](Words& w) { w.fill(); }},
+        {"fill", "STUFF X Y Z WIDE HIGH DEEP", "at over", "a box of them; X and Z are its middle, Y is its lowest block", [](Words& w) { w.fill(); }},
         {"take", "X Z R", "keep above at over", "the blocks round here leave, the furthest first, until those within keep= are left", [](Words& w) { w.take(); }},
         {"write", "\"WORDS\" X Z", "y stuff thick turn at over", "words five blocks tall", [](Words& w) { w.write(); }},
         {"sign", "\"words\" X Z", "y", "a board with typed words, read from near by", [](Words& w) { w.sign(); }},
@@ -394,6 +404,8 @@ const std::vector<Verb>& table() {
         {"leave", "NAME", "at", "is gone", [](Words& w) { w.leave(); }},
         {"say", "NAME \"words\"", "at over", "the mouth moves and the words are typed below", [](Words& w) { w.speak(false); }},
         {"sing", "NAME \"words\"", "at over", "the same, with a singing mouth", [](Words& w) { w.speak(true); }},
+        {"voice", "NAME", "colour", "somebody who is only heard: an echo, the sea. They can say and sing", [](Words& w) { w.voice(); }},
+        {"unseen", "NAME", "at over", "nobody should see them now: check says when they are in view after all", [](Words& w) { w.unseen(); }},
         {"captions", "off|bottom|top", "", "where the words go", [](Words& w) { w.captions(); }},
 
         {"camera", "X Y Z", "look follow away up around turn lens drift cut at", "a shot. look=X,Y,Z or a name. follow=wib away=9 up=3 around=40 turn=2 keeps near them (around: 0 is south, 90 west; turn: degrees a second). Shots flow into each other unless cut=1", [](Words& w) { w.camera(); }},

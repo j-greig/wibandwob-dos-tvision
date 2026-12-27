@@ -167,7 +167,7 @@ Frame Place::frame(double t, int w, int h) {
         const V sign = kOut[k.face] * ((k.face == 1 && at.x < k.x + .5f + (k.body >= 0 ? solid.loose[k.body].at.x : 0)) || (k.face == 3 && at.z < k.z + .5f + (k.body >= 0 ? solid.loose[k.body].at.z : 0)) ? -1.f : 1.f);
         V c = k.face == 2 ? s.top : s.side;
         if (s.lip && k.face != 2 && k.on.y > .68f) c = s.top * .9f;
-        c = c * (.93f + .14f * chance(k.x, k.z, k.y));
+        c = c * (1 + (.14f * chance(k.x, k.z, k.y) - .07f) * s.grain * clamp(1.3f - k.far / 45));         // far off, a hill is one thing and not a thousand
         if (s.glow) return mix(c, s.top, .5f) * mix(.9f, 1.15f, dusk);
         const V light = lit(solid, d, lamps, posts, at, sign);
         c = times(c, light);
@@ -240,7 +240,12 @@ Frame Place::frame(double t, int w, int h) {
         const Stuff& s = stuffs.all[b.hit.stuff];
         const float cells = eye.fx / b.far;             // how many cells wide a block is here
         const bool block = a.hit.x == b.hit.x && a.hit.y == b.hit.y && a.hit.z == b.hit.z;
-        if (cells >= 5 && !s.glow) {                    // near by, every block has its edges
+        if (s.glow && cells >= 4) {                     // near by, a lamp is panes of light in a frame, not one flat patch
+            const V& o = b.hit.on;
+            const float p = kin(b.hit.face) == 0 ? o.z : o.x, q = b.hit.face == 2 ? o.z : o.y, thin = std::max(.09f, .8f / cells);
+            if (std::min(p, 1 - p) < thin || std::min(q, 1 - q) < thin * .5f || std::fabs(p - .5f) < thin * .5f) { c = painter->flat(times(both, V {.62f, .30f, .06f})); continue; }
+        }
+        if (cells >= 5) {                    // near by, every block has its edges
             const Hit& r = spots[(size_t) (2 * y + 1) * w + std::min(x + 1, w - 1)].hit;
             const bool beside = r.face == b.hit.face && r.body == b.hit.body && r.stuff && (r.x != b.hit.x || (b.hit.face == 1 && r.z != b.hit.z)) && r.y == b.hit.y;
             if (beside && b.hit.face != 2) { c = painter->mark(0x2502, both * .62f, both); continue; }
@@ -267,9 +272,10 @@ Frame Place::frame(double t, int w, int h) {
 
     // Cards, the furthest first.
     auto stamp = [&](int x, int y, float z, uint32_t ch, V ink, const V* paper) {
-        if (x < 0 || y < 0 || x >= w || y >= h || depth[(size_t) y * w + x] < z) return;
+        if (x < 0 || y < 0 || x >= w || y >= h || depth[(size_t) y * w + x] < z) return false;
         Cell& c = f.cells[(size_t) y * w + x];
         if (paper) c = painter->mark(ch, ink, *paper); else c = painter->over(ch, ink, c);
+        return true;
     };
     std::vector<std::pair<float, size_t>> order;
     for (size_t i = 0; i < shown.size(); ++i) order.push_back({-dot(shown[i].feet - eye.at, eye.ahead), i});
@@ -283,17 +289,31 @@ Frame Place::frame(double t, int w, int h) {
         const bool ahead = eye.place(s.feet, x, y, z) && eye.place(s.feet + V {0, card.tall, 0}, hx, hy, hz);
         if (!ahead) { f.seen.push_back(seen); continue; }
         float rows = y - hy;
+        const float true1 = std::max(rows, .5f);
         if (!card.solid) for (auto& q : says) if (q.who == s.b->name) {            // whoever speaks is near enough to be read
             const float in = ease((float) ((t - q.at + .5) / .5)) * ease((float) ((q.at + q.over + .4 - t) / .4));
             if (in > 0) rows = std::max(rows, mix(rows, 6.2f, in));
         }
-        const Pick pick = fitting(card, rows);
+        Pick pick = fitting(card, rows);
+        pick.into = clamp((pick.into - .5f) * 8 + .5f);         // one size or the other: a shot that stops half way would leave a mixture
         // they keep their own colours, day and night: with 16 colours any light on them would make them somebody else
         const bool few = modeName == "ega" && card.ega.x >= 0;
         const V colour = few ? card.ega : haze(card.colour * mix(1.f, .86f, d.dark), z, eye.ahead), dark = colour * (few ? 0 : .12f);
         const int pose = s.sits ? kSit : s.walks ? ((int) std::floor(t * 3.4 + o.second * .5) % 2 ? kOther : kStep) : kStand;
         const bool blink = std::fmod(t + 1.7 * o.second, 3.9) < .13;
         const int bottom = (int) std::floor(y + .5f) - 1, mid = (int) std::floor(x);
+        // Drawn larger than they are, to be read, they would look over a ridge that hides them: then nothing is drawn.
+        bool gone = false;
+        if (rows > true1 * 1.15f) {
+            const int tall1 = std::max(1, (int) std::round(true1)), wide1 = tall1 / 2;
+            int all = 0, behind = 0;
+            for (int r = 0; r < tall1; ++r) for (int q = -wide1; q <= wide1; ++q) {
+                const int cx = mid + q, cy = bottom - r;
+                if (cx < 0 || cy < 0 || cx >= w || cy >= h) continue;
+                ++all; behind += depth[(size_t) cy * w + cx] < z - .8f;
+            }
+            gone = behind > .7f * all;
+        }
         for (int which = 0; which < 2; ++which) {
             const Drawing& g = card.sizes[which ? pick.b : pick.a];
             if (which && pick.into <= 0) continue;
@@ -303,9 +323,10 @@ Frame Place::frame(double t, int w, int h) {
                 uint32_t ch = rowsOf[r][q];
                 const bool in = g.inside[(size_t) r * g.cols + q];
                 const int cx = mid - g.cols / 2 + q, cy = bottom - g.rows + 1 + r;
-                if (in && r < g.head) { ++cells; if (cx >= 0 && cy >= 0 && cx < w && cy < h) hid += depth[(size_t) cy * w + cx] < z - .8f; else ++hid; }
+                const bool can = !gone && cx >= 0 && cy >= 0 && cx < w && cy < h && depth[(size_t) cy * w + cx] >= z - .8f;
+                if (in && r < g.head) { ++cells; hid += !can; }
                 if (ch == ' ' && !in) continue;
-                if (pick.a != pick.b && (chance(q - g.cols / 2, g.rows - r, 17) < pick.into) != (which == 1)) continue;        // one size gives way to the next, cell by cell
+                if (pick.a != pick.b && ((in ? .5f : chance(q - g.cols / 2, g.rows - r, 17)) < pick.into) != (which == 1)) continue;        // a face is whole; legs give way cell by cell
                 if (ch == '%') {
                     const int beat = (int) std::floor(t * (line && line->sung ? 5 : 9));
                     const float m = chance(beat, (int) o.second, 3);
@@ -313,7 +334,7 @@ Frame Place::frame(double t, int w, int h) {
                     ch = !line ? (wob ? 0x2500 : 0x25E1) : wob ? (m < .3f ? 0x2500 : m < .65f ? 'v' : 0x25BD) : (m < .3f ? 0x25E1 : m < .6f ? 'o' : 'O');
                 }
                 if (ch == 0x25D5 && blink) ch = 0x2500;
-                stamp(cx, cy, z - .8f, ch, in ? dark : colour, in ? &colour : nullptr);
+                if (can) { Cell& c = f.cells[(size_t) cy * w + cx]; c = in ? painter->mark(ch, dark, colour) : painter->over(ch, colour, c); }
             }
             if ((pick.into < .5f) == (which == 0)) seen = {s.b->name, seen.saying, mid + .5f, bottom - g.rows + 1 + g.head * .5f, g.face, cells ? hid / (float) cells : 0, mid - g.face / 2 < 0 || mid + g.face / 2 >= w || bottom - g.rows + 1 < 0 || bottom - g.rows + g.head >= h};
         }
@@ -381,12 +402,21 @@ Frame Place::frame(double t, int w, int h) {
         const int first = captions == 2 ? 2 : h - 3 - (int) rows.size();
         for (size_t r = 0; r < rows.size(); ++r) {
             const Being* b = who(rows[r].say->who);
-            const V colour = !b ? V {1, 1, 1} : modeName == "ega" && b->card->ega.x >= 0 ? b->card->ega : b->card->colour, black {};
+            const auto voice = voices.find(rows[r].say->who);
+            const V colour = voice != voices.end() ? voice->second : !b ? V {1, 1, 1} : modeName == "ega" && b->card->ega.x >= 0 ? b->card->ega : b->card->colour, black {};
             const int n = (int) rows[r].text.size(), x0 = (w - n) / 2, y = first + (int) r;
             if (y < 0 || y >= h) continue;
             for (int k = -1; k <= n; ++k) if (x0 + k >= 0 && x0 + k < w)
                 f.cells[(size_t) y * w + x0 + k] = k < 0 || k == n || (size_t) k >= rows[r].typed ? Cell {' ', 0, painter->nearest(black)} : painter->mark(rows[r].text[k], colour, black);
         }
+    }
+    // The palette turns: every place that shows one of these colours shows the next.
+    for (auto& r : rounds) if (t >= r.from && t < r.to) {
+        std::vector<uint32_t> of;
+        for (auto& c : r.colours) of.push_back(painter->nearest(c));
+        const long n = (long) of.size(), by = ((long) std::floor((t - r.from) * r.speed) % n + n) % n;
+        auto next = [&](uint32_t c) { for (long i = 0; i < n; ++i) if (of[i] == c) return of[(i + by) % n]; return c; };
+        for (auto& c : f.cells) { c.ink = next(c.ink); c.paper = next(c.paper); }
     }
     return f;
 }
@@ -407,6 +437,7 @@ std::vector<Moan> Place::check(int w, int h) {
     std::vector<double> when;
     for (double t = .05; t < end; t += std::max(.5, end / 90)) when.push_back(t);
     for (auto& s : says) for (double u : {.15, .5, .85}) when.push_back(s.at + s.over * u);
+    for (auto& u : unseens) for (double d1 = .05; d1 < u.over; d1 += .1) when.push_back(u.at + d1);
     std::sort(when.begin(), when.end());
     const int held = captions;
     V was {};
@@ -418,6 +449,7 @@ std::vector<Moan> Place::check(int w, int h) {
         for (auto& s : f.seen) {
             const Being* b = who(s.name);
             if (!s.out && s.face > 0 && s.hidden < .9f) ++looks[b->line];
+            for (auto& u : unseens) if (u.who == s.name && t >= u.at && t < u.at + u.over && !s.out && s.hidden < .7f) { if (!u.first) u.first = t; u.last = t; }
             const Say* q = saying(s.name, t);
             if (!q || b->card->solid) continue;
             if (s.out) ++away[q->line]; else if (s.hidden > .4f) ++hidden[q->line]; else if (s.face < 7) ++unread[q->line];
@@ -445,6 +477,7 @@ std::vector<Moan> Place::check(int w, int h) {
         was = e.ahead; before = t;
     }
     captions = held;
+    for (auto& u : unseens) if (u.first) { out.push_back({u.line, u.who + " is in view from " + secs(u.first) + " to " + secs(u.last)}); u.first = u.last = 0; }
     for (auto& s : says) {
         const std::string words = s.who + "'s \"" + s.words.substr(0, 24) + "\" at " + secs(s.at);
         if (away[s.line]) out.push_back({s.line, words + ": the face is not in the picture"});

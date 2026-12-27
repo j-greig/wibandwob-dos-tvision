@@ -177,6 +177,15 @@ def told(moans, name):
         print(f"{name}:{line}: {what}" if line else f"{name}: {what}")
 
 
+def note(moans):
+    """Words of the language that somebody got wrong are counted with the desk's own moans (tools/moans.py)."""
+    sys.path.insert(0, str(HERE))
+    from moans import say
+    for line, what in moans:
+        if line:
+            say(what, "land")
+
+
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("do", choices=["words", "new", "still", "check", "film", "lines"])
@@ -207,6 +216,7 @@ def main():
     if o.do == "check":
         moans = world.check(w, h)
         told(moans, path.name)
+        note(world.moans)
         print(f"{len(moans)} to look at, {world.length:.1f} s")
         return sys.exit(1 if moans else 0)
     if o.do == "lines":
@@ -216,6 +226,7 @@ def main():
     if not o.out:
         a.error("where should it go?")
     told(world.moans, path.name)
+    note(world.moans)
     if o.do == "film":
         return film(text, o.out, o.sound, o.fps, o.start, o.end, w, h, o.cell)
     from PIL import Image
