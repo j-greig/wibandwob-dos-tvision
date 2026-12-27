@@ -1,4 +1,7 @@
 // Written by app/land/embed.py. Do not edit.
+#include <string>
+#include <utility>
+#include <vector>
 namespace land {
 extern const char* const kStuffText;
 const char* const kStuffText =
@@ -636,7 +639,7 @@ size 3
 (       )~
  ‾‾   ‾‾
 
-card tower #D8CFB8 6 solid
+card tower #D8CFB8 6.5 solid flag
 size 1
 ▲
 size 2
@@ -671,5 +674,642 @@ size 14
     |. :||
     |:  ||
     |___|/
+# Things that stand in the world. The big sizes are our own drawings from the brand kit, copied, never redrawn;
+# the small ones are those, seen from further off.
+# more extras: foot=#RRGGBB:PART (the lowest PART of it in another colour)   flag (W flies)   glow (o is lit at dusk)
+
+card tree #3F8A34 6.5 solid foot=#7A5532:.2
+size 1
+♠
+size 2
+▲
+│
+size 4
+ *
+/◕\
+/|\
+ |
+size 7
+  *
+ /|\
+/◕|◕\
+ /|\
+//|\\
+/|||\
+  |
+size 12
+   *
+  /|\
+ /◕|◕\
+///|\\\
+ /|||\
+//|||\\
+ /|||\
+//|||\\
+ /|||\
+//|||\\
+  |||
+  |||
+size 18
+   *
+  /|\
+ /◕|◕\
+///|\\\
+ /|||\
+ /|||\
+//|||\\
+ /|||\
+//|||\\
+ /|||\
+//|||\\
+ /|||\
+//|||\\
+ /|||\
+//|||\\
+  |||
+  |||
+  |||
+
+card pine #2F6E46 6 solid foot=#6B4A2B:.2
+size 1
+▴
+size 2
+▲
+│
+size 4
+ *
+/|\
+/|\
+ |
+size 7
+  *
+ /|\
+//|\\
+ /|\
+//|\\
+/|||\
+  |
+size 12
+   *
+  /|\
+ //|\\
+///|\\\
+ /|||\
+//|||\\
+ /|||\
+//|||\\
+ /|||\
+//|||\\
+  |||
+  |||
+
+card blossom #F29AB8 5 solid foot=#7A5532:.34
+size 1
+♣
+size 2
+❀
+│
+size 4
+.*.
+(*)
+`*'
+ |
+size 7
+  .**.
+ (*  *)
+( * ** )
+ (**  )
+  `**'
+   ||
+   ||
+size 11
+    .-*-.
+  .(  * *).
+ ( *  *   *)
+(  * *  *   )
+( *   ** * *)
+ (  *   *  )
+  `-(* *)-'
+     ||/
+     ||
+     ||
+    /||\
+
+card autumn #D8763A 5 solid foot=#7A5532:.34
+size 1
+♣
+size 2
+♣
+│
+size 4
+.&.
+(&)
+`&'
+ |
+size 7
+  .&%.
+ (%  &)
+( & %& )
+ (%&  )
+  `&%'
+   ||
+   ||
+size 11
+    .-&-.
+  .(  % &).
+ ( &  %   %)
+(  % &  &   )
+( &   %& % &)
+ (  %   &  )
+  `-(& %)-'
+     ||/
+     ||
+     ||
+    /||\
+
+card sapling #6CB83C 2.2
+size 1
+,
+size 2
+\|/
+ |
+size 4
+\ | /
+ \|/
+  |/
+  |
+
+card bush #4C8F30 1.6 solid
+size 1
+▄
+size 2
+.♣.
+(♣)
+size 3
+ .-~-.
+( ♣ ♣ )
+(♣  ♣♣)
+
+card flower #FF6FB5 2.6
+size 1
+*
+size 2
+@
+|
+size 4
+ _@_
+(_*_)
+ \|/
+  |
+size 9
+  _ _
+ (_\_)
+(__<_{⚙
+ (_/_)
+|\ |
+ \\| /|
+  \|//
+   |/
+   |
+
+card rock #9A9A94 1.6 solid
+size 1
+▄
+size 2
+ _
+(_)
+size 3
+  .--.
+ /  . \
+(__.___)
+
+card lamp #4A3A2C 4 solid glow
+size 1
+o
+size 2
+o
+|
+size 4
+[o]
+ |
+ |
+ |
+size 7
+ .-.
+|ooo|
+ `-'
+  |
+  |
+  |
+ _|_
+
+card bench #B98A54 1.7
+size 1
+▬
+size 2
+┬──┬
+│  │
+size 3
+┌─────┐
+╞═════╡
+│     │
+
+card house #D8B48C 5.5 solid
+size 1
+⌂
+size 2
+/^\
+|o|
+size 5
+  /^^\
+ /____\
+ |o  o|
+ | [] |
+ |_[]_|
+size 9
+     __[]__
+    /      \
+   / ^ ^ ^ ^\
+  /___________\
+  | .-.   .-. |
+  | |o|   |o| |
+  | `-'.-.`-' |
+  |    | |    |
+  |____|_|____|
+
+card wibhouse #D8CFB8 9 solid
+size 1
+■
+size 3
+|;|;|
+|WIB|
+|___|
+size 7
+  _ _ _ _
+_/_ _ _ _/|
+|;|;|;|;|;|
+|  ╭╮╭╮  ||
+|  ╰╯╰╯  ||
+|  WIB   |/
++––––––––+
+size 12
+    ___ ___ ___
+    |;|_|;|_|;|
+_╱_ ___ ___ __╱|
+|;|_|;|_|;|_| ||
+|  ╭─╮ ╭╮ ╭╮ | |
+|  ╰╮╰─╯│╭╯│ | |
+|   ╰╮ ╭╯│ │ | |
+|    ╰─╯ ╰─╯ | |
+|            | |
+|   W I B    | +
+|            |╱
++––––––––––––+
+size 22
+    ___ ___ ___ ___ ___ ___
+    |;|_|;|_|;|_|;|_|;|_|;|
+   ╱                     ╱|
+  ╱                     ╱ |
+_╱_ ___ ___ ___ ___ ___╱  |
+|;|_|;|_|;|_|;|_|;|_|;|   |
+|                     |   |
+|   ╭─╮  ╭╮ ╭╮   ╭╮   |   |
+|   ╰╮╰╮╭╯╰─╯╰╮ ╭╯╰╮  |   |
+|    ╰╮╰╯   ╭─╯╭╯  │  |   |
+|    ╭╯╭╮  ╭╯ ╭╯   │  |   |
+|   ╭╯ ││ ╭╯  │    │  |   |
+|   │  ╰╯ │   ╰╮  ╭╯  |   |
+|   ╰╮    ╰╮   ╰╮╭╯   |   |
+|    ╰╮    ╰─╮  ╰╯    |   |
+|     ╰──────╯        |   |
+|   _      _________  |   |
+|  | | /| / /  _/ _ ) |   |
+|  | |/ |/ // // _  | |   +
+|  |__/|__/___/____/  |  ╱
+|                     | ╱
++–––––––––––––––––––––+╱
+
+card wobhouse #D8CFB8 9 solid
+size 1
+■
+size 3
+|;|;|
+|WOB|
+|___|
+size 7
+  _ _ _ _
+_/_ _ _ _/|
+|;|;|;|;|;|
+|        ||
+|        ||
+|  WOB   |/
++––––––––+
+size 12
+    ___ ___ ___
+    |;|_|;|_|;|
+_╱_ ___ ___ __╱|
+|;|_|;|_|;|_| ||
+|            | |
+|            | |
+|            | |
+|            | |
+|            | |
+|   W O B    | +
+|            |╱
++––––––––––––+
+size 22
+    ___ ___ ___ ___ ___ ___
+    |;|_|;|_|;|_|;|_|;|_|;|
+   ╱                     ╱|
+  ╱                     ╱ |
+_╱_ ___ ___ ___ ___ ___╱  |
+|;|_|;|_|;|_|;|_|;|_|;|   |
+|                     |   |
+|                     |   |
+|                     |   |
+|                     |   |
+|                     |   |
+|                     |   |
+|                     |   |
+|                     |   |
+|                     |   |
+|                     |   |
+|  _      ______  ___ |   |
+| | | /| / / __ \/ _ )|   |
+| | |/ |/ / /_/ / _  ||   +
+| |__/|__/\____/____/ |  ╱
+|                     | ╱
++–––––––––––––––––––––+╱
+
+card gate #A9A294 5 solid
+size 1
+∩
+size 3
+;_;
+| |
+| |
+size 6
+_ ___ _
+;|_|;|_
+|/   \|
+|     |
+|     |
+|_   _|
+size 10
+_ _ ___ ___ _
+|;|_|;|_|;|_|
+|   .---.   |
+|  /     \  |
+| |       | |
+| |       | |
+| |       | |
+| |       | |
+| |       | |
+|_|       |_|
+
+card fence #B98A54 1.4
+size 1
+#
+size 2
++-+-+
+| | |
+size 3
+_|__|__|_
+_|__|__|_
+ |  |  |
+
+card wibbler #9BE3B0 2.6 solid
+size 1
+▪
+size 2
+╭╮╮
+│◕│
+size 4
+╭╮╭╮
+│◕◕│
+│ ◡│
+╰╯╰╯
+size 7
+ ╭╮╭╮╭╮
+╭╯╰╯╰╯╰╮
+│ ◕ ◕  │
+│  ◡   │
+│      │
+│╭╮╭╮╭╮│
+╰╯╰╯╰╯╰╯
+
+card wobbler #BFA6F0 2.4 solid
+size 1
+▴
+size 2
+╭╮
+◕◕
+size 4
+   ╭─╮
+  ╭╯ ╰╮
+ ╭╯ ◕◕╰╮
+╭╯ ~~~~╰╮
+
+card castle #D8CFB8 11 solid
+size 1
+■
+size 3
++–+
+|▦|
++–+
+size 6
+ +––––+
+ ╱   ╱|
++––––+|
+|101 ||
+|010 |╱
++––––+
+size 11
+   +–––––––––+
+  ╱         ╱|
+ ╱         ╱ |
++–––––––––+  |
+| ┌─┬─┬─┐ |  |
+| │1│0│1│ |  |
+| ├─┼─┼─┤ |  |
+| │0│1│0│ |  +
+| └─┴─┴─┘ | ╱
+|  –   –  |╱
++–––––––––+
+size 22
+    +–––––––––––––––––––––––––––––––––––––––––
+   ╱                                         ╱|
+  ╱                                         ╱ |
+ ╱                                         ╱  |
++–––––––––––––––––––––––––––––––––––––––––+   |
+|  ┌─┬─┬─┬─┬─┬─┬─┬─┐                      |   |
+|  │1│0│1│0│1│0│1│0│                      |   |
+|  ├─┼─┼─┼─┼─┼─┼─┼─┤                      |   |
+|  │0│1│0│1│0│1│0│1│                      |  )~~~"
+    R"~~~( |
+|  ├─┼─┼─┼─┼─┼─┼─┼─┤                      |   |
+|  │1│0│1│0│1│0│1│0│                      |   |
+|  ├─┼─┼─┼─┼─┼─┼─┼─┤                      |   |
+|  │0│1│0│1│0│1│0│1│                      |   |
+|  ├─┼─┼─┼─┼─┼─┼─┼─┤                      |   |
+|  │1│0│1│0│1│0│1│0│                      |   |
+|  └─┴─┴─┴─┴─┴─┴─┴─┘                      |   |
+|                                         |   |
+|     ––––       ––––––       ––––––      |   |
+|                                         |  ╱
+|                                         | ╱
+|                                         |╱
++–––––––––––––––––––––––––––––––––––––––––+
 )~~~";
+const std::vector<std::pair<std::string, std::string>>& worlds() {
+    static const std::vector<std::pair<std::string, std::string>> all = {
+    {"edge",
+    R"~~~(# The ground breaks up as they walk north, until a raft is all that is left. Snow, falling pieces, a bridge that builds itself.
+sky west=0 clouds=.12
+hour 16.8 at=0
+hour 20.1 at=26
+hour 21.8 at=36
+fog 130
+weather snow at=16 many=.8
+
+grow flat 0 -6 44 70 y=14 thick=5 rough=1
+grow path 0 -38 0 26 wide=2 stuff=sand
+grow wood 0 -24 20 many=16 piece=autumn,pine,rock clear=4
+grow edge -6 26
+block grass 0 13 20
+put lamp 3 -20
+put arch 12 -13
+put house -9 -20 turn=3
+put stack 4 -3 at=8 fall=20
+grow bridge 0 14 -4 0 14 22 at=7.5 over=8
+raft bun basket 0 13 25 bob=.3
+eyes 2 13 -12
+sign "no more ground" -4 -2
+take -9 -20 9 at=22 over=6
+
+being wib 0 -34
+being wob 0 -37
+walk wib 0 -8 at=0 over=10
+walk wob 0 -11 at=0 over=10.4
+walk wib 0 21 at=12 over=8
+walk wob 0 18 at=12.6 over=8
+ride wib bun -1 0 at=22
+ride wob bun 1 0 at=23
+move bun 0 24 70 at=25 over=11
+lamp on=wob colour=#FFC060 reach=10
+
+sing wib "walk to the end with me?" at=3 over=3
+say wob "the end of what?" at=6.4 over=1.8
+sing wib "you'll know. it stops." at=16.5 over=3
+say wob "i brought a lamp. in case it is also dark." at=26 over=3.4
+sing wib "it's lovely and dark" at=30 over=3
+
+camera 26 40 -70 look=0,14,-20
+camera follow=wib away=15 up=5 around=-30 at=7
+camera follow=wib away=13 up=6 around=20 at=17
+camera follow=wib away=14 up=1 around=-16 at=26
+camera follow=bun away=36 up=3 around=-8 at=36
+length 36
+)~~~"},
+    {"hill",
+    R"~~~(# Up the hill to the tower, on five displays: amber, CGA, EGA, sixteen of EGA's 64, and VGA.
+sky west=4 clouds=.24
+hour 10 at=0
+hour 14 at=18
+hour 19.7 at=33
+hour 21.2 at=44
+sea 3
+mode amber
+mode cga at=4
+mode ega at=8
+mode ega64 at=12
+mode vga at=16
+
+grow island 0 0 36 y=5 high=2
+grow hill 0 6 23 high=11 rough=.2
+grow path 0 -32 0 2 wide=2
+put tower 5 6
+put wibhouse -21 -2
+put castle 23 12
+put gate 0 -20
+put lamp 3 -14
+put lamp -9 7
+grow wood 0 0 31 many=20 piece=tree,tree,pine,blossom clear=20
+grow wood 0 0 30 many=22 piece=flower,bush,sapling clear=14 apart=2
+birds 0 24 10 many=7
+
+being wib -1 -31
+being wob 1 -33
+being scramble -6 4
+walk wib -1 -18 at=1 over=9
+walk wob 1 -20 at=1 over=9
+walk wib -3 4 over=15
+walk wob 1 4 over=15.6
+sit wib at=30
+sit wob at=31
+
+say wib "is it far?" at=5.5 over=2
+say wob "it is up." at=9.5 over=2
+say wib "what is up there?" at=17 over=2.4
+say wob "less hill." at=20 over=2
+say wib "it's going." at=34 over=2
+say wob "it does that. it is on a loop." at=37 over=3.4
+
+camera 0 27 -78 look=0,9,0
+camera follow=wob away=16 up=4 around=-8 at=11
+camera follow=wob away=15 up=3 around=8 at=20
+camera 0 18.5 -8.5 look=0,18.6,6 at=29
+camera 0 19 -10 look=0,19.6,6 at=44
+length 44
+)~~~"},
+    {"small",
+    R"~~~(# A small world. tools/land.py words lists everything a line can say.
+sky west=300 clouds=.2
+hour 15 at=0
+hour 19.7 at=30
+hour 21.4 at=44
+sea 8
+
+grow island 0 0 26 y=10 high=3
+grow hill 4 9 15 high=12
+grow path -14 -14 -4 -5 wide=2 bend=2
+grow steps -4 -5 3 9 wide=2 bend=-4
+grow wood 2 -2 23 many=14 piece=tree,pine,blossom clear=12
+put house -12 -4 turn=1
+put lamp -7 -8
+put lamp 0 -2
+put lamp 7 5
+birds 4 34 4 many=5
+
+being wib -13 -13
+being wob -15 -14
+being scramble 6 9
+walk wib -4 -6 at=1 over=8
+walk wob -6 -6 at=1.4 over=8.2
+walk wib 0 2 over=6
+walk wob -2 0 over=6
+walk wib 3 9 over=5
+walk wob 1 8 over=5.4
+walk wib 2 11 over=1.5
+walk wob 0 7 over=1.5
+sit wib at=25
+sit wob at=26
+
+sing wib "is it far?" at=5 over=2.6
+say wob "it is 31 steps. i counted yesterday." at=8.2 over=3
+sing wib "then why are we going slowly?" at=19 over=3.6
+say wob "because it is only 31." at=28.5 over=3
+sing wib "...count them again tomorrow?" at=33 over=3.6
+
+camera 50 44 -80 look=0,14,0
+camera follow=wib away=26 up=10 around=20 at=9
+camera follow=wib away=14 up=6 around=20 at=18
+camera follow=wib away=11 up=4 around=-50 at=26
+camera follow=wib away=14 up=3 around=-65 at=34
+camera follow=wib away=30 up=9 around=-60 at=44
+length 44
+)~~~"},
+    };
+    return all;
+}
 }

@@ -24,6 +24,7 @@ struct Seen {                                   // somebody in the picture
     int face;                                   // how wide the face is, in cells
     float hidden;                               // how much of the face something stands in front of, 0 to 1
     bool out;                                   // the face is not in the picture
+    bool thing;                                 // a tree or a castle, not somebody
 };
 struct Frame { int w {0}, h {0}; std::vector<Cell> cells; std::vector<Seen> seen; std::vector<uint16_t> owners; };
 
@@ -34,9 +35,13 @@ public:
     Place();
     std::string line(const std::string& text);          // one line of the language; "" or what is wrong with it
     void load(const std::string& text);                 // every line; what is wrong goes to moans
-    Frame frame(double t, int w = 80, int h = 50);
+    // held: this shot in place of the film's camera. display: this mode in place of the file's.
+    Frame frame(double t, int w = 80, int h = 50, const Shot* held = nullptr, const std::string& display = "");
     std::vector<Moan> check(int w = 80, int h = 50);    // look through the whole film for what a viewer would miss
     double length() const;
+    const std::vector<std::string>& written() const { return given; }
+    Eye camera(double t, int w, int h) const;            // where the film's own camera is
+    std::string shows(double t) const;                  // the mode at this time
     std::string lines() const;                          // who says what and when: start, seconds, who, say or sing, words
     static std::string language();                      // the page of words, made from the same table that reads them
     static const std::vector<std::string>& verbs();
@@ -53,6 +58,8 @@ private:
         std::vector<Step> steps;
         std::vector<std::pair<double, bool>> sits;
         float lift {0};
+        bool thing {false};                                                                 // stands where it was put
+        float fall {0}, over {0};                                                           // it comes down from so high, or is drawn from the ground up
     };
     struct Say { double at, over; std::string who, words; bool sung; int line; };
     struct Fire { double from, to; V at; V colour; float reach; std::string on; int line; };
@@ -85,8 +92,9 @@ private:
     float arriveX {0}, arriveZ {0};
     int seed {1}, captions {1};
     double told {0};
-    std::string modeName {"ega"};
-    std::unique_ptr<Painter> painter;
+    std::vector<std::pair<double, std::string>> displays;
+    std::map<std::string, std::unique_ptr<Painter>> painters;
+    const Painter& painterOf(const std::string& name);
 
     Grid now;                                   // the ground at `nowAt`
     double nowAt {-1};
@@ -105,6 +113,7 @@ private:
     Solid solidAt(double t) const;
 };
 
+const std::vector<std::pair<std::string, std::string>>& worlds();     // worlds/*.land: name, text
 std::string near(const std::string& word, const std::vector<std::string>& known);   // ", did you mean ...?" or ""
 
 }  // namespace land

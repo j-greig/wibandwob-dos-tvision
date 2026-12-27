@@ -10,6 +10,8 @@
 //
 // Both files are the same: two 32-bit numbers, wide and high, then 8 bytes a cell, row by row: the character (32 bits),
 // its ink and its paper (8 bits each, EGA 0-15), and 16 bits of nothing. A character of 0 is the right half of a wide one.
+// When a window shows more than the sixteen (land, docs/land.md), desk_frame puts ink and paper out of 256 in those 16 bits, low
+// byte ink, and after the cells the letters "P256" and 256 times red, green, blue. A reader that knows only the sixteen still works.
 #define Uses_TDrawBuffer
 #define Uses_TWindow
 #define Uses_TProgram
@@ -35,7 +37,7 @@ namespace {
 
 using KV = std::map<std::string, std::string>;
 struct FileCell { uint32_t glyph; uint8_t ink, paper; uint16_t none; };
-struct Picture { int32_t w = 0, h = 0; std::vector<FileCell> cells; };
+struct Picture { int32_t w = 0, h = 0; std::vector<FileCell> cells; std::vector<uint32_t> colours; };      // colours: of the 256, if it needs them
 const int kMostSide = 2000;
 
 bool readCells(const std::string& path, Picture& p) {
@@ -126,14 +128,48 @@ FileCell fileCell(const TScreenCell& c) {
     return out;
 }
 
+// The colours of the screen as numbers from one table of at most 256, the sixteen first.
+void count256(Picture& p) {
+    std::map<uint32_t, uint8_t> number;
+    std::vector<uint32_t> table;
+    auto rgb = [](TColor c, uint8_t near) { return c.isRGB() ? (uint32_t)c.asRGB() & 0xFFFFFF : (uint32_t)ww::egaRGB(near) & 0xFFFFFF; };
+    for (int i = 0; i < 16; ++i) { table.push_back((uint32_t)ww::egaRGB(i) & 0xFFFFFF); number.insert({table.back(), (uint8_t)i}); }
+    auto of = [&](uint32_t v) {
+        const auto known = number.find(v);
+        if (known != number.end()) return known->second;
+        uint8_t n = (uint8_t)table.size();
+        if (table.size() < 256) table.push_back(v);
+        else {
+            long least = 1L << 30;
+            for (int i = 0; i < 256; ++i) {
+                const long r = (long)(table[i] >> 16) - (long)(v >> 16), g = (long)(table[i] >> 8 & 255) - (long)(v >> 8 & 255), b = (long)(table[i] & 255) - (long)(v & 255);
+                if (r * r + g * g + b * b < least) { least = r * r + g * g + b * b; n = (uint8_t)i; }
+            }
+        }
+        number[v] = n;
+        return n;
+    };
+    for (size_t i = 0; i < p.cells.size(); ++i) {
+        const TColorAttr a = TScreen::screenBuffer[i].attribute;
+        FileCell& c = p.cells[i];
+        const bool turned = a.getStyle() & slReverse;       // fileCell has turned ink and paper round already
+        uint8_t ink = of(rgb(a.getForeground(), turned ? c.paper : c.ink)), paper = of(rgb(a.getBackground(), turned ? c.ink : c.paper));
+        if (turned) std::swap(ink, paper);
+        c.none = (uint16_t)(ink | paper << 8);
+    }
+    if (table.size() > 16) { table.resize(256); p.colours = std::move(table); }
+    else for (FileCell& c : p.cells) c.none = 0;
+}
+
 // bare: the screen buffer as it is, without the layers that go over it.
-Picture screenNow(bool bare) {
+Picture screenNow(bool bare, bool deep = false) {
     Picture p;
     p.w = TScreen::screenWidth;
     p.h = TScreen::screenHeight;
     p.cells.resize((size_t)p.w * p.h);
     if (!bare) ww::featuresScreenShow();
     for (size_t i = 0; i < p.cells.size(); ++i) p.cells[i] = fileCell(TScreen::screenBuffer[i]);
+    if (deep) count256(p);
     if (!bare) ww::featuresScreenLift();
     return p;
 }
@@ -146,6 +182,11 @@ std::string write(const std::string& path, const std::vector<Picture>& all) {   
     for (const Picture& p : all) {
         const int32_t size[2] = {p.w, p.h};
         ok = ok && std::fwrite(size, 4, 2, f) == 2 && std::fwrite(p.cells.data(), sizeof(FileCell), p.cells.size(), f) == p.cells.size();
+        if (ok && !p.colours.empty()) {
+            std::vector<uint8_t> tail = {'P', '2', '5', '6'};
+            for (uint32_t v : p.colours) for (int shift : {16, 8, 0}) tail.push_back((uint8_t)(v >> shift));
+            ok = std::fwrite(tail.data(), 1, tail.size(), f) == tail.size();
+        }
     }
     return std::fclose(f) == 0 && ok ? "ok" : "err cannot write " + path;
 }
@@ -243,7 +284,7 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
     *handled = true;
     if (name == "open_cells") { const char* err = spawn(app, kv); return err ? err : "ok"; }
     if (name == "cells_show") { TProgram::deskTop->forEach(showOne, nullptr); return "ok"; }
-    if (name == "desk_frame") return write(Params(kv).str("file"), {screenNow(Params(kv).num("bare", 0) != 0)});
+    if (name == "desk_frame") return write(Params(kv).str("file"), {screenNow(Params(kv).num("bare", 0) != 0, true)});
     if (name == "desk_layers") return layers(app, Params(kv).str("file"), Params(kv).str("of"));
     if (name == "desk_cells") return ground(Params(kv).str("path"));
     *handled = false;
