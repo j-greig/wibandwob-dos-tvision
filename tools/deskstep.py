@@ -160,7 +160,7 @@ def _part(job):
                                        "-r", str(kw.get("fps", 25)), "-colorspace", "bt709", "-color_range", "tv", "-i", "-", "-c:v", "libx264",
                                        "-preset", "veryfast", "-crf", str(crf), "-threads", "1", "-pix_fmt", "yuv420p", "-colorspace", "bt709",
                                        "-color_primaries", "bt709", "-color_trc", "bt709", out], stdin=subprocess.PIPE)
-            ff.stdin.write(paint.deep(got[0], *d.deep, cell=cell, yuv=True) if d.deep else paint.layers(d.layers(), cell=cell) if smooth else paint.yuv(*got, cell=cell))
+            ff.stdin.write(paint.layers(d.layers(), cell=cell) if smooth else paint.deep(got[0], *d.deep, cell=cell, yuv=True) if d.deep else paint.yuv(*got, cell=cell))
         ff.stdin.close()
         if ff.wait():
             raise RuntimeError(f"ffmpeg failed on {out}")

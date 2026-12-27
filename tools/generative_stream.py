@@ -18,12 +18,12 @@ Each frame starts with a STATUS: header line.
 
 import sys
 import os
-import time
 import random
 import json
 import argparse
 
 sys.path.insert(0, os.path.dirname(__file__))
+from pace import pause
 from generative_engine import (
     Engine, PRESETS, PRESET_LIST, random_preset
 )
@@ -84,7 +84,7 @@ def stream(width, height, seed, preset_name, max_ticks, snapshot_file,
             sys.stdout.flush()
             sys.stdout.write(RS)
             sys.stdout.flush()
-            time.sleep(tick_s)
+            pause(tick_s)
 
     # Final frame
     lines = engine.render()
