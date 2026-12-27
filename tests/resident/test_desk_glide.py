@@ -45,6 +45,15 @@ def main():
         assert [at(i) for i in (a, b, c)] == glided, "a glide ends where the command would have put them"
         assert d.ipc("glide", line="nonsense").startswith("err")
 
+        ok("move_window", id=a, x=2, y=20)
+        ok("move_window", id=b, x=60, y=20)
+        ok("glide", line=f"move_window id={a} x=2 y=4", ms=400, ease="linear")
+        ok("glide", line=f"move_window id={b} x=60 y=4", ms=400, ease="linear")
+        assert len(d.j("glide_state")["moving"]) == 2, "a second glide stopped the first"
+        assert d.ipc("glide", line="nonsense").startswith("err") and len(d.j("glide_state")["moving"]) == 2
+        step(420)
+        assert at(a)[:2] == (2, 4) and at(b)[:2] == (60, 4), (at(a), at(b))
+
         ok("glide", id=a, x=4, y=3, w=40, h=12, ms=0)
         ok("focus_window", id=a)
         ok("roll", id=a, ms=200)
