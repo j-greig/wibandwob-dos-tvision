@@ -276,7 +276,7 @@ std::string Ears::report(double now, double seconds, const std::string& source, 
     }
     int synthN = 0, drumN = 0, voiceN = 0, rainN = 0;
     for (const auto& h : hs) (h.source == "synth" ? synthN : h.source == "voice" ? voiceN : h.source == "rain" ? rainN : drumN)++;
-    o << "],\"dropped\":" << skip << ",\"counts\":{\"synth\":" << synthN << ",\"tr808\":" << drumN << ",\"voice\":" << voiceN << ",\"rain\":" << rainN << "}";
+    o << "],\"dropped\":" << skip << ",\"counts\":{\"synth\":" << synthN << ",\"tr808\":" << drumN << ",\"voice\":" << voiceN << (rainN ? ",\"rain\":" + std::to_string(rainN) : "") << "}";
     o << ",\"summary\":\"" << esc(e->summary(now, ms, source)) << "\"";
     o << ",\"meter\":\"" << e->meter(now, ms, rowMs, source) << "\",\"rows\":[";
     const auto rs = e->rows(now, ms, rowMs, source);
