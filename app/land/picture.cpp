@@ -715,6 +715,7 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
             if (!leans) left = -(g.cols / 2);
             if (which && pick.into <= 0) continue;
             const auto& rowsOf = g.poses[pose];
+            const bool ours = card.name == "wib" || card.name == "wob" || card.name == "scramble";      // white on black in a world of lines
             int cells = 0, hid = 0;
             for (int r = 0; r < g.rows; ++r) for (int q = 0; q < g.cols; ++q) {
                 uint32_t ch = rowsOf[r][q];
@@ -735,8 +736,9 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
                 if (gone) continue;
                 V paper = colour, ink = in ? dark : colour;
                 if (lost && in) std::swap(paper, ink);
-                if (lines) ink = s.b->thing ? mix(ink, card.colour, .5f) : own ? colour : V {1, 1, 1};
-                if (lines && in) { ink = s.b->thing ? mix(colour, card.colour, .5f) : own ? colour : V {1, 1, 1}; paper = black; }
+                const V lined = own || !ours ? colour : V {1, 1, 1};
+                if (lines) ink = s.b->thing ? mix(ink, card.colour, .5f) : lined;
+                if (lines && in) { ink = s.b->thing ? mix(colour, card.colour, .5f) : lined; paper = black; }
                 else if (card.footPart > 0 && r >= g.rows * (1 - card.footPart)) { paper = shade(card.foot); ink = in ? paper * .3f : paper; }
                 if (card.flag && ch == 'W') { static const V kFlag[3] = {{1, .27f, .63f}, {1, .87f, 0}, {.33f, 1, 1}}; paper = kFlag[(q + (int) (live * 6)) % 3]; ink = V {.1f, .1f, .1f}; ch = (q + (int) (live * 5)) % 4 ? 'W' : 'w'; stamp(cx, cy, before, ch, ink, &paper); continue; }
                 if (card.glow && (ch == 'o' || ch == 'O')) { if (lines) ink = mix(ink, V {1, .9f, .4f}, dusk); else { paper = mix(paper, V {1, .9f, .5f}, dusk); ink = dusk > .2f ? paper : ink; } }

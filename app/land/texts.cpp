@@ -1710,6 +1710,52 @@ size 36
 card clipping #FFD9C9 .4
 size 1
 ‿
+
+# the small one from the castle wall (heartbeat brand parts, creatures/wib-triangle), and the cat with its house on her head
+card mite #55FFFF 2.4 solid
+size 1
+^^
+size 2
+╱◕◕╲
+╱╲╱╲
+size 3
+  ╱╲
+ ╱◕◕╲
+╱╲╱╲╱╲
+size 5
+    ╱╲
+   ╱◕◕╲
+  ╱ .  ╲
+ ╱      ╲
+╱╲╱╲╱╲╱╲╱╲
+size 9
+        ╱╲
+       ╱  ╲
+      ╱    ╲
+     ╱ ◕  ◕ ╲
+    ╱        ╲
+   ╱    o     ╲
+  ╱            ╲
+ ╱              ╲
+╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲
+
+card catbox #FFFFFF 3.6 solid
+size 2
+┌──┐
+^ﻌ^~
+size 4
+┌─home─┐
+│╱╲  ╱╲│
+└/ᐠ｡ﻌ｡ᐟ\
+ (_____)~
+size 7
+┌──── home ────┐
+│  ╱╲      ╱╲  │
+│ ╱◕◕╲    ╱◕◕╲ │
+└──────────────┘
+    /ᐠ｡ﻌ｡ᐟ\
+   (       )~
+    ‾‾   ‾‾
 )~~~";
 const std::vector<std::pair<std::string, std::string>>& worlds() {
     static const std::vector<std::pair<std::string, std::string>> all = {
