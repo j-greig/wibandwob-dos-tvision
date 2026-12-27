@@ -169,6 +169,9 @@ set(WWDOS_BY_NAME
     desk_arrange.cpp
     house_life.cpp
     image_to_text.cpp
+    land/picture.cpp
+    land/world.cpp
+    land_window.cpp
     mind.cpp
     nano/grammar.cpp
     nano/model.cpp
