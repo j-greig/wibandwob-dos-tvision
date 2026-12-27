@@ -153,7 +153,7 @@ struct Words {
                 const Card* card = p.cards.find(name);
                 const Grid* g = p.pieces.find(name);
                 if (!g && !card) { fail("no drawing or piece called " + name + near(name, things())); return; }
-                if (card) stands(card, (float) x, -1, (float) z, has("at") || has("over") ? at() + val("over", 0) * chance(k, p.seed, 95) : 0, 0, 0);
+                if (card) stands(card, (float) x, -1, (float) z, has("at") || has("over") ? at() + val("over", 0) * chance(k, p.seed, 95) : 0, 0, 0, val("pop", 0));
                 else build(turned(*g, (int) (chance(k, p.seed, 94) * 4)), x, f, z, has("at") || has("over") ? at() + val("over", 0) * chance(k, p.seed, 95) : 0, 0);
                 stood.push_back({(float) x, 0, (float) z});
                 ++got;
@@ -178,10 +178,10 @@ struct Words {
 
     // things -----------------------------------------------------------------------------------------------------
     // A drawing that stands there and faces us.
-    void stands(const Card* c, float x, float y, float z, double when, float fall, float over) {
+    void stands(const Card* c, float x, float y, float z, double when, float fall, float over, float pop) {
         Place::Being b;
         b.name = c->name + " " + std::to_string(p.beings.size());       // a name nobody can write
-        b.card = c; b.line = p.number(); b.from = when; b.thing = true; b.fall = fall; b.over = over;
+        b.card = c; b.line = p.number(); b.from = when; b.thing = true; b.fall = fall; b.over = over; b.pop = pop;
         b.steps.push_back({0, 0, {x, y, z}, 1, ""});
         p.beings.push_back(b);
     }
@@ -192,7 +192,7 @@ struct Words {
             const int f = p.floorAt(x, z);
             if (!has("y") && !f) { fail("there is no ground at " + say(1) + " " + say(2) + ": give y="); return; }
             const double when = at();
-            stands(c, x, has("y") ? val("y", 0) : has("up") ? f + val("up", 0) : -1, z, when, val("fall", 0), val("over", 0));
+            stands(c, x, has("y") ? val("y", 0) : has("up") ? f + val("up", 0) : -1, z, when, val("fall", 0), val("over", 0), val("pop", 0));
             return;
         }
         const Grid* g = p.pieces.find(say(0));
@@ -235,6 +235,32 @@ struct Words {
         const Grid g = turned(Pieces::word(say(0), s, (int) val("thick", 1)), (int) val("turn", 0));
         const int x = (int) need(1, "X"), z = (int) need(2, "Z");
         build(g, x, has("y") ? (int) val("y", 0) : p.floorAt((float) x, (float) z), z, at(), val("over", 0));
+    }
+    // A word as big as a bridge: it leaves the mouth of whoever says it and lands standing in the gap, its top the way across.
+    void span() {
+        const V a {need(1, "where it begins: X"), 0, need(2, "Z")}, b {need(3, "where it ends: X"), 0, need(4, "Z")};
+        const std::string by = str("by");
+        if (say(0).empty()) { fail("needs the word, in \"quotes\""); return; }
+        if (!by.empty() && !being(by)) return;
+        const int fa = p.floorAt(a.x, a.z), fb = p.floorAt(b.x, b.z), y = has("y") ? (int) val("y", 0) : std::max(fa, fb), s = stuffOr("stuff", "plank");
+        if (!y) { fail("neither end has ground: give y="); return; }
+        const float far = std::hypot(b.x - a.x, b.z - a.z);
+        const double when = at(), lands = when + (by.empty() ? 0 : .45), gone = val("until", 1e9);
+        Place::Span q {a + V {0, (float) y, 0}, b + V {0, (float) y, 0}, val("tall", 5), colour(str("colour", "#FFD000")), {}, {}, when, gone, by};
+        Pieces::marks(say(0), q.rows, q.whose);
+        const V way = unit(b - a), side {way.z, 0, -way.x};         // the letters are on the side one reads them from
+        const float wide = val("wide", 3);
+        q.a = q.a + side * (wide / 2); q.b = q.b + side * (wide / 2);
+        if (gone < 1e8) p.told = std::max(p.told, gone);
+        for (float d = 0; d < far; d += .4f) for (float w = -wide / 2 + .2f; w < wide / 2; w += .5f) {
+            const V v = a + way * d + side * w;
+            const int x = (int) std::floor(v.x), z = (int) std::floor(v.z);
+            if (!p.base.inside(x, y - 1, z)) continue;
+            p.put(x, y - 1, z, s, std::max(1e-3, lands));
+            if (gone < 1e8) p.put(x, y - 1, z, 0, gone);
+            p.lay(x, z, y);
+        }
+        p.spans.push_back(q);
     }
     // A sentence one can walk on: a word to each step, crossing gaps in the ground at the height of its two ends.
     void road() {
@@ -294,7 +320,7 @@ struct Words {
         if (!c) { fail("no card called " + as + near(as, p.cards.names())); return; }
         for (auto& b : p.beings) if (b.name == name) { fail(name + " is already here: use walk, or stand with x and z"); return; }
         Place::Being b;
-        b.name = name; b.card = c; b.line = p.number(); b.from = at(); b.gone = val("until", 1e9); b.lift = val("up", 0);
+        b.name = name; b.card = c; b.line = p.number(); b.from = at(); b.gone = val("until", 1e9); b.lift = val("up", 0); b.pop = val("pop", 0);
         b.steps.push_back({0, 0, {need(1, "X"), has("y") ? val("y", 0) : -1, need(2, "Z")}, 1, ""});
         if (has("sit")) b.sits.push_back({0, val("sit", 1) > 0});
         p.beings.push_back(b);
@@ -426,6 +452,7 @@ struct Words {
         if (has("tint")) p.air.tint = colour(str("tint"));
     }
     void endless() {
+        if (p.curve.any() || !p.folds.empty()) { fail("the ground is folded or a planet: it has an end"); return; }
         p.plain = (int) need(0, "how high the ground is");
         p.plainStuff = stuffOr("stuff", "sand");
         p.mirage = clamp(val("mirage", 0), 0, 5);
@@ -434,6 +461,34 @@ struct Words {
     void sea() { p.sea.add(at(), need(0, "how high the water is"), over()); if (has("colour")) p.seaColour = colour(str("colour")); }
     void fog() { p.fog.add(at(), need(0, "how far one can see"), over()); }
     void arrive() { p.arriveX = need(0, "X"); p.arriveZ = need(1, "Z"); const double t = at(); p.reach.add(0, val("from", 0)); p.reach.add(t, val("to", 120), std::max(.1, over(4))); }
+    void planet() {
+        if (p.plain) { fail("the plain is ground without an end: it cannot be a planet"); return; }
+        if (!p.folds.empty()) { fail("the ground is folded already: a world has a planet or folds"); return; }
+        const float r = need(0, "RADIUS, or 0 for flat");
+        if (r != 0 && (r < 4 || r > 1000)) { fail("the radius is 4 to 1000 blocks, or 0 for flat"); return; }
+        if (has("y")) p.ballY = val("y", 0);
+        const double when = at();
+        p.curve.add(when, r ? 1 / r : 0, when > 0 ? std::max(.05, over(4)) : -1);
+    }
+    void fold() {
+        if (p.plain) { fail("the plain is ground without an end: it cannot be folded"); return; }
+        const std::string side = say(0);
+        if (p.curve.any()) { fail("the ground is a planet already: a world has a planet or folds"); return; }
+        if (side != "east" && side != "west" && side != "north" && side != "south") { fail("fold east, west, north or south"); return; }
+        const float where = need(1, "where the line is"), turn = need(2, "how many DEGREES");
+        const double when = at();
+        Place::Fold* f = nullptr;
+        for (auto& q : p.folds) if (q.side == side[0] && q.where == where) f = &q;
+        if (!f) {
+            const bool x = side == "east" || side == "west";
+            const float under = (float) std::max(p.floorAt(x ? where : 0, x ? 0 : where), p.floorAt(x ? where - 1 : 0, x ? 0 : where - 1));
+            const float sign = side == "east" || side == "north" ? 1.f : -1.f;
+            auto next = p.folds.begin();                    // of one side, the nearest to the middle first
+            while (next != p.folds.end() && !(next->side == side[0] && next->where * sign > where * sign)) ++next;
+            f = &*p.folds.insert(next, {side[0], where, has("y") ? val("y", 0) : under, Keys<float>(0.f)});
+        }
+        f->turn.add(when, turn, when > 0 ? std::max(.05, over(3)) : -1);
+    }
     void lamp() {
         Place::Fire f {at(), val("until", 1e9), {}, colour(str("colour", "#FFC060")), val("reach", 9), str("on"), p.number()};
         if (f.on.empty()) f.at = {need(0, "X Y Z, or on=SOMEBODY"), need(1, "Y"), need(2, "Z")}; else being(f.on);
@@ -507,15 +562,18 @@ const std::vector<Verb>& table() {
         {"grow path", "X Z X Z", "wide bend stuff at over", "along the ground as it lies", [](Words& w) { w.grow(); }},
         {"grow steps", "X Z X Z", "wide bend stuff at over", "an even climb from the one place to the other, cut or built", [](Words& w) { w.grow(); }},
         {"grow bridge", "X Y Z X Y Z", "wide bend sag stuff at over", "through the air", [](Words& w) { w.grow(); }},
-        {"grow wood", "X Z R", "piece many apart clear anywhere at over", "drawings scattered on the ground. piece=tree,flower mixes them", [](Words& w) { w.grow(); }},
+        {"grow wood", "X Z R", "piece many apart clear anywhere at over pop", "drawings scattered on the ground. piece=tree,flower mixes them", [](Words& w) { w.grow(); }},
         {"grow edge", "FROM TO", "way", "the ground breaks up from here on until nothing is left", [](Words& w) { w.grow(); }},
 
-        {"put", "CARD|PIECE X Z", "y up turn at over fall", "stands a drawing on the ground, or a piece made of blocks. over= bit by bit; fall= dropped from that high", [](Words& w) { w.put(); }},
+        {"planet", "RADIUS", "at over y", "the ground rolled up into a ball so many blocks from its middle to the ground at 0 0; 0 is flat again. The edge of the ground is the far side: 3.14 x RADIUS away. Shots are written as if it were flat and go round with what they look at", [](Words& w) { w.planet(); }},
+        {"fold", "east|west|north|south WHERE DEGREES", "at over y", "the ground beyond this line (an X or a Z) turns up on a hinge: 90 is a wall, 180 lies shut on top. Again with another at= it moves. More lines on one side make a chain. Drawings lie down as their page shuts", [](Words& w) { w.fold(); }},
+        {"put", "CARD|PIECE X Z", "y up turn at over fall pop", "stands a drawing on the ground, or a piece made of blocks. over= bit by bit; fall= dropped from that high; pop= a drawing lies flat and swings up in so many seconds", [](Words& w) { w.put(); }},
         {"block", "STUFF X Y Z", "at", "one block", [](Words& w) { w.block(); }},
         {"fill", "STUFF X Y Z WIDE HIGH DEEP", "at over", "a box of them; X and Z are its middle, Y is its lowest block", [](Words& w) { w.fill(); }},
         {"take", "X Z R", "keep above at over", "the blocks round here leave, the furthest first, until those within keep= are left", [](Words& w) { w.take(); }},
         {"write", "\"WORDS\" X Z", "y stuff thick turn at over", "words five blocks tall", [](Words& w) { w.write(); }},
         {"road", "\"words\" X Z X Z", "wide bend y stuff by at over lasts", "a sentence to walk on, a word to each step. It crosses gaps in the ground. over= as it is said, word by word; lasts= each word goes again after so many seconds; by=wib is in their colour", [](Words& w) { w.road(); }},
+        {"span", "\"word\" X Z X Z", "by at until tall y wide stuff colour", "a word as big as a bridge: it flies from the mouth of by= and lands standing in the gap, its top the way across; at until= it falls. One line for each word of a sentence, end to end. Read from the side that has its beginning on the left", [](Words& w) { w.span(); }},
         {"sign", "\"words\" X Z", "y", "a board with typed words, read from near by", [](Words& w) { w.sign(); }},
         {"raft", "NAME PIECE X Y Z", "bob turn", "a piece that can move and be ridden", [](Words& w) { w.raft(); }},
         {"move", "NAME X Y Z", "at over", "takes a raft there", [](Words& w) { w.move(); }},
@@ -524,7 +582,7 @@ const std::vector<Verb>& table() {
         {"thread", "\"WORDS\" X Y Z X Y Z ...", "at over apart colour", "words in one line through all these places, let out over so many seconds, said again until the end is reached. Things in front hide it. apart= how many blocks from letter to letter", [](Words& w) { w.thread(); }},
         {"eyes", "X Y Z", "", "eyes on a block, shut until somebody comes by", [](Words& w) { w.eyes(); }},
 
-        {"being", "NAME X Z", "as y up at until sit", "somebody: wib, wob, scramble or the tower. The size follows the camera, from a dot to the whole figure", [](Words& w) { w.being(); }},
+        {"being", "NAME X Z", "as y up at until sit pop", "somebody: wib, wob, scramble or the tower. The size follows the camera, from a dot to the whole figure", [](Words& w) { w.being(); }},
         {"walk", "NAME X Z", "at over speed y", "over the ground. With no at=, straight on from the last step", [](Words& w) { w.walk(); }},
         {"stand", "NAME X Z", "at y", "gets up; with a place, is there at once", [](Words& w) { w.stand(); }},
         {"look", "NAME us|WHO|X,Y,Z", "at", "where they look from now on: at us, at somebody, at a place. Seen from behind they have no face. Without this line everybody looks at us", [](Words& w) { w.look(); }},

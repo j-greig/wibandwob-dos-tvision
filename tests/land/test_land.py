@@ -53,6 +53,8 @@ tries = {
     "being": ("being wib 0 0", 0), "walk": ("being wib 0 0\nwalk wib 9 0", 3), "stand": ("being wib 0 0\nstand wib 9 0 at=1", 3), "sit": ("being wib 0 -9\nsit wib", 1), "look": ("being wib 0 -9\nlook wib 0,10,40", 1), "rainbow": ("hour 18\nsky west=159\nrainbow over=.1", 1),
     "ride": ("being wib 0 0\nraft r boat 9 14 0\nride wib r at=1", 2), "leave": ("being wib 0 0\nleave wib at=1", 2), "say": ('being wib 0 0\nsay wib "hello"', .9), "sing": ('being wib 0 0\nsing wib "hello"', .5),
     "shy": None, "meet": None, "note": None, "tune": None, "answer": None, "spot": None, "captions": ('being wib 0 0\nsay wib "hello"\ncaptions top', .5), "camera": ("camera 9 30 -9 cut=1", 0), "stuff": ("stuff grass g #FF00FF #FF00FF _ _\ngrow flat 0 0 9 9 y=15", 0),
+    "span": ('span "hold" -9 0 9 0 y=14 at=1', 2),
+    "planet": ("planet 12", 0), "fold": ("fold east 4 60 at=1 over=1", 3),
     "drawn": ("drawn lines", 0), "thread": ("thread \"hello\" -9 11 0 0 14 0 9 11 0 over=1", 2),
     "mode": ("mode vga at=1", 2), "cycle": ("sea 12\ncycle #0000AA #5555FF #00AAAA speed=4", .3), "voice": ("voice echo colour=#AAAAAA\nsay echo \"far?\"", .5), "unseen": None, "seed": ("seed 5\ngrow island 0 0 9 y=16 high=3", 0), "size": None, "length": None,
 }
@@ -128,5 +130,19 @@ with tempfile.TemporaryDirectory() as tmp:
 dusk = "mode cga\nhour {}\nsky west=0\ngrow island 0 0 20 y=10 high=1\nbeing wib -2 0\nbeing wob 3 0\ncamera 0 11 -14 look=0,15,0 cut=1\nlength 10"
 face = {h: [int(f.paper[int(s["y"]) + 1, int(s["x"]) + 1]) for s in f.seen] for h in (12, 19.9) for f in [land.World(dusk.format(h)).frame(1)]}
 ok("on a sky of their own colour somebody is drawn on the dark", face[12][0] == 0xFF55FF and face[19.9][0] == 0, face)
+
+# the ground bent
+half = 3.14159 * 12
+near = "\nplanet 12\nbeing wib {} 0\ncamera follow=wib away=14 up=4 drift=0\n"
+a, b = land.World(FLAT + near.format(half)).frame(0), land.World(FLAT + near.format(-half)).frame(0)
+ok("the two edges of a planet's ground are one place", (a.ch != b.ch).mean() < .06, (a.ch != b.ch).mean())
+ok("a fold that is not turned changes nothing", same(land.World(FLAT + "fold east 4 0").frame(0), land.World(FLAT).frame(0)))
+shut = "put house 6 0\nfold east 0 {}\nbeing wib -4 0\ncamera 0 30 -30 look=0,10,0"
+ok("a shut page hides who stands on it", [x["hidden"] for x in land.World(FLAT + shut.format(180)).frame(0).seen if x["name"] == "wib"] != [0.0] or not land.World(FLAT + shut.format(180)).frame(0).seen[0]["face"])
+lies, up = (land.World(FLAT + "put house 0 0 at=1 pop=1").frame(t) for t in (1.05, 2.5))
+ok("a drawing that pops lies flat first", not same(lies, up) and same(up, land.World(FLAT + "put house 0 0").frame(2.5)))
+for text, says in (("planet 2", "4 to 1000"), ("fold up 0 90", "east, west"), ("planet 20\nfold east 0 90", "planet already"), ("plain 9\nplanet 20", "without an end"), ("fold east 0 90\nplain 9", "folded or a planet")):
+    m = land.World(FLAT + text).moans
+    ok(f'"{text.splitlines()[-1]}" is answered', len(m) == 1 and says in m[0][1], m)
 print(f"\n{len(bad)} faults")
 sys.exit(bool(bad))

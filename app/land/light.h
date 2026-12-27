@@ -17,6 +17,7 @@ struct Day {
 };
 // Sunrise is at 6 and sunset at 20. west is the bearing where the sun goes down: 0 is north, 90 east.
 Day day(double hour, float west);
+Day dayWith(V sun);                                             // the day of a place that has its sun there
 
 struct Air {                                                    // the rest of what the sky holds
     float west {0}, clouds {.22f}, stars {1};

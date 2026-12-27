@@ -169,6 +169,7 @@ set(WWDOS_BY_NAME
     desk_arrange.cpp
     house_life.cpp
     image_to_text.cpp
+    land/bend.cpp
     land/camera.cpp
     land/cards.cpp
     land/light.cpp

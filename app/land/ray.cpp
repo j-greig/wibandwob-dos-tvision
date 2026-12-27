@@ -4,14 +4,19 @@ namespace land {
 
 namespace {
 
-bool walk(const Grid& g, V off, const Arrive* arrive, V from, V way, float reach, Hit& best) {
+bool walk(const Grid& g, V off, const Arrive* arrive, V from, V way, float reach, Hit& best, const Part* part = nullptr) {
     const float o[3] = {from.x - off.x + g.W / 2, from.y - off.y, from.z - off.z + g.D / 2}, d[3] = {way.x, way.y, way.z};
     const int n[3] = {g.W, std::min(g.H, g.full), g.D};
-    float in = 0, out = std::min(reach, best.far), inv[3];
+    float in = 0, out = std::min(reach, best.far), inv[3], low[3] {0, 0, 0}, high[3] {(float) n[0], (float) n[1], (float) n[2]};
+    if (part) {
+        low[0] = std::max(low[0], part->x0 - off.x + g.W / 2); high[0] = std::min(high[0], part->x1 - off.x + g.W / 2);
+        low[2] = std::max(low[2], part->z0 - off.z + g.D / 2); high[2] = std::min(high[2], part->z1 - off.z + g.D / 2);
+        if (low[0] >= high[0] || low[2] >= high[2]) return false;
+    }
     int face = 0;
     for (int k = 0; k < 3; ++k) {
         inv[k] = std::fabs(d[k]) < 1e-8f ? (d[k] < 0 ? -1e8f : 1e8f) : 1 / d[k];
-        float a = -o[k] * inv[k], b = (n[k] - o[k]) * inv[k];
+        float a = (low[k] - o[k]) * inv[k], b = (high[k] - o[k]) * inv[k];
         if (a > b) std::swap(a, b);
         if (a > in) { in = a; face = k; }
         out = std::min(out, b);
@@ -29,12 +34,7 @@ bool walk(const Grid& g, V off, const Arrive* arrive, V from, V way, float reach
     while (t < out) {
         const size_t i = ((size_t) c[2] * g.W + c[0]) * g.H + c[1];
         if (const int s = g.stuff[i]) {
-            bool here = true;
-            if (arrive && arrive->far < 1e8f) {
-                const float x = c[0] - g.W / 2 - arrive->x, z = c[2] - g.D / 2 - arrive->z;
-                here = std::sqrt(x * x + z * z) + chance(c[0], c[2], c[1]) * 5 < arrive->far;
-            }
-            if (here) {
+            if (!arrive || arrive->here(c[0] - g.W / 2, c[1], c[2] - g.D / 2)) {
                 best.far = t; best.stuff = s;
                 best.face = face == 1 ? (d[1] < 0 ? 2 : 4) : face == 0 ? 1 : 3;
                 best.x = c[0] - g.W / 2; best.y = c[1]; best.z = c[2] - g.D / 2;
@@ -55,11 +55,11 @@ bool walk(const Grid& g, V off, const Arrive* arrive, V from, V way, float reach
 
 }  // namespace
 
-Hit cast(const Solid& s, V from, V way, float reach) {
+Hit cast(const Solid& s, V from, V way, float reach, const Part* part) {
     Hit h;
-    if (s.ground) walk(*s.ground, {}, &s.arrive, from, way, reach, h);
+    if (s.ground) walk(*s.ground, {}, &s.arrive, from, way, reach, h, part);
     for (size_t i = 0; i < s.loose.size(); ++i)
-        if (walk(*s.loose[i].grid, s.loose[i].at, nullptr, from, way, reach, h)) { h.body = (int) i; h.owner = s.loose[i].who; }
+        if (walk(*s.loose[i].grid, s.loose[i].at, nullptr, from, way, reach, h, part)) { h.body = (int) i; h.owner = s.loose[i].who; }
     return h;
 }
 
