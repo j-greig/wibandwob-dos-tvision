@@ -703,6 +703,55 @@ def studios():
         rows = " ".join(r["text"] for r in d.do("look_study", x=0, y=0, w=60, h=24)["rows"])
         R.check("moth: hello" in seen and "??:??" not in rows and "[12:00] moth" in rows, "and a message without a time gets the desk's")
         R.check("list" in refused("room_presence", participants="moth"), "and what is no list is refused")
+    with tempfile.TemporaryDirectory() as tmp:                 # a workspace keeps its windows' colours, on another desk too
+        with Asked("inks", cols=80, rows=40) as d:
+            for kind, ink in (("figlet_text", {"colour": "red", "ink": 14}), ("text_editor", {"colour": "pink"}), ("verse", {})):
+                i = d.do("create_window", type=kind, x=2, y=2, w=40, h=10, **({"text": "wob"} if kind == "figlet_text" else {}))["id"]
+                if ink:
+                    d.do("window_colour", id=i, **ink)
+            had = [(w["type"], w.get("colour"), w.get("ink")) for w in d.do("get_state")["windows"]]
+            d.do("export_state", path=f"{tmp}/desk.json")
+        with Asked("inks2", cols=80, rows=40) as d:
+            d.do("import_state", path=f"{tmp}/desk.json")
+            has = [(w["type"], w.get("colour"), w.get("ink")) for w in d.do("get_state")["windows"]]
+            R.check(has == had and "red" in str(has), f"a workspace keeps its windows' colours: {has}")
+    with Asked("shut", cols=80, rows=40) as d:                 # each of these read a window that was gone, and some ended the desk
+        for name in ("open_text_editor", "open_contour_map", "open_blocks"):
+            d.do(name)
+        d.do("dive", to=20)
+        d.step(look=False)
+        d.do("close_all")
+        for _ in range(3):
+            d.do("dive_step", n=5)
+            d.step(look=False)
+        d.do("dive", on=0)
+        g = d.do("open_gallery")["id"]
+        for key in ("6", "z z z z", "esc", "end", "down", "pgdn"):
+            d.do("resident_key", id=g, keys=key, wait=1, actor="wib", source="resident")
+        d.do("close_window", id=g)
+        d.do("resident_key", id=d.do("create_window", type="night", x=2, y=2, w=40, h=12)["id"], keys="up up up enter", wait=1, actor="wib", source="resident")
+        d.do("close_all")
+        for kind, asks in (("night", "a"), ("figlet_text", "")):   # a window closed while a box of its own is waiting for an answer
+            i = d.do("create_window", type=kind, text="tea", x=2, y=2, w=60, h=14)["id"]
+            if asks:
+                d.do("resident_key", id=i, keys=asks, wait=1, actor="wib", source="resident")
+            else:
+                d.do("resident_mouse", id=i, x=5, y=5, action="double", wait=1, actor="wib", source="resident")
+            d.step(look=False)
+            d.do("close_window", id=i)
+            R.check(not d.do("get_state")["windows"], f"a window of type {kind} goes when it is closed, whatever it was asking")
+            d.do("resident_press", label="Cancel", wait=1, actor="wib", source="resident")
+            d.step(look=False)
+        d.do("open_scramble")
+        d.do("scramble_expand")
+        d.do("close_all")
+        d.step(look=False)
+        d.do("open_glass", x=3, y=3, w=1, h=16)
+        d.do("open_glass", x=9, y=3, w=40, h=1)
+        d.step(look=False)
+        d.do("close_all")
+        d.step(look=False)
+        R.check(d.do("get_state")["windows"] == [], "windows close during a dive, in an empty gallery and beside Scramble, glass can be one letter wide, and the desk goes on")
 
 
 def voices():

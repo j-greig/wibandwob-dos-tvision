@@ -31,15 +31,6 @@ static std::string jsonList(const std::vector<std::string>& items)
     return out + "]";
 }
 
-static void putCommand(ushort command, void* info)
-{
-    TEvent ev = {};
-    ev.what = evCommand;
-    ev.message.command = command;
-    ev.message.infoPtr = info;
-    TProgram::application->putEvent(ev);
-}
-
 // --- Text editor ---
 
 // The editor of that id, focused. An id that names no window is the front-most one, as it always was; "auto" and
@@ -118,11 +109,11 @@ static const char* const kNoRoom = "err no room_chat window open";
 std::string api_room_chat_receive(TWwdosApp&, const std::string& sender, const std::string& text, const std::string& ts)
 {
     if (!getRoomChatWindow()) return kNoRoom;
-    auto* msg = new RoomChatMessage;
-    msg->sender = sender;
-    msg->text = text;
-    msg->ts = normaliseMsgTs(ts.empty() ? std::to_string((long long)ww::wallTime()) : ts);
-    putCommand(cmRoomChatReceive, msg);
+    RoomChatMessage msg;
+    msg.sender = sender;
+    msg.text = text;
+    msg.ts = normaliseMsgTs(ts.empty() ? std::to_string((long long)ww::wallTime()) : ts);
+    getRoomChatWindow()->receiveMessage(msg);
     return "ok";
 }
 
@@ -139,7 +130,7 @@ static std::string quotedAfter(const std::string& s, size_t pos, size_t& end)
 std::string api_room_presence(TWwdosApp&, const std::string& json)
 {
     if (!getRoomChatWindow()) return kNoRoom;
-    auto* participants = new std::vector<RoomParticipant>();
+    std::vector<RoomParticipant> participants;
     size_t end;
     for (size_t pos = 0; (pos = json.find("\"id\"", pos)) != std::string::npos; pos = end + 1) {
         RoomParticipant p;
@@ -149,19 +140,17 @@ std::string api_room_presence(TWwdosApp&, const std::string& json)
         size_t nameEnd = std::string::npos;
         const std::string shown = name != std::string::npos && name < next ? quotedAfter(json, name, nameEnd) : "";
         if (nameEnd != std::string::npos) p.name = shown;
-        participants->push_back(p);
+        participants.push_back(p);
     }
     if (json.find('{') == std::string::npos)
         for (size_t pos = 0; (pos = json.find('"', pos)) != std::string::npos; pos = end + 1) {
             if ((end = json.find('"', pos + 1)) == std::string::npos) break;
             const std::string who = json.substr(pos + 1, end - pos - 1);
-            participants->push_back({who, who});
+            participants.push_back({who, who});
         }
-    if (participants->empty() && json.find_first_not_of("[] \t\r\n") != std::string::npos) {
-        delete participants;
+    if (participants.empty() && json.find_first_not_of("[] \t\r\n") != std::string::npos)
         return "err participants is a list: [\"moth\",\"wib\"] or [{\"id\":\"1\",\"name\":\"moth\"}]";
-    }
-    putCommand(cmRoomPresence, participants);
+    getRoomChatWindow()->updatePresence(participants);
     return "ok";
 }
 

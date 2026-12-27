@@ -22,6 +22,12 @@ inline std::vector<TWindow*> deskWindows()
     return out;
 }
 
+// Closes a window, whatever is going on. While a dialog or a menu is open, code of the window may be waiting for its answer:
+// then the window leaves the desk at once and is taken apart when the dialog has gone (api_windows.cpp). final: also one
+// that says it is not ready to close.
+void closeWindow(TWindow* w, bool final = false);
+void takeApartClosed();   // from idle()
+
 // Where a window on its way stands between the cells (desk_glide.cpp): its x and y with their fractions. False for one at rest.
 bool betweenCells(TWindow* w, double& x, double& y);
 
