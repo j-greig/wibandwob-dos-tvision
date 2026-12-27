@@ -914,7 +914,8 @@ std::string App::parse(const std::string& text) {
                     if (w == q) { swallowed = ". The drawing at line " + std::to_string(from) + " took line " + std::to_string(from + (int)k + 1) + " (" + ww::clipText(trim(lines[k]), 30) + ") as a part of it: is its own end missing?"; break; }
             }
             if (what == "art") {
-                if (lines.size() > 48) return bad("a drawing is 48 rows at most");
+                if (lines.size() > 400) return bad("a drawing is 400 rows at most");
+                if (rest == "raw" || rest == "centre raw" || rest == "center raw") for (auto& l : lines) for (size_t q = 0; (q = l.find('{', q)) != std::string::npos; q += 2) l.insert(q, "{");
                 item.kind = Item::Art;
                 item.centred = rest.rfind("cent", 0) == 0;
                 item.text.clear();
@@ -1511,7 +1512,7 @@ std::string withFrom(const std::string& text, const std::string& from) {
     while (std::getline(in, s)) {
         const std::string t = trim(s);
         if (!art && (t == "from" || t.compare(0, 5, "from ") == 0)) continue;
-        art = art ? t != "end" : t == "art";
+        art = art ? t != "end" : t == "art" || t.compare(0, 4, "art ") == 0;
         out += s + "\n";
         if (!put && t.compare(0, 4, "app ") == 0) { out += "from " + ww::clipText(from, 40) + "\n"; put = true; }
     }
@@ -1562,7 +1563,7 @@ tint OOPS bright red        lines of a list, table or feed that have the word OO
 meter A of B                a bar
 chart LIST ROWS             upright bars of the last numbers in a list, ROWS tall, the largest as tall as it goes
 art ... end                 a drawing, every blank kept; art centre puts it in the middle. {name:12} in any words takes 12 cells whatever name is;
-                            {{ is a brace; the other one, }, is written once
+                            {{ is a brace; the other one, }, is written once. `art raw`: every { is a brace, for a drawing from elsewhere
 dye "~≈" bright blue        above a drawing: those letters of it, and of the drawings after it, have that colour. One line for each
                             colour; a bare `dye` ends them
 menu TITLE ... end          in the bar at the top; in it: item LABEL : ACTIONS

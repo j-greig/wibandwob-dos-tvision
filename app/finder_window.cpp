@@ -181,9 +181,8 @@ const char* spawn(TWwdosApp& app, const KV& kv) {
     auto* w = ww::frontWindow<TFindWindow>();
     if (w) w->select();
     else {
-        TRect r;
         const TPoint desk = TProgram::deskTop->size;
-        if (!p.bounds(r)) r = ww::centred(TRect(0, 0, desk.x, desk.y), 66, 22);
+        const TRect r = p.within(ww::centred(TRect(0, 0, desk.x, desk.y), 66, 22));
         w = new TFindWindow(r);
         w->view->id = ww::deskInsert(app, w);
     }

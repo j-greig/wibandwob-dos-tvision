@@ -208,6 +208,10 @@ for text, says in (("stuff ink K #FFFFFF #FF0000 _ _ east=green", "#RRGGBB"), ('
     m = land.World("being wib 0 0\n" + text).moans
     ok(f'"{text}" is answered', len(m) == 1 and says in m[0][1], m)
 
+ok("fill from=corner is laid from its lowest corner", all(same(land.World(FLAT + f"fill brick -3 10 2 {n} 3 {n} from=corner").frame(0), land.World(FLAT + f"fill brick {-3 + n // 2} 10 {2 + n // 2} {n} 3 {n}").frame(0)) for n in (4, 5)))
+m = land.World("fill brick 0 10 0 3 3 3 from=side").moans
+ok('"from=side" is answered', len(m) == 1 and "from=corner" in m[0][1], m)
+
 # the ground bent
 half = 3.14159 * 12
 near = "\nplanet 12\nbeing wib {} 0\ncamera follow=wib away=14 up=4 drift=0\n"

@@ -4,7 +4,7 @@ Every window titled "here" looks at one place, at one of sixteen ages. The place
 
 ## Use
 
-- Menu: The Same Spot, Another Time (command 9979). `open_when age= x= y= w= h=`.
+- Menu: The Same Spot, Another Time (command 9979). `open_when age= x= y= w= h= [place_x= place_y=]`: `place_x`, `place_y` look that many cells further along, and down, than where the window stands.
 - Ages, in order: `hot swamp neck light ice stones castle halt tuesday now minute flood forest sand sun after`.
 - Turn a window: ◄ ► on its bottom edge, a drag along that edge, the wheel, or the left and right keys.
 - Leave a word (10 letters at most): type it, then Enter or a click on the ground. Every later age knows it, each in its own way; no earlier age does. The latest word left before an age is the one it knows.

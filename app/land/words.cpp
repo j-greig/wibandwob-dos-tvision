@@ -212,7 +212,10 @@ struct Words {
     void block() { p.put((int) need(1, "X"), (int) need(2, "Y"), (int) need(3, "Z"), stuff(say(0)), at()); p.lay((int) num(1, 0), (int) num(3, 0), (int) num(2, 0) + 1); }
     void fill() {
         const bool air = say(0) == "air";
-        const int s = air ? 0 : stuff(say(0)), x = (int) need(1, "X"), y = (int) need(2, "Y"), z = (int) need(3, "Z"), w = (int) need(4, "WIDE"), h = (int) need(5, "HIGH"), d = (int) need(6, "DEEP");
+        int x = (int) need(1, "X"), z = (int) need(3, "Z");
+        const int s = air ? 0 : stuff(say(0)), y = (int) need(2, "Y"), w = (int) need(4, "WIDE"), h = (int) need(5, "HIGH"), d = (int) need(6, "DEEP");
+        if (named.count("from") && str("from") != "corner") fail("fill from=corner, or leave it out: X and Z are the middle");
+        if (named.count("from")) { x += w / 2; z += d / 2; }
         if (air) {                                          // from the top down
             const double when = at(), span = val("over", 0);
             for (int j = 0; j < h; ++j) for (int k = 0; k < d; ++k) for (int i = 0; i < w; ++i)
@@ -613,7 +616,7 @@ const std::vector<Verb>& table() {
         {"put", "CARD|PIECE X Z", "y up turn at over fall pop", "stands a drawing on the ground, or a piece made of blocks. over= bit by bit; fall= dropped from that high; pop= a drawing lies flat and swings up in so many seconds", [](Words& w) { w.put(); }},
         {"card", "NAME #COLOUR TALL \"ROW\" \"ROW\" ...", "solid full glow flag", "a drawing of your own, TALL blocks high, its top row first. Once more with another number of rows: how it looks from nearer or further. Then put NAME, or being X Z as=NAME. solid=0: only its lines. full=1: the gaps in it are filled too", [](Words& w) { w.card(); }},
         {"block", "STUFF X Y Z", "at", "one block", [](Words& w) { w.block(); }},
-        {"fill", "STUFF X Y Z WIDE HIGH DEEP", "at over", "a box of them; X and Z are its middle, Y is its lowest block. fill air takes away what is there", [](Words& w) { w.fill(); }},
+        {"fill", "STUFF X Y Z WIDE HIGH DEEP", "at over from", "a box of them; X and Z are its middle, or its lowest corner with from=corner, Y is its lowest block. fill air takes away what is there", [](Words& w) { w.fill(); }},
         {"take", "X Z R", "keep above at over", "the blocks round here leave, the furthest first, until those within keep= are left", [](Words& w) { w.take(); }},
         {"write", "\"WORDS\" X Z", "y stuff thick turn at over", "words five blocks tall", [](Words& w) { w.write(); }},
         {"road", "\"words\" X Z X Z", "wide bend y stuff by at over lasts", "a sentence to walk on, a word to each step. It crosses gaps in the ground. over= as it is said, word by word; lasts= each word goes again after so many seconds; by=wib is in their colour", [](Words& w) { w.road(); }},

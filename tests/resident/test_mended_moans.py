@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Lines that makers typed and that did not do what they expected, typed again (docs/stretch.md). About 10 s."""
 import os
+import re
 import sys
 import tempfile
 import time
@@ -127,8 +128,10 @@ def main():
         R.check("aurora" in refused("open_generative_lab", preset="fog"), "one there is not is refused with the list")
     second()
     third()
-    voices()
     fourth()
+    voices()
+    fifth()
+    sixth()
     R.finish()
 
 
@@ -454,6 +457,79 @@ def third():
         d.do("paint_load", id=p, path=f"{papers}/letters.wwp")
         R.check("ystävää ─つ ok" in seen(p) and "höpö つ│" in seen(p), "a saved picture comes back with its letters")
         R.check("höpö つ│" in str(d.do("paint_export", id=p)), "and its text has them")
+
+
+def fifth():
+    """A window larger than the screen, one asked for in part, and two glides at once."""
+    with Asked("mended", cols=80, rows=40) as d:
+        print("\n[wide] a window wider than the screen is drawn to its end")
+        i = d.do("open_text_editor", x=0, y=2, w=400, h=8)["id"]
+        d.do("send_text", id=i, content="0123456789" * 39)
+        d.do("pan", dx=330)
+        seen = list(map(row, d.step()[0]))
+        R.check(any("]═╗" in s for s in seen) and any("0123456789" in s for s in seen), f"its right edge and its words: {seen[3:6]}")
+        d.do("pan_home")
+        d.do("close_window", id=i)
+
+        print("\n[place] a window goes where it was asked to, also when only some of x y w h are given")
+        for kind in ("open_text_editor", "open_wibwob", "open_feed", "open_terminal", "open_find", "open_land", "open_tr808"):
+            i = d.do(kind, x=7, w=44)["id"]
+            w = d.win(i)
+            R.check((w["x"], w["w"]) == (7, 44), f"{kind} x=7 w=44: {w['x']} {w['w']}")
+            d.do("close_window", id=i)
+        i = d.do("open_text_editor", x=3, y=4, width=31, height=9)["id"]
+        R.check([d.win(i)[k] for k in "xywh"] == [3, 4, 31, 9], "width= and height= do as w= and h= do")
+
+        print("\n[glide] a second glide adds to the first")
+        d.do("glide", line=f"move_window id={i} x=40 y=20", ms=400)
+        d.do("glide", line=f"resize_window id={i} width=25 height=13", ms=400)
+        for _ in range(16):
+            d.step(look=False)
+        R.check([d.win(i)[k] for k in "xywh"] == [40, 20, 25, 13], f"moved by one and resized by the other: {[d.win(i)[k] for k in 'xywh']}")
+
+
+def sixth():
+    """Refusals that say what would work, and places to look at."""
+    with Asked("mended", cols=80, rows=50) as d:
+        print("\n[why] a refusal says what is in the way and what would do")
+        d.do("open_text_editor", x=20, y=10, w=30, h=12, title="Bank")
+        d.do("downstairs", on=1, hush=1)
+        for _ in range(4):
+            d.step(look=False)
+        said = d.refused("downstairs_put", x=35, y=16)
+        R.check("Bank" in said and "nearest free spot is x=" in said, said)
+        spot = dict(re.findall(r"([xy])=(\d+)", said.split("nearest")[1].split("\n")[0]))
+        R.check(not d.refused("downstairs_put", **spot), f"and there is room there: {spot}")
+        d.do("downstairs", on=0)
+        d.do("close_all")
+        d.do("removals", on=1, seed=3)
+        said = d.refused("removals_ask", room="ballroom")
+        R.check("It has: kitchen" in said, said)
+        said = d.refused("removals_ask", room="study", who="wib")
+        R.check("wib is not in the house" in said and "80 x " in said, said)
+        d.do("removals", on=0)
+        d.do("close_all")
+
+        print("\n[look] where the sprout is, and a part of the place at another time")
+        g = d.do("open_garden", x=2, y=2, w=40, h=16)["id"]
+        s = d.do("garden")
+        cells = d.shown(g)[0]
+        R.check(chr(cells[s["sprout_y"] + 1][s["sprout_x"]]) in ".·, " and s["sprout_x"] == 26, f"the sprout stands on the soil: {s['sprout_x']},{s['sprout_y']}")
+        d.do("close_window", id=g)
+        i = d.do("open_when", age="castle", x=2, y=2, w=30, h=10, place_y=20, place_x=5)["id"]
+        a = d.do("when_state")["windows"][0]["from"]
+        d.do("close_window", id=i)
+        d.do("open_when", age="castle", x=2, y=2, w=30, h=10)
+        b = d.do("when_state")["windows"][0]["from"]
+        R.check([a[0] - b[0], a[1] - b[1]] == [5, 20], f"place_x= place_y= look further: {a} {b}")
+        d.do("close_all")
+
+        print("\n[raw] a drawing from elsewhere, tall and with braces")
+        d.do("app_write", called="old", text="app old\nart raw\n{o,o} {name}\nend")
+        i = d.do("open_app", called="old", x=2, y=2, w=30, h=8)["id"]
+        R.check("{o,o} {name}" in "".join(map(row, d.shown(i)[0])), "every brace of it is there")
+        d.do("app_write", called="tall", text="app tall\nart\n" + "|\n" * 120 + "end")
+        R.check(True, "a tower of 120 rows is one drawing")
 
 
 def voices():
