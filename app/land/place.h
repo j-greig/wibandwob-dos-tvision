@@ -2,6 +2,7 @@
 // frame(t) depends on nothing but the lines and t, so a film can be drawn in any order and on several machines.
 #pragma once
 #include <map>
+#include <tuple>
 #include <memory>
 #include <string>
 #include <vector>
@@ -154,7 +155,9 @@ private:
     V stand(const Being& b, double t, bool& walking, bool& sitting) const;
     bool turned(const Being& b, V feet, V from, double t) const;      // whether somebody standing at `from` sees their back
     V faceOf(const std::string& name, double t) const;
-    std::string covers(const Say& s, bool top, int w, int h) const;       // whose face the words would lie on, or ""
+    static bool covers(const Say& s, const Seen& on, bool top, int w, int h);       // the words would lie on this face
+    bool high(const Say& s, int w, int h);      // `captions clear`: at the top, since a face is at the foot
+    std::map<std::tuple<double, std::string, int, int>, bool> ups;
     const Say* saying(const std::string& name, double t) const;
     std::vector<std::pair<V, uint32_t>> letters(const Thread& s, double t) const;
     Solid solidAt(double t) const;

@@ -600,10 +600,6 @@ std::string command(const std::string& name, const std::map<std::string, std::st
     std::string now1 = stateJson();
     if (has("air") && !s->win && !s->air && now1.back() == '}')      // asked for, and on the bare desk it is not there
         now1.insert(now1.size() - 1, ",\"note\":\"air=0 is seen inside windows only; air=1 on the bare desk too\"");
-    static const std::string known = " air arc bg clip fg font fps front gone ink loop ms name on paper show solid tall text to_x to_y wide win x y actor source may id ";
-    std::string unread;
-    for (const auto& v : kv) if (known.find(" " + v.first + " ") == std::string::npos) unread += (unread.empty() ? "" : ",") + v.first;
-    if (!unread.empty() && now1.back() == '}') now1.insert(now1.size() - 1, ",\"not_read\":\"" + unread + "\"");
     return now1;
 }
 

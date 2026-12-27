@@ -99,6 +99,16 @@ std::string exec(TWwdosApp&, const std::string& name, const KV& kv, bool* handle
     return s + "]}";
 }
 
+// Whether a description names this word as one to give: `days=` or `days`, but not the days in `skip=days`, nor in `holidays`.
+bool names(const std::string& says, const std::string& word) {
+    const auto letter = [](char c) { return std::isalnum((unsigned char) c) || c == '_'; };
+    for (size_t at = 0; (at = says.find(word, at)) != std::string::npos; at += word.size()) {
+        const char before = at ? says[at - 1] : ' ', after = at + word.size() < says.size() ? says[at + word.size()] : ' ';
+        if (!letter(before) && before != '=' && !letter(after)) return true;
+    }
+    return false;
+}
+
 }  // namespace
 
 namespace ww {
@@ -122,14 +132,14 @@ std::string moanAbout(const std::string& name, const KV& kv, const std::string& 
         count("not a number", oneLine(name, 40), v.first + "=");
         unread += (unread.empty() ? "" : ",") + v.first + "= is not a number";
     }
-    // Only commands that open a window: they all read their words through Params, and a size that was passed over shows nowhere else.
+    // A word it did not read through Params, and that is not in what it says of itself.
     const bool made = name == "create_window";
-    if (!made && name.compare(0, 5, "open_") != 0) return unread;
+    if (!is && !made) return unread;
     if (made && kv.count("type")) { std::string more; if (known("open_" + kv.at("type"), more)) says += " " + more; }
     for (const auto& v : kv) {
         if (!plain(v.first) || Params::wasRead(v.first)) continue;
-        if (v.first == "actor" || v.first == "source" || v.first == "may" || v.first == "id" || v.first == "name") continue;
-        if (says.find(v.first) != std::string::npos) continue;      // it is in what the command says of itself
+        if (v.first == "actor" || v.first == "source" || v.first == "may" || v.first == "id" || v.first == "name" || v.first == "heard_from" || v.first == "midi") continue;      // the last two the desk adds itself
+        if (names(says, v.first)) continue;      // it is in what the command says of itself
         count("not read", oneLine(name, 40), v.first + "=");
         unread += (unread.empty() ? "" : ",") + v.first;
     }
