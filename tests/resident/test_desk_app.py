@@ -143,6 +143,10 @@ def screens(d):
     R.check(wait(lambda: "w worn 5 grass 6" in " ".join(d.text(w)), 4), f"one that seeks goes round what is hard, leaves its marks and arrives: {d.text(w)[-4:]}")
     d.ipc("app_press", id=w, what="Dig")
     R.check(wait(lambda: "grass 4" in " ".join(d.text(w)), 2), "swap with a number swaps that many")
+    put(d, "let row = \"ab\"\nwhen row == \"CAT 9\" and flipping() == 0 : row2 = \"there\"\nlet row2 = \"\"\ntext {row} {row2}\nbutton Turn : flip row = \"cat 9\"", "board")
+    w = d.j("open_app", called="board")["id"]
+    d.ipc("app_press", id=w, what="Turn")
+    R.check(wait(lambda: "CAT 9 there" in " ".join(d.text(w)), 5), f"flip turns the letters over until they are right: {d.text(w)[-3:]}")
     put(d, "let list l = \"1\", \"2\"\nlimit l 2\nlet open2 = 0\npart door n what\nbutton Door $n : open$n = 1\nif open$n\ntext $what\nend\nend\nrow\nuse door 2 \"a hat\"\nend\n"
            "button Add : add l 3\ntext {join(l, \"+\")}", "parts")
     w = d.j("open_app", called="parts")["id"]

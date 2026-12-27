@@ -158,7 +158,7 @@ public:
     std::string kept() const;
     void restore(const std::string& text);
 
-    bool moves() const { return !every.empty() || clock || !maps.empty(); }    // it needs a timer
+    bool moves() const { return !every.empty() || clock || flips || !maps.empty(); }    // it needs a timer
     void begin(double now);
     // Goes on from where the app stood before its text was changed: every value, list and map whose own line is the same
     // has what it held, and every timer whose line is the same goes on from where it was. In place of begin().
@@ -197,6 +197,10 @@ private:
     void meant(const std::string& map, const std::string& tile, int x, int y) { about_.map = map; about_.tile = tile; about_.x = x; about_.y = y; }
     struct Later { double at; std::string act; };
     std::vector<Later> later;                                 // `after 2 ...`
+    std::map<std::string, std::string> flaps;                 // `flip NAME = ...`: what each value is on its way to
+    double nextFlap = 0;
+    bool flips = false;                                       // its text has a flip in it
+    bool turn(double now);                                    // the letters that are not there yet, one flap on
     double at = 0;                                            // when the last tick was
     std::map<std::string, Value> firstValues;                 // for `restart`
     std::map<std::string, List> firstLists;
