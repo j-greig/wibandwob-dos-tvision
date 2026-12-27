@@ -59,6 +59,7 @@ SECONDS = 8
 SEED = 7
 BARS = False                    # the menu bar and the status line
 SMOOTH = True                   # gliding windows move by pixels
+DESK_SOUND = 1                  # how loud the desk's own sound is (synth, voices, drum machine); 0 leaves it out
 VOICE = "voice"                 # the folder of the lines' recordings: 01.wav is the first line's, or give a line clip="name.wav"
 
 LINES = [                       # from, to, who, words, where the tail points
@@ -96,7 +97,8 @@ class Film:
         self.smooth = getattr(self.m, "SMOOTH", False)
         self.voice = self.dir / getattr(self.m, "VOICE", "voice")
         self.rows = self.size[1] - (2 if getattr(self.m, "BARS", True) else 0)
-        self.desk = dict(cols=self.size[0], rows=self.size[1], fps=FPS, seed=getattr(self.m, "SEED", 1), **getattr(self.m, "DESK", {}))
+        apps = self.dir / "apps"
+        self.desk = dict(apps=str(apps) if apps.is_dir() else None, cols=self.size[0], rows=self.size[1], fps=FPS, seed=getattr(self.m, "SEED", 1), **getattr(self.m, "DESK", {}))
 
     def play(self, d, f):
         if f == 0 and not getattr(self.m, "BARS", True):
@@ -187,7 +189,8 @@ def make(a):
         cut = FILM.dir / "piece.wav"
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(first), "-t", str(last - first), "-i", str(track), str(cut)], check=True)
         track = cut
-    film(play, last, str(out), cell=FILM.cell, sound=track and str(track), smooth=FILM.smooth, start=first, crf=a.crf, **FILM.desk)
+    film(play, last, str(out), cell=FILM.cell, sound=track and str(track), smooth=FILM.smooth, start=first, crf=a.crf,
+         desk_sound=getattr(FILM.m, "DESK_SOUND", 1), used=None if piece else str(FILM.dir / "used.json"), **FILM.desk)
     print(out)
 
 

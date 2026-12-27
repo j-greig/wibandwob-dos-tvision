@@ -30,6 +30,11 @@ number (`01.wav` or `1 wib.mp3` is the first line) or is called by its words (`i
 
 ## Sound (`tools/film_sound.py`)
 
+- What the desk itself plays and says (synth, TR-808, tracker, `say`) is in the film, on the frame where it happens. Nothing to do for it.
+  `DESK_SOUND = 0.5` makes it quieter, `0` leaves it out. `sound(m)` goes over it.
+- `apps/*.app` in the film's folder are on the desk's shelf: `open_app called=NAME`.
+- `used.json` beside the film counts the commands it used (`tools/stretch.py used` reads them).
+
 `m.tune("C4 E4 G4 - C5:2", at=0, beat=.25, wave="square")`, `m.note`, `m.noise`, `m.file`. `Mix.lines(lines, folder)` and `voices(lines, folder)` take
 the lines and the folder, so they work for any film.
 

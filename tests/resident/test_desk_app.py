@@ -209,7 +209,7 @@ def sentences(d):
 
 
 def may(d):
-    body = "can sound note desk out\nlet n = 0\nbutton Talk : run say text=hello\nbutton Post : run board_post text=\"from an app\"\nbutton Open : run open_quadra\nbutton Shell : run open_terminal exec=\"touch /tmp/no\"\nbutton File : run open_text_view path=/etc/passwd\nbutton Shut : run close_window id=self\nbutton Many : run get_state; run get_state; run get_state; run get_state; run get_state; run get_state; run get_state; run get_state; run get_state\ntext {n}"
+    body = "can sound note desk out\nlet n = 0\nbutton Talk : run say text=hello\nbutton Post : run board_post text=\"from an app\"\nbutton Open : run open_quadra\nbutton Shell : run open_terminal exec=\"touch /tmp/no\"\nbutton File : run open_text_view path=/etc/passwd\nbutton Shut : run close_window id=self\nbutton Many : run window_title id=self title=x; run window_title id=self title=x; run window_title id=self title=x; run window_title id=self title=x; run window_title id=self title=x; run window_title id=self title=x; run window_title id=self title=x; run window_title id=self title=x; run window_title id=self title=x\ntext {n}"
     put(d, body, "guest", actor="mallory")
     w = d.j("open_app", called="guest")["id"]
     s = d.j("app_state", id=w)

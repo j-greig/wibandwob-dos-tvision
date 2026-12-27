@@ -52,7 +52,8 @@ double clockMs() {
     const auto plain = [] { return streamRunning() ? streamClockMs() : duration<double, std::milli>(steady_clock::now() - t0).count(); };
     if (!ww::clockTouched()) return plain();
     const auto desk = [] { return duration<double, std::milli>(ww::Clock::now() - t0).count(); };
-    static const double from = plain() - desk();
+    // A desk that is seeded and stopped has nothing of the real clock in it: its sound begins at 0.
+    static const double from = ww::clockSeeded() && !ww::clockRate() ? -desk() : plain() - desk();
     return from + desk();
 }
 
@@ -467,7 +468,7 @@ static std::string openScore(const KV& kv) {
 std::string command(const std::string& name, const KV& kv) {
     if (name == "open_synth") return openSynth(kv);
     if (name == "sound")
-        return streamCommand(kvGet(kv, "action", "state"), kvHas(kv, "ms") ? std::atof(kvGet(kv, "ms").c_str()) : 1000.0);
+        return streamCommand(kvGet(kv, "action", "state"), std::atof(kvGet(kv, "ms").c_str()), kvGet(kv, "path"));
     if (name == "open_event_score") return openScore(kv);
     if (name == "open_tracker") return openTracker(kv);
     if (name == "jam") return jamCommand(kv);
@@ -593,6 +594,7 @@ std::string command(const std::string& name, const KV& kv) {
         // of= (not source=, which names the caller's standing)
         const std::string src = kvGet(kv, "of", "all");
         if (src != "all" && src != "synth" && src != "tr808" && src != "voice") return "err of is all|synth|tr808|voice";
+        if (truthy(kvGet(kv, "last"))) return ears().newest(clockMs(), src == "all" ? "" : src, kvGet(kv, "window"), kvGet(kv, "who"));
         const double secs = kvHas(kv, "seconds") ? std::atof(kvGet(kv, "seconds").c_str()) : 4.0;
         std::string rep = ears().report(clockMs(), secs, src == "all" ? "" : src, toInt(kvGet(kv, "row_ms"), 125),
                                         kvGet(kv, "window"));
@@ -614,7 +616,7 @@ std::string command(const std::string& name, const KV& kv) {
         if (!w) {
             const std::string id = kvGet(kv, "id");
             if (!id.empty() && id != "auto") return "err synth window not found";
-            if (action != "open" && action != "note" && action != "notes" && action != "play")
+            if (action != "open" && action != "note" && action != "notes" && action != "play" && action != "sing")
                 return "err no synth window (action=open opens one)";
             openSynth({});
             w = frontMost<TSynthWindow>();
