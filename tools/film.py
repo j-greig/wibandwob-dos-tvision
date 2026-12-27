@@ -42,7 +42,7 @@ class Line(NamedTuple):
     who: str                        # wib and wob have voices
     text: str
     x: int                          # the tip of the bubble's tail
-    y: int
+    y: int | None = None            # None: where the bubble covers the least when it comes
     ink: int = 0
     paper: int = 15
     big: int = 1
@@ -120,7 +120,7 @@ class Film:
         m = Mix(self.seconds)
         if make:
             make(m)
-        m.lines(self.lines, self.voice, self.dir)
+        m.lines(self.lines, self.voice, self.dir)              # those sound(m) has not placed itself
         return m.save(self.dir / "sound.wav")
 
     def picture(self, d, paint, got):

@@ -98,6 +98,33 @@ def test_bubble_sides():
         R.check(refused(lambda: say(d, "wib", "Raining", 5, 46, side="below", rows=48)), "a bubble does not hang out of the desk")
 
 
+def test_a_free_place():
+    with SteppedDesk("free", cols=80, rows=50, texture="░") as d:
+        for y, h in ((0, 30), (38, 10)):
+            w = d.do("open_text_editor", x=0, y=y, w=80, h=h)
+            d.do("send_text", id=w["id"], content="\n".join(["words " * 12] * (h - 3)))
+        d.step()
+        say(d, "wib", "Is it here?", 40, None, rows=48)
+        d.step()
+        ch, _, paper = d.step()
+        rows = np.argwhere((paper[1:-1] == 15).sum(1) > 20)
+        R.check(30 <= rows.min() and rows.max() < 38, f"a line with no y goes between the two windows {rows.min(), rows.max()}")
+        R.check(Line(0, 1, "wib", "Hello", 3).y is None, "Line(from, to, who, words, x)")
+
+
+def test_a_line_is_placed_once():
+    folder = Path(TMP, "once")
+    folder.mkdir()
+    one = Mix(.2)
+    one.note("C4", 0, .2)
+    one.save(folder / "1.wav")
+    lines, m = [Line(.1, 1, "pat", "Hello", 1, 1)], Mix(1)
+    m.lines(lines, folder)
+    loud = float(abs(m.a).max())
+    m.lines(lines, folder)
+    R.check(loud > 0 and float(abs(m.a).max()) == loud, "the film's sound(m) and the kit do not lay a voice over itself")
+
+
 def test_own_clips():
     folder = Path(TMP, "clips")
     folder.mkdir()

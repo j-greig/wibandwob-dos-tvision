@@ -19,25 +19,30 @@ R = Results()
 PINK, YELLOW = 13, 14
 
 
+def row(cells):
+    return "".join(chr(c) for c in cells if c)
+
+
+class Asked(SteppedDesk):
+    def win(self, i):
+        return next(w for w in self.do("get_state")["windows"] if w["id"] == i)
+
+    def refused(self, cmd, **kv):
+        try:
+            return "" if self.do(cmd, **kv) else ""
+        except RuntimeError as e:
+            return str(e)
+
+    def shown(self, i):
+        """The cells of a window: characters, ink, paper."""
+        w, (ch, ink, paper) = self.win(i), self.step()
+        at = slice(w["y"] + 1, w["y"] + 1 + w["h"]), slice(w["x"], w["x"] + w["w"])
+        return ch[at], ink[at], paper[at]
+
+
 def main():
-    with SteppedDesk("mended", cols=120, rows=40) as d, tempfile.TemporaryDirectory() as tmp:
-        def win(i):
-            return next(w for w in d.do("get_state")["windows"] if w["id"] == i)
-
-        def refused(cmd, **kv):
-            try:
-                return "" if d.do(cmd, **kv) else ""
-            except RuntimeError as e:
-                return str(e)
-
-        def shown(i):
-            """The cells of a window: characters, ink, paper."""
-            w, (ch, ink, paper) = win(i), d.step()
-            at = slice(w["y"] + 1, w["y"] + 1 + w["h"]), slice(w["x"], w["x"] + w["w"])
-            return ch[at], ink[at], paper[at]
-
-        def row(cells):
-            return "".join(chr(c) for c in cells if c)
+    with Asked("mended", cols=120, rows=40) as d, tempfile.TemporaryDirectory() as tmp:
+        win, refused, shown = d.win, d.refused, d.shown
 
         print("\n[glide] the place a window goes to is a place on the desk, also while the camera moves")
         a = d.do("open_text_editor", x=10, y=10, w=30, h=8)
@@ -119,20 +124,14 @@ def main():
         R.check("not_read" not in lab and '"preset":"aurora"' in str(d.desk.ipc("gen_lab", id=lab["id"], action="get_info")), f"aurora: {lab}")
         R.check("aurora" in refused("open_generative_lab", preset="fog"), "one there is not is refused with the list")
     second()
+    third()
     R.finish()
 
 
 def second():
     """Letters, names, sprites, the sun and the rain."""
-    with SteppedDesk("mended", cols=120, rows=40) as d:
-        def refused(cmd, **kv):
-            try:
-                return "" if d.do(cmd, **kv) else ""
-            except RuntimeError as e:
-                return str(e)
-
-        def win(i):
-            return next(w for w in d.do("get_state")["windows"] if w["id"] == i)
+    with Asked("mended", cols=120, rows=40) as d:
+        win, refused, shown = d.win, d.refused, d.shown
 
         def text(y):
             return "".join(chr(c) for c in d.step()[0][y] if c)
@@ -237,6 +236,69 @@ def second():
                 R.check(f'"tempo":{97 if key == "bpm" else 98}' in str(d.desk.ipc(cmd, **({"action": "state"} if kv else {"bpm": 97 if key == "bpm" else 98}))), f"{cmd} {key}=")
         c = d.do("open_cube", x=2, y=2, w=30, h=10)
         R.check('"scope":"desktop"' in str(d.desk.ipc("mosh_scope", scope="desktop")) and c["id"] in str(d.desk.ipc("mosh_scope", value="window", id=c["id"])), "mosh_scope value=window id=")
+        d.do("close_all")
+
+
+def third():
+    """Screens from a description."""
+    with Asked("mended", cols=120, rows=40) as d:
+        win, refused, shown = d.win, d.refused, d.shown
+
+        print("\n[big] large letters go on to more lines, and one there is no large letter for stands small among them")
+        def app(name, text, **kv):
+            d.do("app_write", called=name, text=f"app {name}\n{text}")
+            i = d.do("open_app", called=name, x=2, y=2, w=44, h=20, **kv)["id"]
+            for _ in range(3):
+                d.step(look=False)
+            return i
+        blocks = lambda ch: [any(chr(c) in "█▀▄" for c in r[1:-2]) for r in ch[1:-2]]
+        for text, high in (("rain", 3), ("the last train home", 7), ('say "no";', 3), ("ᐢ", 0)):
+            i = app("large", f"big {text}\ntext under it")
+            ch, _, _ = shown(i)
+            on = [k for k, b in enumerate(blocks(ch)) if b]
+            R.check((on[-1] - on[0] + 1 if on else 0) == high, f"big {text}: rows {on}")
+            under = next(k for k, r in enumerate(ch[1:]) if "under it" in row(r))
+            R.check(under == max(3, high), f"what comes after it is under it: row {under}")
+            d.do("close_window", id=i)
+        i = app("large", "big home 日;")
+        ch, _, _ = shown(i)
+        R.check(any(blocks(ch)) and "日" in row(ch[2]), f"home is large and 日 is small: {row(ch[2])}")
+        d.do("close_window", id=i)
+
+        print("\n[sign] words on a map have a colour, or one that can be read")
+        i = app("signs", "colours white on black\nmap yard\n....................\n....................\n@...................\nend\ntile . white on white\n"
+                'sign yard 2 1 "Kitchen" red on yellow\nsign yard 2 2 Hall')
+        ch, ink, paper = shown(i)
+        for word, want in (("Kitchen", (4, 14)), ("Hall", (0, 15))):
+            y, x = next((k, row(r).find(word)) for k, r in enumerate(ch) if word in row(r))
+            R.check((int(ink[y, x]), int(paper[y, x])) == want, f"{word}: {ink[y, x]} on {paper[y, x]}")
+        R.check("COLOUR" in refused("app_write", called="bad", text='app bad\nmap yard\n@.\nend\nsign yard 1 1 "Out" and in'), "a colour that is none is told")
+        d.do("close_window", id=i)
+
+        print("\n[two] two of one app that talk")
+        chat = ('can desk\nlet who = ""\nlet other = ""\nlet heard = ""\ntext {who}: {heard}\n'
+                'button Send : run app_set id={other} what=heard to="from {who}"')
+        a = app("chat", chat, who="wib", other="wob", title="wib")
+        b = d.do("open_app", called="chat", x=60, y=2, w=44, h=20, who="wob", other="wib", title="wob", another=1)
+        R.check("not_read" not in b and win(a)["title"] == "wib" and win(b["id"])["title"] == "wob", f"opened with values and a title: {b}")
+        d.do("app_press", id=a, what="Send")
+        for _ in range(5):
+            d.step(look=False)
+        R.check(d.do("app_state", id=b["id"])["values"]["heard"] == "from wib" and d.do("app_state", id=a)["values"]["heard"] == "", "one says something to the other by its title")
+        R.check("not_read" in d.do("open_app", called="chat", hwo="x"), "a word that is no value of it is told")
+        d.do("close_all")
+
+        print("\n[click] a note without a synth window, many a second")
+        shelf = Path(d.desk.home) / "APPS"               # as a film's own apps are: from nobody else, so it may be heard at once
+        shelf.mkdir(exist_ok=True)
+        (shelf / "board.app").write_text("app board\ncan desk sound\nlet n = 0\ntext {n}\n"
+                                         "every 0.1 : n = n + 1; run synth action=note midi={random(84, 96)} ms=15 vel=60 window=0\n")
+        i = d.do("open_app", called="board")["id"]
+        for _ in range(100):
+            d.step(look=False)
+        state, heard = d.do("app_state", id=i), d.do("hear", last=3, of="synth")
+        R.check(not state["trouble"] and len(d.do("get_state")["windows"]) == 1, f"no synth is seen, none refused: {state['trouble']}")
+        R.check(str(heard).count("'midi'") >= 25 and "'dur_ms': 15" in str(heard), f"they are heard, 15 ms each: {str(heard)[:300]}")
 
 
 if __name__ == "__main__":

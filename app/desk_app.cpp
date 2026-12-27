@@ -915,7 +915,12 @@ std::string App::parse(const std::string& text) {
             const std::string name = word(words);
             const int x = std::atoi(word(words).c_str()), y = std::atoi(word(words).c_str());
             if (x < 1 || y < 1 || words.empty()) return bad("sign MAP X Y WORDS; the first cell of a map is 1 1");
-            signs[name].push_back({x - 1, y - 1, bare(words)});
+            Ink colour;                                       // sign yard 4 2 "Kitchen" yellow
+            if (const size_t end = words[0] == '"' ? words.find('"', 1) : std::string::npos; end != std::string::npos && end + 1 < words.size()) {
+                if (!inkOf(trim(words.substr(end + 1)), colour)) return bad("sign MAP X Y \"WORDS\" COLOUR: sign yard 4 2 \"Kitchen\" yellow on blue");
+                words.erase(end + 1);
+            }
+            signs[name].push_back({x - 1, y - 1, bare(words), colour});
             if (!maps.count(name)) return bad("there is no map " + name + " above this");
         } else if (what == "every") {                         // every 1 if left > 0 : ...
             Every e;
@@ -1406,7 +1411,7 @@ list NAME = "one", "two"    a list, remembered; let list NAME = ... is new each 
 WHAT IS SEEN, from the top down
 head WORDS   foot WORDS     a bar along the top, along the bottom. {expressions} work in all words you write, in every line here
 text WORDS   centre WORDS   words, wrapped when they are long
-big WORDS                   large letters, 4 wide 3 tall: A-Z, 0-9 and . , : - + ! ? % / ' °
+big WORDS                   large letters, 4 wide 3 tall: A-Z, 0-9 and . , : - + ! ? % / ' " ( ) = & * ; °; others stay small; on more lines when they are long
 ticker WORDS                they slide by from right to left, for ever: news
 line   gap                  a rule, an empty row
 button LABEL : ACTIONS      buttons stand side by side, and go on below when the width runs out
@@ -1454,7 +1459,7 @@ tile : brown any : become "P" if by == "G"                any: also when a wande
 In ACTIONS of a tile `by` is who came: "@" the player, "G" the G came to the player, "!" a ! hit it; the ACTIONS of tile @ are done when
 something flying hits the player. become "P" changes that one alone: the one that came by itself, or the thing the player walked into.
 What moves stands on whatever is round it, and a tile with no ground of its own has the floor's.
-sign yard 3 2 Kitchen       words on a map; the first cell is 1 1. Tiles are for every map. The arrows walk in the map that is
+sign yard 3 2 Kitchen       words on a map; the first cell is 1 1; with a colour: sign yard 3 2 "Kitchen" yellow. Tiles are for every map. The arrows walk in the map that is
 seen, with nothing written for it; `walk left` is the same as an action, and `key left : ...` is done instead of walking.
 In actions: swap yard "D" "." (every D becomes .)   place yard "C" X Y (moves it there)   make yard "!" X Y (one more)   reset yard
 In expressions: x(yard) y(yard) = where the player is, x(yard, "C") for others; left(yard, "k") = how many there are;
@@ -1474,8 +1479,10 @@ NAME = EXPRESSION   say "Words, {name}" (a box, until a key)   after 1.5 ACTION 
 restart (all as it was at first)   do NAME: yours, from a line  do NAME : ACTIONS  and so `do serve if x > 0` does many things on one if
 add LIST X   top LIST X (at its head)   drop LIST (the chosen line)   drop LIST 2   drop LIST last   clear NAME   put LIST, 3, X (its third line)
 put LIST, LINE, COLUMN, X   limit LIST 40 (the oldest go)   sort LIST   sort LIST 2 down (by column 2)   tick LIST 2   run COMMAND name=value (of the desk; needs `can desk`)
-                    id=self is the app's own window: run glide id=self x={x} y=4 ms=500
-                    five a second for ever, or eight at once; one that only looks or hears hardly counts. Of those too soon the last of a
+                    id=self is the app's own window: run glide id=self x={x} y=4 ms=500; another is known by its id or its title.
+                    Two of one app that talk: open_app called=chat who=wib other=wob title=wib another=1 opens it with values
+                    five a second for ever, or eight at once; one that only looks or hears hardly counts,
+                    nor does a click: run synth action=note midi=90 dur=15 vel=30 window=0. Of those too soon the last of a
                     kind waits and is done; the others are in `trouble` of app_state
                     a place in 3D with it: run open_land world=hill   run land_line line="say wib \"hello\" at=now" (land_words says all a line can)
 

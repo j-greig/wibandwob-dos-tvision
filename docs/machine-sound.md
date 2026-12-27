@@ -49,7 +49,7 @@ sounding keys lit, the last notes with who played each, and its voice, patch, oc
     exec_command name=open_synth [voice=pcspk|fm] [patch=bass] [octave=4] [gate=250] [audio=0|1] [x y w h]
     -> {"ok":true,"id":"w3"}
 
-    exec_command name=synth action=note note=C-4 [vel=100] [dur=250, or ms=] [voice=] [patch=] [id=]
+    exec_command name=synth action=note note=C-4 [vel=100] [dur=250, or ms=] [voice=] [patch=] [id=] [unseen=1, or window=0]   # unseen: no synth window opens; a click or a rattle for something else on the desk
     exec_command name=synth action=notes notes="C-3 G-3 C-4 . G-3" step=125 [dur=] [vel=] [voice=] [patch=] [over=1]   # over: in the place of the notes before, not on top of them
     exec_command name=synth action=voice value=pcspk
     exec_command name=synth action=patch value=bell
