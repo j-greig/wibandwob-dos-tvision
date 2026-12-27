@@ -22,7 +22,7 @@ Six tools for an agent that has never seen this desk: say what a screen is, and 
 
 ## What is on the desk
 
-- `open_screen` lists the 44 screens that come with it; `open_screen called=whale-top` opens one. They are `app/screens/*.app`.
+- `open_screen` lists the 45 screens that come with it; `open_screen called=whale-top` opens one. They are `app/screens/*.app`.
 - After a change there: `python3 app/screens/embed.py`, then build.
 - `open_tui path=FOLDER` shows a tuiforge render (`tui.txt`, `tui.fg`, `tui.bg`) in its own colours. It is a picture.
 - The language is `language()` in `app/desk_app.cpp`. Keep that page and the parser in one commit: it is all an agent reads.
