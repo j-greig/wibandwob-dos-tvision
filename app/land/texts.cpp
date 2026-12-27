@@ -2270,6 +2270,7 @@ length 21
     R"~~~(# us: one heap of blocks: it says WIB from the south, WOB from the east, US from straight above. A thing to play (docs/land.md, view).
 mode vga
 drawn lines
+captions clear
 hour 13
 sky noon=89
 sky clouds=.12
