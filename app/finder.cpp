@@ -396,7 +396,7 @@ std::vector<Hit> find(TWwdosApp& app, const std::string& asked, size_t most, boo
         const long long touched = std::max(d->when, u == uses().end() ? 0 : u->second.last);
         if (touched) score *= 1 + 0.4 * std::exp(-(double)(now - touched) / (14 * 86400.0));
         if (u != uses().end()) score *= 1 + 0.25 * std::log(1.0 + u->second.n) * std::exp(-(double)(now - u->second.last) / (60 * 86400.0));
-        if (d->kind == "command") score *= 0.3;
+        if (d->kind == "command") score *= 0.25;
         if (d->kind == "type") score *= 0.8;
         if (d->away) score *= 0.7;
         if (!any && ask.kind.empty() && !ask.from) score = (double)touched;   // nothing asked: the newest first

@@ -258,20 +258,61 @@ std::string api_lower_window(TWwdosApp& app, const std::string& id)
     return kDone;
 }
 
+extern TView* TheTopView;   // the dialog or menu being answered (tgroup.cpp), nullptr when there is none
+
+namespace ww {
+namespace {
+std::vector<TWindow*> g_closed;   // off the desk, not taken apart yet
+
+bool onDesk(TWindow* w)
+{
+    const std::vector<TWindow*> all = deskWindows();
+    return std::find(all.begin(), all.end(), w) != all.end();
+}
+}  // namespace
+
+void closeWindow(TWindow* w, bool final)
+{
+    if (!TheTopView) {
+        w->close();
+        if (final && onDesk(w)) {   // it refused (valid(cmClose) failed)
+            TProgram::deskTop->remove(w);
+            TObject::destroy(w);
+        }
+        return;
+    }
+    if (!w->valid(cmClose) && !final) return;
+    TProgram::deskTop->remove(w);
+    g_closed.push_back(w);
+    for (TView* v = TheTopView; v; v = v->owner)
+        if (v == w) {   // the question stood in the window itself, where nobody can answer it now
+            TEvent esc = {};
+            esc.what = evKeyDown;
+            esc.keyDown.keyCode = kbEsc;
+            TProgram::application->putEvent(esc);
+            break;
+        }
+}
+
+void takeApartClosed()
+{
+    if (TheTopView) return;
+    for (; !g_closed.empty(); g_closed.pop_back()) {
+        TWindow* w = g_closed.back();
+        if (TProgram::deskTop->current == w) {   // the dialog gave the focus back to the window it had it from
+            TProgram::deskTop->current = nullptr;
+            TProgram::deskTop->resetCurrent();
+        }
+        TObject::destroy(w);
+    }
+}
+}  // namespace ww
+
 std::string api_close_window(TWwdosApp& app, const std::string& id)
 {
     TWindow* w = app.findWindowById(id);
     if (!w) return kNoWindow;
-    auto open = [w] {
-        const std::vector<TWindow*> all = ww::deskWindows();
-        return std::find(all.begin(), all.end(), w) != all.end();
-    };
-    w->close();
-    if (open()) {   // it refused (valid(cmClose) failed): a caller's close is final
-        if (w->owner) w->owner->remove(w);
-        TObject::destroy(w);
-        if (open()) return "{\"error\":\"Close failed\"}";
-    }
+    ww::closeWindow(w, true);   // a caller's close is final
     app.forgetWindow(w);
     app.publishWindowEvent("window_closed", id);
     app.publishWindowEvent("state_changed", id);

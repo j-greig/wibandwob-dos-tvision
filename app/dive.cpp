@@ -378,6 +378,14 @@ TRect shape() {
     return TRect(x, y, x + w, y + h);
 }
 
+std::vector<TWindow*> windows() {
+    std::vector<TWindow*> out;
+    TView* first = TProgram::deskTop->first();
+    for (TView* v = first; v; v = v->next == first ? nullptr : v->next)
+        if (auto* w = dynamic_cast<TWindow*>(v)) if (w->state & sfVisible) out.push_back(w);
+    return out;
+}
+
 void show() {
     TDeskTop* desk = TProgram::deskTop;
     delete g_sea;
@@ -389,6 +397,8 @@ void show() {
         if (r != g.room->getBounds()) g.room->locate(r);
     }
     // Any other window on the desk is full of air too, and shrinks where it stands.
+    const std::vector<TWindow*> open = windows();
+    g.others.erase(std::remove_if(g.others.begin(), g.others.end(), [&](const std::pair<TWindow*, TRect>& o) { return std::find(open.begin(), open.end(), o.first) == open.end(); }), g.others.end());
     for (auto& o : g.others) {
         const double s = std::sqrt(std::min(1., squeeze()));
         const TRect& r = o.second;
@@ -411,14 +421,6 @@ void advance() {
     g.eye += std::max(-.03, std::min(.03, g.eyeTo - g.eye));
     const int tens = (int) (g.depth / 10);
     if (tens != g.tens) { g.tens = tens; tell("metres " + std::to_string(tens * 10)); }
-}
-
-std::vector<TWindow*> windows() {
-    std::vector<TWindow*> out;
-    TView* first = TProgram::deskTop->first();
-    for (TView* v = first; v; v = v->next == first ? nullptr : v->next)
-        if (auto* w = dynamic_cast<TWindow*>(v)) if (w->state & sfVisible) out.push_back(w);
-    return out;
 }
 
 void turn(bool to) {

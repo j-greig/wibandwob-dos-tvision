@@ -296,6 +296,7 @@ protected:
     bool press(const KeyDownEvent& k) override {
         const int fit = std::max(1, size.y - 1);
         const auto all = rows();
+        at = std::max(0, std::min(at, (int)all.size() - 1));       // several keys may come before it is drawn again
         if (k.keyCode == kbUp) --at;
         else if (k.keyCode == kbDown) ++at;
         else if (k.keyCode == kbPgUp) at -= fit;

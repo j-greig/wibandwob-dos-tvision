@@ -18,6 +18,7 @@
 #define Uses_TEvent
 #define Uses_TView
 #define Uses_TGroup
+#include <cstring>
 #include <tvision/tv.h>
 
 #include "desk_feature.h"
@@ -337,7 +338,7 @@ const char* const kSprite = sprites::kScramble;
 
 int rowsOf(const char* pose) {
     int n = 0;
-    for (const char* p = pose; *p && std::string(p, 5) != "----\n"; ++p) if (*p == '\n') ++n;
+    for (const char* p = pose; *p && std::strncmp(p, "----\n", 5); ++p) if (*p == '\n') ++n;
     return n;
 }
 

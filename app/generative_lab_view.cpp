@@ -10,6 +10,7 @@
 #include "core/files.h"
 #include "llm/base/command_pipe.h"
 #include "ui/ui_helpers.h"
+#include "ui/input_text.h"
 
 #include <fstream>
 #include <set>
@@ -161,8 +162,7 @@ public:
         auto number = [&](int row, const char* label) {
             insert(new TLabel(TRect(W - 13, row, W - 11, row + 1), label, nullptr));
             auto* input = new TInputLine(TRect(W - 11, row, W - 5, row + 1), 6);
-            char zero[] = "0";
-            input->setData(zero);
+            ww::setInput(input, "0");
             insert(input);
             return input;
         };

@@ -173,6 +173,7 @@ public:
     bool describeText(std::vector<std::string>& out) const override;
     TScrambleWindow(const TRect& bounds, ScrambleDisplayState initialState = sdsSmol);
     ~TScrambleWindow() override { if (onGone) onGone(this); }
+    void shutDown() override { scrambleView = nullptr; messageView = nullptr; inputView = nullptr; TWindow::shutDown(); }   // events still come while its parts go
     std::function<void(TScrambleWindow*)> onGone;
 
     TScrambleView* getView() { return scrambleView; }

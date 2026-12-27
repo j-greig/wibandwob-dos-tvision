@@ -266,27 +266,6 @@ void TRoomChatWindow::handleEvent(TEvent& event) {
     if (event.what == evCommand) {
         switch (event.message.command) {
 
-            case cmRoomChatReceive: {
-                auto* msg = static_cast<RoomChatMessage*>(event.message.infoPtr);
-                if (msg) {
-                    receiveMessage(*msg);
-                    delete msg;
-                }
-                clearEvent(event);
-                return;
-            }
-
-            case cmRoomPresence: {
-                auto* participants =
-                    static_cast<std::vector<RoomParticipant>*>(event.message.infoPtr);
-                if (participants) {
-                    updatePresence(*participants);
-                    delete participants;
-                }
-                clearEvent(event);
-                return;
-            }
-
             case cmRoomChatSend: {
                 auto* text = static_cast<std::string*>(event.message.infoPtr);
                 if (text && !text->empty()) {

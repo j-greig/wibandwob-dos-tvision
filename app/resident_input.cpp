@@ -35,6 +35,7 @@
 #include "desk_app.h"
 #include "core/words.h"
 #include "core/json_utils.h"
+#include "ui/input_text.h"
 
 #include <algorithm>
 #include <chrono>
@@ -321,9 +322,7 @@ std::string pressControl(Item& it) {
     }
     if (auto* in = dynamic_cast<TInputLine*>(c)) {
         if (it.hasValue) {
-            std::vector<char> buf(in->dataSize() + 1, '\0');
-            std::strncpy(buf.data(), it.value.c_str(), buf.size() - 1);
-            in->setData(buf.data());
+            ww::setInput(in, it.value);
             in->drawView();
             return "set";
         }
