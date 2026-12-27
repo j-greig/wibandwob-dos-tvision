@@ -9,6 +9,7 @@
 
 TTextEditorView::TTextEditorView(const TRect& bounds, TScrollBar* bar) : TView(bounds), bar(bar) {
     options |= ofSelectable;
+    showCursor();
     growMode = gfGrowHiX | gfGrowHiY;
     eventMask |= evBroadcast | evKeyboard;
     rebuildRows();

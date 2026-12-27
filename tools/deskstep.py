@@ -37,7 +37,8 @@ BINARY = os.environ.get("WWDOS_BIN", str(HERE.parent / "build" / "app" / "wwdos"
 
 class SteppedDesk:
     def __init__(self, name="film", binary=BINARY, cols=160, rows=50, fps=25, seed=1, wall="2026-12-26T12:00", theme=("dark", "ega"),
-                 texture=" ", ground=(1, 0), env=None, apps=None):
+                 texture=" ", ground=(1, 0), env=None, apps=None, caret=False):
+        self.caret = caret                            # the blinking caret of the text that is being typed in belongs to the picture
         self.my = SimpleNamespace()                  # for whatever a film wants to keep from one frame to the next: d.my.n = 3
         self.ms = 1000 / fps
         self.n = 0
@@ -89,7 +90,7 @@ class SteppedDesk:
         if not look:
             self.do("desk_step", ms=ms)
             return None
-        self.do("desk_step", ms=ms, file=f"{self.dir}/f")
+        self.do("desk_step", ms=ms, file=f"{self.dir}/f", **({"caret": 1} if self.caret else {}))
         self.__dict__["deep"] = read_deep(f"{self.dir}/f")      # ink, paper and colours of 256, when a window shows more than the sixteen
         return read_cells(f"{self.dir}/f")
 

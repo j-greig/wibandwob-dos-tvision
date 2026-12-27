@@ -406,6 +406,7 @@ const Command kCommands[] = {
     {"dive_say", "", named<dive::command>, false, "who=wib|wob|cat|sea says= ; keep= for wib and wob, the words that go last, the very last first; mouth= one character, alone it changes nothing else"},
     {"wild", "", named<wild::command>, false, "The wild (docs/wild.md): a desktop left alone goes back to nature. on=1|0; speed=N (it grows N times faster), skip=DAYS, date=YYYY-MM-DD (the season), sky=clear|rain|snow|wind|auto, still=SECONDS of nobody before words come loose, seed=N; returns wild_state"},
     {"wild_state", "", named<wild::command>, false, "What is growing: days alone, date, sky, every plant with its word, kind, source window, place and share grown, and the creatures"},
+    {"wild_cross", "", named<wild::command>, false, "Two words that are out make a third, the front of one and the back of the other: word= with= [now=1 with no flight]"},
     {"wild_loose", "", named<wild::command>, false, "Let one word go from a window's text (word=, id= window, row= col= in it, now=1 with no flight, to= window id or floor, at= column there, as=grass|mushroom|flower|fern|vine|tree|pine)"},
     {"wild_home", "", named<wild::command>, false, "Send words home, their plants gone: word=, id= the window they left, row= col= where they were in it (wild_state gives them); all of them with nothing named"},
     {"wild_visit", "", named<wild::command>, false, "Send a creature: who=bird|bee|snail|deer"},

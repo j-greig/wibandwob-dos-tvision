@@ -1243,6 +1243,18 @@ std::string command(const std::string& name, const KV& kv) {
         sprites::layout();
         return n ? stateJson() : "err no such word is out";
     }
+    if (name == "wild_cross") {
+        const Plant *a = nullptr, *b = nullptr;
+        for (auto& p : g_plants) {
+            if (!a && p.word == str("word")) a = &p;
+            else if (!b && p.word == str("with")) b = &p;
+        }
+        if (!a || !b) return "err " + str(a ? "with" : "word") + " is not out: wild_loose lets a word go, wild_state lists those that grow";
+        const Plant one = *a, other = *b;             // a new plant may move the list
+        if (!cross(one, other, g.now, num("now", 0) != 0)) return "err they make no new word here, or there is no room to grow";
+        sprites::layout();
+        return stateJson();
+    }
     if (name == "wild_loose") {
         std::string to;
         bool placed = has("to");
