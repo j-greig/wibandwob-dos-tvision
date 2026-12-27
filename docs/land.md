@@ -100,7 +100,7 @@ A world in a window can know whether anybody is looking. The arrows turn the hea
 
 ## Lines on black
 
-- `drawn lines` draws the same world as edges typed on black, with nothing filled. Wib, Wob and Scramble are white (`own=1`: in their own colours); things keep their colours. James on the film it comes from ("one long thread", 27 Dec 2026): "wibwob weird but 3d and lovingly drawn and weird and 1990 feeling".
+- `drawn lines` draws the same world as edges typed on black, with nothing filled. Wib, Wob and Scramble are white (`own=1`: in their own colours); other beings and things keep their colours. James on the film it comes from ("one long thread", 27 Dec 2026): "wibwob weird but 3d and lovingly drawn and weird and 1990 feeling".
 - In `drawn lines` a `flat` material is typed all over with its own words: `stuff ink K #F4F0E0 #E0447C us wib flat east=#E8B020 eastmarks=wob` is a block whose top is made of us, its south side of wib, its east side of wob. Shadows are typed too, as `:`.
 - `drawn faces at=20` changes back to colour on the way.
 - Smooth ground (`rough=0`) gives few, long lines. Rough ground gives many short ones.
