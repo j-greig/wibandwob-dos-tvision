@@ -110,7 +110,7 @@ A world in a window can know whether anybody is looking. The arrows turn the hea
 - `land_line line="put tree 4 9"` adds a line while it plays. A wrong line is refused and changes nothing.
 - `land_show mode= t= play=`, `land_camera turn= up= away= film=1`, `land_new world=|text=`, `land_words`. `open_land` answers with the window's id.
 - `land_state`: the second, where each face is on the screen, and `moans` about this picture. `land_check`: the same for the whole film.
-- A `desk_frame` file ends in `P256` and a table of 256 colours when a window shows more than sixteen; `tools/deskstep.py` films them. `open_cells` and `tools/widefilm.py` still read sixteen.
+- A `desk_frame` file ends in `P256` and a table of 256 colours when a window shows more than sixteen; `tools/deskstep.py` and `tools/widefilm.py` film them, and `open_cells` shows such a file.
 - `app/land_window.cpp`; test: `python3 tests/resident/test_land.py` (5 s).
 
 ## The one grid

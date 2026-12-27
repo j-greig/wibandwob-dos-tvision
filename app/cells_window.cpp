@@ -10,8 +10,9 @@
 //
 // Both files are the same: two 32-bit numbers, wide and high, then 8 bytes a cell, row by row: the character (32 bits),
 // its ink and its paper (8 bits each, EGA 0-15), and 16 bits of nothing. A character of 0 is the right half of a wide one.
-// When a window shows more than the sixteen (land, docs/land.md), desk_frame puts ink and paper out of 256 in those 16 bits, low
-// byte ink, and after the cells the letters "P256" and 256 times red, green, blue. A reader that knows only the sixteen still works.
+// With more colours than the sixteen (land, docs/land.md), ink and paper out of 256 are in those 16 bits, low byte ink, and
+// after the cells come the letters "P256" and 256 times red, green, blue. A reader that knows only the sixteen still works.
+// desk_frame writes such a file; open_cells and desk_cells show one. desk_layers writes sixteen.
 #define Uses_TDrawBuffer
 #define Uses_TWindow
 #define Uses_TProgram
@@ -48,10 +49,21 @@ bool readCells(const std::string& path, Picture& p) {
     if (ok) {
         std::vector<FileCell> cells((size_t)size[0] * size[1]);
         ok = std::fread(cells.data(), sizeof(FileCell), cells.size(), f) == cells.size();
-        if (ok) { p.w = size[0]; p.h = size[1]; p.cells = std::move(cells); }
+        if (ok) {
+            p.w = size[0]; p.h = size[1]; p.cells = std::move(cells); p.colours.clear();
+            uint8_t tail[4 + 256 * 3];
+            if (std::fread(tail, 1, sizeof tail, f) == sizeof tail && !std::memcmp(tail, "P256", 4))
+                for (int i = 0; i < 256; ++i) p.colours.push_back((uint32_t)tail[4 + i * 3] << 16 | (uint32_t)tail[5 + i * 3] << 8 | tail[6 + i * 3]);
+        }
     }
     std::fclose(f);
     return ok;
+}
+
+TColorAttr attrOf(const Picture& p, const FileCell& c) {
+    if (p.colours.empty()) return TColorAttr(TColorBIOS(c.ink & 15), TColorBIOS(c.paper & 15));
+    auto of = [&](int n) { return n < 16 && p.colours[n] == ((uint32_t)ww::egaRGB(n) & 0xFFFFFF) ? TColor(TColorBIOS(n)) : TColor(TColorRGB(p.colours[n])); };
+    return TColorAttr(of(c.none & 255), of(c.none >> 8));
 }
 
 std::string utf8(uint32_t c) {
@@ -84,7 +96,7 @@ public:
             b.moveChar(0, ' ', TColorAttr(TColorBIOS(7), TColorBIOS(0)), size.x);
             for (int x = 0; y < picture.h && x < size.x && x < picture.w; ++x) {
                 const FileCell& c = picture.cells[(size_t)y * picture.w + x];
-                if (c.glyph) b.moveStr((ushort)x, utf8(c.glyph), TColorAttr(TColorBIOS(c.ink & 15), TColorBIOS(c.paper & 15)));
+                if (c.glyph) b.moveStr((ushort)x, utf8(c.glyph), attrOf(picture, c));
             }
             writeLine(0, y, size.x, 1, b);
         }
@@ -264,11 +276,12 @@ bool (*g_floorBefore)(int, TScreenCell*, int) = nullptr;
 bool paintGround(int y, TScreenCell* row, int width) {
     if (g_ground.cells.empty()) return g_floorBefore && g_floorBefore(y, row, width);
     for (int x = 0; x < width; ++x) {
-        const FileCell c = x < g_ground.w && y < g_ground.h ? g_ground.cells[(size_t)y * g_ground.w + x] : FileCell{' ', 7, 0, 0};
+        const bool in = x < g_ground.w && y < g_ground.h;
+        const FileCell c = in ? g_ground.cells[(size_t)y * g_ground.w + x] : FileCell{' ', 7, 0, 0};
         if (!c.glyph && x && row[x].character.isWideCharTrail()) continue;      // the wide character before it wrote this cell
         row[x] = TScreenCell {};
         if (x + 1 < width) row[x + 1] = TScreenCell {};
-        TText::drawStr(TSpan<TScreenCell>(&row[x], std::min(2, width - x)), 0, utf8(c.glyph ? c.glyph : ' '), 0, TColorAttr(TColorBIOS(c.ink & 15), TColorBIOS(c.paper & 15)));
+        TText::drawStr(TSpan<TScreenCell>(&row[x], std::min(2, width - x)), 0, utf8(c.glyph ? c.glyph : ' '), 0, in ? attrOf(g_ground, c) : TColorAttr(TColorBIOS(7), TColorBIOS(0)));
     }
     return true;
 }
