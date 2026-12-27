@@ -38,6 +38,9 @@ the lines and the folder, so they work for any film.
 - Words that a window or a sprite covers for a second or more, with the time and the window. `--covered 3` waits longer, `--covered 0` lists all.
 - Flashing (`tools/film_check.py`, which takes any film file): more than three flashes in a second, light or red, as in WCAG 2.3.1. It is a help, not
   a certificate.
+- Your own checks: every program in `~/.cache/wibwob/film-checks/` (or `WWDOS_FILM_CHECKS`) is given the file's path; anything but exit 0 is a
+  fault. They run on every film with sound that `film`, `join`, `tools/land.py film` or `deskstep.film` makes, so a check of your voices or music
+  is never forgotten.
 - Size, length, and whether the sound is silent or cut off. Exit 1 when the film flashes too much or its sound track is silent; covered words are only listed.
 
 Test: `python3 tests/test_film_kit.py` (about 20 s).

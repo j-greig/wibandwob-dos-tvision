@@ -57,6 +57,23 @@ def test_kit():
     R.check(r.returncode == 0 and " 13.0" in out, f"join {out} {r.stderr[-300:]}")
 
 
+def test_your_checks():
+    d = Path(TMP, "checks")
+    d.mkdir()
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=s=64x64:r=25:d=1", "-f", "lavfi", "-i", "sine=d=1", f"{TMP}/s.mp4"], check=True)
+    os.environ["WWDOS_FILM_CHECKS"] = str(d)
+    try:
+        R.check(kit("join", "j.mp4", "s.mp4", "s.mp4").returncode == 0, "no checks, no fault")
+        (d / "mine").write_text('#!/bin/sh\necho "looked at $1"\nexit 1\n')
+        R.check(kit("join", "j.mp4", "s.mp4", "s.mp4").returncode == 0, "a file that is no program is left alone")
+        (d / "mine").chmod(0o755)
+        for args in (("join", "j.mp4", "s.mp4", "s.mp4"), ("check", "s.mp4")):
+            r = kit(*args)
+            R.check(r.returncode == 1 and "looked at /" in r.stdout and "check mine" in r.stderr, f"your check stops {args[0]} {r.stdout} {r.stderr[-300:]}")
+    finally:
+        del os.environ["WWDOS_FILM_CHECKS"]
+
+
 def test_letters():
     rows, _, _ = bubble("Is it raining? I ask for the plants.", big=1)
     R.check(len({len(r) for r in rows[:-1]}) == 1 and len(rows[0]) <= 80, "the rows of a bubble are as long as each other")

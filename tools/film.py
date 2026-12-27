@@ -219,7 +219,7 @@ def check(a):
         wrong |= most < -60
     else:
         print("sound: none")
-    return wrong | film_check.main([str(path)])
+    return wrong | bool(film_check.your_checks(path)) | film_check.main([str(path)])
 
 
 def join(a):
@@ -238,6 +238,7 @@ def join(a):
         Path(f"{tmp}/list").write_text("".join(f"file '{p}'\n" for p in parts))
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", f"{tmp}/list", "-c:v", "copy", "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", a.out], check=True)
     print(a.out)
+    return int(film_check.your_checks(a.out) > 0)
 
 
 def main():
