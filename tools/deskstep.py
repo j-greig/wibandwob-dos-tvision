@@ -155,4 +155,8 @@ def film(script, seconds, out, cell=12, desks=None, crf=17, sound=None, smooth=F
         subprocess.run([*cmd, "-c:v", "copy", "-movflags", "+faststart", out], check=True)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
+    if sound:
+        from film_check import your_checks
+        if your_checks(out):
+            sys.exit(f"{out} is made, and it is not right yet: see above")
     return out

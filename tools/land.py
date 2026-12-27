@@ -170,6 +170,10 @@ def film(text, out, sound=None, fps=24, start=0., end=None, w=80, h=50, cell=16)
     p.stdin.close()
     if p.wait():
         sys.exit("land: ffmpeg could not make the film")
+    if sound:
+        from film_check import your_checks
+        if your_checks(out):
+            sys.exit(f"land: {out} is made, and it is not right yet: see above")
 
 
 def told(moans, name):

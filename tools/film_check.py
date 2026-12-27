@@ -9,9 +9,11 @@ the screen a third as wide and a third as high. Each picture is looked at 192 pi
 certificate: a broadcaster asks for a test with approved equipment.
 """
 import json
+import os
 import subprocess
 import sys
 from collections import deque
+from pathlib import Path
 
 import numpy as np
 
@@ -85,6 +87,22 @@ def flashes(path):
         n += 1
     if ff.wait() or not n:
         raise RuntimeError(f"ffmpeg could not read {path}")
+    return bad
+
+
+def your_checks(path):
+    """Runs your own programs on a finished film or sound: each program in WWDOS_FILM_CHECKS (~/.cache/wibwob/film-checks) gets the
+    file's path, and anything but exit 0 is a fault. A tool that makes sound can leave a check there. -> how many found a fault"""
+    folder, bad = Path(os.environ.get("WWDOS_FILM_CHECKS") or Path.home() / ".cache/wibwob/film-checks"), 0
+    for c in sorted(folder.glob("*")) if folder.is_dir() else []:
+        if c.is_file() and os.access(c, os.X_OK):
+            try:
+                code = subprocess.run([str(c), str(Path(path).resolve())], timeout=180).returncode
+            except (OSError, subprocess.TimeoutExpired) as e:
+                code = f"it did not finish: {e}"
+            if code:
+                bad += 1
+                print(f"{path}: the check {c.name} found a fault ({code})", file=sys.stderr)
     return bad
 
 
