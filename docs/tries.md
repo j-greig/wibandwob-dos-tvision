@@ -46,9 +46,9 @@ What a desk costs on a fresh cloud machine with 4 cores (27 Dec 2026), from the 
 | | before | now |
 |---|---|---|
 | no clone: download and start the bundle (README, "Without a clone") | 15.1 s (clone, setup, start) | about 0.6 s |
-| in a clone: `tools/cloud_setup.sh --desk me` | 13.8 s | about 1.1 s |
-| the same again | 1.6 s | about 0.3 s |
-| everything films need too: `tools/cloud_setup.sh` | 13.1 s | 4 to 6 s |
+| in a clone: `tools/cloud_setup.sh --desk me` | 13.8 s | about 0.8 s |
+| the same again | 1.6 s | about 0.25 s |
+| everything films need too: `tools/cloud_setup.sh` | 13.1 s | about 5 s |
 | `tools/rexdesk.py up me` | 0.6 s | 0.14 s |
 
 - Where it went: 11 s installed Python packages and a 13 MB font package that only films use. The desk now starts without them.
