@@ -1,0 +1,27 @@
+# What blocks are made of. One line each; add a line to add a stuff, then run embed.py.
+#   name  letter  top  side  marks on top  marks on the side  extras
+# Marks are characters scattered over the face (one in three cells); _ is an empty one.
+# extras: lip (the top's colour hangs over the side)  glow (lit from within)  leaf (sways in the light)
+earth    e  #86603F #7A5536  :.__   ▒:__
+grass    g  #5DA130 #86603F  "',._  ▒:__   lip
+moss     m  #7FA83C #5C7A34  ,.'_   :,__   lip
+stone    s  #9A9A94 #7E7E7C  ._     ░_▒_
+dark     d  #55565E #45464E  ._     ░_
+sand     y  #E3D59A #CDBB80  .__    .:__
+trunk    t  #7A5532 #6B4A2B  o      ║│
+leaf     l  #4C8F30 #3A7428  &%_♣   ♣&%_   leaf
+blossom  b  #F29AB8 #D9779C  *o_%   %*o_   leaf
+rust     r  #D8763A #B85A2A  %&_*   &%*_   leaf
+snow     w  #F4F4F0 #D5DCE6  .___   .___
+snowy    n  #F4F4F0 #86603F  .___   ▒:__   lip
+ice      i  #BFE4F0 #8FC4DC  /__    /_│_
+plank    p  #C49358 #A67642  ==_    ─_
+brick    k  #C45A48 #A84638  _      ─┴┬_
+roof     f  #C8483C #A83830  ^_     ^v_
+wall     h  #EADFC8 #D6C8AC  _      ._._
+glass    a  #9FD8E8 #7FC0D8  _      ╱__
+lit      j  #FFE27A #FFD452  _      _      glow
+pink     q  #FF5FB0 #E84898  ~_     ~_
+yellow   u  #FFE13A #E8C420  +_     +_
+sea      ~  #3F78CC #3568B8  ~_     ~_
+void     .  #0C1020 #0C1020  _      _

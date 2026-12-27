@@ -1,61 +1,122 @@
-# Land
+# Land: places of blocks and drawings
 
-A window onto a block world. A world is a list of lines, a piece a line, and every piece finds the ground by itself. Wib, Wob and Scramble walk about in it, a camera follows, and the picture is drawn in one of five colour modes from before 1993.
+One text file is a whole world and a whole shot: ground, sky, weather, Wib, Wob and Scramble, what they do, what they say, the camera.
 
-## Use
+## The look
 
-- Menu: Tools > Desk things > Land, or `open_land world=hill`.
-- Keys: arrows go round, `+` `-` nearer and further, `m` colour mode, `h` hour, `w` next world. Drag and wheel work too.
-- Worlds: `hill`, `edge` (the land stops, the path does not), `night`, `words` (a hill made of a sentence), `pieces` (one of each).
+James's rule, 27 Dec 2026: the ground is 3D, everything that stands on it is a flat ASCII drawing that faces us, as in the first hill film (heartbeat `output/melancholy-hill-2026-09-24`). A world made only of solid blocks stops feeling like Wib and Wob.
 
-## A world of your own
+- The ground is drawn one whole character at a time: a flat colour for each face, with the material's marks typed on it. No half blocks.
+- `put tree`, `put tower`, `put wibhouse` stand a drawing (a card). `grow wood` scatters them.
+- The big sizes of the castle, houses, tower, eyed tree and flower are copied from the brand kit (heartbeat `.claude/skills/termsong-v3/brand/parts`). Copy, never redraw.
+- `raft` and `write` are still made of blocks.
 
-    open_land text="ground w=60 d=60 h=5|hill x=30 y=30 r=12 h=8|path x=30 y=8 to=30,30|tree x=20 y=24|lamp x=34 y=14"
+## Make a film in five commands
 
-- x is east, y is north, z is up. One block is one unit. `turn=0..3` turns a piece a quarter at a time.
-- Lines play in order: ground first, then hills, then what stands on them.
-- `land_pieces` lists every piece and the words it takes. A word or piece it does not know is refused and changes nothing.
-- Drawn pieces are in `app/land/pieces.inc`, a layer at a time, a letter a block. Worlds are in `app/land/worlds.inc`.
+```
+python3 tools/land.py new walk.land                  # a small working world to change
+python3 tools/land.py words                          # every word, stuff, piece and card there is
+python3 tools/land.py still walk.land sheet.png      # the whole film on one sheet (add seconds for single pictures)
+python3 tools/land.py check walk.land                # what is written wrong, and what a viewer would miss
+python3 tools/land.py film walk.land walk.mp4 --sound song.wav
+```
 
-## Commands
-
-- `open_land world=|text= mode= hour= x= y= w= h= title=`
-- `land_new world=|text=`: another world in the same window.
-- `land_put piece= x= y= ...`, `land_take n=`: add a piece, take one out.
-- `land_look mode= hour= rate= ink= haze= lines=`: `rate` is hours a second.
-- `land_camera at=x,y,z yaw= pitch= dist= fov= seconds= follow= turn=`: `seconds` makes it a move, `follow=both` keeps the two of them in the middle.
-- `land_walk who=wib|wob|scramble x= y= to=x,y;x,y speed= lamp=1 talking=1 gone=1`
-- `land_state`: world, camera, who is where, where each head is on the screen, and `moans`.
-- `id=` picks the window; without it, the front one.
-
-## Moans
-
-`land_state` says what would spoil the picture: somebody is hidden, too small to have a face (with the distance that would mend it), over nothing, the camera is in a block, a picture is too slow. Read it at each cut.
+- Needs a C++ compiler, ffmpeg, numpy and Pillow. No desk, no GPU. `tools/cloud_setup.sh` installs the packages.
+- The first run compiles the parts (about 6 s) and keeps them.
+- 44 s at 80 x 50 cells, 1280 x 1600 pixels, 24 pictures a second: about 40 s to make on 4 cores.
+- `--size 80x71` is 9:16. `--from 10 --to 14` films a part. `--mode vga` shows the same world on another display.
+- `lines` prints who says what and when, for the voices. The mouths move by the same times.
 
 ## Colour modes
 
-| mode | the machine | colours on the screen |
+- `mode ega`: the 16 standard colours, mixed with ░▒▓. Used when the file says nothing.
+- `mode ega64`: 16 of EGA's 64, picked once for the whole world.
+- `mode vga`: 256 of VGA's 262,144, picked for each picture. 240 are the world's, so the desk round a window keeps its sixteen.
+- `mode cga`: black, cyan, magenta, white.
+- `mode green`, `mode amber`: one phosphor in four strengths. Wib, Wob and Scramble are its brightest.
+- `mode cga at=4` changes the display on the way.
+- Nothing newer than 1993: there is no full colour.
+- Another mode is one line in `kModes` (`app/land/paint.cpp`).
+
+## Good to know
+
+- x is east, z is north, y is up. One block is one step. Wib and Wob are 3.4 blocks tall.
+- `being wib X Z` stands them on the ground. The camera's distance picks the drawing, from a dot to 14 rows, and hills hide them.
+- Whoever speaks is drawn with a face at least 7 cells wide, however far off.
+- A camera from far to near without a cut: a first shot at `camera 50 44 -80 look=0,14,0`, then `camera follow=wib away=11 up=4 around=-50 at=26`.
+- The sun: two `hour` lines. It sets at 20, at the bearing `sky west=`. For a sunset behind somebody walking north, `west=0` and `around=0`.
+- Lit blocks (`put lamp`) come on by themselves at dusk, one by one.
+- The ground never moves under a walk: walkers go over whatever `grow` made. Build ground first, then paths, then pieces, then beings.
+- `rough=0` makes a flat place flat.
+- A picture depends only on the file and the second, so parts of a film can be made in any order.
+
+## Your own pieces, materials and drawings
+
+- A piece is typed: letters are materials, one drawing for each level. Copy one in `app/land/pieces/`.
+- A material is one line: `stuff mud m #6A4A30 #58402A .:__ :___`. It can be in the world file, so each place has its own marks.
+- A drawing is a card with sizes, small first: `app/land/cards/things.card` (things), `ours.card` (the family). `foot=` colours a trunk, `flag` flies its Ws, `glow` lights its o's at dusk.
+- After changing pieces, cards, letters or `stuff.txt`: `python3 app/land/embed.py`.
+
+## On the desk
+
+- Tools > Desk things > Land, or `open_land world=hill|edge|small`. It plays by the desk's clock and goes round again.
+- Keys: space holds it, arrows go round, `+` `-` nearer and further, `c` the film's own camera, `m` the display, `,` `.` two seconds, `r` from the start, `w` the next world. Drag and wheel work too.
+- `open_land text="grow flat 0 0 40 40 y=5|put tower 6 6|being wib 0 0"`: your own world, `|` between the lines.
+- `land_line line="put tree 4 9"` adds a line while it plays. A wrong line is refused and changes nothing.
+- `land_show mode= t= play=`, `land_camera turn= up= away= film=1`, `land_new world=|text=`, `land_words`.
+- `land_state`: the second, where each face is on the screen, and `moans` about this picture. `land_check`: the same for the whole film.
+- A `desk_frame` file ends in `P256` and a table of 256 colours when a window shows more than sixteen; `tools/deskstep.py` films them. `open_cells` and `tools/widefilm.py` still read sixteen.
+- `app/land_window.cpp`; test: `python3 tests/resident/test_land.py` (5 s).
+
+## Your own things over the top (Python)
+
+```python
+import land
+world = land.World(open("walk.land").read())
+f = world.frame(12.5)            # f.ch, f.ink, f.paper: 50 x 80 arrays; f.seen: where each face is, how wide, how hidden
+f.ch[2, 5] = ord("!")            # draw a window, a title, a graph
+rgb = land.picture(f)
+```
+
+Use one `World` per thread. `captions off` leaves the words to you.
+
+## The parts
+
+Each is a file in `app/land/` that knows only the ones above it. None of them knows the desk.
+
+| part | what it is |
+|---|---|
+| `vec.h` | arithmetic, and chance that is the same every time |
+| `stuff` | materials |
+| `grid.h` | the blocks |
+| `pieces` | drawn pieces and block letters |
+| `ray` | what a ray meets, over the ground and moving pieces |
+| `light` | sky, sun, moon, shadows, lamps |
+| `keys.h`, `camera` | numbers in time, and shots joined into one movement |
+| `cards` | figures at every size |
+| `paint` | colours to characters, for each display |
+| `words` | the language: one table that reads the file and prints the page of words |
+| `place`, `picture` | all of it at a second; `check` |
+| `c.cpp` | the door for Python |
+
+- A new word: one row in `table()` in `words.cpp`, and one line in `tries` in `tests/land/test_land.py`.
+- Test: `python3 tests/land/test_land.py` (5 s).
+
+## When something is hard to use
+
+- A wrong line is answered with the word you probably meant. `check` names hidden, small or missing faces, a blocked camera, walkers over holes, pieces nobody sees and lines too fast to read.
+- Anything else that cost you time: fix it here in the same pull request, or write it in the project's complaints folder.
+
+## Where the parts came from
+
+Our earlier 3D, and what was taken. Look there for what is not here.
+
+| where | good at | taken |
 |---|---|---|
-| `mono` | Hercules, 1982 | one ink (`ink=amber`, `green`, `white`) on black |
-| `cga` | CGA, 1981 | black, cyan, magenta, white |
-| `ega` | EGA in its usual 16 | the desk's own sixteen |
-| `ega64` | EGA, 1984 | 16 picked from its 64, for the place and the hour |
-| `vga` | VGA, 1987 | 256 picked from 262,144 |
-
-- There is no full colour.
-- The picture is made of numbers into a table of 256 colours. Night falls, water moves and stars twinkle by changing the table, as games did.
-- The poorer modes make a missing colour from two they have and a shade character. `mono` and `cga` go by what a thing is made of (`few()` in `picture.cpp`).
-
-## How it works
-
-- `app/land/world.cpp`: the grid, the pieces and the lines. `app/land/picture.cpp`: a ray for each half cell, sun and lamp shadows, haze, the tables, the figures. `app/land_window.cpp`: the window and commands.
-- A picture of 100 by 45 cells takes 5 to 15 ms.
-- `desk_frame` files carry the 256 colours when a window shows more than sixteen: a trailer `P256` and 768 bytes. `tools/deskstep.py` films them. `open_cells` and `tools/widefilm.py` still read sixteen.
-- Somebody who walks over a hole goes on at the same height.
-- Tests: `python3 tests/resident/test_land.py`, about 5 s.
-
-## Not there yet
-
-- A world is not saved when the desk closes.
-- No rain or snow falling, no doors that open, no going inside a house.
-- The sentence on the `words` hill is hard to read in order.
+| heartbeat `output/melancholy-hill-2026-09-24/hill_a.py` | one shot from far to near, sun going down line by line, figures from dot to full | camera, sun, sizes |
+| heartbeat `scripts/bricks3d/three/voxel.py`, `output/farlands-*` | ground that breaks up at the edge of the world, marks per material, haze | `grow edge`, marks, fog |
+| heartbeat `output/journeys-11-two-paths-2026-09-26/voxel.py` | a world that loads in over a shoulder | `arrive` |
+| project files `journeys-dec24/code/blocks.py` | movable blocks, ruled edges | rafts, falling pieces, edges |
+| `app/downstairs.cpp` | shadows and lamp between desk windows | light |
+| heartbeat `scripts/bricks3d` (sdf, mesh, panels), `output/isle-3d-2026-11-15` | round shapes, sheets of text in space, drawings as sculptures | not here |
+| project files `more-than-three/code`, `town-where-every-street-goes-up`, `nobody-touched-it` | 4D, curved and impossible places, spinning houses | not here |

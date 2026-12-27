@@ -1,5 +1,5 @@
-// A block world in a window (docs/land.md): land/ makes the picture, this gives it a clock, a camera that moves, two walkers
-// and commands. Every command answers what is wrong in words, and land_state says what would spoil the shot.
+// A world of land/ playing in a window (docs/land.md): the window gives it a clock, a camera to turn by hand and commands.
+// land_state says who can be seen and what would spoil the picture; land_check looks through the whole film.
 #define Uses_TProgram
 #define Uses_TDeskTop
 #define Uses_TKeys
@@ -9,7 +9,7 @@
 #include "core/json_utils.h"
 #include "desk_clock.h"
 #include "desk_feature.h"
-#include "land/land.h"
+#include "land/place.h"
 
 #include <cstring>
 #include <sstream>
@@ -17,171 +17,151 @@
 namespace {
 
 using KV = std::map<std::string, std::string>;
-using land::Vec;
+using land::V;
 
 const char* const kSame = " id actor source name x y w h width height ";     // what any of these may be given besides its own
 
 float number(const KV& kv, const char* k, float d) { auto i = kv.find(k); return i == kv.end() || i->second.empty() ? d : (float)std::atof(i->second.c_str()); }
-bool three(const std::string& s, Vec& v) { return std::sscanf(s.c_str(), "%f,%f,%f", &v.x, &v.y, &v.z) == 3; }
-std::string to1(float v) { char b[32]; std::snprintf(b, sizeof b, "%.1f", v); return b; }
-std::string at3(Vec v) { return "[" + to1(v.x) + "," + to1(v.y) + "," + to1(v.z) + "]"; }
-
-struct Walker { land::Being b; std::vector<Vec> way; float speed {3}, face {0}; bool nothing {false}; };
+std::string to1(double v) { char b[32]; std::snprintf(b, sizeof b, "%.1f", v); return b; }
+const std::string* textOf(const std::string& name) { for (const auto& w : land::worlds()) if (w.first == name) return &w.second; return nullptr; }
 
 class TLandView : public TArtView {
 public:
     explicit TLandView(const TRect& r) : TArtView(r, "land", 40) {
-        begin("hill");
+        begin("hill", *textOf("hill"));
         eventMask |= evMouse;
     }
 
-    std::string begin(const std::string& name, const std::string& text = "") {
-        land::World w;
-        w.name = name;
-        const char* known = land::worldText(name);
-        if (text.empty() && !known) return "err no world called " + name;
-        const std::string wrong = w.load(text.empty() ? known : text);
-        if (!wrong.empty()) return "err " + wrong;
-        world = std::move(w);
-        walkers.clear();
-        to = from = land::Camera {};
-        const int x = world.X / 2, y = world.Y / 2;
-        to.at = from.at = {(float)x, (float)y, (float)std::max(0, world.top(x, y))};
-        to.dist = from.dist = std::max(world.X, world.Y) * .75f;
-        to.pitch = from.pitch = 28; to.yaw = from.yaw = 20;
-        moved = took = 0; follow.clear(); turning = 0;
+    std::string begin(const std::string& called, std::string text) {
+        std::replace(text.begin(), text.end(), '|', '\n');              // on a command line, | ends a line
+        auto p = std::make_unique<land::Place>();
+        p->load(text);
+        if (!p->moans.empty()) return "err line " + std::to_string(p->moans[0].line) + ": " + p->moans[0].what;
+        place = std::move(p);
+        name = called;
+        at = 0;
+        held = false;
+        display.clear();
         return "";
     }
 
     void draw() override {
-        std::vector<land::Being> all;
-        for (const Walker& w : walkers) all.push_back(w.b);
         const auto t0 = std::chrono::steady_clock::now();
-        painter.paint(picture, size.x, size.y, world, camera(), look, all);
+        const land::Shot s = shot();
+        picture = place->frame(at, std::max(1, size.x), std::max(1, size.y), held ? &s : nullptr, display);
         cost = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
         std::vector<TScreenCell> row((size_t)std::max(1, size.x));
         for (int y = 0; y < size.y; ++y) {
             for (int x = 0; x < size.x; ++x) {
                 const land::Cell& c = picture.cells[(size_t)y * size.x + x];
-                const land::RGB i = picture.colours[c.ink], p = picture.colours[c.paper];
                 row[x] = TScreenCell {};
-                TText::drawStr(TSpan<TScreenCell>(&row[x], 1), 0, c.g, 0, TColorAttr(TColorRGB(i.r, i.g, i.b), TColorRGB(p.r, p.g, p.b)));
+                TText::drawStr(TSpan<TScreenCell>(&row[x], 1), 0, letter(c.ch), 0, TColorAttr(TColorRGB(c.ink), TColorRGB(c.paper)));
             }
             writeLine(0, y, size.x, 1, row.data());
         }
     }
 
-    land::Camera camera() const {
-        land::Camera c = to;
-        if (moved < took) {
-            const float k = moved / took, u = k * k * (3 - 2 * k);
-            auto go = [u](float a, float b) { return a + (b - a) * u; };
-            c.at = {go(from.at.x, to.at.x), go(from.at.y, to.at.y), go(from.at.z, to.at.z)};
-            c.yaw = go(from.yaw, to.yaw); c.pitch = go(from.pitch, to.pitch); c.dist = go(from.dist, to.dist); c.fov = go(from.fov, to.fov);
-        }
-        return c;
+    // The camera by hand goes round what was in the middle of the picture when it was taken.
+    void take() {
+        if (held) return;
+        const land::Eye e = place->camera(at, std::max(1, size.x), std::max(1, size.y));
+        far = 16;
+        middle = e.at + e.ahead * far;
+        yaw = std::atan2(e.ahead.x, e.ahead.z) / land::kTurn;
+        pitch = std::asin(land::clamp(-e.ahead.y, -1, 1)) / land::kTurn;
+        held = true;
     }
-    Vec middle() const {                                    // of whom the camera follows
-        Vec m;
-        int n = 0;
-        for (const Walker& w : walkers) if (follow == "both" ? w.b.who != "scramble" : w.b.who == follow) { m = {m.x + w.b.at.x, m.y + w.b.at.y, m.z + w.b.at.z + 1.8f}; ++n; }
-        return n ? Vec {m.x / n, m.y / n, m.z / n} : to.at;
+    void turn(float right, float up) { take(); yaw += right; pitch = std::max(-30.f, std::min(88.f, pitch + up)); }
+    void near(float k) { take(); far = std::max(3.f, std::min(300.f, far * k)); }
+    land::Shot shot() const {
+        land::Shot s;
+        const float a = yaw * land::kTurn, b = pitch * land::kTurn;
+        s.look = middle;
+        s.eye = middle - V {std::sin(a) * std::cos(b), -std::sin(b), std::cos(a) * std::cos(b)} * far;
+        s.drift = 0;
+        return s;
     }
-    void move(const land::Camera& c, float seconds) { from = camera(); to = c; took = seconds; moved = 0; }
-    Walker* walker(const std::string& who) { for (Walker& w : walkers) if (w.b.who == who) return &w; return nullptr; }
+    std::string mode() const { return display.empty() ? place->shows(at) : display; }
 
     std::string describeState() const override {
-        std::string s = "the block world " + world.name + " at " + to1(look.hour) + " o'clock in " + land::modeName(look.mode);
-        for (const Walker& w : walkers) s += "; " + w.b.who + (w.way.empty() ? " stands" : " walks") + " at " + to1(w.b.at.x) + ", " + to1(w.b.at.y);
-        return s + running();
+        std::string s = "the block world " + name + " at " + to1(at) + " of " + to1(place->length()) + " seconds, on a " + mode() + " display";
+        for (const auto& b : picture.seen) if (!b.thing && !b.out && b.hidden < .6f) s += "; " + b.name + (b.saying.empty() ? " is there" : " says \"" + b.saying + "\"");
+        return s + (playing ? running() : ", held");
     }
 
     void handleEvent(TEvent& ev) override {
-        if (ev.what == evMouseWheel) { land::Camera c = camera(); c.dist = std::max(4.f, c.dist * (ev.mouse.wheel == mwUp ? .88f : 1.14f)); move(c, .2f); clearEvent(ev); return; }
+        if (ev.what == evMouseWheel) { near(ev.mouse.wheel == mwUp ? .88f : 1.14f); drawView(); clearEvent(ev); return; }
         TArtView::handleEvent(ev);
         if (ev.what != evMouseDown) return;
-        const TPoint a = makeLocal(ev.mouse.where);
-        const land::Camera c = camera();
-        do {                                                // drag to go round it
+        TPoint a = makeLocal(ev.mouse.where);
+        do {                                                            // drag to go round it
             const TPoint b = makeLocal(ev.mouse.where);
-            land::Camera n = c;
-            n.yaw += (a.x - b.x) * 1.5f; n.pitch = std::max(-20.f, std::min(88.f, c.pitch + (b.y - a.y) * 2.f));
-            move(n, 0);
+            if (a == b) continue;
+            turn((a.x - b.x) * 1.5f, (b.y - a.y) * 2.f);
+            a = b;
             drawView();
         } while (mouseEvent(ev, evMouseMove));
         clearEvent(ev);
     }
 
-    std::vector<std::string> moans() const {                // what somebody looking at this would say is wrong
+    std::vector<std::string> moans() const {                            // what somebody looking at this would say is wrong
         std::vector<std::string> out;
-        if (picture.inside) out.push_back("the camera is inside a block");
-        for (const Walker& w : walkers) {
-            const auto s = picture.seen.find(w.b.who);
-            if (s == picture.seen.end() || !s->second.shown) out.push_back(w.b.who + " cannot be seen from here");
-            else if (s->second.hidden > .5f) out.push_back(w.b.who + " is more than half hidden");
-            else if (s->second.h < 5 && w.b.who != "scramble") out.push_back(w.b.who + " is too small to have a face: come nearer than dist=" + std::to_string((int)(camera().dist * s->second.h / 5)));
-            if (w.b.at.z < 0 || w.nothing) out.push_back(w.b.who + " has nothing to stand on");
+        for (const auto& s : picture.seen) {
+            if (s.thing) continue;
+            if (s.out) out.push_back(s.name + " is not in the picture");
+            else if (s.hidden > .5f) out.push_back(s.name + " is more than half hidden");
+            else if (s.face < 5) out.push_back(s.name + " is too small to have a face");
         }
         if (cost > 40) out.push_back("a picture takes " + std::to_string((int)cost) + " ms, and there are 25 a second");
         return out;
     }
 
-    land::World world;
-    land::Look look;
-    land::Picture picture;
-    std::vector<Walker> walkers;
-    std::string follow;
-    float turning {0}, hours {0};                           // degrees a second; hours a second
-    double moved {0}, took {0};
-    land::Camera from, to;
-    float cost {0};
+    std::unique_ptr<land::Place> place;
+    land::Frame picture;
+    std::string name, display;                                          // display: a mode in place of the world's own
+    double at {0};
+    bool playing {true}, held {false};
+    V middle;
+    float yaw {0}, pitch {0}, far {16}, cost {0};
 
 protected:
     bool press(const KeyDownEvent& k) override {
-        land::Camera c = camera();
         const ushort key = k.keyCode;
-        if (key == kbLeft) c.yaw += 10; else if (key == kbRight) c.yaw -= 10;
-        else if (key == kbUp) c.pitch = std::min(88.f, c.pitch + 6); else if (key == kbDown) c.pitch = std::max(-20.f, c.pitch - 6);
+        if (key == kbLeft) turn(8, 0); else if (key == kbRight) turn(-8, 0);
+        else if (key == kbUp) turn(0, 5); else if (key == kbDown) turn(0, -5);
         else switch (k.charScan.charCode) {
-            case '+': case '=': c.dist = std::max(4.f, c.dist * .85f); break;
-            case '-': c.dist *= 1.18f; break;
-            case 'm': look.mode = (land::Mode)(((int)look.mode + 1) % 5); drawView(); return true;
-            case 'h': look.hour = std::fmod(std::floor(look.hour) + 1, 24.f); drawView(); return true;
-            case 'w': { const auto all = land::worldNames(); size_t i = 0; while (i < all.size() && all[i] != world.name) ++i; begin(all[(i + 1) % all.size()]); drawView(); return true; }
+            case '+': case '=': near(.85f); break;
+            case '-': near(1.18f); break;
+            case ' ': playing = !playing; break;
+            case 'c': held = false; break;
+            case 'r': at = 0; break;
+            case ',': at = std::max(0., at - 2); break;
+            case '.': at = std::min(place->length(), at + 2); break;
+            case 'm': { const auto& all = land::modes(); size_t i = 0; while (mode() != all[i].name) ++i; display = all[(i + 1) % all.size()].name; break; }
+            case 'w': { const auto& all = land::worlds(); size_t i = 0; while (i < all.size() && all[i].first != name) ++i; const auto& next = all[i < all.size() ? (i + 1) % all.size() : 0]; begin(next.first, next.second); break; }
             default: return TArtView::press(k);
         }
-        move(c, .25f);
+        drawView();
         return true;
     }
     void restart() override { last = ww::Clock::now(); }
     void step() override {
         const auto now = ww::Clock::now();
-        const float dt = std::min(.5f, std::chrono::duration<float>(now - last).count());
+        if (playing) at += std::min(.5, std::chrono::duration<double>(now - last).count());
+        if (at > place->length()) at = 0;                               // and round again
         last = now;
-        look.seconds += dt;
-        if (hours != 0) look.hour = std::fmod(look.hour + hours * dt + 24, 24.f);
-        for (Walker& w : walkers) walk(w, dt);
-        if (moved < took) moved += dt;
-        if (turning != 0) { to.yaw += turning * dt; from.yaw += turning * dt; }
-        if (!follow.empty()) { const Vec m = middle(); const float k = 1 - std::exp(-dt * 5); to.at = {to.at.x + (m.x - to.at.x) * k, to.at.y + (m.y - to.at.y) * k, to.at.z + (m.z - to.at.z) * k * .6f}; }
         ++frame;
     }
 
 private:
-    void walk(Walker& w, float dt) {
-        w.b.beat += dt;
-        float ground = world.stand(w.b.at.x, w.b.at.y, w.b.at.z);
-        w.nothing = ground < w.b.at.z - 3.5f;                                     // over a hole they go on as they were, and land_state says so
-        if (w.nothing) ground = w.b.at.z;
-        w.b.at.z += std::max(-9 * dt, std::min(9 * dt, ground - w.b.at.z));       // a step up or down takes a moment
-        w.b.walking = !w.way.empty();
-        for (float left = w.speed * dt; left > 0 && !w.way.empty();) {
-            const float dx = w.way[0].x - w.b.at.x, dy = w.way[0].y - w.b.at.y, far = std::sqrt(dx * dx + dy * dy);
-            if (far <= left) { w.b.at.x = w.way[0].x; w.b.at.y = w.way[0].y; w.way.erase(w.way.begin()); left -= far; }
-            else { w.b.at.x += dx / far * left; w.b.at.y += dy / far * left; left = 0; }
-        }
+    static std::string letter(uint32_t c) {
+        std::string s;
+        if (c < 0x80) s += (char)c;
+        else if (c < 0x800) { s += (char)(0xC0 | c >> 6); s += (char)(0x80 | (c & 63)); }
+        else if (c < 0x10000) { s += (char)(0xE0 | c >> 12); s += (char)(0x80 | (c >> 6 & 63)); s += (char)(0x80 | (c & 63)); }
+        else { s += (char)(0xF0 | c >> 18); s += (char)(0x80 | (c >> 12 & 63)); s += (char)(0x80 | (c >> 6 & 63)); s += (char)(0x80 | (c & 63)); }
+        return s;
     }
-    land::Painter painter;
     ww::Clock::time_point last {ww::Clock::now()};
 };
 
@@ -191,7 +171,7 @@ TLandView* viewIn(TWindow* w) {
     for (TView* v = first; v; v = v->next == first ? nullptr : v->next) if (auto* l = dynamic_cast<TLandView*>(v)) return l;
     return nullptr;
 }
-TLandView* find(TWwdosApp& app, const KV& kv) {             // the window id= names, else the front one of these
+TLandView* find(TWwdosApp& app, const KV& kv) {                         // the window id= names, else the front one of these
     const std::string id = Params(kv).str("id");
     if (!id.empty()) return viewIn(ww::deskFind(app, id));
     TView* first = TProgram::deskTop->first();
@@ -205,126 +185,112 @@ std::string strange(const std::string& name, const KV& kv, const char* own) {   
     return "";
 }
 
-std::string setLook(TLandView& v, const KV& kv) {
+std::string show(TLandView& v, const KV& kv) {
     const Params p(kv);
-    if (p.has("mode") && !land::modeOf(p.str("mode"), v.look.mode)) return "err mode is mono, cga, ega, ega64 or vga";
-    if (p.has("ink")) {
-        const std::string i = p.str("ink");
-        if (i == "amber") v.look.ink = {255, 176, 0}; else if (i == "green") v.look.ink = {85, 255, 85}; else if (i == "white") v.look.ink = {224, 224, 224}; else return "err ink is amber, green or white";
+    if (p.has("mode")) {
+        const std::string m = p.str("mode");
+        std::string all;
+        for (const auto& o : land::modes()) all += std::string(" ") + o.name;
+        if (m != "film" && !land::mode(m)) return "err mode is film (the world's own) or one of" + all;
+        v.display = m == "film" ? "" : m;
     }
-    if (p.has("hour")) { const float h = number(kv, "hour", 0); if (h < 0 || h > 24) return "err hour is 0 to 24"; v.look.hour = std::fmod(h, 24.f); }
-    if (p.has("rate")) v.hours = number(kv, "rate", 0);
-    if (p.has("haze")) v.look.haze = std::max(10.f, number(kv, "haze", 120));
-    if (p.has("lines")) v.look.lines = p.on("lines");
+    if (p.has("t")) {
+        const float t = number(kv, "t", 0);
+        if (t < 0 || t > v.place->length()) return "err t is 0 to " + to1(v.place->length());
+        v.at = t;
+    }
+    if (p.has("play")) v.playing = p.on("play");
     return "";
 }
-
-const char kLook[] = " world text mode ink hour rate haze lines title ";
+std::string begin(TLandView& v, const KV& kv) {
+    const Params p(kv);
+    if (p.has("text")) return v.begin("mine", p.str("text"));
+    const std::string* text = textOf(p.str("world"));
+    std::string all;
+    for (const auto& w : land::worlds()) all += " " + w.first;
+    return text ? v.begin(p.str("world"), *text) : "err world is one of" + all + ", or give text=";
+}
 
 const char* spawn(TWwdosApp& app, const KV& kv) {
     static std::string said;
-    said = strange("open_land", kv, kLook);
+    said = strange("open_land", kv, " world text mode t play title ");
     if (!said.empty()) return said.c_str();
     const Params p(kv);
     TRect r;
-    if (!p.bounds(r)) r = TRect(2, 1, 2 + p.wide(84), 1 + p.high(34));
+    if (!p.bounds(r)) r = TRect(2, 1, 2 + p.wide(82), 1 + p.high(42));
     TWindow* w = artWindow<TLandView>(r, p.str("title", "land").c_str());
     TLandView* v = viewIn(w);
-    if (p.has("world") || p.has("text")) said = v->begin(p.str("world", "mine"), p.str("text"));
-    if (said.empty()) said = setLook(*v, kv);
+    if (p.has("world") || p.has("text")) said = begin(*v, kv);
+    if (said.empty()) said = show(*v, kv);
     if (!said.empty()) { TObject::destroy(w); return said.c_str(); }
     ww::deskInsert(app, w);
     return nullptr;
 }
 
+std::string listed(const std::vector<std::string>& all) {
+    std::string s = "[";
+    for (const auto& a : all) s += (s.size() > 1 ? "," : "") + json_quote(a);
+    return s + "]";
+}
 std::string state(TLandView& v) {
-    v.drawView();                                           // as it is now, not as it was at the last tick
-    const land::Camera c = v.camera();
+    v.drawView();                                                       // as it is now, not as it was at the last tick
     std::ostringstream o;
-    o << "{\"world\":" << json_quote(v.world.name) << ",\"size\":[" << v.world.X << "," << v.world.Y << "],\"mode\":\"" << land::modeName(v.look.mode) << "\",\"hour\":" << to1(v.look.hour)
-      << ",\"camera\":{\"at\":" << at3(c.at) << ",\"yaw\":" << to1(c.yaw) << ",\"pitch\":" << to1(c.pitch) << ",\"dist\":" << to1(c.dist) << ",\"fov\":" << to1(c.fov) << ",\"moving\":" << (v.moved < v.took ? "true" : "false") << ",\"follow\":" << json_quote(v.follow) << "}";
-    o << ",\"beings\":[";
+    o << "{\"world\":" << json_quote(v.name) << ",\"t\":" << to1(v.at) << ",\"length\":" << to1(v.place->length()) << ",\"playing\":" << (v.playing ? "true" : "false") << ",\"mode\":\"" << v.mode()
+      << "\",\"camera\":" << (v.held ? "{\"turned\":" + to1(v.yaw) + ",\"above\":" + to1(v.pitch) + ",\"away\":" + to1(v.far) + "}" : "\"film\"") << ",\"seen\":[";
     const TPoint corner = v.makeGlobal({0, 0});
-    for (size_t i = 0; i < v.walkers.size(); ++i) {
-        const Walker& w = v.walkers[i];
-        const auto s = v.picture.seen.find(w.b.who);
-        o << (i ? "," : "") << "{\"who\":\"" << w.b.who << "\",\"at\":" << at3(w.b.at) << ",\"walking\":" << (w.way.empty() ? "false" : "true");
-        if (s != v.picture.seen.end() && s->second.shown) o << ",\"head\":[" << corner.x + s->second.x << "," << corner.y + s->second.y << "],\"tall\":" << s->second.h;
+    bool any = false;
+    for (const auto& s : v.picture.seen) if (!s.thing) {
+        o << (any ? "," : "") << "{\"who\":" << json_quote(s.name) << ",\"out\":" << (s.out ? "true" : "false");
+        if (!s.out) o << ",\"face\":[" << corner.x + (int)s.x << "," << corner.y + (int)s.y << "],\"wide\":" << s.face << ",\"hidden\":" << to1(s.hidden);
+        if (!s.saying.empty()) o << ",\"saying\":" << json_quote(s.saying);
         o << "}";
+        any = true;
     }
-    o << "],\"pieces\":[";
-    for (size_t i = 0; i < v.world.lines.size(); ++i) o << (i ? "," : "") << json_quote(v.world.lines[i]);
-    o << "],\"moans\":[";
-    const auto m = v.moans();
-    for (size_t i = 0; i < m.size(); ++i) o << (i ? "," : "") << json_quote(m[i]);
-    o << "],\"ms\":" << to1(v.cost) << "}";
+    o << "],\"lines\":" << listed(v.place->written()) << ",\"moans\":" << listed(v.moans()) << ",\"ms\":" << to1(v.cost) << "}";
     return o.str();
 }
 
 std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* handled) {
     *handled = true;
     const Params p(kv);
-    if (name == "land_pieces") {
-        std::string s = "{\"pieces\":{";
-        for (const auto& n : land::pieceNames()) s += (s.back() == '{' ? "" : ",") + json_quote(n) + ":" + json_quote(land::pieceHelp(n));
-        s += "},\"worlds\":[";
-        for (const auto& n : land::worldNames()) s += (s.back() == '[' ? "" : ",") + json_quote(n);
-        return s + "]}";
-    }
-    if (name != "open_land" && name.rfind("land_", 0) != 0) { *handled = false; return ""; }
+    if (name == "land_words") return "{\"words\":" + json_quote(land::Place::language()) + "}";
     if (name == "open_land") { const char* err = spawn(app, kv); return err ? err : "ok"; }
+    if (name.rfind("land_", 0) != 0) { *handled = false; return ""; }
     TLandView* v = find(app, kv);
     if (!v) return "err no land window (open_land)";
     std::string wrong;
     if (name == "land_state") return state(*v);
+    if (name == "land_check") {                                         // on a copy, so the one that plays stays where it is
+        land::Place copy;
+        for (const auto& l : v->place->written()) copy.line(l);
+        std::vector<std::string> all;
+        for (const auto& m : copy.check(std::max(1, v->size.x), std::max(1, v->size.y))) all.push_back((m.line ? "line " + std::to_string(m.line) + ": " : "") + m.what);
+        return "{\"moans\":" + listed(all) + "}";
+    }
     if (name == "land_new") {
         wrong = strange(name, kv, " world text ");
-        if (wrong.empty()) wrong = v->begin(p.str("world", "mine"), p.str("text"));
-    } else if (name == "land_put") {
-        const std::string piece = p.str("piece");
-        if (piece.empty()) return "err missing piece (land_pieces lists them)";
-        std::string line = piece;
-        for (const auto& a : kv) if (a.first != "piece" && a.first != "id" && a.first != "actor" && a.first != "source" && a.first != "name") line += " " + a.first + "=" + (a.second.find(' ') == std::string::npos ? a.second : "\"" + a.second + "\"");
-        wrong = v->world.add(line);
-        if (!wrong.empty()) wrong = "err " + wrong;
-    } else if (name == "land_take") {
-        wrong = strange(name, kv, " n ");
-        if (wrong.empty() && !v->world.take(p.num("n", (int)v->world.lines.size() - 1))) wrong = "err there is no such line, or the rest cannot stand without it (land_state lists pieces from 0)";
-    } else if (name == "land_look") {
-        wrong = strange(name, kv, " mode ink hour rate haze lines ");
-        if (wrong.empty()) wrong = setLook(*v, kv);
+        if (wrong.empty()) wrong = begin(*v, kv);
+    } else if (name == "land_line") {
+        wrong = strange(name, kv, " line ");
+        if (!wrong.empty()) return wrong;
+        const std::string line = p.str("line");
+        if (line.empty()) return "err missing line (land_words lists what one can say)";
+        land::Place next;                                               // a line that is refused changes nothing
+        for (const auto& l : v->place->written()) next.line(l);
+        wrong = next.line(line);
+        if (!wrong.empty()) return "err " + wrong;
+        *v->place = std::move(next);
+    } else if (name == "land_show") {
+        wrong = strange(name, kv, " mode t play ");
+        if (wrong.empty()) wrong = show(*v, kv);
     } else if (name == "land_camera") {
-        wrong = strange(name, kv, " at yaw pitch dist fov seconds follow turn ");
+        wrong = strange(name, kv, " turn up away film ");
         if (!wrong.empty()) return wrong;
-        land::Camera c = v->to;
-        if (p.has("follow")) {
-            const std::string f = p.str("follow");
-            if (f != "both" && f != "" && f != "none" && !v->walker(f)) return "err follow is both, none, or somebody who is there: " + f;
-            v->follow = f == "none" ? "" : f;
-            if (!v->follow.empty()) c.at = v->middle();
+        if (p.on("film")) v->held = false;
+        else {
+            v->turn(number(kv, "turn", 0), number(kv, "up", 0));
+            if (p.has("away")) v->far = std::max(3.f, std::min(300.f, number(kv, "away", 16)));
         }
-        if (p.has("at")) { if (!three(p.str("at"), c.at)) return "err at is x,y,z"; if (!p.has("follow")) v->follow.clear(); }
-        c.yaw = number(kv, "yaw", c.yaw); c.pitch = std::max(-60.f, std::min(89.f, number(kv, "pitch", c.pitch)));
-        c.dist = std::max(1.f, number(kv, "dist", c.dist)); c.fov = std::max(10.f, std::min(100.f, number(kv, "fov", c.fov)));
-        if (p.has("turn")) v->turning = number(kv, "turn", 0);
-        v->move(c, std::max(0.f, number(kv, "seconds", 0)));
-    } else if (name == "land_walk") {
-        wrong = strange(name, kv, " who to speed lamp talking gone ");
-        if (!wrong.empty()) return wrong;
-        const std::string who = p.str("who");
-        if (who != "wib" && who != "wob" && who != "scramble") return "err who is wib, wob or scramble";
-        Walker* w = v->walker(who);
-        if (p.on("gone")) { for (size_t i = 0; i < v->walkers.size(); ++i) if (v->walkers[i].b.who == who) v->walkers.erase(v->walkers.begin() + i--); v->drawView(); return "ok"; }
-        if (!w && !p.has("x")) return "err " + who + " is not there yet: say where with x= y=";
-        std::vector<Vec> way;
-        std::istringstream in(p.str("to"));
-        for (std::string s; std::getline(in, s, ';');) { Vec q; if (std::sscanf(s.c_str(), "%f,%f", &q.x, &q.y) != 2) return "err to is x,y or x,y;x,y"; way.push_back({q.x + .5f, q.y + .5f, 0}); }
-        if (!w) { v->walkers.push_back({}); w = &v->walkers.back(); w->b.who = who; }
-        if (p.has("x")) { w->b.at = {number(kv, "x", 0) + .5f, number(kv, "y", 0) + .5f, 0}; w->b.at.z = v->world.stand(w->b.at.x, w->b.at.y, (float)v->world.top((int)w->b.at.x, (int)w->b.at.y)); w->way.clear(); }
-        if (p.has("to")) w->way = way;
-        w->speed = std::max(.1f, number(kv, "speed", w->speed));
-        if (p.has("lamp")) w->b.lamp = p.on("lamp");
-        if (p.has("talking")) w->b.talking = p.on("talking");
     } else { *handled = false; return ""; }
     if (!wrong.empty()) return wrong;
     v->drawView();
@@ -337,18 +303,17 @@ TWindow* create(const TRect& r) { return artWindow<TLandView>(r, "land"); }
 
 WW_DESK_FEATURE(land) {
     f.commands = {
-        {"open_land", "A window onto a block world: world=hill|edge|night|words|pieces, or text= a world of your own, a piece a line; mode=mono|cga|ega|ega64|vga hour=0..24 [x= y= w= h= title=]. Keys: arrows go round it, + - nearer and further, m the mode, h the hour, w the world", false},
+        {"open_land", "A window onto a place of blocks and drawings, as it plays: world=hill|edge|small, or text= a world of your own, | between its lines; mode= t= play=0|1 [x= y= w= h= title=]. Keys: space holds it, arrows go round, + - nearer and further, c the film's own camera, m the display, , . two seconds, r from the start, w the next world", false},
         {"land_new", "Another world in the window: world= or text= [id=]", false},
-        {"land_pieces", "The pieces a world is put together from and the words each takes, and the worlds that come with the desk", false},
-        {"land_put", "Put a piece in the world: piece=tree x=20 y=31 turn=1. It stands on the ground there. x is east, y is north", false},
-        {"land_take", "Take a piece out: n= its number in land_state (none: the last)", false},
-        {"land_look", "How the world is shown: mode= hour= rate=hours a second, ink=amber|green|white for mono, haze=blocks, lines=0|1", false},
-        {"land_camera", "Move the camera: at=x,y,z it looks at, yaw=0 north 90 east, pitch=, dist=, fov=, seconds= it takes, follow=wib|wob|both|none, turn=degrees a second", false},
-        {"land_walk", "Wib, Wob or Scramble in the world: who= x= y= to stand, to=x,y;x,y to walk, speed=blocks a second, lamp=1 to carry a light, talking=1, gone=1", false},
-        {"land_state", "The world, camera and beings, where each head is on the screen, and moans: what would spoil the picture", false},
+        {"land_line", "One more line for the world in the window, as in a world file: line=\"put tree 4 9\"", false},
+        {"land_show", "What the window shows: mode=ega|ega64|vga|cga|green|amber|film, t=seconds, play=0|1", false},
+        {"land_camera", "Turn the camera by hand: turn=degrees round, up=degrees, away=blocks; film=1 gives it back to the film", false},
+        {"land_words", "Everything a line of a world can say, and every material, drawing and display", false},
+        {"land_state", "The world, its lines, the second it is at, where each face is on the screen, and moans: what spoils this picture", false},
+        {"land_check", "Looks through the whole film for what a viewer would miss", false},
     };
     f.exec = exec;
-    f.says = [](const std::string& name, const KV&) { return name == "land_state" || name == "land_pieces" ? std::string() : name; };
-    f.windowTypes = {{"land", spawn, nullptr, create, 86, 36}};
+    f.says = [](const std::string& name, const KV&) { return name == "land_state" || name == "land_words" || name == "land_check" ? std::string() : name; };
+    f.windowTypes = {{"land", spawn, nullptr, create, 82, 42}};
     f.menu = {{"~L~and", "open_land"}};
 }
