@@ -74,7 +74,7 @@ template <std::string (*F)(TWwdosApp&)>
 std::string says(Call& c) { return F(c.app); }
 
 template <void (*F)(TWwdosApp&, const TRect*)>
-std::string opens(Call& c) { F(c.app, nullptr); return "ok"; }
+std::string opens(Call& c) { TRect box; F(c.app, c.bounds(box)); return "ok"; }
 
 template <std::string (*F)(TWwdosApp&, const std::string& id)>
 std::string withId(Call& c) { return F(c.app, c.str("id")); }
@@ -134,7 +134,8 @@ std::string openTr808(Call& c) {
 }
 
 std::string openGradient(Call& c) {
-    api_spawn_gradient(c.app, c.str("kind"), nullptr);
+    TRect box;
+    api_spawn_gradient(c.app, c.str("kind", c.str("gradient").c_str()), c.bounds(box));
     return "ok";
 }
 
@@ -278,14 +279,14 @@ const Command kCommands[] = {
     {"open_verse", "", openType, false, "Open Verse Field generative poetry window"},
     {"open_mycelium", "", openType, false, "Open Mycelium organic growth simulation"},
     {"open_orbit", "", openType, false, "Open Orbit hypnotic geometry window"},
-    {"open_torus", "", openType, false, "Open Torus spinning 3D shape"},
-    {"open_cube", "", openType, false, "Open Cube rotating 3D wireframe"},
+    {"open_torus", "", openType, false, "Open Torus, a spinning ring: x y w h, whole=1 fits all of it in the window, in its true shape"},
+    {"open_cube", "", openType, false, "Open Cube, turning, drawn in lines: x y w h, whole=1 fits all of it in the window, in its true shape"},
     {"open_life", "", openType, false, "Open Conway's Game of Life simulation"},
-    {"open_blocks", "", openType, false, "Open Blocks abstract pattern generator"},
+    {"open_blocks", "", openType, false, "Open Blocks, bars of colour sliding against each other: x y w h, calm=1 four colours of one brightness, for a film"},
     {"open_score", "", openType, false, "Open Score musical notation display"},
     {"open_ascii", "", openType, false, "Open ASCII art display window"},
     {"open_animated_gradient", "", openType, false, "Open animated colour gradient"},
-    {"open_gradient", "", openGradient, false, "Open static gradient window"},
+    {"open_gradient", "", openGradient, false, "Open a gradient: kind=horizontal|vertical|radial|diagonal, x y w h"},
     {"open_monster_cam", "", openType, false, "Open Monster Camera window"},
     {"open_backrooms_tv", "", openBackroomsTv, false, "Open Backrooms TV — live streaming ASCII art generator (optional params: theme, turns, primers, model; omit theme to show config dialog)"},
     {"open_monster_verse", "", openType, false, "Open Monster Verse eldritch poetry"},

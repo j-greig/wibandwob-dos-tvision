@@ -107,13 +107,16 @@ static const char* spawn_contour_map(TWwdosApp& app, const KV& kv) {
     return err;
 }
 
-static const char* spawn_blocks(TWwdosApp& app, const KV& kv) {
+// A picture that has a second way to look (TArtView::otherwise): word=1 asks for it.
+static void openPicture(TWwdosApp& app, const KV& kv, const char* type, const char* word) {
     TRect r;
-    const bool calm = Params(kv).on("calm");
-    TWindow* w = api_open_window_type(app, *find_window_type_by_name("blocks"), opt_bounds(kv, r));
-    if (w && calm) calmBlocks(w);
-    return nullptr;
+    const bool other = Params(kv).on(word);
+    TWindow* w = api_open_window_type(app, *find_window_type_by_name(type), opt_bounds(kv, r));
+    if (w && other) artOtherwise(w);
 }
+static const char* spawn_blocks(TWwdosApp& app, const KV& kv) { openPicture(app, kv, "blocks", "calm"); return nullptr; }
+static const char* spawn_torus(TWwdosApp& app, const KV& kv) { openPicture(app, kv, "torus", "whole"); return nullptr; }
+static const char* spawn_cube(TWwdosApp& app, const KV& kv) { openPicture(app, kv, "cube", "whole"); return nullptr; }
 
 static const char* spawn_generative_lab(TWwdosApp& app, const KV& kv) {
     const Params p(kv);
@@ -219,8 +222,8 @@ static const WindowTypeSpec k_specs[] = {
     { "verse", nullptr, nullptr, createGenerativeVerseWindow, 96, 30 },
     { "mycelium", nullptr, nullptr, createGenerativeMyceliumWindow, 96, 30 },
     { "orbit", nullptr, nullptr, createGenerativeOrbitWindow, 96, 30 },
-    { "torus", nullptr, nullptr, createGenerativeTorusWindow, 90, 28 },
-    { "cube", nullptr, nullptr, createGenerativeCubeWindow, 90, 28 },
+    { "torus", spawn_torus, nullptr, createGenerativeTorusWindow, 90, 28 },
+    { "cube", spawn_cube, nullptr, createGenerativeCubeWindow, 90, 28 },
     { "life", nullptr, holds<TGameOfLifeView>, createGameOfLifeWindow, 90, 28 },
     { "blocks", spawn_blocks, nullptr, createAnimatedBlocksWindow, 84, 24 },
     { "score", nullptr, holds<TAnimatedScoreView>, createAnimatedScoreWindow, 108, 34 },

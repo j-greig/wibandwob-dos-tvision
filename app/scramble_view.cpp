@@ -318,20 +318,20 @@ void TScrambleView::draw()
             int bx = kBubbleX;
             if (brow == 0) {
                 // Top border
-                std::string top(1, '\xDA');
-                for (int i = 0; i < bubbleWidth - 2; ++i) top += '\xC4';
-                top += '\xBF';
+                std::string top = "┌";
+                for (int i = 0; i < bubbleWidth - 2; ++i) top += "─";
+                top += "┐";
                 b.moveStr(bx, top.c_str(), bubbleBorderAttr);
             } else if (brow == bubbleHeight - 1) {
                 // Bottom border
-                std::string bot(1, '\xC0');
-                for (int i = 0; i < bubbleWidth - 2; ++i) bot += '\xC4';
-                bot += '\xD9';
+                std::string bot = "└";
+                for (int i = 0; i < bubbleWidth - 2; ++i) bot += "─";
+                bot += "┘";
                 b.moveStr(bx, bot.c_str(), bubbleBorderAttr);
             } else {
                 // Content row
                 int textIdx = brow - 1;
-                std::string content(1, '\xB3');
+                std::string content = " ";
                 content += ' ';
                 if (textIdx < static_cast<int>(bubbleLines.size())) {
                     content += bubbleLines[textIdx];
@@ -340,12 +340,12 @@ void TScrambleView::draw()
                 } else {
                     for (int i = 0; i < bubbleWidth - 2; ++i) content += ' ';
                 }
-                content += '\xB3';
+                content += ' ';
                 b.moveStr(bx, content.c_str(), bubbleTextAttr);
                 // Redraw border chars with border colour
-                b.moveStr(bx, "\xB3", bubbleBorderAttr);
+                b.moveStr(bx, "│", bubbleBorderAttr);
                 if (bx + bubbleWidth - 1 < size.x) {
-                    b.moveStr(bx + bubbleWidth - 1, "\xB3", bubbleBorderAttr);
+                    b.moveStr(bx + bubbleWidth - 1, "│", bubbleBorderAttr);
                 }
             }
         } else if (bubbleVisible && row == tailRow) {
