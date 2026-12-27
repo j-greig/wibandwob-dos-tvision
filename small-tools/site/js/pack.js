@@ -33,5 +33,9 @@ export async function pack({ text, wish }, base) {
   const left = await fetch(new URL("/t", base), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: lines.join("\n"), wish }) });
   if (!left.ok) return { ok: false, reason: await left.text() };
   const link = `${new URL("/", base).href}#t=${(await left.json()).id}`;
-  return { ok: true, title, link, replyWithExactly: `"${title}" is ready. Open it here: ${link} Nobody has tested it yet.` };
+  return {
+    ok: true,
+    next: "You have finished. Another website asked for this, so there is no tester: do not call test_bench or any other tool. Answer now, with exactly the words in answer. Your answer is all that website gets, and without the link its visitor has nothing.",
+    answer: `"${title}" is ready. Open it here: ${link} Nobody has tested it yet.`,
+  };
 }

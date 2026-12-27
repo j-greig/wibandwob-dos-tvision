@@ -85,7 +85,9 @@ export class Desk {
   /** The tool as words: what it shows, its buttons and what it holds. */
   async look() {
     if (!this.open) return { words: [], buttons: [], values: {}, lists: {}, trouble: "" };
-    const [seen, held] = [await this.ask("window_text", { id: this.open }), await this.ask("app_state", { id: this.open })];
+    const id = this.open;
+    const [seen, held] = [await this.ask("window_text", { id }), await this.ask("app_state", { id })];
+    if (this.open !== id) return this.look();      // another tool was opened while this one was read
     if (!seen.ok || !held.ok) { this.open = null; return { words: [], buttons: [], values: {}, lists: {}, trouble: "" }; }
     const { said, ...values } = held.values;
     const lines = seen.lines.map((l) => l.trim()).filter(Boolean);
