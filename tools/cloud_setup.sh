@@ -82,12 +82,10 @@ get_submodules & S=$!
 wait $P; wait $S; say "packages and submodules"
 CACHE=ccache-$(uname -m)-$(${CXX:-c++} -dumpfullversion).tar
 if [ ! -d "$CCACHE_DIR" ]; then
-  from=$READY/ccache.tar
-  if [ ! -e "$from" ]; then
-    from=/tmp/$CACHE
-    [ "$(uname -s)" = Linux ] && curl -fsSL --max-time 60 -o "$from" "$RELEASE/$CACHE" 2>/dev/null || rm -f "$from"
-  fi
-  if [ -e "$from" ]; then mkdir -p "$CCACHE_DIR"; tar -xf "$from" -C "$CCACHE_DIR"; say "compiler cache"; fi
+  # GitHub's first: it is made again after each change to app/, and the one in the shared folder only by --save.
+  from=/tmp/$CACHE
+  [ "$(uname -s)" = Linux ] && curl -fsSL --max-time 60 -o "$from" "$RELEASE/$CACHE" 2>/dev/null || { rm -f "$from"; from=$READY/ccache.tar; }
+  if [ -e "$from" ]; then mkdir -p "$CCACHE_DIR"; tar -xf "$from" -C "$CCACHE_DIR"; ccache -z >/dev/null; say "compiler cache from $from"; fi
 fi
 # The compiler cache cannot keep what is made with a precompiled header.
 cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON >/tmp/wwdos-cmake.log 2>&1 || { tail -20 /tmp/wwdos-cmake.log; exit 1; }

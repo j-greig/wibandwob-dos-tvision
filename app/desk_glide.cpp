@@ -256,11 +256,12 @@ std::string glide(TWwdosApp& app, const KV& kv) {
     if (kv.count("line")) {
         // Let the command do it, see where everybody went, put them back, and send them.
         std::map<TWindow*, TRect> before;
+        std::map<TWindow*, Way> under;                       // a window the command leaves alone goes on with its own way
         for (TWindow* w : arrange::windows()) {
             if (g_rolled.count(w)) continue;
             auto y = g_ways.find(w);
             before[w] = w->getBounds();
-            if (y != g_ways.end()) g_ways.erase(y);
+            if (y != g_ways.end()) { under[w] = y->second; g_ways.erase(y); }
         }
         TProgram::deskTop->lock();
         std::string name;
@@ -277,6 +278,10 @@ std::string glide(TWwdosApp& app, const KV& kv) {
                 arrange::put(w, b->second);
                 setOut(w, to, ms, delay + stagger * n++, arc, how);
             }
+        }
+        for (TWindow* w : arrange::windows()) {              // also when the command was refused
+            auto y = under.find(w);
+            if (y != under.end() && !g_ways.count(w) && w->getBounds() == before[w]) g_ways[w] = y->second;
         }
         TProgram::deskTop->unlock();
         if (said.compare(0, 3, "err") == 0) return said;
