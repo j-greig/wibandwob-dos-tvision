@@ -604,7 +604,7 @@ std::string TTrackerView::apiAction(const std::string& action, const std::map<st
         editPat_ = curRow_ = curChan_ = curField_ = 0;
         if (was) play(0, 0, false);
     } else {
-        return "err unknown action";
+        return "err action is play, play_pattern, stop, loop, set, write, clear, tempo, rows, pattern, order, mute, solo, copy, paste, cursor, text, load, save or state";
     }
     drawView();
     return stateJson();

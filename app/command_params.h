@@ -20,22 +20,27 @@ struct Params {
     static std::set<std::string>& read() { static std::set<std::string> names; return names; }
     static bool wasRead(const std::string& key) { return read().count(key) != 0; }
 
+    static bool noNumber(const std::string& key) { return wasRead("?" + key); }
+
     bool has(const char* key) const { read().insert(key); return kv.count(key) != 0; }
     std::string str(const char* key, const char* otherwise = "") const {
         read().insert(key);
         auto it = kv.find(key);
         return it == kv.end() ? std::string(otherwise) : it->second;
     }
-    // Anything that is not a number reads as 0, as atoi has it.
+    // Anything that is not a number reads as 0, as atoi has it, and the answer says so (noNumber, moan.cpp).
     int num(const char* key, int otherwise = 0) const {
         read().insert(key);
         auto it = kv.find(key);
-        return it == kv.end() ? otherwise : std::atoi(it->second.c_str());
+        if (it == kv.end()) return otherwise;
+        const size_t at = it->second.find_first_not_of(" +-");
+        if (at == std::string::npos ? !it->second.empty() : !std::strchr("0123456789.", it->second[at])) read().insert("?" + it->first);
+        return std::atoi(it->second.c_str());
     }
-    bool on(const char* key, bool otherwise = false) const {   // "1" or "true"
+    bool on(const char* key, bool otherwise = false) const {   // 1, true, on or yes
         read().insert(key);
         auto it = kv.find(key);
-        return it == kv.end() ? otherwise : it->second == "1" || it->second == "true";
+        return it == kv.end() ? otherwise : it->second == "1" || it->second == "true" || it->second == "on" || it->second == "yes";
     }
     // How wide and how tall, by either name: w or width, h or height.
     bool sized() const { return has("w") || has("width") || has("h") || has("height"); }

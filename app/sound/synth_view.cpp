@@ -482,7 +482,7 @@ std::string TSynthView::apiAction(const std::string& action, const std::map<std:
         const std::string on = kvGet(kv, "on");
         setSynthAudioEnabled(on.empty() ? !synthAudioEnabled() : truthy(on));
     } else {
-        return "err unknown action";
+        return "err action is note, notes, sing, voice, patch, octave, gate, audio, render or state";
     }
     drawView();
     return stateJson();
