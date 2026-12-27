@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Lines that makers typed and that did not do what they expected, typed again (docs/stretch.md). About 10 s."""
+import json
 import os
 import re
 import sys
@@ -751,6 +752,9 @@ def studios():
             d.do("desk_cells")
             d.step(look=False)
             d.do("downstairs", on=0)
+        fonts = json.loads(d.desk.ipc("list_figlet_fonts"))
+        R.check(fonts == json.loads(d.desk.ipc("figlet_list_fonts"))["fonts"] and not any(d.desk.ipc("preview_figlet", text="A", font=f).startswith("err") for f in fonts),
+                f"the {len(fonts)} fonts there are said to be, and in the menu, are all here")
         d.do("open_glass", x=3, y=3, w=1, h=16)
         d.do("open_glass", x=9, y=3, w=40, h=1)
         d.step(look=False)

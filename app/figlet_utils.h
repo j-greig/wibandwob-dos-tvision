@@ -26,7 +26,7 @@ struct FontCategory {
 };
 struct FontCatalogue {
     std::vector<FontCategory> categories;
-    std::map<std::string, int> heights;     // rows a line of text takes
+    std::map<std::string, int> heights;     // rows a line of text takes, 0 when unknown; of every font that can be used here
 };
 const FontCatalogue& catalogue();           // read once
 
