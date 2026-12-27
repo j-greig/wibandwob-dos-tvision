@@ -289,6 +289,7 @@ const Command kCommands[] = {
     {"open_monster_cam", "", openType, false, "Open Monster Camera window"},
     {"open_backrooms_tv", "", openBackroomsTv, false, "Open Backrooms TV — live streaming ASCII art generator (optional params: theme, turns, primers, model; omit theme to show config dialog)"},
     {"open_monster_verse", "", openType, false, "Open Monster Verse eldritch poetry"},
+    {"open_contour_map", "", openType, false, "Contour Studio, a map of made-up land: terrain=archipelago|saddle pass|ridge valley|caldera|lone peak|meadow|twin peaks, seed= levels=2..12, mode=chaos|order|order-spread|hybrid, grow=1 draws it hill by hill, triptych=1"},
     {"open_hill", "", openHill, false, "Open the Hill: a sentence Wib&Wob climb by taking words out of it (path=FILE climbs your own text, [brackets] marking what can go)"},
     {"open_monster_portal", "", openType, false, "Open Monster Portal dimensional rift"},
     {"open_when", "", openType, false, "Open a window onto one place at another time (docs/when.md): age= one of when_state's ages; moving the window looks along the place"},

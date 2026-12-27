@@ -63,6 +63,7 @@ protected:
 
 private:
     void stopScript();
+    std::vector<std::string> whyNothing() const;
     void take(const std::string& data);
     void updateLimit() { setLimit(0, std::max(0, (int)lines.size() - (size.y - 3))); }
 
