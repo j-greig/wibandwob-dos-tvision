@@ -153,22 +153,7 @@ std::string api_paint_stamp_figlet(TWwdosApp& app, const std::string& id, const 
         if (text.empty()) return "err text required";
         const auto lines = figlet::renderLines(text, font.empty() ? "standard" : font, c.getCols());
         if (lines.empty()) return "err figlet render failed";
-        int stamped = 0;
-        for (int row = 0; row < (int) lines.size(); row++) {
-            const int cy = y + row;
-            if (cy < 0 || cy >= c.getRows()) continue;
-            for (int col = 0; col < (int) lines[row].size(); col++) {
-                const char ch = lines[row][col];
-                const int cx = x + col;
-                if (ch == ' ' || ch == '\0' || cx < 0 || cx >= c.getCols()) continue;
-                PaintCell& cell = c.cellAt(cx, cy);
-                cell.textChar = ch;
-                cell.textFg = fg;
-                cell.textBg = bg;
-                stamped++;
-            }
-        }
-        c.drawView();
+        const int stamped = c.stamp(x, y, lines, fg, bg);
         return "ok stamped " + std::to_string(stamped) + " chars (" + std::to_string(lines.size()) + " lines)";
     });
 }

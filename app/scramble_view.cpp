@@ -505,13 +505,15 @@ void TScrambleInputView::draw()
 
     // The typed text, scrolled left when the cursor would leave the row.
     const int room = std::max(0, size.x - 3); // "> " prefix + 1 for cursor
-    const int from = std::max(0, input.cursor - room);
-    b.moveStr(2, input.text.substr(from, room), inputAttr);
+    const TStringView text = input.text;
+    const TStringView before = text.substr(0, input.cursor);
+    const size_t from = TText::scroll(before, std::max(0, strwidth(before) - room), True);
+    b.moveStr(2, text.substr(from), inputAttr, room);
 
     if (cursor.on && (state & sfFocused)) {
-        const int x = 2 + input.cursor - from;
-        const bool atEnd = input.cursor >= static_cast<int>(input.text.size());
-        if (x < size.x) b.moveStr(x, atEnd ? " " : input.text.substr(input.cursor, 1), cursorAttr);
+        const int x = 2 + strwidth(before.substr(from));
+        const TStringView under = text.substr(input.cursor);
+        if (x < size.x) b.moveStr(x, under.empty() ? TStringView(" ") : under.substr(0, TText::next(under)), cursorAttr);
     }
 
     writeLine(0, 1, size.x, 1, b);

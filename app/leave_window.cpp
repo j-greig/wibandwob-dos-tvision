@@ -133,30 +133,9 @@ std::vector<PaintCell> cellsOf(const TPaintCanvasView& c) {
 
 // The sheet as UTF-8 rows. exportText writes a text cell as its raw CP437 byte, which is not UTF-8 above 127.
 std::vector<std::string> rowsOf(const TPaintCanvasView& c) {
-    static const char* high =
-        "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀"
-        "αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■ ";
-    static std::vector<std::string> glyphs;
-    if (glyphs.empty())
-        for (const char* p = high; *p; ++p) {
-            if ((*p & 0xC0) != 0x80) glyphs.emplace_back();
-            glyphs.back() += *p;
-        }
-    const std::string raw = c.exportText();
     std::vector<std::string> out;
-    size_t at = 0;
-    for (int y = 0; y < c.getRows(); ++y, ++at) {   // ++at: the row's newline
-        std::string row;
-        for (int x = 0; x < c.getCols(); ++x) {
-            if (unsigned char t = (unsigned char)c.cellAt(x, y).textChar) {
-                ++at;
-                row += t < 32 || t == 127 ? std::string(" ") : t < 128 ? std::string(1, (char)t) : glyphs[t - 128];
-            } else {
-                size_t len = at < raw.size() && (raw[at] & 0x80) ? 3 : 1;   // a block element or a space
-                row += raw.substr(at, len);
-                at += len;
-            }
-        }
+    std::istringstream all(c.exportText());
+    for (std::string row; std::getline(all, row);) {
         while (!row.empty() && row.back() == ' ') row.pop_back();
         out.push_back(row);
     }

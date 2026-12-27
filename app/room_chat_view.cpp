@@ -150,10 +150,11 @@ public:
 
     void draw() override {
         ww::paintRows(*this, 0, 1, inputBgColor(), [this](int, TDrawBuffer& b) {
-            const std::string shown = ("> " + input.text).substr(0, std::max(0, size.x - 1));
+            std::string shown = "> " + input.text;
+            shown.resize(TText::scroll(shown, std::max(0, size.x - 1), False));
             b.moveStr(0, shown, inputBgColor());
             if (cursor.on && (state & sfFocused))
-                b.moveStr((ushort) shown.size(), " ", TColorAttr(TColorRGB(25, 25, 35), TColorRGB(220, 220, 230)));
+                b.moveStr((ushort) strwidth(shown), " ", TColorAttr(TColorRGB(25, 25, 35), TColorRGB(220, 220, 230)));
         });
     }
 
