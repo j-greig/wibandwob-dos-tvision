@@ -3,7 +3,7 @@
 namespace land {
 
 void Eye::aim(V from, V to, float lens, int cols, int rows) {
-    at = from; w = cols; h = rows;
+    at = from; look = to; w = cols; h = rows;
     ahead = unit(to - from);
     right = cross({0, 1, 0}, ahead);
     right = size(right) < 1e-4f ? V {1, 0, 0} : unit(right);

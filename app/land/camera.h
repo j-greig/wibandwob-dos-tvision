@@ -21,7 +21,7 @@ struct Shot {
 };
 
 struct Eye {
-    V at, ahead {0, 0, 1}, right {1, 0, 0}, up {0, 1, 0};
+    V at, look, ahead {0, 0, 1}, right {1, 0, 0}, up {0, 1, 0};
     float fx {1}, fy {1};                       // cells for one block at a distance of one block
     int w {80}, h {50};
     void aim(V from, V to, float lens, int cols, int rows);

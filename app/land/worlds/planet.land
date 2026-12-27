@@ -1,0 +1,67 @@
+# Home is one step behind them. They go the other way, which is also the way home.
+size 104 56 104
+sky west=80 clouds=.12
+hour 13
+mode vga
+grow flat 0 0 102 102 y=20 thick=8 rough=0
+planet 16
+grow hill 26 7 9 high=3
+grow hill -26 -9 9 high=3
+grow path -51 -1 51 -1 wide=3
+put wibhouse -3.5 4
+put tree -11 3
+put pine -15 6
+put flower 5 2
+put flower -6 -9
+put flower 3 -7
+put bush 9 -10
+put blossom 12 3
+put pine 16 7
+put tree 20 4
+put flower 22 3
+put tower 30 5
+put blossom 36 7
+put lamp 40 2
+put pine 44 7
+put pine 48 4
+put lamp -44 2
+put pine -40 7
+put tree -36 5
+put lamp -30 2
+put blossom -24 3
+put tree -20 6
+put bush -14 -10
+put tree 4 -16
+put pine -9 -18
+put flower 12 -15
+put blossom -4 -27
+put lamp 7 -28
+put pine 18 -26
+put pine -20 -27
+being wib 1.5 -1.5
+being wob -1.5 -1.5
+being scramble 6 0
+walk wib 50 -1.5 at=11.4 over=14.6
+walk wob 50 -1.5 at=11.9 over=15.4
+stand wib -50 -1.5 at=26
+stand wob -50 -1.5 at=27.3
+walk wib -2.5 -1.5 at=26 over=15
+walk wob -5.5 -1.5 at=27.3 over=14.4
+sing wib "let's go home" at=1.43 over=1.9
+say wob "it is behind us. it is one step." at=3.81 over=2.8
+sing wib "no. the long way" at=7.86 over=2.86
+sing wib "the long way round, the long way round" at=14.29 over=6.19
+sing wib "it's dark on this side, it's dark on this side" at=22.86 over=5.71
+say wob "that is only the back." at=30.48 over=1.54
+sing wib "I can see our house" at=34.76 over=3.33
+say wob "one hundred steps." at=41.9 over=1.67
+sing wib "again" at=44.76 over=1.9
+camera 0 27 -20 look=0,22,0
+camera 0 30 -26 look=0,20,0 at=5
+camera 0 36 -58 look=0,11,0 at=9.5
+camera follow=wib away=30 up=6 at=14
+camera follow=wib away=22 up=5 at=21
+camera follow=wib away=24 up=5 at=36
+camera follow=wib away=22 up=4 at=43
+camera 0 34 -62 look=0,10,0 at=49
+length 50
