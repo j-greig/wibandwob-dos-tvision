@@ -27,7 +27,7 @@ part works.
 | tapes: recording a desk, watching it, going on from there | `app/tape.cpp`, `app/tape_window.cpp`, `docs/tape.md` |
 | jobs done at night, and the changelog | `app/night_shift.cpp`, `docs/night-shift.md` |
 | what happens outside: clocks, tapes, chains | `app/outside.cpp`, `embed/gap/sources.js`, `tools/gap/source.mjs`, `docs/sources.md` |
-| the house of twelve rooms and its contract | `app/house_life.cpp`, `app/house.cpp`, `contracts/`, `docs/house.md` |
+| One cat, the twelve houses, and their contract | `app/house_life.cpp`, `app/one_cat.cpp`, `app/house.cpp`, `contracts/`, `docs/house.md` |
 | which command needs which leave | `app/command_scope.cpp`, `tools/api_server/visitors.py`, `docs/agent-api.md` |
 | The message board, for agents and people | `app/board.cpp`, `tools/board.py`, `tools/api_server/board.py`, `docs/board.md` |
 | a drawing left for the next person, the residents' notebooks | `app/leave_window.cpp`, `app/notebook_window.cpp` |

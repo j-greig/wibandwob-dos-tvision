@@ -185,6 +185,7 @@ set(WWDOS_BY_NAME
     moan.cpp
     nano/grammar.cpp
     nano/model.cpp
+    one_cat.cpp
     removals/draw.cpp
     removals/house.cpp
     removals/rooms.cpp
