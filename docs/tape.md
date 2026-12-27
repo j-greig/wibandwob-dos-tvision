@@ -16,9 +16,9 @@ A red dot at the end of the menu bar says a tape is running.
 | command | what |
 |---|---|
 | `tape action=start\|stop\|toggle\|mark\|state [called= fps= text=]` | record |
-| `tape_state` | is one running, and which there are; `played` after a playback |
+| `tape_state` | is one running, how many seconds it has or the last one had, and which there are; `played` after a playback |
 | `tape_read [called= at=]` | its commands, marks and the screen at a moment, as text |
-| `open_tape`, `tape_show id= at= play=` | the window |
+| `open_tape`, `tape_show id= at= play= line=` | the window. Under the picture is what was done; `line=marks` shows only the words of `action=mark` |
 | `tape_fork called= at=` | make the desk what it was then |
 | `tape_export called= as=film\|text [from= to= fps=]` | a colour text film (`open_colour_film` plays it), or a list |
 

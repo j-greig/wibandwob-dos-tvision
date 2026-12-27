@@ -85,6 +85,7 @@ public:
     const std::unique_ptr<tape::Tape> film;
     double at = 0;
     bool playing = false;
+    bool marksOnly = false;                   // line=marks: the words somebody wrote, and no commands
 
 protected:
     using Clock = ww::Clock;
@@ -141,16 +142,16 @@ private:
         barWide = std::max(1, size.x - barFrom - 7);
         b.moveStr((ushort)(size.x - 6), right.c_str(), plain);
         for (int x = 0; x < barWide; ++x) b.moveStr((ushort)(barFrom + x), "\xE2\x94\x80", x + barFrom <= column(at) ? plain : dim);
-        for (const auto& a : film->acts) b.moveStr((ushort)column(a.t), "\xE2\x94\xB4", a.source == "console" ? bright : plain);
+        if (!marksOnly) for (const auto& a : film->acts) b.moveStr((ushort)column(a.t), "\xE2\x94\xB4", a.source == "console" ? bright : plain);
         for (const auto& m : film->marks) b.moveStr((ushort)column(m.t), "\xE2\x96\xBC", hot);
         b.moveStr((ushort)column(at), "\xE2\x97\x8F", bright);
         writeLine(0, y, size.x, 1, b);
         b.moveChar(0, ' ', plain, size.x);
         const int n = film->actBefore(at);
         std::string line = said;
-        if (line.empty()) for (const auto& m : film->marks) if (m.t <= at && at - m.t < 3 && (n < 0 || film->acts[(size_t)n].t < m.t)) line = m.text;
-        if (line.empty() && n >= 0) line = tape::says(film->acts[(size_t)n]);
-        if (line.empty()) line = "Space plays   Up Down acts   F fork from here   E film";
+        if (line.empty()) for (const auto& m : film->marks) if (m.t <= at && (marksOnly || (at - m.t < 3 && (n < 0 || film->acts[(size_t)n].t < m.t)))) line = m.text;
+        if (line.empty() && n >= 0 && !marksOnly) line = tape::says(film->acts[(size_t)n]);
+        if (line.empty() && !marksOnly) line = "Space plays   Up Down acts   F fork from here   E film";
         b.moveStr(0, line.c_str(), plain, size.x);
         writeLine(0, y + 1, size.x, 1, b);
     }
@@ -182,6 +183,16 @@ void tick(TWwdosApp& app) {
     exec_registry_command(app, "tape_fork", kv);
 }
 
+// line=acts: what was done, under the picture. line=marks: only what tape action=mark wrote.
+const char* setLine(TTapeView& v, const Params& p) {
+    if (!p.has("line")) return nullptr;
+    const std::string line = p.str("line");
+    if (line != "acts" && line != "marks") return "err line is acts or marks";
+    v.marksOnly = line == "marks";
+    v.drawView();
+    return nullptr;
+}
+
 bool matches(TWindow* w) { return dynamic_cast<TTapeWindow*>(w) != nullptr; }
 
 const char* spawn(TWwdosApp& app, const KV& kv) {
@@ -199,6 +210,7 @@ const char* spawn(TWwdosApp& app, const KV& kv) {
         r = TRect((desk.x - w) / 2, (desk.y - h) / 2, (desk.x - w) / 2 + w, (desk.y - h) / 2 + h);
     }
     auto* w = new TTapeWindow(r, std::move(t));
+    if (const char* err = setLine(*w->view, p)) { TObject::destroy(w); return err; }
     if (p.has("at")) w->view->at = std::atof(p.str("at").c_str());
     w->view->play(p.on("play"));
     ww::deskInsert(app, w);
@@ -211,6 +223,7 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
     const Params p(kv);
     auto* w = p.has("id") ? dynamic_cast<TTapeWindow*>(ww::deskFind(app, p.str("id"))) : ww::frontWindow<TTapeWindow>();
     if (!w) return "err no tape window" + (p.has("id") ? " " + p.str("id") : std::string());
+    if (const char* err = setLine(*w->view, p)) return err;
     if (p.has("at")) w->view->seek(std::atof(p.str("at").c_str()));
     if (p.has("play")) w->view->play(p.on("play"));
     return "{\"id\":\"" + ww::deskIdOf(app, w) + "\",\"tape\":\"" + json_escape(w->view->film->name) + "\",\"at\":" + std::to_string(w->view->at) + ",\"playing\":" +
@@ -219,15 +232,15 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
 
 KV keep(TWindow* w) {
     auto* t = dynamic_cast<TTapeWindow*>(w);
-    return t ? KV{{"called", t->view->film->name}, {"at", std::to_string(t->view->at)}} : KV{};
+    return t ? KV{{"called", t->view->film->name}, {"at", std::to_string(t->view->at)}, {"line", t->view->marksOnly ? "marks" : "acts"}} : KV{};
 }
 
 }  // namespace
 
 WW_DESK_FEATURE(tape_window) {
     f.commands = {
-        {"open_tape", "Open a tape in a window with a line of time under it: called= (the newest without) at= seconds play=1 x= y= w= h=", false},
-        {"tape_show", "Move the tape in a window: id= at= seconds play=0|1; with neither, where it is", false},
+        {"open_tape", "Open a tape in a window with a line of time under it: called= (the newest without) at= seconds play=1 line=acts|marks (under the picture: what was done, or only the marks) x= y= w= h=", false},
+        {"tape_show", "Move the tape in a window: id= at= seconds play=0|1 line=acts|marks; with none, where it is", false},
     };
     f.exec = exec;
     f.windowTypes = {{"tape", spawn, matches, nullptr, 82, 29}};
