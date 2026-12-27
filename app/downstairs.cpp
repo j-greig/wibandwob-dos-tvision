@@ -320,6 +320,19 @@ int cellAt(float x, float y) {
 }
 bool freeAt(float x, float y) { const int c = cellAt(x, y); return c >= 0 && !g.shut[c]; }
 
+// Why nobody can stand there, and where they could: the nearest cell of the street.
+std::string wall(float x, float y) {
+    std::string what = "that is off the desk";
+    for (const Box& b : g.town) if (b.lo[2] < 2 && x > b.lo[0] - 1.6f && x < b.hi[0] + 1.6f && y > b.lo[1] - 1.8f && y < b.hi[1] + 1.8f) what = "\"" + b.title + "\" stands there";
+    int best = -1;
+    float least = 1e9f;
+    for (int c = 0; c < (int) g.shut.size(); ++c) {
+        const float d = std::hypot(c % g.W + .5f - x, c / g.W * 2 + 1 - y);
+        if (!g.shut[c] && d < least) { least = d; best = c; }
+    }
+    return what + (best < 0 ? ", and there is no street left" : "; the nearest free spot is x=" + std::to_string(best % g.W) + " y=" + std::to_string(best / g.W));
+}
+
 void survey() {                                                             // the street again: after a window or the sun has moved
     const Sky s = sky();
     const float E = above(), cx = g.W / 2.f, cy = (float) g.H;
@@ -731,13 +744,13 @@ std::string exec(TWwdosApp& app, const std::string& name, const std::map<std::st
         *handled = true;
         if (!g.on || g.indoors) return "err nobody is downstairs";
         const float x = (float) num("x", g.p[0].x) + .5f, y = (float) num("y", g.p[0].y / 2) * 2 + 1;
-        if (!freeAt(x, y)) return "err a building is there";
+        if (!freeAt(x, y)) return "err " + wall(x, y);
         g.here = true;
         g.p[0].x = g.p[1].x = x; g.p[0].y = g.p[1].y = y;
         if (freeAt(x + 5, y)) g.p[1].x += 5; else if (freeAt(x - 5, y)) g.p[1].x -= 5;
         if (kv.count("wob_x") || kv.count("wob_y")) {
             const float wx = (float) num("wob_x", g.p[0].x) + .5f, wy = (float) num("wob_y", g.p[0].y / 2) * 2 + 1;
-            if (!freeAt(wx, wy)) return "err a building is where Wob would stand";
+            if (!freeAt(wx, wy)) return "err for Wob: " + wall(wx, wy);
             g.p[1].x = wx; g.p[1].y = wy;
         }
         g.goalX = -1;

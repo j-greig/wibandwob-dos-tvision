@@ -302,8 +302,7 @@ const char* spawn(TWwdosApp& app, const KV& kv) {
     said = strange("open_land", kv, " world text mode t play title voices ");
     if (!said.empty()) return said.c_str();
     const Params p(kv);
-    TRect r;
-    if (!p.bounds(r)) r = TRect(2, 1, 2 + p.wide(82), 1 + p.high(42));
+    const TRect r = p.within(TRect(2, 1, 84, 43));
     TWindow* w = artWindow<TLandView>(r, p.str("title", "land").c_str());
     TLandView* v = viewIn(w);
     if (p.has("world") || p.has("text")) said = begin(*v, kv);

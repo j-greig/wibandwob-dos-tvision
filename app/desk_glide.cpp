@@ -322,7 +322,12 @@ std::string glide(TWwdosApp& app, const KV& kv) {
             for (TWindow* w : wins) {
                 auto b = before.find(w);
                 if (b == before.end() || b->second == w->getBounds()) continue;
-                const TRect to = w->getBounds();
+                TRect to = w->getBounds();
+                if (auto y = under.find(w); y != under.end() && !y->second.roll) {      // on its way: what the command left alone still gets there
+                    const TPoint size = to.b - to.a, had = b->second.b - b->second.a;
+                    if (to.a == b->second.a) to.a = y->second.to.a;
+                    to.b = to.a + (size == had ? y->second.to.b - y->second.to.a : size);
+                }
                 arrange::put(w, b->second);
                 setOut(w, to, ms, delay + stagger * n++, arc, how);
             }

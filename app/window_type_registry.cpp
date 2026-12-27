@@ -86,6 +86,8 @@ static const char* spawn_when(TWwdosApp& app, const KV& kv) {
     const std::string age = Params(kv).str("age");
     if (!age.empty() && !when::isAge(age)) return when::kNoAge;
     TWindow* w = api_open_window_type(app, *find_window_type_by_name("when"), opt_bounds(kv, r));
+    const Params p(kv);
+    when::lookAt(w, p.num("place_x", 0), p.num("place_y", 0));
     return age.empty() ? nullptr : when::setAge(w, age);
 }
 

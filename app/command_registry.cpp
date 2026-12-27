@@ -295,7 +295,7 @@ const Command kCommands[] = {
     {"open_generative_lab", "", openType, false, "Generative Lab, rules that grow a picture: preset=game-of-life|corners-bleed|eno-bloom|coral-reef|mycelium|crystal|tidal|erosion|aurora|spiral-life|random, seed="},
     {"open_hill", "", openHill, false, "Open the Hill: a sentence Wib&Wob climb by taking words out of it (path=FILE climbs your own text, [brackets] marking what can go)"},
     {"open_monster_portal", "", openType, false, "Open Monster Portal dimensional rift"},
-    {"open_when", "", openType, false, "Open a window onto one place at another time (docs/when.md): age= one of when_state's ages; moving the window looks along the place"},
+    {"open_when", "", openType, false, "Open a window onto one place at another time (docs/when.md): age= one of when_state's ages; moving the window looks along the place; place_x= place_y= looks that many cells further along, and down"},
     {"when_state", "", named<when::command>, false, "The windows onto the place, the words left there and who is waiting, and the names of the ages"},
     {"when_turn", "", named<when::command>, false, "Turn a window (id=, or the one in front) to another age=, or by=N ages"},
     {"when_leave", "", named<when::command>, false, "Leave a word= of up to 10 letters at an age= (x= along the place): every later age has always known it"},
@@ -597,6 +597,18 @@ std::string get_command_capabilities_json() {
 
 // Every command that opens a window answers with the window's id, so the caller (a resident, a
 // model's tool call) can act on the window it opened instead of guessing.
+// A window opened with only some of x y w h: the ones that were given count, the rest are as the command chose them.
+static void placeAsAsked(TWwdosApp& app, const std::string& id, const KV& kv) {
+    const Params p(kv);
+    TWindow* w = ww::deskFind(app, id);
+    TRect box;
+    if (!w || p.bounds(box) || !(p.has("x") || p.has("y") || p.sized())) return;
+    const TRect is = w->getBounds();
+    const TRect to = p.within(is);
+    if (to.b - to.a != is.b - is.a) api_resize_window(app, id, to.b.x - to.a.x, to.b.y - to.a.y);
+    if (to.a != is.a) api_move_window(app, id, to.a.x, to.a.y);
+}
+
 std::string exec_registry_command(TWwdosApp& app, const std::string& name, const KV& kv) {
     (void)api_take_last_registered_window_id(app);   // forget a window registered before this command
     std::string r = runCommand(app, name, kv);
@@ -604,11 +616,17 @@ std::string exec_registry_command(TWwdosApp& app, const std::string& name, const
     if (r == "ok") {
         std::string id = api_take_last_registered_window_id(app);
         if (!id.empty() && kv.count("title") && !Params::wasRead("title")) api_window_title(app, id, Params(kv).str("title"));     // a type that takes no title of its own
-        if (!id.empty()) return "{\"ok\":true,\"id\":\"" + id + "\"}";
+        if (!id.empty()) {
+            placeAsAsked(app, id, kv);
+            return "{\"ok\":true,\"id\":\"" + id + "\"}";
+        }
     }
     if (r.compare(0, 10, "{\"ok\":true") == 0 && r.back() == '}' && r.find("\"id\":") == std::string::npos) {      // it opened one, and says something else
         const std::string id = api_take_last_registered_window_id(app);
-        if (!id.empty()) return r.insert(r.size() - 1, ",\"id\":\"" + id + "\"");
+        if (!id.empty()) {
+            placeAsAsked(app, id, kv);
+            return r.insert(r.size() - 1, ",\"id\":\"" + id + "\"");
+        }
     }
     return r;
 }
