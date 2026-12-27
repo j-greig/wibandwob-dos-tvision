@@ -118,6 +118,8 @@ private:
     Air air;
     Keys<float> hour {16.f}, sea {-1000.f}, fog {1e5f}, reach {1e5f};
     V seaColour {.13f, .33f, .60f};
+    int plain {0}, plainStuff {0};              // ground without an end, this high; 0 is none
+    float mirage {0};                           // how many degrees of it, under the horizon, show the sky
     float arriveX {0}, arriveZ {0};
     int seed {1}, captions {1};
     double told {0};

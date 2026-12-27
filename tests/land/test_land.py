@@ -44,7 +44,7 @@ for path in sorted((REPO / "app/land/worlds").glob("*.land")):
 
 # every word does something to the picture, or is about time or words
 tries = {
-    "hour": ("hour 22", 0), "sky": ("sky tint=#FF8080", 0), "sea": ("sea 14", 0), "fog": ("fog 20", 0), "weather": ("weather snow", 5), "arrive": ("arrive 0 0 at=2", 1),
+    "hour": ("hour 22", 0), "sky": ("sky tint=#FF8080", 0), "sea": ("sea 14", 0), "fog": ("fog 20", 0), "plain": ("plain 9 stuff=sand", 0), "weather": ("weather snow", 5), "arrive": ("arrive 0 0 at=2", 1),
     "grow island": ("grow island 0 0 8 y=16", 0), "grow hill": ("grow hill 0 0 9 high=6", 0), "grow flat": ("grow flat 0 0 9 9 y=15", 0), "grow path": ("grow path -9 0 9 0", 0),
     "grow steps": ("grow hill 0 0 9 high=6\ngrow steps -9 0 0 0 stuff=pink", 0), "grow bridge": ("grow bridge -9 14 0 9 14 0", 0), "grow wood": ("grow wood 0 0 12", 0), "grow edge": ("grow edge -5 5", 0),
     "put": ("put house 0 0 at=1 fall=9", 1.3), "block": ("block pink 0 10 0", 0), "fill": ("fill brick 0 10 0 3 3 3", 0), "take": ("take 0 0 6 at=1", 2), "write": ('write "HI" 0 0', 0), "road": ('road "we said so" -9 0 9 0 at=1', 2), "sign": ('sign "hi" 0 -8', 0),

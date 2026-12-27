@@ -17,6 +17,7 @@ struct Hit {
     float far {1e9f};
     int stuff {0}, face {0}, body {-1};                         // face: 1 across x, 2 the top, 3 across z, 4 underneath; body: which loose piece
     int x {0}, y {0}, z {0}, owner {0};
+    bool endless {false};                                       // the plain that goes on beyond the blocks
     V on;                                                       // where on the block, 0 to 1
     explicit operator bool() const { return stuff != 0; }
 };

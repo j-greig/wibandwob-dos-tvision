@@ -31,7 +31,7 @@ void Place::groundAt(double t) {
 }
 int Place::floorAt(float x, float z) const {
     const int i = (int) std::floor(x + .5f), k = (int) std::floor(z + .5f);
-    return base.inside(i, 0, k) ? floor[column(i, k)] : 0;
+    return std::max(plain, base.inside(i, 0, k) ? floor[column(i, k)] : 0);
 }
 const Place::Being* Place::who(const std::string& name) const { for (auto& b : beings) if (b.name == name) return &b; return nullptr; }
 
@@ -78,7 +78,7 @@ V Place::stand(const Being& b, double t, bool& walking, bool& sitting) const {
             V q = walking ? place(i, clamp((float) (t + k * .09), (float) s.at, (float) (s.at + s.over))) : v;
             int f = floorAt(q.x, q.z);
             const int x = (int) std::floor(q.x + .5f), z = (int) std::floor(q.z + .5f);
-            for (int y = f; y > 0 && nowAt >= 0; --y) if (now.get(x, y - 1, z)) { f = y; break; }      // the ground may have gone
+            for (int y = f; y > plain && nowAt >= 0; --y) if (now.get(x, y - 1, z)) { f = y; break; }      // the ground may have gone
             sum += f; ++n;
         }
         v.y = sum / n;
@@ -312,6 +312,28 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
     auto bare = [&](V from, V way) {
         Spot s;
         s.hit = cast(solid, from, way, std::min(far, 320.f));
+        if (plain && way.y < -1e-5f) {
+            const float at = (plain - from.y) / way.y;
+            if (at > 0 && at < s.hit.far) {
+                const float under = std::asin(clamp(-way.y)) / kTurn, wave = .5f + .5f * std::sin((float) live * 1.7f + std::atan2(way.x, way.z) * 40) * std::sin((float) live * .9f + std::atan2(way.x, way.z) * 90);
+                if (under < mirage * (.45f + .55f * wave) && d.up > 0) {                 // hot air over the sand bends the sky up from below
+                    s.colour = mix(sky(d, plainAir, unit(V {way.x, -way.y * 2 + .01f, way.z}), live), d.low, .3f);
+                    s.far = at;
+                    return s;
+                }
+                const V p = from + way * at;
+                s.hit = Hit {};
+                s.hit.far = at; s.hit.stuff = plainStuff; s.hit.face = 2; s.hit.endless = true;
+                s.hit.x = (int) std::floor(clamp(p.x, -1e6f, 1e6f)); s.hit.y = plain - 1; s.hit.z = (int) std::floor(clamp(p.z, -1e6f, 1e6f));
+                s.hit.on = {p.x - std::floor(p.x), 1, p.z - std::floor(p.z)};
+                s.far = at; s.at = p;
+                // Long low waves of ground, wider and fainter the further off, and then only the light at the edge of it.
+                const float roll = std::sin(p.z * .11f + 2.2f * std::sin(p.x * .021f)) + .6f * std::sin(p.z * .037f - p.x * .013f + 1);
+                V c = ground(s.hit, p) * (1 + .05f * clamp(roll, -1, 1) * clamp(1.4f - at / 500));
+                s.colour = haze(mix(c, mix(d.low, c, .35f), clamp((at - 60) / 900)), std::min(at, far), way);
+                return s;
+            }
+        }
         if (wet && way.y < -1e-4f) {
             const float at = (water - from.y) / way.y;
             if (at > 0 && at < s.hit.far) {
@@ -391,7 +413,7 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
         const Stuff& s = stuffs.all[a.hit.stuff];
         const std::vector<uint32_t>& set = a.hit.face == 2 ? s.marks : s.sideMarks;
         const float roll = chance(a.hit.x, a.hit.z * 3 + a.hit.face, a.hit.y + (s.leaf ? (int) std::floor(live * .9f) : 0));
-        const uint32_t ch = set.empty() || s.glow ? 0 : set[(size_t) (roll * set.size())];
+        const uint32_t ch = set.empty() || s.glow || (a.hit.endless && eye.fx / a.far < 1.2f) ? 0 : set[(size_t) (roll * set.size())];
         c = ch && plain.ch == ' ' ? painter->mark(ch, ch == 0x2592 || ch == 0x2591 || roll < .8f ? dim : light, a.colour) : plain;
     }
 
@@ -466,7 +488,9 @@ Frame Place::frame(double t, int w, int h, const Shot* held, const std::string& 
         const int pose = s.b->thing ? kStand : s.sits ? kSit : s.walks ? ((int) std::floor(t * 3.4 + o.second * .5) % 2 ? kOther : kStep) : kStand;
         const bool back = !s.b->thing && turned(*s.b, s.feet, eye.at, t);
         const bool blink = std::fmod(live + 1.7 * o.second, 3.9) < .13;
-        const int bottom = (int) std::floor(y + .5f) - 1, mid = (int) std::floor(x);
+        // Smaller than it should be and with its feet out of the picture, it is held by the face, or it would sink as it comes nearer.
+        const float held1 = clamp(.6f * (rows - card.sizes[pick.into < .5f ? pick.a : pick.b].rows), 0, std::max(0.f, y - h));
+        const int bottom = (int) std::floor(y - held1 + .5f) - 1, mid = (int) std::floor(x);
         // Drawn larger than they are, to be read, they would look over a ridge that hides them: then nothing is drawn.
         bool gone = false;
         if (!s.b->thing && rows > true1 * 1.15f) {
@@ -660,7 +684,7 @@ std::vector<Moan> Place::check(int w, int h) {
             const V p = stand(b, t, walks, sits);
             const int x = (int) std::floor(p.x + .5f), z = (int) std::floor(p.z + .5f);
             bool ground = false;
-            for (int y = floorAt(p.x, p.z); y > 0 && !ground; --y) ground = now.get(x, y - 1, z) != 0;
+            for (int y = floorAt(p.x, p.z); y > 0 && !ground; --y) ground = y == plain || now.get(x, y - 1, z) != 0;
             size_t k = 0;
             while (k + 1 < b.steps.size() && b.steps[k + 1].at <= t) ++k;
             if (b.steps[k].kind != 2 && b.steps[k].to.y < 0 && !ground && !lost.count(b.name)) lost[b.name] = t;

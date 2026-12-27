@@ -425,6 +425,12 @@ struct Words {
         p.air.squares = val("bands", p.air.squares) > 0;
         if (has("tint")) p.air.tint = colour(str("tint"));
     }
+    void endless() {
+        p.plain = (int) need(0, "how high the ground is");
+        p.plainStuff = stuffOr("stuff", "sand");
+        p.mirage = clamp(val("mirage", 0), 0, 5);
+        if (p.plain < 1) { fail("the ground is 1 high or more"); p.plain = 1; }
+    }
     void sea() { p.sea.add(at(), need(0, "how high the water is"), over()); if (has("colour")) p.seaColour = colour(str("colour")); }
     void fog() { p.fog.add(at(), need(0, "how far one can see"), over()); }
     void arrive() { p.arriveX = need(0, "X"); p.arriveZ = need(1, "Z"); const double t = at(); p.reach.add(0, val("from", 0)); p.reach.add(t, val("to", 120), std::max(.1, over(4))); }
@@ -494,6 +500,7 @@ const std::vector<Verb>& table() {
         {"rainbow", "", "at until over wide", "round the shadow of whoever looks, 42 degrees out, so the camera and each pair of eyes have their own. Needs a sun that is up and lower than 42 degrees; the lower, the bigger. over= to come and to go; wide= degrees", [](Words& w) { w.rainbow(); }},
         {"arrive", "X Z", "at over from to", "the ground appears block by block, outwards from here", [](Words& w) { w.arrive(); }},
 
+        {"plain", "Y", "stuff mirage", "ground that goes on without an end, this high; what is grown stands on it. mirage= so many degrees of it under the horizon show the sky by day, as over hot sand: 0 when left out, .5 is much", [](Words& w) { w.endless(); }},
         {"grow island", "X Z R", "y high thick rough stuff under", "ground that hangs in the air, or stands in a sea", [](Words& w) { w.grow(); }},
         {"grow hill", "X Z R", "high rough stuff under y", "raises the ground that is there", [](Words& w) { w.grow(); }},
         {"grow flat", "X Z WIDE DEEP", "y thick rough stuff under", "a plain", [](Words& w) { w.grow(); }},
