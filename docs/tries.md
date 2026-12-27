@@ -4,7 +4,7 @@
 
 ## Start
 
-    tools/cloud_setup.sh                                 # a fresh cloud machine: seconds when a kept build matches
+    tools/cloud_setup.sh                                 # not --desk: tries need the film packages. A fresh cloud machine: seconds when a kept build matches
     python3 tools/tries.py run ideas.py --each 12        # out/sheet-1.png ..., out/wall.mp4, out/tries.json
     python3 tools/tries.py run --like out:3,7 --each 24 --out out2      # children of 3 and 7
     python3 tools/tries.py film out 3 --cell 24          # number 3 at full size
@@ -40,6 +40,20 @@
 The desks step their own clock (`docs/desk-clock.md`), so a try runs as fast as the machine can draw it, not in real time. The same number gives the same try again.
 
 ## A fresh machine
+
+What a desk costs on a fresh cloud machine with 4 cores (27 Dec 2026), from the first command to a desk that answers:
+
+| | before | now |
+|---|---|---|
+| no clone: download and start the bundle (README, "Without a clone") | 15.1 s (clone, setup, start) | about 0.6 s |
+| in a clone: `tools/cloud_setup.sh --desk me` | 13.8 s | about 1.1 s |
+| the same again | 1.6 s | about 0.3 s |
+| everything films need too: `tools/cloud_setup.sh` | 13.1 s | 4 to 6 s |
+| `tools/rexdesk.py up me` | 0.6 s | 0.14 s |
+
+- Where it went: 11 s installed Python packages and a 13 MB font package that only films use. The desk now starts without them.
+- The desk itself waited 0.3 s for a terminal's colours. It now also asks a question that every terminal answers, and stops waiting at that answer.
+- `tools/desk_bundle.sh` makes the bundle; GitHub puts a new one on the release after a change to main.
 
 - `tools/cloud_setup.sh` takes a ready-made build when one matches HEAD's source: from `WWDOS_READY` first (default `/mnt/project-files/wibwob/dos-ready`), then from the `ready-builds` release on GitHub. With no match it compiles, with the compiler cache from the same places, so only what you changed is compiled.
 - To change `app/`: `tools/cloud_setup.sh --compile` once, then `ninja -C build wwdos` after each edit.

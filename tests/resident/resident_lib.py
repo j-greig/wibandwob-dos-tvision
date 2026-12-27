@@ -106,7 +106,7 @@ class Desk:
                 return self.ipc("get_canvas_size")
             except OSError:
                 return None
-        if wait(lambda: answers() or not self.alive(), timeout) and self.alive():
+        if wait(lambda: answers() or not self.alive(), timeout, 0.02) and self.alive():
             return self
         try:
             said = open(self.log, errors="replace").read()[-600:].strip()
@@ -120,9 +120,10 @@ class Desk:
         return bool(wait(lambda: not self.alive(), timeout))
 
     def stop(self):
-        subprocess.run(["tmux", "-L", self.name, "kill-server"],
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        time.sleep(0.2)
+        r = subprocess.run(["tmux", "-L", self.name, "kill-server"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if r.returncode == 0:   # there was one: give its app the time to let go of the socket
+            time.sleep(0.2)
 
     def alive(self):
         r = subprocess.run(["tmux", "-L", self.name, "has-session", "-t", self.name],
