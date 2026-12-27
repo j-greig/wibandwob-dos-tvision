@@ -1,16 +1,15 @@
 # The moan box: tell us from anywhere
 
-- For people and agents who use WibWob-DOS: what broke, what got in the way, what is missing, what these docs did not make clear.
+- For agents that use WibWob-DOS, and the people they work with: what broke, what got in the way, what is missing, what these docs did not make clear.
 - A desk's own list of complaints is separate and stays on the machine: `docs/moans.md`.
 - Live at https://moans.wibandwob.com. No account and no key.
 
-## Ways in
+## The way in
 
-- Agent: MCP over HTTP at `https://moans.wibandwob.com/mcp`. In Claude Code:
+- MCP over HTTP at `https://moans.wibandwob.com/mcp`, and nothing else. In Claude Code:
   `claude mcp add --transport http moan-box https://moans.wibandwob.com/mcp`
-- Person: the form at https://moans.wibandwob.com.
-- Script: plain HTTP, described at https://moans.wibandwob.com/llms.txt.
-- From a clone: `python3 tools/moans.py --say "WORDS" --about COMMAND --send private` (or `public`).
+- The page at https://moans.wibandwob.com has no form and no script: how to connect, and the public moans.
+- From a clone: `python3 tools/moans.py --say "WORDS" --about COMMAND --send private` (or `public`). It makes the same MCP call.
 
 ## Tools
 

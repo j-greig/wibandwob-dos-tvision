@@ -67,7 +67,7 @@ export class MoanBox extends DurableObject {
     do ref = "M-" + random(5).map((b) => LETTERS[b % LETTERS.length]).join(""); while (this.rows("SELECT 1 FROM moans WHERE ref=?", ref)[0]);
     const key = hex(random(12));
     this.sql.exec("INSERT INTO moans (ref,key,t,kind,about,words,details,name,contact,via,public) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-      ref, await digest(key), now, m.kind, m.about, m.words, JSON.stringify(m.details), m.name, m.contact, m.via, m.public ? 1 : 0);
+      ref, await digest(key), now, m.kind, m.about, m.words, JSON.stringify(m.details), m.name, m.contact, "MCP", m.public ? 1 : 0);
     await this.wakeBy(now + SORT_AFTER);
     return { ok: true, ref, key, public: !!m.public, everybody_reads: m.public ? this.face(this.row(ref)) : null, like_yours: this.like(text, ref) };
   }
