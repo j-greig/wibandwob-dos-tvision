@@ -424,7 +424,7 @@ const char* const kCardsText =
 #   card NAME  colour  tall (blocks)  extras
 #   size N         the next N rows are the drawing. % is the mouth, ◕ blinks. For a being, the head ends at the row with ┬.
 #   step / other   what the last rows of that size become as it walks;   sit   when it sits
-# extras: solid (filled to its outline, no legs)   ega=#RRGGBB (its colour when there are only 16)
+# extras: solid (filled to its outline, no legs)   full (with solid: a row is filled from its first mark to its last, as for a disc)   ega=#RRGGBB (its colour when there are only 16)
 
 card wib #FF46A0 3.4 ega=#FF55FF
 size 1
@@ -1101,7 +1101,8 @@ _ _ ___ ___ _
 | |       | |
 | |       | |
 | |       | |
-| |       | |
+)~~~"
+    R"~~~(| |       | |
 |_|       |_|
 
 card fence #B98A54 1.4
@@ -1110,8 +1111,7 @@ size 1
 size 2
 +-+-+
 | | |
-size)~~~"
-    R"~~~( 3
+size 3
 _|__|__|_
 _|__|__|_
  |  |  |
@@ -1478,10 +1478,10 @@ size 27
     │  │               │               │  │
     │  │               │               │  │
     │  └───────────────┴───────────────┘  │
-    ├─────────────────────────────────────┤
+    ├───)~~~"
+    R"~~~(──────────────────────────────────┤
     │  ╭─────╮  ┌─────────────┐  ╭─────╮  │
-    )~~~"
-    R"~~~(│  │ ╭─╮ │  │╫╫╫╫╫╫╫╫╫╫╫╫╫│  │ ╭─╮ │  │
+    │  │ ╭─╮ │  │╫╫╫╫╫╫╫╫╫╫╫╫╫│  │ ╭─╮ │  │
     │  │ ╰─╯ │  │╫╫╫╫╫╫╫╫╫╫╫╫╫│  │ ╰─╯ │  │
     │  ╰─────╯  │╫╫╫╫╫╫╫╫╫╫╫╫╫│  ╰─────╯  │
     │           └─────────────┘           │
@@ -1586,6 +1586,130 @@ size 4
  ,/    \/ '
 / |`--'|
   |    |
+
+# it always shows us the same side, so it goes away without turning its back
+card moon #F2EBC8 30 solid full
+size 1
+•
+size 3
+ .---.
+( ◕ ◕ )
+ `-%-'
+size 5
+   .---.
+ /       \
+(  ◕   ◕  )
+ \   %   /
+   `---'
+size 8
+    .‾‾‾.‾‾‾.
+  ( .      .  )
+ (             )
+/    ◕     ◕ .  \
+\ .     %     . /
+ \             /
+  \  .      . /
+    '___.___'
+size 12
+        .‾‾‾‾‾‾‾.
+    (       .       )
+  (    .       (_)    )
+ (                     )
+/                   .   \
+(       ◕       ◕       )
+(  .                    )
+\           %        .  /
+ \                     /
+  \   (_)        .    /
+    \        .      /
+        '_______'
+size 18
+            .‾‾‾‾‾‾‾‾‾‾‾.
+        (         o         )
+      (                       )
+    (                  (_)      )
+  (      (_)                      )
+ /                                 \
+ (                                 )
+/           ◕           ◕   (_)     \
+(                                   )
+(   (_)           %                 )
+\                                   /
+ (                              o  )
+ \        .-.                      /
+  \      (   )           (_)      /
+    \     `-'                   /
+      \                       /
+        \          o        /
+            '___________'
+size 26
+                   .‾‾‾‾‾‾‾‾‾‾‾‾‾.
+              (                       )
+           (            (_)              )
+        (                        .-.        )
+      (       .-.               (   )         )
+     (       (   )               `-'           )
+    (         `-'                               )
+  /                                               \
+  (                                               )
+ (                                                 )
+/                                        (_)        \
+(                ◕                 ◕                )
+(                                                   )
+(                                                   )
+(     (_)                 %                         )
+\                                                   /
+ \                                           (_)   /
+  (                                               )
+  \                                 .-.           /
+    \          .-.                 (   )        /
+     \        (   )                 `-'        /
+      \        `-'                            /
+        \                                   /
+           \              (_)            /
+              \                       /
+                   '_____________'
+size 36
+                            .‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾.
+                      (                           )
+                  (                                   )
+               (                  (_)                    )
+            (                                .---.          )
+          (                                 /     \           )
+        (                                   |  .  |             )
+       (            .-.                     \     /              )
+     (             (   )                     `---'                 )
+    (               `-'                                             )
+   (                                                                 )
+  /                                                                   \
+  (                                                                   )
+ /                                                        .-.          \
+ (                                                       (   )         )
+/                       ◕                       ◕         `-'           \
+(                                                                       )
+(                                                                       )
+(        .-.                                                            )
+(       (   )                                                           )
+\        `-'                        %                                   /
+ (                                                                     )
+ \                                                            (_)      /
+  (                                                                   )
+  \                                                                   /
+   \                .---.                                            /
+    \              /     \                        .-.               /
+     \             |  .  |                       (   )             /
+       \           \     /                        `-'            /
+        \           `---'                                       /
+          \                                                   /
+            \                        .-.                    /
+               \                    (   )                /
+                  \                  `-'              /
+                      \                           /
+                            '_______________'
+
+card clipping #FFD9C9 .4
+size 1
+‿
 )~~~";
 const std::vector<std::pair<std::string, std::string>>& worlds() {
     static const std::vector<std::pair<std::string, std::string>> all = {

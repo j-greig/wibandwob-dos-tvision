@@ -90,6 +90,9 @@ A world in a window can know whether anybody is looking. The arrows turn the hea
 - Big far hills look like one thing each. A `stuff` line with `grain=0` calms a near wall too.
 - `unseen wib at=28 over=2`: nobody should see Wib then, and `check` says from when to when they can.
 - `voice echo colour=#AAAAAA` is somebody who is only heard: `say echo "far?"`.
+- Somebody who comes from far off: `walk wib 0 -20 at=4 over=30 near=0,8,-26`, with near= where the camera is. They grow all the way. Without near= they are a dot until the last seconds.
+- `ride driver lorry 0 -.3 y=2`: goes along with somebody, not only a raft.
+- Somebody's arm, a nail, a rope: `thread "████████" X Y Z X Y Z over=.5 apart=.12`.
 - `plain 5 stuff=sand mirage=.5`: ground that never ends, for a place with nothing in it. Things may stand 900 blocks off as dots. In life hot air shows the sky just under the horizon; `mirage=` does that.
 - Any card can be somebody: `being lorry 0 900 as=lorry`, then `walk` and `camera from=lorry`. To make something come steadily nearer, halve the distance in equal times: at one speed it is a dot until the last five seconds.
 - `rough=0` makes a flat place flat.

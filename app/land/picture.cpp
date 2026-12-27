@@ -53,7 +53,9 @@ V Place::stand(const Being& b, double t, bool& walking, bool& sitting) const {
         for (auto& r : rafts) if (r.name == s.on) {
             const V a = r.at.now(when);
             v = {a.x + s.to.x, a.y + r.deck(s.to.x, s.to.z) + r.bob * std::sin((float) when * 1.3f), a.z + s.to.z};
+            return v;
         }
+        if (const Being* other = who(s.on)) { bool w, sat; v = stand(*other, when, w, sat) + s.to; }      // words.cpp lets nobody ride whoever rides them
         return v;
     };
     std::function<V(size_t, double)> place = [&](size_t k, double when) -> V {
@@ -63,7 +65,12 @@ V Place::stand(const Being& b, double t, bool& walking, bool& sitting) const {
         const float u = clamp((float) ((when - s.at) / std::max(.05, s.over)));
         if (u >= 1) return s.to;
         const V from = place(k - 1, s.at);
-        V v = mix(from, s.to, mix(u, ease(u), .35f));
+        float along = mix(u, ease(u), .35f);
+        if (s.even) {
+            const float first = std::max(.1f, std::hypot(from.x - s.by.x, from.z - s.by.z)), share = std::max(.1f, std::hypot(s.to.x - s.by.x, s.to.z - s.by.z)) / first;
+            along = std::fabs(1 - share) < .001f ? u : (1 - std::pow(share, u)) / (1 - share);
+        }
+        V v = mix(from, s.to, along);
         v.y = s.to.y < 0 && b.steps[k - 1].kind != 2 ? -1 : s.to.y < 0 ? -1 : mix(from.y < 0 ? floorAt(from.x, from.z) : from.y, s.to.y, u);
         return v;
     };

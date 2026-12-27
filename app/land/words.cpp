@@ -312,15 +312,30 @@ struct Words {
         if (!has("at") && b->steps.size() > 1) when = b->steps.back().at + b->steps.back().over;      // straight on from the last step
         const V from = b->steps.back().to;
         const double takes = has("over") ? over() : std::max(.3, std::hypot(to.x - from.x, to.z - from.z) / (double) val("speed", 2.2f));
-        add(b, {when, takes, to, 0, ""});
+        Place::Step step {when, takes, to, 0, "", has("near"), {}};
+        if (step.even) {
+            const std::string near = str("near", "");
+            if (near.find(',') != std::string::npos) step.by = triple(near);
+            else if (const Place::Being* other = being(near)) step.by = other->steps.back().to;
+        }
+        add(b, step);
         b->sits.push_back({when, false});
         p.told = std::max(p.told, when + takes);
     }
     void ride() {
         bool there = false;
         for (auto& r : p.rafts) there |= r.name == say(1);
-        if (!there) { fail("no raft called " + say(1)); return; }
-        add(being(say(0)), {at(), 0, {num(2, 0), 0, num(3, 0)}, 2, say(1)});
+        Place::Being* rider = being(say(0));
+        if (!rider) return;
+        if (!there) {
+            if (!being(say(1))) return;
+            std::vector<std::string> under {say(1)};
+            for (size_t i = 0; i < under.size() && i < 99; ++i) {
+                if (under[i] == rider->name) { fail(under[i] + " cannot ride somebody who rides them"); return; }
+                if (auto* b = p.who(under[i])) for (auto& s : b->steps) if (s.kind == 2) under.push_back(s.on);
+            }
+        }
+        add(rider, {at(), 0, {num(2, 0), val("y", 0), num(3, 0)}, 2, say(1)});
     }
     void look() {
         auto* b = being(say(0));
@@ -525,11 +540,11 @@ const std::vector<Verb>& table() {
         {"eyes", "X Y Z", "", "eyes on a block, shut until somebody comes by", [](Words& w) { w.eyes(); }},
 
         {"being", "NAME X Z", "as y up at until sit", "somebody: wib, wob, scramble or the tower. The size follows the camera, from a dot to the whole figure", [](Words& w) { w.being(); }},
-        {"walk", "NAME X Z", "at over speed y", "over the ground. With no at=, straight on from the last step", [](Words& w) { w.walk(); }},
+        {"walk", "NAME X Z", "at over speed y near", "over the ground. With no at=, straight on from the last step. near=WHO or near=X,Y,Z: nearer to them by an equal share each second, so what comes from far off seems to grow all the way", [](Words& w) { w.walk(); }},
         {"stand", "NAME X Z", "at y", "gets up; with a place, is there at once", [](Words& w) { w.stand(); }},
         {"look", "NAME us|WHO|X,Y,Z", "at", "where they look from now on: at us, at somebody, at a place. Seen from behind they have no face. Without this line everybody looks at us", [](Words& w) { w.look(); }},
         {"sit", "NAME", "at", "sits down", [](Words& w) { w.sit(); }},
-        {"ride", "NAME RAFT DX DZ", "at", "stands on a raft, this far from its middle, until the next step", [](Words& w) { w.ride(); }},
+        {"ride", "NAME RAFT|WHO DX DZ", "at y", "stands on a raft, or goes along with somebody, this far from their middle and y= above their feet, until the next step", [](Words& w) { w.ride(); }},
         {"leave", "NAME", "at", "is gone", [](Words& w) { w.leave(); }},
         {"say", "NAME \"words\"", "at over", "the mouth moves and the words are typed below", [](Words& w) { w.speak(false); }},
         {"sing", "NAME \"words\"", "at over", "the same, with a singing mouth", [](Words& w) { w.speak(true); }},

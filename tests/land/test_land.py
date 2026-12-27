@@ -87,6 +87,27 @@ ok("somebody who is out of sight is not told of", not any("in view" in x[1] for 
 f = land.World(FLAT + "being wib 0 0\ncamera 0 60 -120 look=0,10,0 cut=1\nsay wib \"can you read this\" at=1 over=2").frame(2)
 ok("whoever speaks far off is drawn big enough to read", f.seen[0]["face"] >= 7, f.seen)
 # every character in one cell of the one grid
+# somebody who comes from far off grows all the way, and whoever rides them stays with them
+def feet(world, t):
+    f = land.World("grow flat 0 0 40 40 y=10 rough=0\ncamera 0 13 -30 look=0,13,0\n" + world).frame(t)
+    return int(np.nonzero((f.ch == ord("┬")).any(1) | (f.ch == ord("┴")).any(1))[0].max(initial=-1))
+
+
+def moan(world):
+    try:
+        return land.World(FLAT + world).check()
+    except (ValueError, SystemExit) as e:
+        return e
+
+
+far = "plain 10\nbeing wib 0 600\nwalk wib 0 -20 at=0 over=10"
+ok("near= : half way there they can be seen, and without it they are still a dot", feet(far + " near=0,10,-30", 7) > 0 > feet(far, 7), (feet(far + " near=0,10,-30", 7), feet(far, 7)))
+two = "being wob 0 0\nwalk wob 9 0 at=0 over=2\nbeing wib 5 5\nride wib wob 3 0"
+alone = "being wob 0 0\nwalk wob 9 0 at=0 over=2\nbeing wib 5 5\nstand wib 12 0 at=2"
+ok("whoever rides somebody goes along with them", same(land.World(FLAT + two).frame(3), land.World(FLAT + alone).frame(3)) or np.mean(land.World(FLAT + two).frame(3).ch != land.World(FLAT + alone).frame(3).ch) < .005)
+ok("nobody rides somebody who rides them", "rides them" in str(moan("being wib 0 0\nbeing wob 3 0\nride wib wob\nride wob wib")), moan("being wib 0 0\nbeing wob 3 0\nride wib wob\nride wob wib"))
+
+
 def refuses(what, do):
     try:
         do()
