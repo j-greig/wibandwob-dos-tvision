@@ -126,6 +126,7 @@ void setOut(TWindow* w, const TRect& to, double ms, double delay, double arc, co
     y.arc = arc;
     y.how = how;
     y.roll = roll;
+    deskundo::setOff();
     y.at[0] = y.from.a.x; y.at[1] = y.from.a.y; y.at[2] = y.from.b.x - y.from.a.x; y.at[3] = y.from.b.y - y.from.a.y;
     g_ways[w] = y;
 }
@@ -142,9 +143,11 @@ void arrive(TWindow* w, const Way& y) {
     }
 }
 
+bool carried();       // a pointer has hold of a window
+
 void travel() {
     withPan();
-    if (g_ways.empty()) return;
+    if (g_ways.empty()) { if (!carried()) deskundo::arrived(); return; }     // the last on its way was closed
     forgetClosed();
     std::vector<TWindow*> there;
     for (auto& k : g_ways) {
@@ -167,7 +170,7 @@ void travel() {
         g_ways.erase(w);
         arrive(w, y);
     }
-    if (g_ways.empty()) deskundo::capture();
+    if (g_ways.empty() && !carried()) deskundo::arrived();
 }
 
 // ---------------------------------------------------------------- pointers
@@ -181,6 +184,14 @@ struct Pointer {
     int holdX = 0, holdY = 0;
 };
 std::map<std::string, Pointer> g_pointers;
+bool carried() {
+    for (auto& k : g_pointers) if (!k.second.held.empty()) return true;
+    return false;
+}
+void setDown(Pointer& p) {
+    p.held.clear();
+    if (g_ways.empty() && !carried()) deskundo::arrived();
+}
 const char* const kArrow = "|\\\n|\"\\";
 
 void drawPointer(const std::string& name, Pointer& p, KV more = {}) {
@@ -205,13 +216,15 @@ std::string act(TWwdosApp& app, Pointer& p) {
     p.then.clear();
     const int x = (int)std::lround(p.x), y = (int)std::lround(p.y);
     if (what.empty()) return "ok";
-    if (what == "up") { p.held.clear(); return "ok"; }
+    if (what == "up") { setDown(p); return "ok"; }
     TWindow* w = windowAt(x, y);
     const std::string id = w ? ww::deskIdOf(app, w) : "";
     if (what == "down") {
         if (!w) return "ok";
         ww::deskRun(app, "focus_window", {{"id", id}});
         g_ways.erase(w);
+        deskundo::capture();
+        deskundo::setOff();
         p.held = id;
         p.holdX = x - w->origin.x;
         p.holdY = y - w->origin.y;
@@ -236,7 +249,7 @@ void point(TWwdosApp& app) {
         if (!p.held.empty()) {
             TWindow* w = ww::deskFind(app, p.held);
             if (w) { const int x = (int)std::lround(p.x) - p.holdX, y = (int)std::lround(p.y) - p.holdY; arrange::put(w, TRect(x, y, x + w->size.x, y + w->size.y)); }
-            else p.held.clear();
+            else setDown(p);
         }
         drawPointer(k.first, p);
         if (!p.moving) act(app, p);
@@ -477,6 +490,7 @@ void ww::stopGlide(TWindow* w) {
     const Way y = on->second;
     g_ways.erase(on);
     if (y.roll) { arrange::put(w, y.to); arrive(w, y); }     // half rolled up is no state to be left in
+    if (g_ways.empty() && !carried()) deskundo::arrived();   // what moves it next is a step of its own
 }
 
 bool ww::betweenCells(TWindow* w, double& x, double& y) {

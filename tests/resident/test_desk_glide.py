@@ -54,6 +54,29 @@ def main():
         step(420)
         assert at(a)[:2] == (2, 4) and at(b)[:2] == (60, 4), (at(a), at(b))
 
+        # a glide is one step of whoever sent it, and an undo that glides leaves the redo alone
+        for k, i in enumerate((a, b, c)):
+            ok("move_window", id=i, x=2 + k * 45, y=4, w=40, h=12)
+        step(20)
+        kept = len(d.j("look_steps")["undo"])
+        here = [at(i) for i in (a, b, c)]
+        for x in (10, 20):
+            ok("glide", id=f"{a},{b}", by_x=x, ms=300)
+            for _ in range(10):
+                step(40)
+        undo = d.j("look_steps")["undo"]
+        assert len(undo) == kept + 2 and undo[0]["by"] == "visitor", undo[:4]
+        gone = [at(i) for i in (a, b, c)]
+        for line in ("desk_undo", "desk_undo"):
+            ok("glide", line=line, ms=300)
+            for _ in range(10):
+                step(40)
+        assert [at(i) for i in (a, b, c)] == here, ([at(i) for i in (a, b, c)], here, undo[:4])
+        assert len(d.j("look_steps")["redo"]) == 2, d.j("look_steps")["redo"]
+        for line in ("desk_redo", "desk_redo"):
+            ok("glide", line=line, ms=300)
+            step(400)
+        assert [at(i) for i in (a, b, c)] == gone
         ok("glide", id=a, x=4, y=3, w=40, h=12, ms=0)
         ok("focus_window", id=a)
         ok("roll", id=a, ms=200)
