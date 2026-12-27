@@ -13,6 +13,7 @@
 #include "art_view.h"
 #include "cell_canvas.h"
 #include "ega_theme.h"
+#include "figlet_utils.h"
 
 #include <chrono>
 #include <cstdlib>
@@ -35,9 +36,12 @@ const double kRow = .5;                         // metres in a row of the desk
 const double kDeepest = 270;                    // where the enormous one is
 const int kPaper = 14;                          // the light in the room
 
-struct Being { std::string says, keep, shown; };
+struct Being { std::string says, keep, shown, mouth {"◡"}; };
 struct State {
     bool on {false}, self {true}, asleep {true}, inside {false}, breath {false}, ours {false};
+    bool big {false};                           // letters of 3 x 5 cells, for a film: one of them speaks at a time
+    int light {kPaper};                         // the paper of the room
+    int turn {0};                               // who spoke last: 0 Wib, 1 Wob
     double depth {0}, to {0}, rate {8}, speed {0};
     double air {1}, airTo {1};                  // how many roomfuls there are
     double eye {0}, eyeTo {0};
@@ -207,7 +211,12 @@ void drawBig(Canvas& c, const std::string& s, int y, int ink, int paper) {
     }
 }
 
-const char* const kHead[] = {"╭─╮ ╭─╮", "│◕└─┘◕│", "│  ◡  │", "└─────┘"};
+const char* const kHead[] = {"╭─╮ ╭─╮", "│◕└─┘◕│", "", "└─────┘"};
+std::string headRow(int r, int who) {
+    if (r == 2) return "│  " + (who ? g.wob : g.wib).mouth + "  │";
+    return r == 1 && (g.beat + who * 60) % 120 < 5 ? "│-└─┘-│" : kHead[r];
+}
+int skin(int who) { return who ? g.light == 15 ? 14 : 15 : 13; }
 const char* const kLegs[] = {"   │   ", "  ╱│╲  ", " ╱ │ ╲ "};
 const int kInk[] = {5, 1};
 
@@ -217,14 +226,15 @@ public:
     void draw() override {
         const int w = size.x, h = size.y;
         if (w <= 0 || h <= 0) return;
-        Canvas c(w, h, kPaper);
-        for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) c.put(x, y, " ", 0, kPaper);
+        Canvas c(w, h, g.light);
+        for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) c.put(x, y, " ", 0, g.light);
         const int cx = w / 2;
         // the part of a room larger than the desk that is on it
         const int wide = std::min(w, (int) TProgram::deskTop->size.x), above = std::max(0, (h - TProgram::deskTop->size.y) / 2);
         std::string shown[2];
         const Being* who[] = {&g.wib, &g.wob};
-        if (h >= 10 && w >= 19) {                       // room to stand up
+        if (g.big && !g.inside) speakBig(c, shown);
+        else if (h >= 10 && w >= 19) {                  // room to stand up
             const int ground = std::min(h - 1, h / 2 + (h > 40 ? 11 : 10));
             for (int y = ground + 1; y < h; ++y) for (int x = 0; x < w; ++x) c.put(x, y, (x + y * 3) % 11 ? " " : "`", 0, 6);
             for (int x = 0; x < w; ++x) c.put(x, ground, "_", 0);
@@ -241,20 +251,20 @@ public:
             const int head = ground - 6;
             for (int i : {0, 1}) {
                 const int x = cx + (i ? far : -far) - (i ? 3 : 3) + (w % 2 && i ? 1 : 0);
-                for (int r = 0; r < 4; ++r) c.text(x, head + r, r == 1 && (g.beat + i * 60) % 120 < 5 ? "│-└─┘-│" : kHead[r], 0, i ? 15 : 13, true);
+                for (int r = 0; r < 4; ++r) c.text(x, head + r, headRow(r, i), 0, skin(i), true);
                 for (int r = 0; r < 3; ++r) c.text(x, head + 4 + r, kLegs[r], 0);
             }
             speak(c, head, w >= 40 ? 34 : w - 2, shown);
         } else if (h >= 6 && w >= 16) {                 // room to sit
             const int head = h - 4;
-            for (int i : {0, 1}) for (int r = 0; r < 4; ++r) c.text(i ? cx + 1 : cx - 7, head + r, kHead[r], 0, i ? 15 : 13, true);
+            for (int i : {0, 1}) for (int r = 0; r < 4; ++r) c.text(i ? cx + 1 : cx - 7, head + r, headRow(r, i), 0, skin(i), true);
             speak(c, head, w - 1, shown);
         } else {                                        // room for a face and a word
             const char* const face[] = {"༼◕‿◕‿⚆༽", "༼⚆‿◕‿◕༽"};
             const int each = std::max(1, h / 2);
             for (int i : {0, 1}) {
                 const int y = i * each + (h - each * 2) / 2;
-                c.text(0, y, face[i], 0, i ? 15 : 13, true);
+                c.text(0, y, face[i], 0, skin(i), true);
                 const auto rows = fit(who[i]->says, w - 8, each, who[i]->keep);
                 for (size_t r = 0; r < rows.size(); ++r) { c.text(8, y + (int) r, rows[r], kInk[i]); shown[i] += (r ? " " : "") + rows[r]; }
             }
@@ -281,6 +291,28 @@ public:
     }
 
 private:
+    // Large letters need the room, so they stand only where it is high, and where it is lowest there is one head and one word.
+    static void speakBig(Canvas& c, std::string* shown) {
+        const int w = c.W, h = c.H, cx = w / 2, i = g.turn;
+        const bool stands = h >= 22, alone = h < 8 || w < 15;
+        const int head = stands ? h - 8 : alone ? (h - 4) / 2 : h - 4, left = alone ? 8 : 0;
+        const int lines = alone ? (h >= 5 ? 1 : 0) : (head + 1) / 5;          // the lowest row of a line is for the tails of g, p and y
+        if (stands) for (int x = 0; x < w; ++x) { c.put(x, h - 2, "_", 0); c.put(x, h - 1, " ", 0, 6); }
+        const Being& b = i ? g.wob : g.wib;
+        const auto rows = fit(b.says, (w - left) / 3, lines, b.keep);
+        int y = alone ? (h - 5) / 2 : std::max(0, (head + 1 - 5 * (int) rows.size()) / 2);
+        for (const auto& line : rows) {
+            const int x = left + (w - left - 3 * length(line)) / 2;
+            for (const auto& cells : figlet::renderLines(line, "letters")) c.text(x, y++, cells, kInk[i]);
+            shown[i] += (shown[i].empty() ? "" : " ") + line;
+        }
+        for (int k : {0, 1}) {
+            if (alone && k != i) continue;
+            const int far = w >= 40 ? 9 : w >= 27 ? 6 : 4, x = alone ? 0 : cx + (k ? far : -far) - 3;
+            for (int r = 0; r < 4; ++r) c.text(x, head + r, headRow(r, k), 0, skin(k), true);
+            if (stands) for (int r = 0; r < 3; ++r) c.text(x, head + 4 + r, kLegs[r], 0);
+        }
+    }
     // Both of them above their heads: Wib to the left and higher, Wob to the right.
     static void speak(Canvas& c, int head, int columns, std::string* shown) {
         const Being* who[] = {&g.wib, &g.wob};
@@ -295,7 +327,7 @@ private:
             int wide = 0;
             for (const auto& r : rows[i]) wide = std::max(wide, length(r));
             const int x = i ? c.W / 2 + std::min((c.W - 1) / 2, columns / 2) + lean - wide : c.W / 2 - std::min(c.W / 2, columns / 2) - lean;
-            for (const auto& r : rows[i]) { c.text(x, y++, r, kInk[i], kPaper, true); shown[i] += (shown[i].empty() ? "" : " ") + r; }
+            for (const auto& r : rows[i]) { c.text(x, y++, r, kInk[i], g.light, true); shown[i] += (shown[i].empty() ? "" : " ") + r; }
             if (i == 0) y += gap;
         }
     }
@@ -346,6 +378,14 @@ TRect shape() {
     return TRect(x, y, x + w, y + h);
 }
 
+std::vector<TWindow*> windows() {
+    std::vector<TWindow*> out;
+    TView* first = TProgram::deskTop->first();
+    for (TView* v = first; v; v = v->next == first ? nullptr : v->next)
+        if (auto* w = dynamic_cast<TWindow*>(v)) if (w->state & sfVisible) out.push_back(w);
+    return out;
+}
+
 void show() {
     TDeskTop* desk = TProgram::deskTop;
     delete g_sea;
@@ -357,6 +397,8 @@ void show() {
         if (r != g.room->getBounds()) g.room->locate(r);
     }
     // Any other window on the desk is full of air too, and shrinks where it stands.
+    const std::vector<TWindow*> open = windows();
+    g.others.erase(std::remove_if(g.others.begin(), g.others.end(), [&](const std::pair<TWindow*, TRect>& o) { return std::find(open.begin(), open.end(), o.first) == open.end(); }), g.others.end());
     for (auto& o : g.others) {
         const double s = std::sqrt(std::min(1., squeeze()));
         const TRect& r = o.second;
@@ -379,14 +421,6 @@ void advance() {
     g.eye += std::max(-.03, std::min(.03, g.eyeTo - g.eye));
     const int tens = (int) (g.depth / 10);
     if (tens != g.tens) { g.tens = tens; tell("metres " + std::to_string(tens * 10)); }
-}
-
-std::vector<TWindow*> windows() {
-    std::vector<TWindow*> out;
-    TView* first = TProgram::deskTop->first();
-    for (TView* v = first; v; v = v->next == first ? nullptr : v->next)
-        if (auto* w = dynamic_cast<TWindow*>(v)) if (w->state & sfVisible) out.push_back(w);
-    return out;
 }
 
 void turn(bool to) {
@@ -470,7 +504,7 @@ bool on() { return g.on; }
 
 void toggle() {
     if (!g.on) {
-        g.depth = 0; g.to = kDeepest; g.rate = 5; g.self = true; g.air = g.airTo = 1; g.eye = 0; g.eyeTo = 0; g.inside = g.breath = false; g.asleep = true; g.sea.clear(); g.cat.clear();
+        g.depth = 0; g.to = kDeepest; g.rate = 5; g.self = true; g.air = g.airTo = 1; g.eye = 0; g.eyeTo = 0; g.inside = g.breath = false; g.big = false; g.light = kPaper; g.wib.mouth = g.wob.mouth = "◡"; g.asleep = true; g.sea.clear(); g.cat.clear();
         g.wib = {"it's ever so nice to be going somewhere with you for once", "you with nice", ""};
         g.wob = {"yes, although strictly speaking it is mostly our elbow you are with", "yes mostly elbow", ""};
     }
@@ -502,7 +536,7 @@ std::string command(const std::string& name, const std::map<std::string, std::st
     if (name == "dive") {
         if (!TProgram::deskTop) return "err no desktop";
         const bool to = num("on", 1) != 0;
-        if (to && !g.on) { g.depth = g.to = 0; g.air = g.airTo = 1; g.eye = g.eyeTo = 0; g.inside = g.breath = false; }
+        if (to && !g.on) { g.depth = g.to = 0; g.air = g.airTo = 1; g.eye = g.eyeTo = 0; g.inside = g.breath = false; g.big = false; g.light = kPaper; g.wib.mouth = g.wob.mouth = "◡"; }
         if (has("at")) { g.depth = g.to = std::max(0., std::min(400., num("at", 0))); g.speed = 0; }
         g.to = std::max(0., std::min(400., num("to", g.to)));
         if (num("stay", 0)) g.to = std::max(0., g.depth + g.speed * .8);
@@ -511,6 +545,9 @@ std::string command(const std::string& name, const std::map<std::string, std::st
         g.eyeTo = std::max(0., std::min(1., num("eye", g.eyeTo)));
         g.inside = num("inside", g.inside) != 0;
         g.breath = num("breath", g.breath) != 0;
+        g.big = num("big", g.big) != 0;
+        if (num("light", g.light) < 0 || num("light", g.light) > 15) return "err light is a colour from 0 to 15";
+        g.light = (int) num("light", g.light);
         g.asleep = num("asleep", g.asleep) != 0;
         g.self = num("auto", g.self) != 0;
         turn(to);
@@ -521,7 +558,16 @@ std::string command(const std::string& name, const std::map<std::string, std::st
         show();
     } else if (name == "dive_say") {
         const std::string who = str("who"), what = str("says");
-        if (who == "wib" || who == "wob") { Being& b = who == "wib" ? g.wib : g.wob; if (b.says != what) b.shown.clear(); b.says = what; b.keep = str("keep"); }
+        if (who == "wib" || who == "wob") {
+            Being& b = who == "wib" ? g.wib : g.wob;
+            if (has("mouth")) { if (strwidth(kv.at("mouth").c_str()) != 1) return "err mouth is one character"; b.mouth = kv.at("mouth"); }
+            if (kv.count("says") || !has("mouth")) {
+                if (b.says != what) b.shown.clear();
+                b.says = what;
+                b.keep = str("keep");
+                g.turn = who == "wob";
+            }
+        }
         else if (who == "cat") g.cat = what;
         else if (who == "sea") { g.sea = what; g.saidAt = g.beat; }
         else return "err who is wib, wob, cat or sea";

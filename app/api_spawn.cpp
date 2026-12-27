@@ -1,6 +1,7 @@
 // The functions that open windows, for the window type registry and the commands. A window with parameters of its
 // own has one here; the rest open through api_open_window_type from their row in window_type_registry.cpp.
 
+#include "command_params.h"
 #include "wwdos_app.h"
 
 #include "ascii_image_view.h"
@@ -110,7 +111,10 @@ void api_spawn_backrooms_tv(TWwdosApp& app, const TRect* bounds) { api_spawn_bac
 
 void api_spawn_tr808(TWwdosApp& app, const TRect* bounds, const std::map<std::string, std::string>& kv)
 {
-    TWindow* w = createTR808Window(boundsOr(app, bounds, 118, 28), kv);
+    const Params p(kv);                                   // any of the four may be left out
+    TRect r = boundsOr(app, bounds, std::max(16, p.num("w", 118)), std::max(6, p.num("h", 28)));
+    if (!bounds) r.move(p.num("x", r.a.x) - r.a.x, p.num("y", r.a.y) - r.a.y);
+    TWindow* w = createTR808Window(r, kv);
     app.openOnDesk(w);
     auto play = kv.find("play");
     if (play != kv.end() && (play->second == "1" || play->second == "true"))
@@ -140,9 +144,9 @@ static TPoint figletWindowSize(const TRect& desk, const std::string& text, const
 {
     std::istringstream drawn(figlet::render(text, font, 0));
     int width = 0, lines = 0;
-    for (std::string line; std::getline(drawn, line); ++lines) width = std::max(width, (int) line.size());
+    for (std::string line; std::getline(drawn, line); ++lines) width = std::max(width, (int) strwidth(line));
     const int letter = figlet::fontHeight(font);
-    if (letter > 0) lines = std::min(lines, letter);   // more lines than a letter has: figlet wrapped
+    if (letter > 0 && !figlet::builtIn(font)) lines = std::min(lines, letter);   // more lines than a letter has: figlet wrapped
     TPoint size;
     size.x = std::min(width + 6, desk.b.x - 2);
     size.y = std::min(lines + 3, desk.b.y - 2);
@@ -162,12 +166,5 @@ void api_spawn_figlet_text(TWwdosApp& app, const TRect* bounds, const std::strin
     const TRect desk = app.deskTop->getExtent();
     const TPoint size = figletWindowSize(desk, text, font);
     const int x = (desk.b.x - size.x) / 2, y = (desk.b.y - size.y) / 2;
-    openFiglet(app, TRect(x, y, x + size.x, y + size.y), text, font, frameless, shadowless);
-}
-
-void api_spawn_figlet_text_at(TWwdosApp& app, const std::string& text, const std::string& font, int x, int y,
-                              bool frameless, bool shadowless)
-{
-    const TPoint size = figletWindowSize(app.deskTop->getExtent(), text, font);
     openFiglet(app, TRect(x, y, x + size.x, y + size.y), text, font, frameless, shadowless);
 }

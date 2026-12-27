@@ -12,6 +12,7 @@ A sprite is rows of text at a position. A space in the text is transparent.
 - Bound (`win=<id>`): x,y are cells inside that window's frame (0,0 is the first cell inside the frame).
   The sprite moves with the window and with the pan.
 - Unbound (`win=` empty): x,y are pan world cells.
+- On another sprite (`on=<name>`; a pointer is a sprite with its own name, `pointer`): x,y are cells of that one, and it goes where that goes.
 
 The app decides each cell of each sprite separately:
 
@@ -20,28 +21,31 @@ The app decides each cell of each sprite separately:
             ├─ a window ─▶ show if the cell is inside the frame and the sprite is unbound or bound to it
             └─ bare desk ─▶ show only if air >= 1
  unbound and air >= 1 ─▶ show everywhere, frames included
+ (air is 1 for a new sprite with no window, 0 for one on a window)
  air = 2              ─▶ show everywhere, bound or not
  air = -1 (ground)    ─▶ show only on the bare desk; any window hides it, frame included
 ```
 
-A cell that shows takes the background colour of the cell under it, unless `bg=` is given. One-row views in
+A cell that shows takes the background colour of the cell under it, another sprite's too, unless `bg=` is given. One-row views in
 the application group, in front of the desk, draw the cells. A click on a sprite cell goes to the view under it.
 The IPC `screenshot` text does not include sprites; read the terminal (tmux `capture-pane`) to check them.
 
 ## Commands (IPC)
 
 ```
-sprite name=<n> [text=..] [win=<id>|win=] [x= y=] [to_x= to_y= ms= arc=] [fps= loop=] [fg= bg=] [air=] [show=] [front=1] [solid=]
-sprite_clear [name=<n>]
+sprite name=<n> [text=..] [win=<id>|win=|on=<n>] [x= y=] [to_x= to_y= ms= arc=] [fps= loop=] [fg= bg=] [air=] [show=] [front=1] [clip=1] [solid=] [tall= wide=] [font=]
+sprite_clear [name=<n>]          (or: sprite name=<n> gone=1)
 sprite_state
 ```
 
+- `tall=40 wide=60` stretches the rows to that many cells by repeating them, `0` is its own size. Blocks and half blocks (big letters) keep their shape; a line drawing does not, since each mark is repeated. `font=letters` writes `text` in big letters first: `text=UP font=letters tall=40`
+- `fg`: 0-15; `auto` is black or white, whichever can be read; `fg=0,14` is 14 where 0 cannot be read on what is under the cell
 - `text`: rows separated by newlines. Several frames: first line `FPS=<n>`, frames separated by a line `----`
   (the primer file form). Frames cycle while the sprite moves, or always with `loop=1`.
 - `to_x to_y ms`: move from the current position in `ms` milliseconds; the app advances it from its idle loop.
   `arc=<rows>` lifts the path by that many rows at the midpoint.
 - `fg bg`: BIOS colours 0-15. `fg=auto`: black over a light cell, white over a dark one, sent as 24-bit colour
-  (the default in `desk_actors.py` and stories). `show=0` hides. `solid=1` draws the spaces in the text too. `front=1` draws this sprite over the others, and over a pane from `open_ahead`. Without `bg`, a cell takes
+  (the default in `desk_actors.py` and stories). `show=0` hides. `solid=1` draws the spaces in the text too. `clip=1` cuts a sprite of a window at its frame, whatever `air` is. `front=1` draws this sprite over the others, and over a pane from `open_ahead`. Without `bg`, a cell takes
   the background under it; over a shade glyph (░ ▒ ▓ █, the desk pattern) it takes the mix of that cell's two colours.
   For a 16-colour cell the mix needs the terminal's palette: start the app with
   `WWDOS_TERM_PALETTE=rrggbb,...` (16 values, ANSI order 0-15). `tools/term_palette.py` prints that value by asking

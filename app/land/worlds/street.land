@@ -1,0 +1,44 @@
+# The road goes up, so they go up, and home is overhead.
+size 48 40 128
+sky west=250 clouds=.1
+hour 13 at=0
+hour 20.6 at=36
+mode vga
+grow flat 0 20 30 84 y=12 thick=2 rough=0
+grow path 0 -20 0 61 wide=5 stuff=stone
+fold north 8 0
+fold north 8 55 at=3 over=5
+fold north 24 0
+fold north 24 55 at=4.5 over=5
+fold north 40 0
+fold north 40 55 at=6 over=5
+put wobhouse 10 -2
+put lamp -5 -8
+put tree -10 0
+put tree 9 14
+put pine -9 18
+put lamp 4 22
+put blossom -9 30
+put pine 10 31
+put lamp -4 38
+put wibhouse -9 48
+put tree 9 47
+put flower 6 54
+being wib -1.5 -12
+being wob 1.5 -12
+being scramble -4 54
+walk wib -1.5 47 at=11.2 over=20
+walk wob 1.5 45 at=11.6 over=20.4
+say wob "the road has gone up." at=6.85 over=1.25
+sing wib "then we go up" at=11.09 over=3.26
+say wob "which way is down?" at=15.65 over=1.32
+sing wib "wherever I put my feet" at=18.59 over=4.24
+say wob "I can see our house. it is above us." at=23.48 over=2.94
+say wob "or we are above it." at=28.7 over=1.31
+sing wib "hello" at=31.63 over=2.93
+camera 3 21 -42 look=0,14,8
+camera -5 25 -46 look=0,24,10 at=11
+camera -3 25 -38 look=0,28,12 at=20
+camera 3 22 -24 look=0,36,14 at=29
+camera 3 24 -22 look=0,40,14 at=36
+length 36

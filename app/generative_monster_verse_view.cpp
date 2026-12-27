@@ -68,7 +68,7 @@ void TGenerativeMonsterVerseView::draw(){
     };
 
     for(int y=0;y<H;++y){
-        // Column-accurate emitter: decide on a stable 1-col grid (x), emit at running column (col).
+        // col: the first column that nothing is in yet. A wide character takes two.
         TDrawBuffer b; TAttrPair ap{TColorAttr(TColorRGB(210,210,210), TColorRGB(10,10,12)), TColorAttr(TColorRGB(210,210,210), TColorRGB(10,10,12))};
         int col = 0;
         for (int x = 0; x < W && col < W; ++x){
@@ -180,9 +180,9 @@ void TGenerativeMonsterVerseView::draw(){
             if (stripes1 < 0.04f && val > punct && val < geom) out = u8"╱";
             if (stripes2 < 0.04f && val > punct && val < geom) out = u8"╲";
 
-            // Emit respecting glyph width
-            ushort w = b.moveCStr(col, out, ap, W - col);
-            col += (w>0 ? w : 1);
+            if (x < col) continue;                  // under the second half of a wide character
+            if (x + strwidth(out) > W) out = " ";   // half of one does not fit in the last column
+            col = x + std::max<int>(1, b.moveCStr(x, out, ap, W - x));
         }
         if (col < W) b.moveChar(col, ' ', TColorAttr(TColorRGB(210,210,210), TColorRGB(10,10,12)), (ushort)(W - col));
         writeLine(0, y, W, 1, b);

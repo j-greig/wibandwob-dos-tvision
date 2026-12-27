@@ -27,7 +27,7 @@ std::string buildWwpJson(TPaintCanvasView* cv)
             if (c.uOn)  os << ", \"uOn\": true, \"uFg\": " << (int)c.uFg;
             if (c.lOn)  os << ", \"lOn\": true, \"lFg\": " << (int)c.lFg;
             if (c.qMask) os << ", \"qMask\": " << (int)c.qMask << ", \"qFg\": " << (int)c.qFg;
-            if (c.textChar) os << ", \"textChar\": " << (int)(unsigned char)c.textChar
+            if (c.textChar) os << (c.textChar < 128 ? ", \"textChar\": " : ", \"letter\": ") << c.textChar
                               << ", \"textFg\": " << (int)c.textFg
                               << ", \"textBg\": " << (int)c.textBg;
             os << " }";
@@ -113,7 +113,8 @@ bool loadWwpFromString(const std::string& data, TPaintCanvasView* cv)
             number("lFg", cell.lFg);
             number("qMask", cell.qMask);
             number("qFg", cell.qFg);
-            number("textChar", (uint8_t&)cell.textChar);
+            if (const int v = parseIntAfter(one, 0, "letter"); v > 0) cell.textChar = (uint32_t)v;
+            else if (const int old = parseIntAfter(one, 0, "textChar"); old > 0) cell.textChar = letterOfByte((unsigned char)old);
             number("textFg", cell.textFg);
             number("textBg", cell.textBg);
         }

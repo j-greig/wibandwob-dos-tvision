@@ -58,6 +58,7 @@ private:
         uint64_t since = 0;
         int limit = 200;
         std::string kinds;
+        uint64_t upTo = 0;       // a resident_ command with wait=1: the last of what it queued, since being the first
         std::string room;        // room_wait: the participant waiting ("" for person_wait)
         std::chrono::steady_clock::time_point deadline;
     };

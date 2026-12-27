@@ -10,8 +10,11 @@ class TMenuItem;
 
 namespace figlet {
 
-// The lettering figlet prints, wrapped at width when it is over 0. Empty when there is no figlet or no such font.
+// The lettering, wrapped at width when it is over 0. "letters" and "letters-big" are our own and need no figlet; without figlet
+// every font is "letters". Empty when figlet has no such font.
 std::string render(const std::string& text, const std::string& font = "standard", int width = 0);
+bool isAvailable();                       // is figlet, a program of its own, on this machine
+bool builtIn(const std::string& font);
 std::vector<std::string> renderLines(const std::string& text, const std::string& font = "standard", int width = 0);
 
 // Every font in figlet's own directory, or a short list of common ones when it cannot be read.
@@ -23,7 +26,7 @@ struct FontCategory {
 };
 struct FontCatalogue {
     std::vector<FontCategory> categories;
-    std::map<std::string, int> heights;     // rows a line of text takes
+    std::map<std::string, int> heights;     // rows a line of text takes, 0 when unknown; of every font that can be used here
 };
 const FontCatalogue& catalogue();           // read once
 

@@ -5,10 +5,18 @@
     ch, ink, paper = desk.frame()                                         # what the desk shows now
     Painter().yuv(ch, ink, paper, cell=12)                                # tools/cells_paint.py
 
-Nothing runs against the clock: a frame may take as long as it needs, so every frame is there. cells is (ch, ink, paper).
-sprites is {name: (text, x, y, ink, paper)}; they are over everything, and spaces in them are clear.
+Nothing runs against the clock: a frame may take as long as it needs, so every frame is there. cells is (ch, ink, paper),
+or (ch, ink, paper, colours) with colours a table of 256 times red, green, blue that ink and paper are numbers into.
+When the desk shows more than the sixteen (a Land window, such cells), desk.deep holds that after frame():
+    paint.deep(ch, *desk.deep, cell=12, yuv=True) if desk.deep else paint.yuv(ch, ink, paper, cell=12)
+
+sprites is {name: (text, x, y, ink, paper)}; they are over everything, and spaces in them are clear (a no-break space is not).
+
+A pane's x and y may have a fraction. The desk itself has only whole cells, so for a close shot paint the layers instead:
+    Painter().layers(desk.layers(), cell=48)
 """
 import base64
+import json
 import os
 import shutil
 import sys
@@ -18,15 +26,15 @@ from typing import NamedTuple, Optional
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "tests" / "resident")]
 import deskipc  # noqa: E402
-from cells_paint import read_cells, write_cells  # noqa: E402
+from cells_paint import read_cells, read_deep, read_layers, write_cells  # noqa: E402
 from resident_lib import Desk  # noqa: E402
 
 BATCH = 100
 
 
 class Pane(NamedTuple):
-    x: int
-    y: int
+    x: float
+    y: float
     cells: Optional[tuple]          # None: keep the picture it has
     title: str = ""
     colour: str = "blue"
@@ -44,6 +52,8 @@ class WideDesk:
                         ("desktop_texture", {"char": texture}), ("desktop_color", {"fg": ground[0], "bg": ground[1]})):
             self.do(cmd, **kv)
         self.ids, self.was, self.order, self.sprites, self.n = {}, {}, [], {}, 0
+        self.deep = None                           # ink, paper and colours of the last frame, when it shows more than the sixteen
+        self.off = {}                              # window id: how far it stands from its cells
 
     def do(self, cmd, **kv):
         r = self.desk.ipc(cmd, **kv)
@@ -67,7 +77,10 @@ class WideDesk:
             self.was.pop(name)
             self.order.remove(name)
         fresh = False
+        off = {}
         for name, p in panes.items():
+            off[name] = p.x - round(p.x), p.y - round(p.y)
+            p = p._replace(x=round(p.x), y=round(p.y))
             old = self.was.get(name)
             if p.cells is not None:
                 write_cells(self._path(name), *p.cells)
@@ -91,6 +104,7 @@ class WideDesk:
             if old and (old[0].x, old[0].y) != (p.x, p.y) or old and old[1] != (w, h):
                 lines.append(deskipc.line("move_window", id=i, x=p.x, y=p.y))
             self.was[name] = (p._replace(cells=None), (w, h))
+        self.off = {self.ids[n]: d for n, d in off.items() if any(d)}
         want = list(panes)
         k = 0
         while k < len(want) and k < len(self.order) and want[k] == self.order[k]:
@@ -117,7 +131,17 @@ class WideDesk:
 
     def frame(self):
         self.do("desk_frame", file=f"{self.dir}/desk")
+        self.deep = read_deep(f"{self.dir}/desk")
         return read_cells(f"{self.dir}/desk")
+
+    def layers(self):
+        """What the desk shows now, for Painter.layers, with each pane where it was put, fraction and all."""
+        if not self.off:
+            return read_layers(self._path("layers"), self._layers(","))
+        return read_layers(self._path("layers"), self._layers(",".join(self.off)), self.off)
+
+    def _layers(self, of):
+        return json.loads(self.do("desk_layers", file=self._path("layers"), of=of))
 
     def close(self):
         self.desk.stop()

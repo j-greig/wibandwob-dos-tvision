@@ -1,0 +1,182 @@
+# Harder practice briefs; the checks are explained in briefs.txt.
+
+== two-panes | old DOS program
+A file mover in the manner of 1990, cyan letters on blue, filling the desk. Two lists side by side titled PANTRY and BIN. PANTRY holds jam.txt, eel.doc and hope.bak; BIN holds crumbs.txt. F6 moves the chosen file of PANTRY to BIN. Under each list a line counts its files: "3 files", "1 file". A menu along the top has File and Help. The bottom row names the keys, F6 Move among them.
+--
+beside "PANTRY" "BIN"
+see "3 files"
+see "1 file"
+paper blue 40
+press "eel.doc"
+key f6
+see "2 files"
+see "eel.doc"
+beside "jam.txt" "eel.doc"
+
+== budget-sheet | old DOS program
+A spreadsheet for running a small ghost train. Rows Coal 40, Sheets 12, Screaming 8 with headings Item and Pounds, and a total below: "Total 60.00". Below it fields labelled Item and Pounds and a button Put it in that adds a row and changes the total. A field left empty adds nothing. Black on grey with a red bar.
+--
+see "Screaming"
+see "Total 60.00"
+paper grey 30
+paper red 1
+press "Put it in"
+see "Total 60.00"
+fill "Item" "Bats"
+fill "Pounds" "5.5"
+press "Put it in"
+see "Bats"
+see "Total 65.50"
+
+== bulletin-board | old DOS program
+The front door of a bulletin board run from a shed, on black with loud letters in at least three colours. A drawing of the shed made of letters. It asks for a handle in a field labelled Handle; Enter there says "Welcome, NAME, caller 412" with their name in it and shows a main menu with M Messages, D Doors and G Goodbye, each of which works by its letter. M lists "Re: Re: Re: the smell". G says "NO CARRIER".
+--
+paper black 30
+fill "Handle" "Moth"
+press "Handle"
+see "Welcome, Moth, caller 412"
+key esc
+see "Goodbye"
+key m
+see "Re: Re: Re: the smell"
+key g
+see "NO CARRIER"
+
+== whale-top | modern terminal app
+A full-screen monitor for a whale, in many colours on black. Boxes titled Heart, Lungs, Krill and Songs. Heart has a graph that grows to the right every second. Lungs has a bar that empties slowly and, at nothing, a word in the box changes from "holding" to "BREATHE" and it fills again. Krill counts up. Songs is a table with columns Song, Miles and Mood and four rows. p pauses everything and shows PAUSED.
+--
+see "Heart"
+see "Lungs"
+see "Miles"
+beside "Heart" "Lungs"
+see "holding"
+paper black 40
+key p
+see "PAUSED"
+key p
+not "PAUSED"
+
+== chat-with-lift | modern terminal app
+A chat with a lift, laid out like a modern terminal chat. What was said is above, newest at the bottom, each line with who said it; a field labelled Say is at the bottom. Whatever is typed appears as "You: ..." and a second or so later the lift answers with one of several sulky lines starting "Lift:". If what was typed has the word "stairs" in it the lift always answers "Lift: Fine. Go."
+--
+fill "Say" "hello"
+press "Say"
+see "You: hello"
+wait 2.5
+see "Lift:"
+fill "Say" "I took the stairs"
+press "Say"
+wait 2.5
+see "Lift: Fine. Go."
+
+== gull-shoot | ZZT-like game
+A little shooting game. The player walks left and right along the bottom of a dark sky and throws chips straight up with space. A row of gulls sits right above the player's start and to both sides of it, all the way along; each gull that is hit goes and the top line counts "Fed 1". When all the gulls are fed it says "They will be back".
+--
+see "Fed 0"
+key space
+wait 3
+see "Fed 1"
+
+== pram-road | ZZT-like game
+A game of crossing a road, 40 wide. Three lanes of prams roll across by themselves, for ever, in different directions, on a grey road between green verges. The player starts on the lower verge and must reach the upper one. Being touched by a pram puts the player back at the start and the top line counts "Prammed 1". Reaching the top says "You are across. Now what".
+--
+see "Prammed 0"
+paper green 3
+wait 8
+see "Prammed 0"
+key up 1
+wait 9
+see "Prammed 1"
+
+== cellar-crawl | ZZT-like game
+A dungeon of at least three rooms joined by gaps in walls, on black. Health is a bar with a number, starting "Health 10". Two rats chase the player once the game begins; a rat that touches the player bites, taking 1 health, and walking into a rat kills it. A potion P one step right of the start gives 5 more health. When health reaches nothing it says "The rats have your hat" and everything goes back to how it was at the start.
+--
+see "Health 10"
+key right
+see "Health 15"
+
+== talking-door | ZZT-like game
+A text adventure with a picture. You are in a hall drawn in letters; a field labelled Do takes commands. "look" shows "A door. It looks back." "knock" shows "Who is it?" "open door" shows "Say please". "please" opens it: the drawing changes to an open door and the words "Beyond is more hall". Anything else shows "The door does not know that word". Upper case works as well.
+--
+fill "Do" "look"
+press "Do"
+see "A door. It looks back."
+fill "Do" "dance"
+press "Do"
+see "The door does not know that word"
+fill "Do" "PLEASE"
+press "Do"
+see "Beyond is more hall"
+
+== biscuit-mines | form or tool
+A field of 25 biscuits, five by five, each a button showing "?" with its number, such as "7?". Three have ants, always the same three: 4, 12 and 20. Pressing one of the others changes it to "ok" and counts "Eaten 1". Pressing 4 says "Ants" and ends it: no more biscuits can be eaten until a button Another tin starts again.
+--
+see "25?"
+see "Eaten 0"
+press "7?"
+see "Eaten 1"
+press "4?"
+see "Ants"
+press "8?"
+see "Eaten 1"
+press "Another tin"
+see "Eaten 0"
+see "7?"
+
+== moon-calendar | form or tool
+A calendar page for a month of 30 days that starts on a Wednesday, seven columns headed Mo Tu We Th Fr Sa Su, the days in their places, loud colours. Pressing a day shows it large to one side with a small note under it. Day 13 says "Do not iron". The others say "Nothing. Lovely." Two buttons go to the day before and the day after.
+--
+beside "Mo" "Su"
+above "Mo" "30"
+press "13"
+see "Do not iron"
+press "14"
+see "Nothing. Lovely."
+
+== hotel-keys | form or tool
+A hotel key rack: rooms 1 to 12 in three rows of four, each a small box with its number and either "in" or "out". Rooms 3 and 8 are out at first, coloured differently from the ones that are in. Pressing a room's button changes it. The bottom line says how many keys are out: "2 out". A button All back brings them all in.
+--
+see "2 out"
+press "5"
+see "3 out"
+press "3"
+see "2 out"
+press "All back"
+see "0 out"
+papers 2
+
+== the-lift | Wib&Wob oddity
+A tall narrow building of five floors seen from the side, drawn in letters, with a lift that goes up and down between them by itself and stops. Wib is in the lift. Buttons 1 to 5 call it, and a line says where it is: "Floor 1". At floor 4 it shows "This one is all stairs".
+--
+see "Floor 1"
+press "4"
+soon 12 "Floor 4"
+see "This one is all stairs"
+
+== flood | Wib&Wob oddity
+A window that slowly fills with water from the bottom while Wib and Wob stand in it on a table, drawn in letters, and go on talking about something else. The water is blue and rises a row every second or so. A line says how deep it is. A button Pull the plug lets it out faster than it came. At the top it says "Glub".
+--
+paper blue 5
+wait 6
+paper blue 15
+press "Pull the plug"
+
+== museum-of-buttons | Wib&Wob oddity
+A museum with four rooms you go through by Next and Back, each with a different ground colour and one exhibit: a button that does something small and unexpected. Room 1's is labelled Do not. Pressing it says "Thank you". Each room has a title and a card about the exhibit. The bottom line says "Room 1 of 4".
+--
+see "Room 1 of 4"
+press "Do not"
+see "Thank you"
+key esc
+press "Next"
+see "Room 2 of 4"
+press "Back"
+see "Room 1 of 4"
+
+== election-of-chairs | Wib&Wob oddity
+A live election night for chairs, brash red, yellow and blue. Candidates Stool, Pew, Recliner and Beanbag, each with a bar and a count that grow by themselves every second or less. A line runs across the bottom with news that moves. The first to reach 100 wins and it says so in large letters or a box, "WINNER" and the name. Counting then stops.
+--
+see "Beanbag"
+papers 3
+wait 2
+not "WINNER"

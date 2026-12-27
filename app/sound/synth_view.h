@@ -36,7 +36,8 @@ public:
     bool describeText(std::vector<std::string>& out) const override;
 
     // Plays notes now (each note's atMs counts from now) as `who`.
-    void playNotes(const std::vector<sound::Note>& notes, const std::string& who);
+    // over: they take the place of the notes played before from this window, which stop.
+    void playNotes(const std::vector<sound::Note>& notes, const std::string& who, bool over = false);
 
     // A MIDI key: on starts a held note at the key's velocity, off lets it go (a real release).
     void midiNote(int midi, int vel, bool on, const std::string& who);
@@ -61,7 +62,9 @@ private:
     int octave_ = 4;
     int gateMs_ = 250;
     std::deque<Played> recent_;
+    std::string from_;                  // the window that has it play when it has none of its own
     struct Held { uint64_t id; double startMs; };
+    std::vector<uint64_t> last_;  // the notes sent and not known to be over, for over=1
     std::map<int, Held> held_;   // MIDI keys down
     long played_ = 0, sent_ = 0, silenced_ = 0;
     TTimerId timer_ = nullptr;

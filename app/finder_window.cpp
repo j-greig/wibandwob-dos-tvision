@@ -12,10 +12,12 @@
 
 #include "ask.h"
 #include "command_params.h"
+#include "desk_clock.h"
 #include "core/json_utils.h"
 #include "desk_feature.h"
 #include "desk_windows.h"
 #include "ega_theme.h"
+#include "readable.h"
 #include "finder.h"
 #include "line_edit.h"
 #include "paste_keys.h"
@@ -62,12 +64,12 @@ public:
         words = want;
         at = top = 0;
         said.clear();
-        typedAt = std::chrono::steady_clock::now();
+        typedAt = ww::Clock::now();
         asking = box.text.find(' ') != std::string::npos;
     }
     // The model is asked once the typing has stopped for a moment, or Enter was pressed.
     void consider(bool now) {
-        if (!asking || (!now && std::chrono::steady_clock::now() - typedAt < std::chrono::milliseconds(300))) return;
+        if (!asking || (!now && ww::Clock::now() - typedAt < std::chrono::milliseconds(300))) return;
         asking = false;
         const ask::Plan p = ask::plan(box.text);
         if (!ask::worthOffering(p)) return;
@@ -86,7 +88,8 @@ public:
         ww::contentAttr(this, 15, ink);
         TColorAttr face = ink, lit = ink, dim = ink;
         face.setForeground(ink.getBackground()); face.setBackground(ink.getForeground());
-        if (ink.getForeground().isBIOS()) { lit.setForeground(TColorBIOS(15)); dim.setForeground(TColorBIOS(8)); }
+        if (ink.getForeground().isBIOS()) lit.setForeground(TColorBIOS(15));
+        dim = ww::dimmed(ink);
         std::vector<TScreenCell> c((size_t)size.x * size.y, TScreenCell(' ', ink));
         auto put = [&](int x, int y, const std::string& s, TColorAttr a, int most = 999) {
             if (y < size.y && x < size.x && most > 0) TText::drawStr(TSpan<TScreenCell>(&c[(size_t)y * size.x + x], (size_t)std::min(most, size.x - x)), 0, s, 0, a);
@@ -178,9 +181,8 @@ const char* spawn(TWwdosApp& app, const KV& kv) {
     auto* w = ww::frontWindow<TFindWindow>();
     if (w) w->select();
     else {
-        TRect r;
         const TPoint desk = TProgram::deskTop->size;
-        if (!p.bounds(r)) r = ww::centred(TRect(0, 0, desk.x, desk.y), 66, 22);
+        const TRect r = p.within(ww::centred(TRect(0, 0, desk.x, desk.y), 66, 22));
         w = new TFindWindow(r);
         w->view->id = ww::deskInsert(app, w);
     }

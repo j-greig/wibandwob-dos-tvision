@@ -10,11 +10,13 @@
 | `pointer to=w3 at=title do=down`, then `pointer by_x=20 do=up` | it takes the window by the title, carries it and lets go |
 | `pointer name=wob text=.. fg=11` | a second one with a look of its own; `show=0` puts one away |
 | `glide_state` | what is on its way, with places between cells; what is rolled up; the pointers |
+| `move_window id= x= y= [w= h=]`, `resize_window id= [w=] [h=]` | at once; the size has the same words as in `glide` (`width=` and `height=` work too), and one of the two alone is enough |
 
 - `ease=both|linear|in|out|over|drop`. `over` goes past and comes back, `drop` bounces. `arc=5` lifts the path by five rows.
 - `delay=` waits first. `stagger=` lets the windows leave one after another, the back one first.
 - A new glide for a window takes over from the old one, from where it is.
 - What is inside a window keeps its size while it rolls, so a text is not wrapped again.
+- `move_window`, `resize_window` and `move_many` end the glide of the window they name: it stays where they put it.
 - `desk_undo` takes a glide back as one step.
 - Menu: Tools > Desk things. All of it follows the desk's clock (`docs/desk-clock.md`).
 

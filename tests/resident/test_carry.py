@@ -44,12 +44,30 @@ def main():
         step(400)
         R.check(any(b["is"] == "ahead" for b in state()["windows"]), "and off the end, ahead")
 
+        print("\n[level] over the hills with the plank flat")
+        desk.ipc("carry", level=1)
+        slopes, feet = [], set()
+        for _ in range(12):
+            desk.ipc("carry", at=state()["at"] + 9)
+            step(3)
+            slopes.append(abs(state()["slope"]))
+            feet.add((state()["wib"], state()["wob"]))
+        R.check(max(slopes) < .02 and len(feet) > 2, f"level, though the ground is not: {max(slopes):.3f}, {len(feet)} heights")
+        desk.ipc("carry", level=0, at=0)
+
         print("\n[off] with nothing between them they see each other")
         desk.ipc("carry", wib=3, wob=3)
         for i in ids:
             desk.ipc("carry_push", id=i, vx=0, vy=-10, drop=1)
         step(100)
         R.check(state()["sees"] is True, "they do")
+
+        print("\n[mouth] moves, and the heads can be bright")
+        desk.ipc("carry_say", who="wib", mouth="O")
+        time.sleep(0.3)
+        R.check(any("│  O  " in r for r in desk.screen()), "Wib's mouth is open")
+        R.check(desk.ipc("carry_say", who="wib", mouth="OO").startswith("err"), "a mouth is one character")
+        R.check(desk.ipc("carry_say", who="cat", mouth="O").startswith("err"), "and the cat keeps hers")
 
         print("\n[there] the walk ends at the house")
         desk.ipc("carry", pace=60)

@@ -1,0 +1,145 @@
+# Pieces are drawn. Two ways:
+#   layers   one drawing for each level, lowest first, seen from above; a line with - starts the next level.
+#            The bottom row of a drawing is the side nearest the south.
+#   front N  one drawing seen from the front, N blocks thick.
+# A letter is a stuff (stuff.txt); a space or a dot is air. A piece stands on its middle.
+
+piece tree layers
+t
+-
+t
+-
+t
+-
+.lll.
+lllll
+lltll
+lllll
+.lll.
+-
+.lll.
+lllll
+lllll
+lllll
+.lll.
+-
+.l.
+lll
+.l.
+
+piece sapling layers
+t
+-
+t
+-
+.l.
+lll
+.l.
+-
+l
+
+piece pine layers
+t
+-
+t
+-
+..l..
+.lll.
+lltll
+.lll.
+..l..
+-
+.l.
+ltl
+.l.
+-
+..l..
+.lll.
+lltll
+.lll.
+..l..
+-
+.l.
+ltl
+.l.
+-
+t
+-
+l
+
+piece blossom layers
+t
+-
+t
+-
+t
+-
+.bbb.
+bbbbb
+bbtbb
+bbbbb
+.bbb.
+-
+.bb..
+bbbbb
+bbbbb
+.bbbb
+..bb.
+-
+.b.
+bbb
+.b.
+
+piece autumn layers
+t
+-
+t
+-
+.rr..
+rrrrr
+rrtrr
+.rrrr
+..rr.
+-
+.rrr.
+rrrrr
+rrrrr
+.rrr.
+-
+.r.
+rrr
+.r.
+
+piece bush layers
+.l.
+lll
+.l.
+-
+l
+
+piece rock layers
+.ss.
+ssss
+sss.
+-
+ss
+s.
+
+piece stack layers
+.sss.
+sssss
+sssss
+.sss.
+-
+.sss
+ssss
+.ss.
+-
+.ss
+sss
+-
+.sss
+ssss
+.ss.
+-
+ss

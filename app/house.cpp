@@ -349,7 +349,7 @@ KV keep(TWindow* w) {
 }  // namespace house
 
 WW_DESK_FEATURE(house) {
-    f.commands = {{"open_house", "One cat: all twelve houses, made small (optional across=1|2|3|4|6|12 side by side, x, y, w, h). Which lamps are lit comes from outside: tools/gap/source.mjs", false},
+    f.commands = {{"open_house", "One cat: all twelve houses, made small (optional across=1|2|3|4|6|12 side by side, x, y, w, h). They are dark until somebody outside lights a lamp; an invented one: node tools/gap/source.mjs --house invented --once SOCKET", false},
                   {"open_house_room", "One of the twelve houses at full size: n=1..12 (optional x, y, w, h). Arrows or a drag move it, Home goes back to where Scramble sleeps", false},
                   {"house_state", "Which lamps are lit, which walls have opened, where Scramble is, and what each house says", false},
                   {"house_clock", "For tests and films: at=<seconds since 1970> pace=<how many times as fast>, or now=1 for the real time", false},

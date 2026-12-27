@@ -13,15 +13,16 @@ class TPaintCanvasView;
 class TGenerativeLabView;
 struct BackroomsChannel;
 struct WindowTypeSpec;
+struct Params;
 
 // The desktop and its workspaces
 void api_cascade(TWwdosApp& app);
 void api_tile(TWwdosApp& app);
 void api_close_all(TWwdosApp& app);
-void api_save_workspace(TWwdosApp& app);
+std::string api_save_workspace(TWwdosApp& app, const std::string& path);   // path "": workspaces/last_workspace.json and a dated copy
 bool api_save_workspace_path(TWwdosApp& app, const std::string& path);
-bool api_open_workspace_path(TWwdosApp& app, const std::string& path);
-void api_screenshot(TWwdosApp& app);
+std::string api_open_workspace_path(TWwdosApp& app, const std::string& path);   // "", or why not
+std::string api_screenshot(TWwdosApp& app, const std::string& path);
 std::string api_get_state(TWwdosApp& app);
 std::string api_get_canvas_size(TWwdosApp& app);
 void api_set_pattern_mode(TWwdosApp& app, const std::string& mode);
@@ -29,7 +30,7 @@ std::string api_set_theme_mode(TWwdosApp& app, const std::string& mode);
 std::string api_set_theme_variant(TWwdosApp& app, const std::string& variant);
 std::string api_set_theme_variant_sweep(TWwdosApp& app, const std::string& variant, int sweepMs);
 std::string api_reset_theme(TWwdosApp& app);
-std::string api_chrome_set(TWwdosApp& app, const std::string& which, const std::string& text);
+std::string api_chrome_set(TWwdosApp& app, const Params& p);
 std::string api_desktop_preset(TWwdosApp& app, const std::string& preset);
 std::string api_desktop_texture(TWwdosApp& app, const std::string& ch);
 std::string api_desktop_color(TWwdosApp& app, int fg, int bg);
@@ -46,6 +47,11 @@ std::string api_sprite_command(const std::string& name, const std::map<std::stri
 std::string api_take_last_registered_window_id(TWwdosApp& app);   // and forget it
 std::string api_move_window(TWwdosApp& app, const std::string& id, int x, int y);
 std::string api_resize_window(TWwdosApp& app, const std::string& id, int width, int height);
+// The same from a command's words: a size by either name, and a move that also gives one.
+std::string api_move_window(TWwdosApp& app, const Params& p);
+std::string api_resize_window(TWwdosApp& app, const Params& p);
+std::string api_window_frame(TWwdosApp& app, const Params& p);
+bool api_frame_paper(TWindow* w, int paper);     // the frame on any of the sixteen papers; -1: that of the window's palette. false: it draws one of its own
 std::string api_scroll_window(TWwdosApp& app, const std::string& id, const std::string& to, const std::string& by);
 std::string api_focus_window(TWwdosApp& app, const std::string& id);
 std::string api_raise_window(TWwdosApp& app, const std::string& id);
@@ -104,7 +110,7 @@ std::string api_get_room_chat_display_name(TWwdosApp& app);
 
 // Paint: these keep x and y on the canvas; the canvas itself takes any
 void api_spawn_paint(TWwdosApp& app, const TRect* bounds);
-void api_spawn_paint_with_file(TWwdosApp& app, const std::string& path);
+std::string api_spawn_paint_with_file(TWwdosApp& app, const std::string& path, const TRect* bounds = nullptr);
 TPaintCanvasView* api_find_paint_canvas(TWwdosApp& app, const std::string& id);
 std::string api_paint_bare(TWwdosApp& app, const std::string& id, bool on);
 std::string api_paint_cell(TWwdosApp& app, const std::string& id, int x, int y, uint8_t fg, uint8_t bg);
@@ -123,8 +129,6 @@ std::string api_paint_stamp_figlet(TWwdosApp& app, const std::string& id, const 
 // FIGlet
 void api_spawn_figlet_text(TWwdosApp& app, const TRect* bounds, const std::string& text, const std::string& font,
                            bool frameless, bool shadowless);
-void api_spawn_figlet_text_at(TWwdosApp& app, const std::string& text, const std::string& font, int x, int y,
-                              bool frameless, bool shadowless);
 std::string api_figlet_set_text(TWwdosApp& app, const std::string& id, const std::string& text);
 std::string api_figlet_set_font(TWwdosApp& app, const std::string& id, const std::string& font);
 std::string api_figlet_set_color(TWwdosApp& app, const std::string& id, const std::string& fg, const std::string& bg);

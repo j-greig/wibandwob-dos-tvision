@@ -8,6 +8,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "tools"), str(Path(__file__).resolve().parent)]
+from cells_paint import EGA  # noqa: E402
 from widefilm import Pane, WideDesk  # noqa: E402
 
 
@@ -17,7 +18,7 @@ def picture(w, h, letter):
 
 
 def main():
-    desk = WideDesk(f"wide{os.getpid()}", os.environ.get("WWDOS_BIN", ROOT / "build-glitch/app/wwdos"))
+    desk = WideDesk(f"wide{os.getpid()}", os.environ.get("WWDOS_BIN", ROOT / "build/app/wwdos"))
     try:
         a, b = picture(60, 20, "a"), picture(30, 10, "b")
         desk.show({"a": Pane(10, 5, a, "one", "brown"), "b": Pane(20, 8, b, "two", "blue")})
@@ -41,6 +42,25 @@ def main():
         ch, ink, _ = desk.frame()
         assert (ch[1:60] == ord("g")).all() and ink[5, 7] == 8, "the bare desktop shows the file"
         assert (ch[62:74, 201:241] == ord("c")).all(), "behind the windows"
+        assert desk.deep is None, "sixteen colours need no table"
+
+        table = np.zeros((256, 3), "u1")
+        table[:16] = EGA
+        table[16:, 0], table[16:, 1], table[16:, 2] = np.arange(16, 256), 77, 200
+        n = (16 + np.arange(40 * 12) % 240).reshape(12, 40).astype("u1")
+        desk.show({"a": Pane(200, 60, (c[0], n, n[::-1], table), "one", "blue")})
+        ch, _, _ = desk.frame()
+        assert desk.deep, "more than sixteen"
+        ink, paper, colours = desk.deep
+        assert (colours[ink[62:74, 201:241]] == table[n]).all() and (colours[paper[62:74, 201:241]] == table[n[::-1]]).all(), "every colour comes back"
+        assert (ch[62:74, 201:241] == ord("c")).all(), "and every letter"
+        desk.show({"a": Pane(200, 60, c, "one", "blue")})
+        desk.ground((*[np.full((88, 320), v, t) for v, t in ((ord("g"), "u4"), (200, "u1"), (0, "u1"))], table))
+        desk.frame()
+        assert (desk.deep[2][desk.deep[0][5, 7]] == table[200]).all(), "the bare desktop too"
+        desk.ground(picture(320, 88, "g"))
+        desk.frame()
+        assert desk.deep is None, "and back to sixteen"
     finally:
         desk.close()
     print("wide desk: ok")

@@ -57,7 +57,6 @@ TWindow* createGenerativeMonsterCamWindow(const TRect&);
 TWindow* createGenerativeMonsterPortalWindow(const TRect&);
 TWindow* createGenerativeMonsterVerseWindow(const TRect&);
 TWindow* createGenerativeLabWindow(const TRect&);
-TWindow* createContourMapWindow(const TRect&, int, int, int, bool, bool);
 TWindow* createGameOfLifeWindow(const TRect&);
 TWindow* createAnimatedBlocksWindow(const TRect&);
 TWindow* createAnimatedGradientWindow(const TRect&);
@@ -68,7 +67,6 @@ TWindow* createSnakeWindow(const TRect&);
 TWindow* createRogueWindow(const TRect&);
 TWindow* createDeepSignalWindow(const TRect&);
 TWindow* createMicropolisAsciiWindow(const TRect&);
-static TWindow* contour(const TRect& r) { return createContourMapWindow(r, 0, 5, 5, false, false); }
 
 struct Item { const char* name; TWindow* (*make)(const TRect&); };
 static const Item kItems[] = {
@@ -81,7 +79,6 @@ static const Item kItems[] = {
     {"monster_portal", createGenerativeMonsterPortalWindow},
     {"monster_verse", createGenerativeMonsterVerseWindow},
     {"generative_lab", createGenerativeLabWindow},
-    {"contour_map", contour},
     {"life", createGameOfLifeWindow},
     {"blocks", createAnimatedBlocksWindow},
     {"animated_gradient", createAnimatedGradientWindow},

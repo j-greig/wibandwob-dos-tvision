@@ -24,6 +24,8 @@ Code: `namespace pan` in `app/pan_mode.cpp`; registry entries in
 | `pan_home` | offset 0,0 |
 | `pan_state` | `{"x","y","windows","view":{x,y,w,h},"world_bounds":{x,y,w,h}\|null}` |
 
+With `ms=1900 ease=both` (`docs/desk-glide.md`) the first three travel there. A window on its way keeps its place in the world.
+
 All four reply with `pan_state`'s JSON.
 
 ## Input

@@ -10,8 +10,12 @@
 #define Uses_TRect
 #include <tvision/tv.h>
 
+#include "desk_app.h"
 #include "desk_clock.h"
 #include "app_chrome.h"
+#include "command_params.h"
+#include "desk_windows.h"
+#include "desk_feature.h"
 #include "wwdos_app.h"
 #include "ega_theme.h"
 #include "llm/base/auth_config.h"
@@ -23,6 +27,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <vector>
 
 // Chrome as material: when set, the bar shows menuText instead of the menu labels (menus still open by
 // hotkey), the kaomoji slot shows kaomojiText, and the status line shows statusText only.
@@ -166,6 +171,13 @@ class TCustomStatusLine : public TStatusLine
 public:
     TCustomStatusLine(const TRect& bounds, TStatusDef& aDefs) : TStatusLine(bounds, aDefs) {}
 
+    // Every key passes here first, so a program in front gets the F keys it named before the desk's own use of them.
+    virtual void handleEvent(TEvent& event) override
+    {
+        if (deskapp::takesKey(event)) return clearEvent(event);
+        TStatusLine::handleEvent(event);
+    }
+
     virtual TColorAttr mapColor(uchar index) noexcept override
     {
         // The status line uses different indices than the menu bar.
@@ -254,14 +266,66 @@ private:
 TMenuBar* newMenuBar(const TRect& bounds, TSubMenu& menu) { return new TCustomMenuBar(bounds, menu); }
 TStatusLine* newStatusLine(const TRect& bounds, TStatusDef& defs) { return new TCustomStatusLine(bounds, defs); }
 
-// chrome_set: which = "menu" | "status" | "kaomoji"; empty text restores the original.
-std::string api_chrome_set(TWwdosApp&, const std::string& which, const std::string& text)
+// Takes a bar away, or brings it back, and gives the desktop the rows the bars leave. The windows keep their places on
+// the desktop, so without the menu bar they stand one row higher on the screen.
+static void showBar(TView* bar, bool on)
 {
+    TDeskTop* desk = TProgram::deskTop;
+    if (!bar || !desk || on == ((bar->state & sfVisible) != 0)) return;
+    if (!on) bar->hide();
+    auto rows = [](TView* v) { return v && (v->state & sfVisible) ? v->size.y : 0; };
+    TRect r = TProgram::application->getExtent();
+    r.a.y += rows(TProgram::menuBar) + (on && bar == TProgram::menuBar ? bar->size.y : 0);
+    r.b.y -= rows(TProgram::statusLine) + (on && bar == TProgram::statusLine ? bar->size.y : 0);
+    std::vector<std::pair<TWindow*, uchar>> grow;       // a window would grow with the desktop
+    for (TWindow* w : ww::deskWindows()) { grow.push_back({w, (uchar) w->growMode}); w->growMode = 0; }
+    desk->changeBounds(r);
+    for (auto& g : grow) g.first->growMode = g.second;
+    if (on) bar->show();
+    ww::redrawDeep(TProgram::application);
+}
+
+// The front window's frame as the others have it, for a film in which no window is the chosen one.
+static bool g_calmFront = false;
+static void calmFront(TWwdosApp&)
+{
+    if (!g_calmFront) return;
+    for (TWindow* w : ww::deskWindows())
+        if (w->frame && (w->frame->state & sfActive)) { w->frame->state &= ~sfActive; w->frame->drawView(); }
+}
+static void setCalmFront(bool calm)
+{
+    g_calmFront = calm;
+    TView* front = TProgram::deskTop ? TProgram::deskTop->current : nullptr;
+    if (auto* w = calm ? nullptr : dynamic_cast<TWindow*>(front)) if (w->frame && (w->state & sfActive)) { w->frame->state |= sfActive; w->frame->drawView(); }
+}
+
+WW_DESK_FEATURE(calm_front) { f.tick = calmFront; }
+
+// chrome_set: part = "menu" | "status" | "kaomoji" | "front"; empty text restores the original, show=0 takes the bar away.
+std::string api_chrome_set(TWwdosApp&, const Params& p)
+{
+    const std::string which = p.str("part"), text = p.str("text");
+    if (which == "front") {
+        if (!p.has("show")) return "err part=front show=0 (no window looks chosen) or show=1";
+        setCalmFront(!p.on("show"));
+        return "ok";
+    }
+    if (p.has("show")) {
+        if (which != "menu" && which != "status") return "err only the menu, the status line and the look of the front window can be put away";
+        showBar(which == "menu" ? (TView*) TProgram::menuBar : (TView*) TProgram::statusLine, p.on("show"));
+        if (!p.has("text")) return "ok";
+    }
     if (which == "menu") menuText = text;
     else if (which == "kaomoji") kaomojiText = text;
     else if (which == "status") statusText = text;
-    else if (which == "reset") { menuText.clear(); kaomojiText.clear(); statusText.clear(); }
-    else return "err unknown chrome part (menu|status|kaomoji|reset)";
+    else if (which == "reset") {
+        menuText.clear(); kaomojiText.clear(); statusText.clear();
+        setCalmFront(false);
+        showBar(TProgram::menuBar, true);
+        showBar(TProgram::statusLine, true);
+    }
+    else return "err unknown chrome part (menu|status|kaomoji|front|reset)";
     if (TProgram::menuBar) TProgram::menuBar->drawView();
     if (TProgram::statusLine) TProgram::statusLine->drawView();
     return "ok";

@@ -282,11 +282,12 @@ void jamTick() {
 std::string jamCommand(const KV& kv) {
     const std::string action = kvGet(kv, "action", "state");
     if (action == "start") {
+        const std::string as = kvGet(kv, "as", "wib"), mode = kvGet(kv, "mode", "answer");
+        if (as != "wib" && as != "wob" && as != "scramble") return "err as is wib, wob or scramble";
+        if (mode != "answer" && mode != "echo" && mode != "invert") return "err mode is answer, echo or invert";
         g.on = true;
-        g.as = kvGet(kv, "as", "wib");
-        if (g.as != "wib" && g.as != "wob" && g.as != "scramble") return "err as is wib, wob or scramble";
-        g.mode = kvGet(kv, "mode", "answer");
-        if (g.mode != "answer" && g.mode != "echo" && g.mode != "invert") return "err mode is answer, echo or invert";
+        g.as = as;
+        g.mode = mode;
         g.waitMs = std::max(200, std::min(5000, toInt(kvGet(kv, "wait_ms"), 700)));
         g.modelUse = kvGet(kv, "model", "auto");
         // only the person's playing from now on

@@ -1,10 +1,12 @@
 # Builds wwdos for Linux after a change to its source and puts it on the "ready-builds" release.
-# tools/cloud_setup.sh downloads the one whose name matches the checkout's source.
+# tools/cloud_setup.sh downloads the one whose name matches the checkout's source. The same release has desk-x86_64.tgz,
+# a desk that runs without a clone (tools/desk_bundle.sh). When only files beside the source changed, nothing compiles:
+# the build that is there already goes into a new bundle.
 name: ready-build
 on:
   push:
     branches: [main]
-    paths: ['app/**', 'vendor/**', 'CMakeLists.txt', '.github/workflows/ready-build.yml']
+    paths: ['app/**', 'tools/**', 'modules/**', 'places/**', 'scores/**', 'tracks/**', 'casts/**', 'docs/**', 'vendor/**', 'CMakeLists.txt', '.github/workflows/ready-build.yml']
   workflow_dispatch:
 concurrency: ready-build
 permissions:
@@ -13,6 +15,8 @@ jobs:
   linux:
     runs-on: ubuntu-22.04      # the oldest system a kept build has to run on: a build runs on its own glibc and newer
     timeout-minutes: 20
+    outputs:
+      compiled: ${{ steps.build.outputs.compiled }}
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -20,14 +24,52 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update -q && sudo apt-get install -y -q libncurses-dev libssl-dev ffmpeg
-      - run: tools/cloud_setup.sh --compile --save
+      - id: build
+        run: |
+          mkdir -p "$WWDOS_READY"
+          tools/cloud_setup.sh --save
+          if ls "$WWDOS_READY"/*.gz; then echo compiled=yes >> "$GITHUB_OUTPUT"; fi
       - name: The desk starts and draws a still
         run: python3 tests/resident/test_tries.py
+      - name: The bundle starts away from the checkout
+        run: |
+          tools/desk_bundle.sh "$RUNNER_TEMP/desk-$(uname -m).tgz"
+          mkdir "$RUNNER_TEMP/desk" && cd "$RUNNER_TEMP/desk" && tar xzf "../desk-$(uname -m).tgz"
+          python3 tools/rexdesk.py up ci && python3 tools/rexdesk.py ipc ci get_state && python3 tools/rexdesk.py down ci
+      - name: The one font that films need, with its licence
+        run: |
+          have=$(gh release view ready-builds --json assets --jq '.assets[].name' 2>/dev/null || true)
+          grep -q '^NotoSerifTibetan-Regular.ttf$' <<<"$have" && exit 0
+          mkdir "$RUNNER_TEMP/font" && cd "$RUNNER_TEMP/font"
+          apt-get download fonts-noto-core && dpkg-deb -x fonts-noto-core_*.deb .
+          cp usr/share/fonts/truetype/noto/NotoSerifTibetan-Regular.ttf "$RUNNER_TEMP/"
+          cp usr/share/doc/fonts-noto-core/copyright "$RUNNER_TEMP/NotoSerifTibetan-licence.txt"
       - name: Put it on the release
         run: |
           gh release view ready-builds >/dev/null 2>&1 || gh release create ready-builds --prerelease --title "Ready-made builds" \
             --notes "wwdos for 64-bit Linux (Ubuntu 22.04 and newer), one file for each state of the source. Do not pick one by hand: clone the repository and run tools/cloud_setup.sh, which takes the one that matches."
-          gh release upload ready-builds "$WWDOS_READY"/*.gz --clobber
-          # keep the newest 20
-          gh api "repos/$GH_REPO/releases/tags/ready-builds" --jq '.assets | sort_by(.created_at) | reverse | .[20:][].name' |
+          shopt -s nullglob
+          gh release upload ready-builds "$WWDOS_READY"/*.gz "$RUNNER_TEMP"/desk-*.tgz "$RUNNER_TEMP"/NotoSerifTibetan-* --clobber
+          # keep the newest 20 builds, and everything that is not one
+          gh api "repos/$GH_REPO/releases/tags/ready-builds" --jq '[.assets[] | select(.name | test("^[0-9a-f]{16}[.]gz$"))] | sort_by(.created_at) | reverse | .[20:][].name' |
             while read -r old; do gh release delete-asset ready-builds "$old" --yes; done
+
+  # What the compiler made of every file, for the compiler that cloud machines have: a change to app/ then compiles
+  # only what it touches. tools/cloud_setup.sh downloads it when it has to compile.
+  cache:
+    needs: linux
+    if: needs.linux.outputs.compiled == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      WWDOS_READY: ${{ github.workspace }}/../ready
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -y -q libncurses-dev libssl-dev
+      - run: tools/cloud_setup.sh --compile --save
+      - run: |
+          name=ccache-$(uname -m)-$(c++ -dumpfullversion).tar
+          mv "$WWDOS_READY/ccache.tar" "$name"
+          gh release upload ready-builds "$name" --clobber

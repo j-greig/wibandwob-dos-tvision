@@ -60,7 +60,7 @@ bool synthAudioAvailable();
 // Sends the notes (atMs from nowMs, the clock when they were asked for) to the speakers:
 // into the stream at nowMs plus the lead, or, with no stream, as one WAV through afplay.
 // Returns true when sent, false when silenced or no output.
-bool sendToSpeakers(const std::vector<Note>& notes, double nowMs);
+bool sendToSpeakers(const std::vector<Note>& notes, double nowMs, std::vector<uint64_t>* ids = nullptr);   // ids: for Mixer::drop
 
 // The text of tracks/<name>.trk, looked for where open_tracker looks; false when there is none.
 bool trackText(const std::string& name, std::string& text);

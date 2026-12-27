@@ -99,7 +99,9 @@ std::string api_desktop_preset(TWwdosApp&, const std::string& preset)
     if (!bg) return kNoWallpaper;
     for (auto& p : getDesktopPresets())
         if (preset == p.name) { bg->setPreset(preset); return "ok"; }
-    return "err unknown preset";
+    std::string names;
+    for (auto& p : getDesktopPresets()) names += std::string(names.empty() ? "" : "|") + p.name;
+    return "err unknown preset (" + names + ")";
 }
 
 std::string api_desktop_texture(TWwdosApp&, const std::string& ch)
@@ -150,5 +152,7 @@ std::string api_get_canvas_size(TWwdosApp&)
 {
     const TPoint end = TProgram::deskTop->getBounds().b;
     const std::string w = std::to_string(end.x), h = std::to_string(end.y);
-    return "{\"width\":" + w + ",\"height\":" + h + ",\"cols\":" + w + ",\"rows\":" + h + "}";
+    // desk_row: the screen row of the desktop's row 0, which window and pointer rows count from.
+    return "{\"width\":" + w + ",\"height\":" + h + ",\"cols\":" + w + ",\"rows\":" + h +
+           ",\"desk_row\":" + std::to_string(TProgram::deskTop->origin.y) + "}";
 }

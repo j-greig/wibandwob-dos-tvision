@@ -47,9 +47,19 @@ def main():
         ):
             for door in (d.ipc(name, **kv), d.ipc("exec_command", name=name, **kv)):
                 check(f"{name} {kv}", door == want, door)
-        # The two doors have different words for the size: the socket's are width and height.
+        # Both doors take either word for the size, and one of the two alone.
         check("move_window by exec_command", d.ipc("exec_command", name="move_window", id="w1") == "err missing x or y")
-        check("resize_window by name", d.ipc("resize_window", id="w1", w=1, h=1) == "err missing id/width/height")
+        check("resize_window without a size", d.ipc("resize_window", id="w1") == "err missing id/width/height")
+
+        ed = d.editor(4, 4, 40, 10)
+        for i, words in enumerate(({"w": 50, "h": 14}, {"width": 44, "height": 12}, {"w": 46}, {"height": 13})):
+            for door in ({"cmd": "resize_window"}, {"cmd": "exec_command", "name": "resize_window"}, {"cmd": "move_window", "x": 5 + i, "y": 4}):
+                d.ipc("resize_window", id=ed, w=40, h=10)
+                d.ipc(**door, id=ed, **words)
+                w = next(w for w in d.state()["windows"] if w["id"] == ed)
+                want = (words.get("w", words.get("width", 40)), words.get("h", words.get("height", 10)))
+                check(f"{door} {words}", (w["w"], w["h"]) == want, str(w))
+        d.ipc("close_window", id=ed)
 
         # A number that is not one. These three ended the app once.
         ed = d.editor(4, 4, 40, 10)

@@ -6,7 +6,7 @@
 
 usage: uv run tests/web/smoke.py [PAGE.html ...]     (default: every dist-web/*.html)
 Uses the installed Google Chrome (channel "chrome"); set SMOKE_CHANNEL= (empty) to use Playwright's
-own Chromium after `uv run --with playwright==1.49.1 playwright install chromium`.
+own Chromium after `uv run --with playwright==1.49.1 playwright install chromium`, or name a browser: SMOKE_BROWSER=/opt/pw-browsers/chromium.
 
 For each page: load it from file:// with every other request blocked and counted, wait for the
 menu bar ("File"; "Hello" in the demo), open the first menu by its hot key and check an item draws,
@@ -107,8 +107,8 @@ def main() -> int:
         print("no pages: run kernel/build-web.sh first"); return 2
     failed = 0
     with sync_playwright() as p:
-        channel = os.environ.get("SMOKE_CHANNEL", "chrome") or None
-        browser = p.chromium.launch(channel=channel, headless=True)
+        channel, path_of_browser = os.environ.get("SMOKE_CHANNEL", "chrome") or None, os.environ.get("SMOKE_BROWSER")
+        browser = p.chromium.launch(channel=None if path_of_browser else channel, executable_path=path_of_browser, headless=True)
         for path in pages:
             errs = check(browser, path)
             for e in errs:

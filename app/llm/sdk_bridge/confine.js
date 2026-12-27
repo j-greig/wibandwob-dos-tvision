@@ -17,7 +17,7 @@ function workDir() {
     return emptyDir;
 }
 
-const DESK_TOOLS = ['mcp__tui-control__tui_list_commands', 'mcp__tui-control__tui_menu_command'];
+const DESK_TOOLS = ['mcp__tui-control__tui_list_commands', 'mcp__tui-control__tui_menu_command', 'mcp__tui-control__wibwob_lately'];
 const isDeskTool = name => name === 'mcp__tui-control' || name.startsWith('mcp__tui-control__');
 
 function confinedOptions(base, mcpServer, mcpToolNames) {

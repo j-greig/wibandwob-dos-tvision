@@ -14,6 +14,7 @@
 #include "figlet_utils.h"
 #include "notitle_frame.h"
 #include "ui/ui_helpers.h"
+#include "ui/input_text.h"
 
 namespace {
 
@@ -59,7 +60,7 @@ TFigletTextView::TFigletTextView(const TRect& bounds, const std::string& text, c
 
 void TFigletTextView::render() {
     lettering = figlet::renderLines(text, font, size.x);
-    if (lettering.empty() && !text.empty()) lettering = {"[ " + text + " ]", "(figlet not available)"};
+    if (lettering.empty() && !text.empty()) lettering = {"[ " + text + " ]", "(no figlet program here)"};
     drawView();
 }
 
@@ -94,7 +95,7 @@ void TFigletTextView::changeBounds(const TRect& bounds) {
 
 void TFigletTextView::showEditTextDialog() {
     auto* input = new TInputLine(TRect(3, 3, 47, 4), 255);
-    input->setData((void*)text.c_str());
+    ww::setInput(input, text);
     ask(50, 8, "Edit FIGlet Text", 18, {input, new TLabel(TRect(3, 2, 20, 3), "~T~ext:", input)}, [&] {
         char typed[256] = {};
         input->getData(typed);

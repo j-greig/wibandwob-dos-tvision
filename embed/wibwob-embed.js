@@ -70,6 +70,10 @@
       else if (d.wwdos === 'mute') { if (M && M.wwdosSound) M.wwdosSound(d.on ? '!mute' : '!unmute'); }
       else if (d.wwdos === 'soft') { if (c) c.style.setProperty('image-rendering', d.on ? 'auto' : 'pixelated', 'important'); }
       else if (d.wwdos === 'unlock') ['pointerdown', 'pointerup'].forEach(t => dispatchEvent(new PointerEvent(t)));
+      else if (d.wwdos === 'press') {           // the click that entered the desk, where it fell
+        const b = c && c.getBoundingClientRect();
+        if (b) ['mousedown', 'mouseup'].forEach((t, i) => setTimeout(() => c.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, clientX: b.x + d.x * b.width, clientY: b.y + d.y * b.height })), i * 40));
+      }
       else if (d.wwdos === 'bye') { try { c.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext(); } catch (x) {} }
       else if (!window.wwdosStage) {             // the browser desktop has a screen but no stage
         const T = window.wwdosTerm, rows = [];
@@ -108,7 +112,12 @@
       this._style = root.querySelector('style'); this._box = root.querySelector('div');
       this._btn = root.querySelector('button'); this._hint = root.querySelector('span');
       // Enter or Space (detail 0) does not enter a page without the hook: its Esc never comes out, and Tab would be caught.
-      this._btn.addEventListener('click', e => { this._byKey = !e.detail; this.play(); this.enter(); });
+      this._btn.addEventListener('click', e => { this._byKey = !e.detail; this.play(); this.enter();
+        if (this.hasAttribute('press') && this.entered && e.detail) {
+          const b = this._frame.getBoundingClientRect();
+          this._send({ wwdos: 'press', x: (e.clientX - b.x) / b.width, y: (e.clientY - b.y) / b.height });
+        }
+      });
       root.querySelector('slot').addEventListener('slotchange', () => { this._poster(); this._layout(); this._show(); });
       this.boot = null;        // the browser desktop only: {empty, files: {path: text}, commands: [[name, {key: value}], ...]} at its start
       this.scene = null;       // a whole window.wwdosScene ({files, scene, sounds, ...}) in place of a stage text
@@ -393,14 +402,14 @@
     if (document.readyState === 'loading') return;                  // a desk's children may not be parsed yet
     const now = performance.now(), rank = new Map([...desks].map(d => [d, place(d)]));
     const first = (a, b) => { const x = rank.get(a), y = rank.get(b), i = x.findIndex((v, k) => v !== y[k]); return i < 0 ? 0 : y[i] - x[i]; };
-    const run = [...desks].filter(d => d._want && !document.hidden && (d.entered || d._seen && glassCell(d) >= (parseFloat(d.getAttribute('min-cell')) || 0)))
+    const run = [...desks].filter(d => d._want && !document.hidden && (d.entered || d.hasAttribute('keep') || d._seen && glassCell(d) >= (parseFloat(d.getAttribute('min-cell')) || 0)))
       .filter(d => d._frame || d._state !== 'ended').sort(first).slice(0, maxLive);
     const live = Embed.live(), idle = live.filter(d => !run.includes(d)).sort(first).reverse();
     run.forEach(d => d._rest(d._hold));
     idle.forEach(d => d._rest(true));
     // An idle desk goes when its place is needed, or when nobody has seen it for a while; a hidden tab only pauses.
     let over = live.length + run.filter(d => !d._frame).length - maxLive;
-    idle.forEach(d => { if (over-- > 0 || !d._want || !document.hidden && now - d._seenAt > KEEP && !d._seen) d._leave(); });
+    idle.forEach(d => { if (over-- > 0 || !d._want || !document.hidden && now - d._seenAt > KEEP && !d._seen && !d.hasAttribute('keep')) d._leave(); });
     let room = maxLive - live.length;
     run.forEach(d => { if (!d._frame && room-- > 0) d._mount(); });
   }

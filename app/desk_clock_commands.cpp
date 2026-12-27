@@ -6,6 +6,8 @@
 #include "command_params.h"
 #include "desk_clock.h"
 #include "desk_feature.h"
+#include "sound/sound_host.h"
+#include "sound/stream.h"
 #include "wwdos_app.h"
 
 #include <algorithm>
@@ -26,7 +28,7 @@ std::string step(TWwdosApp& app, const KV& kv) {
     clockRun(app, ms, p.num("hands", 0) != 0);
     if (afterStep) afterStep(app);
     const std::string file = p.str("file");
-    if (!file.empty()) return deskRun(app, "desk_frame", {{"file", file}});
+    if (!file.empty()) return deskRun(app, "desk_frame", {{"file", file}, {"caret", p.str("caret", "0")}});
     return "ok";
 }
 
@@ -48,6 +50,7 @@ void clockRun(TWwdosApp& app, double ms, bool hands) {
         const double slice = std::min<double>(left, kSliceMs);
         left -= slice;
         clockPass(slice, hands);
+        if (!hands) sound::streamStep(sound::clockMs());
         app.idle();
     }
     clockStepping(false);
@@ -59,7 +62,7 @@ void clockRun(TWwdosApp& app, double ms, bool hands) {
 WW_DESK_FEATURE(desk_clock) {
     f.commands = {
         {"desk_clock", "The desk's own clock: rate= is its pace (1 real time, 0.25 slow, 0 stopped, at most 16), wall= its time of day (03:00), seed= makes chance fall the same way each time, catch= gains that many ms (or loses, below 0) over= so many, to fall in step with another desk, hands=1 lets pointers and gliding windows go on at real pace while the rest is slow or stopped; with nothing, what they are", false},
-        {"desk_step", "Move the whole desk on by ms= (40), best with the clock stopped: windows, sprites, weather and timers; hands=1 moves only pointers and gliding windows, and everything else stands still; file= also writes what it shows then, as desk_frame does", false},
+        {"desk_step", "Move the whole desk on by ms= (40), best with the clock stopped: windows, sprites, weather and timers; hands=1 moves only pointers and gliding windows, and everything else stands still; file= also writes what it shows then, as desk_frame does (caret=1 too)", false},
     };
     f.exec = ww::exec;
 }

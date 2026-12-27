@@ -37,6 +37,7 @@ NOT_OPENED = {
     "scramble": "not creatable by create_window; opened by scramble_toggle",
     "wibwob": "covered below with a message in it",
     "ascii_image": "opened from an image file only",
+    "tui": "opened from a folder of text files only (tests/resident/test_desk_app.py)",
 }
 
 

@@ -292,7 +292,9 @@ static Pcm render(const std::string& who, const std::string& voiceName, const st
     struct stat st;
     if (::stat(path.c_str(), &st) != 0) {
         std::string e;
-        if (!runSay(voiceName, words, path, e)) { if (err) *err = e; return nullptr; }
+        // Written under a name of this desk's own and given its own when it is whole: several desks speak the same line at once.
+        const std::string mine = path + "." + std::to_string(::getpid()) + ".wav";
+        if (!runSay(voiceName, words, mine, e)) { ::unlink(mine.c_str()); if (err) *err = e; return nullptr; }
         // 'say' can return while the speech service is still writing the file (its header grows
         // with it): wait until the file is whole and has not grown for 100 ms (at most 3 s).
         // The small voice renames a whole file into place.
@@ -300,11 +302,12 @@ static Pcm render(const std::string& who, const std::string& voiceName, const st
         int still = engine() == "small" ? 5 : 0;
         for (int i = 0; i < 150 && still < 5; ++i) {
             struct stat fs;
-            const long long sz = ::stat(path.c_str(), &fs) == 0 ? (long long)fs.st_size : -1;
-            still = (sz == last && wavComplete(path)) ? still + 1 : 0;
+            const long long sz = ::stat(mine.c_str(), &fs) == 0 ? (long long)fs.st_size : -1;
+            still = (sz == last && wavComplete(mine)) ? still + 1 : 0;
             last = sz;
             ::usleep(20000);
         }
+        ::rename(mine.c_str(), path.c_str());
         std::lock_guard<std::mutex> lk(g_mu);
         ++g_renders;
     }
@@ -395,10 +398,62 @@ double pitchOf(const std::vector<int16_t>& pcm) {
     return f0s[f0s.size() / 2];
 }
 
-Pcm sung(const std::string& who, const std::string& word, int midi, double durMs, std::string* err) {
+// The same voice at the same pitch, k times as long: pieces of 30 ms laid half over each other, each taken where it fits the one before best.
+static Pcm slower(const std::vector<int16_t>& in, double k) {
+    const int piece = kRate * 30 / 1000, half = piece / 2, look = kRate * 8 / 1000;
+    const int n = (int)in.size();
+    if (n < piece + 2 * look) return std::make_shared<std::vector<int16_t>>(in);
+    std::vector<int16_t> out(in.begin(), in.begin() + piece);
+    int from = 0;
+    while (true) {
+        const int start = (int)out.size() - half;                      // where the next piece begins
+        const int want = (int)(start / k), next = from + half;         // next: what would have followed the last piece
+        if (want + piece + look >= n || next + half >= n) break;
+        int best = want;
+        double most = -1e300;
+        for (int c = std::max(0, want - look); c <= want + look; ++c) {
+            double fit = 0, size = 1;
+            for (int i = 0; i < half; i += 2) { fit += (double)in[next + i] * in[c + i]; size += (double)in[c + i] * in[c + i]; }
+            fit /= std::sqrt(size);
+            if (fit > most) { most = fit; best = c; }
+        }
+        for (int i = 0; i < half; ++i) {
+            const double up = (double)i / half;
+            out[start + i] = (int16_t)std::lrint(out[start + i] * (1 - up) + in[best + i] * up);
+        }
+        out.insert(out.end(), in.begin() + best + half, in.begin() + best + piece);
+        from = best;
+    }
+    out.insert(out.end(), in.begin() + std::min(n, from + piece), in.end());
+    return std::make_shared<std::vector<int16_t>>(std::move(out));
+}
+
+// The same word, longer by its loudest part, which is a vowel: what comes before and after keeps its pace.
+static Pcm held(const Pcm& in, size_t samples) {
+    const int hop = kRate / 100, n = (int)in->size() / hop;
+    std::vector<double> loud(n);
+    for (int i = 0; i < n; ++i) for (int k = 0; k < hop; ++k) { const double v = (*in)[i * hop + k]; loud[i] += v * v; }
+    const int top = int(std::max_element(loud.begin(), loud.end()) - loud.begin());
+    int a = top, b = top + 1;
+    while (a > 0 && loud[a - 1] > loud[top] * .25) --a;               // half as loud and more
+    while (b < n && loud[b] > loud[top] * .25) ++b;
+    if (b - a < 8) { a = std::max(0, top - 6); b = std::min(n, top + 7); }
+    if (b - a < 8) return slower(*in, (double)samples / in->size());
+    const std::vector<int16_t> vowel(in->begin() + a * hop, in->begin() + b * hop);
+    const size_t want = samples - in->size() + vowel.size();
+    Pcm more;
+    double k = (double)want / vowel.size();
+    for (int i = 0; i < 4 && (!more || more->size() < want); ++i, k *= 1.01 * want / more->size()) more = slower(vowel, k);      // it stops a piece before the end
+    auto out = std::make_shared<std::vector<int16_t>>(in->begin(), in->begin() + a * hop);
+    out->insert(out->end(), more->begin(), more->end());
+    out->insert(out->end(), in->begin() + b * hop, in->end());
+    return out;
+}
+
+Pcm sung(const std::string& who, const std::string& word, int midi, double durMs, std::string* err, bool stretch) {
     Pcm src = spoken(who, word, err);
     if (!src) return nullptr;
-    const std::string key = singer(who).voice + "|" + word + "|" + std::to_string(midi) + "|" + std::to_string((long)durMs);
+    const std::string key = singer(who).voice + "|" + word + "|" + std::to_string(midi) + "|" + std::to_string((long)durMs) + (stretch ? "|s" : "");
     static std::map<std::string, Pcm> cache;
     static std::map<const std::vector<int16_t>*, double> pitches;
     {
@@ -420,6 +475,7 @@ Pcm sung(const std::string& who, const std::string& word, int midi, double durMs
     // Resample: reading the word faster raises its pitch to the note's (and shortens it).
     const double ratio = f0 > 0 ? noteHz(midi) / f0 : 1.0;
     const size_t maxOut = (size_t)std::max(1.0, durMs * kRate / 1000.0);
+    if (const double want = maxOut * ratio; stretch && !src->empty() && want > src->size() * 1.02) src = held(src, (size_t)want + kRate / 50);
     auto out = std::make_shared<std::vector<int16_t>>();
     for (size_t i = 0;; ++i) {
         const double pos = i * ratio;

@@ -13,12 +13,30 @@ const char* const kQuarters[16] = {" ", "▘", "▝", "▀", "▖", "▞", "▚"
 const char* const kNearText[16] = {" ", "▌", "▐", "▀", "▌", "▌", "▌", "▌", "▐", "▌", "▐", "▌", "▄", "▌", "▌", "█"};
 const char* const kNearAnsi[16] = {" ", "▀", "▀", "▀", "▄", "▌", "▀", "▀", "▄", "▀", "▐", "▀", "▄", "▀", "▀", "█"};
 
-struct Shown { TStringView glyph; uint8_t fg, bg; };
+// One letter of UTF-8 from at on, which moves past it.
+uint32_t nextLetter(TStringView s, size_t& at) {
+    const unsigned char c = (unsigned char)s[at++];
+    int more = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : c >= 0xC0 ? 1 : 0;
+    uint32_t code = more ? c & (0x3F >> more) : c;
+    for (; more && at < s.size() && ((unsigned char)s[at] & 0xC0) == 0x80; --more) code = code << 6 | ((unsigned char)s[at++] & 0x3F);
+    return code;
+}
+std::string utf8(uint32_t c) {
+    if (c < 0x80) return std::string(1, c < 32 || c == 127 ? ' ' : (char)c);
+    std::string s;
+    if (c < 0x800) s += (char)(0xC0 | c >> 6);
+    else if (c < 0x10000) s += (char)(0xE0 | c >> 12);
+    else { s += (char)(0xF0 | c >> 18); s += (char)(0x80 | (c >> 12 & 0x3F)); }
+    if (c >= 0x800) s += (char)(0x80 | (c >> 6 & 0x3F));
+    return s += (char)(0x80 | (c & 0x3F));
+}
+
+struct Shown { std::string glyph; uint8_t fg, bg; };
 
 // A cell's text is over its halves, which are over its quarters, except that the quarter modes show quarters
 // first and the text mode shows only text.
 Shown shown(const PaintCell& c, PixelMode mode, uint8_t bg) {
-    if (c.textChar) return {TStringView(&c.textChar, 1), c.textFg, c.textBg};
+    if (c.textChar) return {utf8(c.textChar), c.textFg, c.textBg};
     const bool quarterMode = mode == PixelMode::Quarter || mode == PixelMode::HalfX;
     if (mode != PixelMode::Text) {
         if ((c.uOn || c.lOn) && !(c.qMask && quarterMode)) {
@@ -37,7 +55,7 @@ Shown shown(const PaintCell& c, PixelMode mode, uint8_t bg) {
 // A cell in an export, and its ink.
 struct Plain { std::string glyph; int fg; };
 Plain plain(const PaintCell& c, const char* const (&quarters)[16]) {
-    if (c.textChar) return {std::string(1, c.textChar), c.textFg};
+    if (c.textChar) return {c.textChar == PaintCell::kRest ? std::string() : utf8(c.textChar), c.textFg};
     if (c.uOn) return {c.lOn ? "█" : "▀", c.uFg};
     if (c.lOn) return {"▄", c.lFg};
     if (c.qMask) return {quarters[c.qMask & 0x0F], c.qFg};
@@ -45,6 +63,14 @@ Plain plain(const PaintCell& c, const char* const (&quarters)[16]) {
 }
 
 } // namespace
+
+uint32_t letterOfByte(unsigned char c) {
+    static const char* const high =
+        "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀"
+        "αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■ ";
+    static const std::vector<uint32_t> letters = [] { std::vector<uint32_t> v; for (size_t at = 0; high[at];) v.push_back(nextLetter(high, at)); return v; }();
+    return c < 128 ? c : letters[c - 128];
+}
 
 TPaintCanvasView::TPaintCanvasView(const TRect& bounds)
     : TView(bounds), cols(std::max(1, size.x)), rows(std::max(1, size.y)), stride(cols), cells(cols * rows) {
@@ -96,7 +122,9 @@ void TPaintCanvasView::draw() {
         TDrawBuffer b;
         b.moveChar(0, ' ', blank, size.x);
         for (int x = 0; y < rows && x < std::min(size.x, cols); ++x) {
-            const Shown s = shown(cellAt(x, y), mode, bg);
+            const PaintCell& c = cellAt(x, y);
+            if (c.textChar == PaintCell::kRest && x && strwidth(utf8(cellAt(x - 1, y).textChar)) == 2) continue;
+            const Shown s = shown(c.textChar == PaintCell::kRest ? PaintCell() : c, mode, bg);
             TColorAttr colour((uint8_t)(s.bg << 4 | (s.fg & 0x0F)));
             if ((state & sfFocused) && x == curX && y == curY) colour = colour.reversed();
             b.moveStr(x, s.glyph, colour);
@@ -117,13 +145,18 @@ bool TPaintCanvasView::typed(const KeyDownEvent& key) {
     if (ch == '\b' || key.keyCode == kbBack) {
         moveCursor(curX - 1, curY);
         PaintCell& c = cellAt(curX, curY);
-        c.textChar = 0; c.textFg = 7; c.textBg = 0;
+        if (c.textChar == PaintCell::kRest && curX) { c.textChar = 0; moveCursor(curX - 1, curY); }
+        PaintCell& gone = cellAt(curX, curY);
+        gone.textChar = 0; gone.textFg = 7; gone.textBg = 0;
     } else if (ch == '\r' || ch == '\n') {
         moveCursor(0, curY + 1);
-    } else if (ch >= 32 && ch < 127) {
+    } else if (key.textLength > 1 || (ch >= 32 && ch < 127)) {
+        size_t at = 0;
+        const PaintCell under = cellAt(curX, curY);             // a block under a letter stays
+        const int wide = letter(curX, curY, key.textLength > 1 ? nextLetter(key.getText(), at) : (uint32_t)ch, fg, bg);
         PaintCell& c = cellAt(curX, curY);
-        c.textChar = ch; c.textFg = fg; c.textBg = bg;
-        moveCursor(curX + 1, curY);
+        c.uOn = under.uOn; c.lOn = under.lOn; c.qMask = under.qMask;
+        moveCursor(curX + wide, curY);
     } else return false;
     drawView();
     return true;
@@ -229,15 +262,36 @@ void TPaintCanvasView::putCell(int x, int y, uint8_t fgColor, uint8_t) {
     drawView();
 }
 
-void TPaintCanvasView::putText(int x, int y, const std::string& text, uint8_t fgColor, uint8_t bgColor) {
-    for (size_t i = 0; i < text.size(); ++i) {
-        if (!onCanvas(x + (int)i, y)) continue;
-        PaintCell& c = cellAt(x + (int)i, y);
-        c.textChar = text[i]; c.textFg = fgColor; c.textBg = bgColor;
+int TPaintCanvasView::letter(int x, int y, uint32_t code, uint8_t fgColor, uint8_t bgColor) {
+    const int wide = strwidth(utf8(code));
+    for (int k = 0; k < wide; ++k) if (onCanvas(x + k, y)) {
+        PaintCell& c = cellAt(x + k, y);
+        c.textChar = k ? PaintCell::kRest : code; c.textFg = fgColor; c.textBg = bgColor;
         c.uOn = c.lOn = false;
         c.qMask = 0;
     }
+    return wide;
+}
+
+void TPaintCanvasView::putText(int x, int y, const std::string& text, uint8_t fgColor, uint8_t bgColor) {
+    for (size_t at = 0; at < text.size();) x += letter(x, y, nextLetter(text, at), fgColor, bgColor);
     drawView();
+}
+
+int TPaintCanvasView::stamp(int x, int y, const std::vector<std::string>& lines, uint8_t fgColor, uint8_t bgColor) {
+    int written = 0;
+    for (const std::string& line : lines) {
+        int to = x;
+        for (size_t at = 0; at < line.size();) {
+            const uint32_t code = nextLetter(line, at);
+            if (code == ' ' || !code) { ++to; continue; }
+            written += onCanvas(to, y);
+            to += letter(to, y, code, fgColor, bgColor);
+        }
+        ++y;
+    }
+    drawView();
+    return written;
 }
 
 int TPaintCanvasView::putGrid(int x, int y, int w, int h, const std::string& chars, const std::string& attrs) {
@@ -247,7 +301,7 @@ int TPaintCanvasView::putGrid(int x, int y, int w, int h, const std::string& cha
         const int px = x + (int)(i % w), py = y + (int)(i / w);
         if (!onCanvas(px, py)) continue;
         PaintCell& c = cellAt(px, py);
-        c.textChar = chars[i] ? chars[i] : ' ';
+        c.textChar = chars[i] ? letterOfByte((unsigned char)chars[i]) : ' ';
         c.textFg = attrs[i] & 0x0F;
         c.textBg = (uint8_t)attrs[i] >> 4;
         c.uOn = c.lOn = false;

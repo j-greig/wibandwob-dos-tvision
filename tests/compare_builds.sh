@@ -19,8 +19,12 @@ if [ ! -d "$before" ]; then
   mv "$before.part" "$before"
 fi
 
+fast=()        # a second build of the same file comes from the compiler cache
+command -v ccache >/dev/null && fast=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
+export CCACHE_DIR=${CCACHE_DIR:-/tmp/wwdos-ccache}
+
 build() {   # source tree, build directory
-  cmake -S "$1" -B "$2" -DCMAKE_BUILD_TYPE=Release > "$2.log" 2>&1 &&
+  cmake -S "$1" -B "$2" -DCMAKE_BUILD_TYPE=Release "${fast[@]}" > "$2.log" 2>&1 &&
     cmake --build "$2" --target wwdos -j4 >> "$2.log" 2>&1 || { tail -20 "$2.log"; exit 2; }
   # The recorder links the app's own objects, all but wwdos_app.cpp, whichever tree they came from.
   local objects=$2/objects.a

@@ -61,10 +61,12 @@ public:
         before = age; age = to; turned = clockFrame();
         tell(std::string("turn ") + ageId(age));
     }
+    void begin(int a) { age = before = a; drawView(); }      // a new window is there already; only turn() dissolves
     TRect onPlace() const {                             // what this window shows of the place
         TPoint o = const_cast<TWhenView*>(this)->makeGlobal({0, 0});
         TRect d = TProgram::deskTop->getBounds();
         int x = o.x - d.a.x + api_pan_x() - (d.b.x - d.a.x) / 2, y = o.y - d.a.y + api_pan_y() - (d.b.y - d.a.y) * 5 / 8;
+        x += dx; y += dy;
         return TRect(x, y, x + size.x, y + size.y);
     }
     void leave(const std::string& word, int x) {
@@ -79,6 +81,7 @@ public:
     bool shares(const TWhenView* o, int x, int y) const { return onPlace().contains({x, y}) && o->onPlace().contains({x, y}); }
 
     int age, before, turned {-99}, asked {-99};
+    int dx {0}, dy {0};                                 // looks at another part than the one it stands over
     std::string typing;
 
 private:
@@ -263,10 +266,12 @@ const char* setAge(TWindow* w, const std::string& id) {
     TWhenView* v = viewIn(w);
     if (!v) return "err not a window onto the place";
     if (a < 0) return kNoAge;
-    v->turn(a);
+    v->begin(a);
     return nullptr;
 }
 
+
+void lookAt(TWindow* w, int dx, int dy) { if (TWhenView* v = viewIn(w)) { v->dx = dx; v->dy = dy; v->drawView(); } }
 
 std::string command(const std::string& name, const std::map<std::string, std::string>& kv) {
     auto has = [&](const char* k) { auto i = kv.find(k); return i != kv.end() && !i->second.empty(); };

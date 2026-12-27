@@ -21,9 +21,12 @@ struct PaintCell {
     bool uOn = false, lOn = false;          // the upper and lower halves, each with its colour
     uint8_t uFg = 0, lFg = 0;
     uint8_t qMask = 0, qFg = 0;             // quarters: 1 top left, 2 top right, 4 bottom left, 8 bottom right
-    char textChar = 0;                      // 0 is none
+    uint32_t textChar = 0;                  // a letter by its Unicode number; 0 is none, kRest the other half of a wide one
+    static constexpr uint32_t kRest = 0x110000;
     uint8_t textFg = 7, textBg = 0;
 };
+
+uint32_t letterOfByte(unsigned char c);    // the DOS character set (CP437), which putGrid and old files use
 
 class TPaintCanvasView : public TView {
 public:
@@ -50,6 +53,8 @@ public:
     // For commands, which draw anywhere: what falls outside is skipped.
     void putCell(int x, int y, uint8_t fgColor, uint8_t bgColor);
     void putText(int x, int y, const std::string& text, uint8_t fgColor, uint8_t bgColor);
+    // Lettering, whose blanks let what is under them show; returns the cells written.
+    int stamp(int x, int y, const std::vector<std::string>& lines, uint8_t fgColor, uint8_t bgColor);
     // A w x h rectangle of text cells in one call and one redraw. chars and attrs hold w*h bytes, row by row;
     // an attr byte is fg | bg << 4. Returns the number of cells written.
     int putGrid(int x, int y, int w, int h, const std::string& chars, const std::string& attrs);
@@ -70,6 +75,7 @@ private:
     void moveCursor(int x, int y);
     uint8_t quarters() const;               // the ones the half and quarter modes draw at the cursor
     void put(int x, int y, bool on);
+    int letter(int x, int y, uint32_t code, uint8_t fgColor, uint8_t bgColor);      // over what is there; returns how many cells it takes
     void toggle();
     bool typed(const KeyDownEvent& key);
 

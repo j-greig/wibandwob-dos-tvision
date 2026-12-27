@@ -228,7 +228,8 @@ void start(const Line& line) {
 #ifdef __EMSCRIPTEN__
     work();   // about a millisecond
 #else
-    std::thread(work).detach();
+    if (sound::streamSteps()) work();   // the desk's time stands still meanwhile
+    else std::thread(work).detach();
 #endif
 }
 

@@ -22,9 +22,7 @@
 
 // ── Command constants ──────────────────────────────────────────────────────
 const ushort cmRoomChat        = 182;  // open RoomChatWindow
-const ushort cmRoomChatReceive = 183;  // IPC: incoming message
 const ushort cmRoomChatSend    = 184;  // user submitted input
-const ushort cmRoomPresence    = 185;  // IPC: presence update
 const ushort cmApiKeyChanged   = 186;  // broadcast: runtime API key was set
 const ushort cmNoOp            = 999;  // harmless no-op (safe in menus — see E015 null submenu fix)
 
@@ -81,8 +79,7 @@ private:
 
 // ── TRoomChatWindow ────────────────────────────────────────────────────────
 // The full window.  Owns the strip, the scroller, and a one-line input.
-// Handles cmRoomChatReceive and cmRoomPresence from IPC,
-// and cmRoomChatSend from its own input line.
+// receiveMessage and updatePresence bring what the socket was given; cmRoomChatSend comes from its own input line.
 
 class TRoomChatWindow : public TWindow, public ww::Describable {
 public:

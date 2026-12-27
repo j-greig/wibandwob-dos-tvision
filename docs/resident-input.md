@@ -36,6 +36,12 @@ Both may be given; `keys` go first.
     cmd:resident_key id=w3 keys=Home%20Shift+End%20Del%20Ctrl+Right%20F2
     cmd:resident_key id=w3 text=hello%20there
 
+The answer comes before the keys are delivered, so it cannot say that the lock refused them. `wait=1` (with `ms=`, else 5000)
+holds the answer until all of them were delivered or refused, and works on `resident_mouse`, `resident_press` and `resident_menu` too:
+
+    cmd:resident_key id=w3 text=hi wait=1
+    -> {"ok":false,"first":12,"last":13,"count":2,"delivered":0,"refused":2,"why":"..."}
+
 Key names: a single character, `Enter Esc Tab Backspace (BS) Space Up Down Left Right Home End PgUp PgDn Ins Del F1`
 to `F12`, each with `Ctrl+`, `Alt+`, `Shift+` in any combination, or a raw Turbo Vision key code (`0x1c0d`). An unknown
 name refuses the whole call: `err unknown key: Hyper+Q`.

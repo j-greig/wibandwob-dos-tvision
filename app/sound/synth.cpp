@@ -41,6 +41,22 @@ int patchIndex(const std::string& name0) {
     return -1;
 }
 
+bool softPatch(const std::string& name, Patch& out) {
+    static const std::vector<Patch> soft = {
+        //  name    mod   car  index  fb    atk   dec  sus   rel   level
+        {"air",    1.41, 1.0, 5.0, 1.00, 1800,  900, 0.60, 2400, 0.50},   // near noise: wind
+        {"drone",  0.50, 1.0, 0.5, 0.00, 2000,  800, 0.80, 2500, 0.70},
+        {"hum",    1.00, 1.0, 0.3, 0.00,  140,  300, 0.70,  450, 0.70},
+        {"drop",   2.00, 1.0, 1.1, 0.00,    1,   90, 0.00,  120, 0.80},
+        {"croak",  0.12, 1.0, 5.0, 0.00,   10,  160, 0.50,   70, 0.70},   // the slow modulator makes it rattle
+    };
+    for (const auto& p : soft) if (p.name == name) { out = p; return true; }
+    const int i = patchIndex(name);
+    if (i < 0) return false;
+    out = fmPatches()[(size_t)i];
+    return true;
+}
+
 const Patch& speakerPatch() {
     static const Patch p = {"square", 0, 1, 0, 0, 0, 0, 1, 0, 0.55};
     return p;

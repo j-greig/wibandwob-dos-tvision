@@ -14,7 +14,7 @@ namespace sound {
 
 struct Heard {
     double startMs = 0, endMs = 0;
-    std::string source;      // "synth", "tr808" or "voice"
+    std::string source;      // "synth", "tr808", "voice" or "rain"
     std::string word;        // a sung word (source voice)
     std::string window;      // API id of the window that sounded it
     std::string voice;       // synth: pcspk|fm; tr808: bd, sd, ... ch
@@ -43,6 +43,8 @@ public:
     explicit Ears(size_t keep = 4096) : keep_(keep) {}
     void hear(const Heard& h);
     void clear() { log_.clear(); }
+    // It rains this hard from now on (0 to 1; 0: it has stopped). A clear change begins a new sound.
+    void rain(double level, double now);
     // A held synth note (MIDI input) let go at atMs: its gate and end are set from it.
     void release(const std::string& window, int midi, double atMs);
     size_t size() const { return log_.size(); }
@@ -63,9 +65,12 @@ public:
     std::vector<std::string> cellRows(double now, double ms, const std::string& window) const;
     // One plain sentence of what was heard and what sounds now.
     std::string summary(double now, double ms, const std::string& source = "") const;
-    // The whole answer of the hear command, as JSON. window filters by window id.
+    // The whole answer of the hear command, as JSON. window filters by window id; but leaves out a window, or somebody by name.
+    // "loud": the levels of all that sounded added up, as a mean over the seconds.
+    // The newest sound that has begun, as one object: {"word":"soup","note":"D-3",...}; {} for none.
+    std::string newest(double now, const std::string& source, const std::string& window, const std::string& who, const std::string& but = "") const;
     std::string report(double now, double seconds, const std::string& source, double rowMs,
-                       const std::string& window = "") const;
+                       const std::string& window = "", const std::string& but = "") const;
 
 private:
     size_t keep_;

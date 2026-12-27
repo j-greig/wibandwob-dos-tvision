@@ -1,13 +1,16 @@
 // The api_* functions that work on what is inside a window: the text editor, the chats, terminals, the browser,
 // figlet text, the TR-808. Those that take no id use the front-most window of their kind.
 
+#include "desk_feature.h"
 #include "wwdos_app.h"
 
 #include "browser_view.h"
+#include "desk_clock.h"
 #include "core/json_utils.h"
 #include "figlet_text_view.h"
 #include "figlet_utils.h"
 #include "generative_lab_view.h"
+#include "resident_teach.h"
 #include "room_chat_view.h"
 #include "text_editor_view.h"
 #include "tr808_view.h"
@@ -26,15 +29,6 @@ static std::string jsonList(const std::vector<std::string>& items)
     std::string out = "[";
     for (size_t i = 0; i < items.size(); ++i) out += (i ? ",\"" : "\"") + json_escape(items[i]) + "\"";
     return out + "]";
-}
-
-static void putCommand(ushort command, void* info)
-{
-    TEvent ev = {};
-    ev.what = evCommand;
-    ev.message.command = command;
-    ev.message.infoPtr = info;
-    TProgram::application->putEvent(ev);
 }
 
 // --- Text editor ---
@@ -115,11 +109,11 @@ static const char* const kNoRoom = "err no room_chat window open";
 std::string api_room_chat_receive(TWwdosApp&, const std::string& sender, const std::string& text, const std::string& ts)
 {
     if (!getRoomChatWindow()) return kNoRoom;
-    auto* msg = new RoomChatMessage;
-    msg->sender = sender;
-    msg->text = text;
-    msg->ts = ts.empty() ? "??:??" : ts;
-    putCommand(cmRoomChatReceive, msg);
+    RoomChatMessage msg;
+    msg.sender = sender;
+    msg.text = text;
+    msg.ts = normaliseMsgTs(ts.empty() ? std::to_string((long long)ww::wallTime()) : ts);
+    getRoomChatWindow()->receiveMessage(msg);
     return "ok";
 }
 
@@ -132,11 +126,11 @@ static std::string quotedAfter(const std::string& s, size_t pos, size_t& end)
     return end == std::string::npos ? "" : s.substr(pos, end - pos);
 }
 
-// participants_json: objects with an "id" and maybe a "name", which stands in for it on screen.
+// participants_json: objects with an "id" and maybe a "name", which stands in for it on screen; or names alone.
 std::string api_room_presence(TWwdosApp&, const std::string& json)
 {
     if (!getRoomChatWindow()) return kNoRoom;
-    auto* participants = new std::vector<RoomParticipant>();
+    std::vector<RoomParticipant> participants;
     size_t end;
     for (size_t pos = 0; (pos = json.find("\"id\"", pos)) != std::string::npos; pos = end + 1) {
         RoomParticipant p;
@@ -146,9 +140,17 @@ std::string api_room_presence(TWwdosApp&, const std::string& json)
         size_t nameEnd = std::string::npos;
         const std::string shown = name != std::string::npos && name < next ? quotedAfter(json, name, nameEnd) : "";
         if (nameEnd != std::string::npos) p.name = shown;
-        participants->push_back(p);
+        participants.push_back(p);
     }
-    putCommand(cmRoomPresence, participants);
+    if (json.find('{') == std::string::npos)
+        for (size_t pos = 0; (pos = json.find('"', pos)) != std::string::npos; pos = end + 1) {
+            if ((end = json.find('"', pos + 1)) == std::string::npos) break;
+            const std::string who = json.substr(pos + 1, end - pos - 1);
+            participants.push_back({who, who});
+        }
+    if (participants.empty() && json.find_first_not_of("[] \t\r\n") != std::string::npos)
+        return "err participants is a list: [\"moth\",\"wib\"] or [{\"id\":\"1\",\"name\":\"moth\"}]";
+    getRoomChatWindow()->updatePresence(participants);
     return "ok";
 }
 
@@ -203,12 +205,13 @@ std::string api_browser_fetch(TWwdosApp&, const std::string& url)
 
 // --- FIGlet text ---
 
-// id is "auto", empty or a window's title.
-static TFigletTextView* figletFor(const std::string& id)
+// id is a window's, "auto", empty or a window's title.
+static TFigletTextView* figletFor(TWwdosApp& app, const std::string& id)
 {
     for (TWindow* w : ww::deskWindows()) {
         auto* fig = dynamic_cast<TFigletTextWindow*>(w);
         if (!fig) continue;
+        if (ww::deskIdOf(app, w) == id) return fig->getFigletView();
         const char* title = fig->getTitle(256);
         if (id == "auto" || id.empty() || (title && id == title)) return fig->getFigletView();
     }
@@ -216,18 +219,23 @@ static TFigletTextView* figletFor(const std::string& id)
 }
 static const char* const kNoFiglet = "err no figlet window found";
 
-std::string api_figlet_set_text(TWwdosApp&, const std::string& id, const std::string& text)
+std::string api_figlet_set_text(TWwdosApp& app, const std::string& id, const std::string& text)
 {
-    auto* v = figletFor(id);
+    auto* v = figletFor(app, id);
     if (!v) return kNoFiglet;
     v->setText(text);
     return "ok";
 }
 
-std::string api_figlet_set_font(TWwdosApp&, const std::string& id, const std::string& font)
+std::string api_figlet_set_font(TWwdosApp& app, const std::string& id, const std::string& font)
 {
-    auto* v = figletFor(id);
+    auto* v = figletFor(app, id);
     if (!v) return kNoFiglet;
+    if (!figlet::builtIn(font) && figlet::renderLines("A", font, 80).empty()) {
+        std::string like;
+        for (auto& n : resident::didYouMean(font, figlet::listFonts())) like += (like.empty() ? ": did you mean " : ", ") + n;
+        return "err no font " + font + " here" + like + ". figlet_list_fonts has them";
+    }
     v->setFont(font);
     return "ok";
 }
@@ -238,10 +246,11 @@ static TColorRGB hexColour(const std::string& s)   // "#RRGGBB" or "RRGGBB"; bla
     return TColorRGB(hex.size() == 6 ? (uint32_t) std::strtoul(hex.c_str(), nullptr, 16) & 0xFFFFFF : 0);
 }
 
-std::string api_figlet_set_color(TWwdosApp&, const std::string& id, const std::string& fg, const std::string& bg)
+std::string api_figlet_set_color(TWwdosApp& app, const std::string& id, const std::string& fg, const std::string& bg)
 {
-    auto* v = figletFor(id);
+    auto* v = figletFor(app, id);
     if (!v) return kNoFiglet;
+    for (auto* s : {&fg, &bg}) if (!s->empty() && s->find_first_not_of("0123456789abcdefABCDEF", (*s)[0] == '#') != std::string::npos) return "err " + *s + " is not a colour: write it as #FF00FF";
     if (!fg.empty()) v->setFgColor(hexColour(fg));
     if (!bg.empty()) v->setBgColor(hexColour(bg));
     return "ok";
@@ -253,7 +262,7 @@ std::string api_list_figlet_fonts() { return jsonList(figlet::allFontsSorted());
 std::string api_preview_figlet(const std::string& text, const std::string& font, int width)
 {
     const auto lines = figlet::renderLines(text, font, width > 0 ? width : 80);
-    if (lines.empty()) return "err render failed (bad font?)";
+    if (lines.empty()) return "err no letters came out: is " + font + " a font? list_figlet_fonts has them";
     std::string out;
     for (size_t i = 0; i < lines.size(); i++) out += (i ? "\n" : "") + lines[i];
     return out;
@@ -302,6 +311,7 @@ std::string api_tr808_action(TWwdosApp& app, const std::map<std::string, std::st
 {
     auto get = [&](const char* k) { auto it = kv.find(k); return it == kv.end() ? std::string() : it->second; };
     const std::string action = get("action"), id = get("id");
+    if (action == "hit") return tr808Hit(kv);             // one drum, with no machine to be seen
     TTR808Window* w = find_tr808(app, id);
     if (!w) {
         if (!id.empty() && id != "auto") return "err tr808 window not found";

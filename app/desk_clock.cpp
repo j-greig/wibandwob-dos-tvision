@@ -29,6 +29,7 @@ struct State {
     double handsAhead = 0;           // milliseconds: hands go on while the desk stands still
     bool handsFree = false, touched = false, seeded = false;
     std::mt19937 dice;
+    unsigned row = 0;
     State() { wallAt = std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count(); }
     Real::time_point now(Real::time_point r) const {
         if (!touched) return r;
@@ -71,6 +72,7 @@ template struct Timers<&TProgram::timerQueue>;
 
 void seed(unsigned n) {
     state().dice.seed(n);
+    ++state().row;
     state().seeded = true;
     std::srand(n);
 }
@@ -183,6 +185,7 @@ void clockPass(double slice, bool hands) {
     }
 }
 bool clockSeeded() { return state().seeded; }
+unsigned diceRow() { return state().row; }
 unsigned dice() { return state().seeded ? (unsigned)state().dice() : std::random_device{}(); }
 
 void clockStart() {

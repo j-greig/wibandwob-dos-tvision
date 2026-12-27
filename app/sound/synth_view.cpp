@@ -62,12 +62,14 @@ int TSynthView::keyToSemitone(char ch) const {
     return -1;
 }
 
-void TSynthView::playNotes(const std::vector<Note>& notes, const std::string& who) {
+void TSynthView::playNotes(const std::vector<Note>& notes, const std::string& who, bool over) {
     if (notes.empty()) return;
+    if (over) mixer().drop(last_);
+    if (over || last_.size() > 512) last_.clear();
     const double asked = clockMs();
     const double now = asked + leadMs();   // where the stream places a sound asked for now
     TWindow* win = dynamic_cast<TWindow*>(owner);
-    const std::string wid = (win && host().idOf) ? host().idOf(win) : "";
+    const std::string wid = (win && host().idOf) ? host().idOf(win) : from_;
     for (const auto& n : notes) {
         Played p{n.midi, n.voice, n.voice == Voice::Fm ? n.patch.name : std::string("square"), n.vel,
                  now + n.atMs, n.durMs, now + n.atMs + soundingMs(n), who};
@@ -89,9 +91,9 @@ void TSynthView::playNotes(const std::vector<Note>& notes, const std::string& wh
         ears().hear(h);
     }
     played_ += (long)notes.size();
-    if (sendToSpeakers(notes, asked)) sent_ += (long)notes.size();
+    if (sendToSpeakers(notes, asked, &last_)) sent_ += (long)notes.size();
     else silenced_ += (long)notes.size();
-    if (!timer_) timer_ = setTimer(50, 50);
+    if (!timer_ && owner) timer_ = setTimer(50, 50);
     drawView();
 }
 
@@ -143,7 +145,7 @@ void TSynthView::midiNote(int midi, int vel, bool on, const std::string& who) {
         ears().release(wid, midi, now);
         held_.erase(it);
     }
-    if (!timer_) timer_ = setTimer(50, 50);
+    if (!timer_ && owner) timer_ = setTimer(50, 50);
     drawView();
 }
 
@@ -353,6 +355,7 @@ std::string TSynthView::sentence() const {
 }
 
 std::string TSynthView::apiAction(const std::string& action, const std::map<std::string, std::string>& kv) {
+    from_ = kvGet(kv, "heard_from");
     Voice v = voice_;
     if (kvHas(kv, "voice") && !parseVoice(kvGet(kv, "voice"), v)) return "err voice is pcspk|fm";
     int pi = patch_;
@@ -361,10 +364,10 @@ std::string TSynthView::apiAction(const std::string& action, const std::map<std:
         if (pi < 0) return "err unknown patch";
     }
     auto phrase = [&](std::vector<Note>& out, std::string& err) {
-        const auto t = tokens(kvGet(kv, "notes", kvGet(kv, "note")));
-        if (t.empty()) { err = "err missing notes"; return; }
+        const auto t = tokens(kvGet(kv, "notes", kvGet(kv, "note", kvGet(kv, "midi"))));
+        if (t.empty()) { err = "err missing note= (A-4, 69) or notes="; return; }
         const int step = std::max(10, std::min(4000, toInt(kvGet(kv, "step"), 125)));
-        const int dur = std::max(10, std::min(8000, toInt(kvGet(kv, "dur"), action == "note" ? gateMs_ : (int)(step * 0.9))));
+        const int dur = std::max(10, std::min(8000, toInt(kvGet(kv, "dur", action == "render" ? "" : kvGet(kv, "ms")), action == "note" ? gateMs_ : (int)(step * 0.9))));
         const int vel = std::max(1, std::min(127, toInt(kvGet(kv, "vel"), 100)));
         const double delay = std::max(0, std::min(10000, toInt(kvGet(kv, "delay_ms"), 0)));   // before the first note
         if (t.size() > 256) { err = "err at most 256 notes"; return; }
@@ -391,7 +394,7 @@ std::string TSynthView::apiAction(const std::string& action, const std::map<std:
         std::string err;
         phrase(notes, err);
         if (!err.empty()) return err;
-        playNotes(notes, currentActor());
+        playNotes(notes, currentActor(), toInt(kvGet(kv, "over"), 0) != 0);
     } else if (action == "sing") {
         // words="ma ri a" notes="C-4 E-4 G-4" step=ms dur=ms who=wib|wob: one word on each note.
         std::string who = kvGet(kv, "who", currentActor());
@@ -401,7 +404,7 @@ std::string TSynthView::apiAction(const std::string& action, const std::map<std:
         if (w.empty()) return "err missing words";
         if (w.size() > 64) return "err at most 64 words";
         const int step = std::max(50, std::min(4000, toInt(kvGet(kv, "step"), 300)));
-        const int dur = std::max(50, std::min(8000, toInt(kvGet(kv, "dur"), (int)(step * 0.95))));
+        const int dur = std::max(50, std::min(8000, toInt(kvGet(kv, "dur", kvGet(kv, "ms")), (int)(step * 0.95))));
         // Render every word first ('say' takes a while the first time), then place them on the clock.
         std::vector<Pcm> pcms;
         std::vector<int> midis;
@@ -409,7 +412,7 @@ std::string TSynthView::apiAction(const std::string& action, const std::map<std:
             const int midi = parseNote(n[std::min(i, n.size() - 1)]);
             if (midi < 0) return "err not a note: " + n[std::min(i, n.size() - 1)];
             std::string err;
-            Pcm p = voice::sung(who, w[i], midi, dur, &err);
+            Pcm p = voice::sung(who, w[i], midi, dur, &err, toInt(kvGet(kv, "stretch"), kvHas(kv, "dur") || kvHas(kv, "ms")) != 0);
             if (!p) return "err " + err;
             pcms.push_back(p);
             midis.push_back(midi);
@@ -417,13 +420,15 @@ std::string TSynthView::apiAction(const std::string& action, const std::map<std:
         const double asked = clockMs();
         const double now = asked + leadMs();
         TWindow* win = dynamic_cast<TWindow*>(owner);
-        const std::string wid = (win && host().idOf) ? host().idOf(win) : "";
+        const std::string wid = (win && host().idOf) ? host().idOf(win) : from_;
         const voice::Singer sg = voice::singer(who);
+        const int vel = std::max(1, std::min(127, toInt(kvGet(kv, "vel"), 127)));       // as loud as it can, unless asked
+        const double loud = 0.9 * sg.gain * vel / 127.0;
         for (size_t i = 0; i < w.size(); ++i) {
             const int midi = midis[i];
             Pcm p = pcms[i];
             if (synthAudioEnabled() && streamRunning())
-                mixer().scheduleSample(p, 0.9 * sg.gain, sampleForClock(asked) + msToSample(i * (double)step));
+                mixer().scheduleSample(p, loud, sampleForClock(asked) + msToSample(i * (double)step));
             Heard h;
             h.startMs = now + i * (double)step;
             h.durMs = (double)p->size() * 1000.0 / kRate;
@@ -433,15 +438,15 @@ std::string TSynthView::apiAction(const std::string& action, const std::map<std:
             h.voice = who;
             h.word = w[i];
             h.midi = midi;
-            h.level = 0.9 * sg.gain;
+            h.level = loud;
             h.who = who;
             ears().hear(h);
-            Played pl{midi, voice_, "voice:" + who, 100, h.startMs, h.durMs, h.endMs, who + " \"" + w[i] + "\""};
+            Played pl{midi, voice_, "voice:" + who, vel, h.startMs, h.durMs, h.endMs, who + " \"" + w[i] + "\""};
             recent_.push_back(pl);
             while (recent_.size() > 32) recent_.pop_front();
         }
         played_ += (long)w.size();
-        if (!timer_) timer_ = setTimer(50, 50);
+        if (!timer_ && owner) timer_ = setTimer(50, 50);
     } else if (action == "render") {
         std::vector<Note> notes;
         std::string err;
@@ -450,6 +455,9 @@ std::string TSynthView::apiAction(const std::string& action, const std::map<std:
         const double ms = kvHas(kv, "ms") ? (double)toInt(kvGet(kv, "ms"), 0) : renderLengthMs(notes);
         if (ms > 60000) return "err at most 60000 ms";
         auto s = render(notes, ms);
+        // A whole path: scopeOf() lets no pass name one, so an app that may be heard cannot write files here.
+        if (kvHas(kv, "file") && kvGet(kv, "file")[0] != '/') return "err file= is a whole path, from /";
+        if (kvHas(kv, "file") && !writeWav(kvGet(kv, "file"), s)) return "err cannot write " + kvGet(kv, "file");
         const size_t from = (size_t)std::max(0, toInt(kvGet(kv, "from_ms"), 0)) * kRate / 1000;
         const size_t to = kvHas(kv, "to_ms") ? (size_t)toInt(kvGet(kv, "to_ms"), 0) * kRate / 1000 : s.size();
         char h[24];
@@ -474,7 +482,7 @@ std::string TSynthView::apiAction(const std::string& action, const std::map<std:
         const std::string on = kvGet(kv, "on");
         setSynthAudioEnabled(on.empty() ? !synthAudioEnabled() : truthy(on));
     } else {
-        return "err unknown action";
+        return "err action is note, notes, sing, voice, patch, octave, gate, audio, render or state";
     }
     drawView();
     return stateJson();

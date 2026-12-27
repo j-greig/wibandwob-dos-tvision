@@ -30,6 +30,7 @@
 #include "desk_feature.h"
 #include "desk_windows.h"
 #include "ega_theme.h"
+#include "readable.h"
 #include "mind.h"
 #include "resident_life.h"
 #include "shelf.h"
@@ -254,7 +255,8 @@ public:
         ww::contentAttr(this, 15, ink);
         TColorAttr face = ink, lit = ink, dim = ink;
         face.setForeground(ink.getBackground()); face.setBackground(ink.getForeground());
-        if (ink.getForeground().isBIOS()) { lit.setForeground(TColorBIOS(15)); dim.setForeground(TColorBIOS(8)); }
+        if (ink.getForeground().isBIOS()) lit.setForeground(TColorBIOS(15));
+        dim = ww::dimmed(ink);
         const auto all = rows();
         at = std::max(0, std::min((int)all.size() - 1, at));
         const int fit = std::max(1, size.y - 1);
@@ -294,6 +296,7 @@ protected:
     bool press(const KeyDownEvent& k) override {
         const int fit = std::max(1, size.y - 1);
         const auto all = rows();
+        at = std::max(0, std::min(at, (int)all.size() - 1));       // several keys may come before it is drawn again
         if (k.keyCode == kbUp) --at;
         else if (k.keyCode == kbDown) ++at;
         else if (k.keyCode == kbPgUp) at -= fit;

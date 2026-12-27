@@ -17,6 +17,7 @@
 #include "desk_feature.h"
 #include "desk_sprites.h"
 #include "ega_theme.h"
+#include "readable.h"
 #include "screen_text.h"
 
 #include <cstring>
@@ -32,9 +33,6 @@ struct Glass {
     int ink = -1;               // every other ink comes through as this; -1 is its own
     bool flipX = false, flipY = false;
 };
-
-const char* const kColours[16] = {"black", "blue", "green", "cyan", "red", "magenta", "brown", "grey",
-                                  "dark grey", "light blue", "light green", "light cyan", "light red", "pink", "yellow", "clear"};
 
 std::string inks(unsigned set) {
     std::string s;
@@ -99,6 +97,7 @@ public:
 
     // Takes what is behind from the desktop's buffer; true when it shows something else than before.
     bool take(const TGroup* desk, TPoint at) {
+        if (size.x < 1 || size.y < 1) return false;    // a window one letter wide has no room inside its frame
         std::vector<TScreenCell> now((size_t)size.x * size.y);
         const TScreenCell blank(' ', TColorAttr(TColorBIOS(7), TColorBIOS(0)));
         for (int y = 0; y < size.y; ++y) for (int x = 0; x < size.x; ++x) {
@@ -121,9 +120,9 @@ public:
         }
     }
     std::string describeState() const override {
-        std::string s = std::string("a pane of ") + (glass.colour == 15 ? "clear" : kColours[glass.colour]) + " glass";
+        std::string s = std::string("a pane of ") + (glass.colour == 15 ? "clear" : ww::wordOf(glass.colour)) + " glass";
         if (glass.hide) s += ", inks " + inks(glass.hide) + " do not come through";
-        if (glass.ink >= 0) s += std::string(", the rest is ") + (glass.ink == 15 ? "white" : kColours[glass.ink]);
+        if (glass.ink >= 0) s += std::string(", the rest is ") + ww::wordOf(glass.ink);
         if (glass.flipX) s += ", left is right";
         if (glass.flipY) s += ", up is down";
         return s;

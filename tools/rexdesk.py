@@ -179,7 +179,7 @@ class Desk:
                     return self
             except OSError:
                 pass
-            time.sleep(0.1)
+            time.sleep(0.01)
         raise RuntimeError(f"desk {self.name} did not answer on {self.sock} ({self.backend}); see {self.log}")
 
     def listen(self) -> str:
@@ -212,8 +212,10 @@ class Desk:
         if self.backend == "rex":
             rex("kill", self.session, check=False)
         elif self.backend == "tmux":
-            subprocess.run(["tmux", "-L", self.name, "kill-server"], stdout=subprocess.DEVNULL,
-                           stderr=subprocess.DEVNULL)
+            r = subprocess.run(["tmux", "-L", self.name, "kill-server"], stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL)
+            if r.returncode == 0:
+                self._wait_gone()
         elif self.backend == "pty" and self._pty_pid:
             import signal
             try:
@@ -232,6 +234,17 @@ class Desk:
                 os.close(self._pty_fd)
             except OSError:
                 pass
+
+    def _wait_gone(self, timeout: float = 3.0):
+        """kill-server answers before the server and the desk have ended: a desk started under the same name in that
+        moment fails, or loses its socket file to the old one. A desk with a dialog open ignores the hangup: it is
+        left after the timeout."""
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            said = subprocess.run(["tmux", "-L", self.name, "ls"], capture_output=True, text=True).stderr
+            if ("no server running" in said or "error connecting" in said) and not deskipc.alive(self.sock):
+                return
+            time.sleep(0.01)
 
     def __enter__(self):
         return self.start()
