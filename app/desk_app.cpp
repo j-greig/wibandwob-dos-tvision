@@ -421,6 +421,19 @@ struct Reader {
             }
             return Value(k);
         }
+        if (f == "fold") {                                    // fold("a long sentence", 19, 2): the second line of it
+            const size_t most = (size_t)std::max(1.0, std::min(200.0, n(1)));
+            std::vector<std::string> lines{""};
+            size_t wide = 0;
+            for (const std::string& w : split(t(0), " ")) {
+                const size_t is = (size_t)strwidth(TStringView(w));
+                if (wide && wide + 1 + is > most) { lines.push_back(""); wide = 0; }
+                lines.back() += (wide ? " " : "") + w;
+                wide += (wide ? 1 : 0) + is;
+            }
+            const int k = (int)n(2, 1) - 1;
+            return Value(k >= 0 && k < (int)lines.size() ? lines[(size_t)k] : std::string());
+        }
         if (f == "sin") return Value(std::sin(n(0)));
         if (f == "chance") return Value(chance() * 100 < n(0) ? 1.0 : 0.0);
         if (f == "money") { char b[40]; std::snprintf(b, sizeof b, "%.2f", n(0)); return Value(std::string(b)); }
@@ -1559,6 +1572,7 @@ down): run app_set id={neighbours("left")} what=heat to=+1
 said = what the last `run` answered, a moment later. field(said, "word") is one thing in it; a word that is not there is trouble. An app that listens:
     every 0.1 : run hear last=1 of=voice; heard = field(said, "word")
 replace(text, "goat", "cow") = every goat in it a cow   join(l) join(l, ", ") = the lines of a list as one text
+fold(text, 19, 2) = the 2nd line of it when no line may be wider than 19, for `big`, which has room for 19 in a window of 80
 mid(text, 4, 3) = 3 letters from the 4th   pad(text, 8) pad(text, -8) (blanks after, before) repeat("*", n) plural(n, "sock") = "2 socks" money(x) = 1.50 mmss(65) = 1:05 mmss(65, 2) = 01:05
 clock() = 09:41 date() day() hour() minute() second()
 count(l) item(l, n) last(l) at(l) = the number of the chosen line, chosen(l) cell(l, LINE, COLUMN) sum(l) sum(l, COLUMN) find(l, text) ticked(l)
