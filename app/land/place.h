@@ -30,13 +30,25 @@ struct Frame { int w {0}, h {0}; std::vector<Cell> cells; std::vector<Seen> seen
 
 struct Moan { int line; std::string what; };    // line 0: about no line in particular
 
+struct Heard { double at {0}, over {0}, loud {.6}; std::string what, tone, who; };       // a note (what: C-3, tone: bell) or, with who, spoken words
+
+struct Look { double live {0}; int looks {0}; double since {0}; bool held {false}; };      // somebody is here: their own clock, how often they have looked at who is shy, since when, and whether the story waits
+
 class Place {
 public:
     Place();
     std::string line(const std::string& text);          // one line of the language; "" or what is wrong with it
     void load(const std::string& text);                 // every line; what is wrong goes to moans
     // held: this shot in place of the film's camera. display: this mode in place of the file's.
-    Frame frame(double t, int w = 80, int h = 50, const Shot* held = nullptr, const std::string& display = "");
+    Frame frame(double t, int w = 80, int h = 50, const Shot* held = nullptr, const std::string& display = "", const Look* here = nullptr);
+    bool shy(const std::string& name, double t) const;   // the story goes on only while nobody sees them
+    std::vector<Heard> heard(double from, double to) const;             // what begins to sound between these seconds
+    Heard answered(int looks) const;                    // what is said at this look; no who when nobody answers
+    double meets(double from, double to) const;         // when, between these seconds, the story waits until somebody is seen; below 0 is never
+    bool met(double at, const Frame& f) const;
+    double takes(double t) const;                       // the last second up to t at which the camera is taken back from the hand; below 0 is never
+    bool anyShy() const { return !shies.empty(); }
+    bool onTheSpot() const { return spot; }              // the camera by hand turns its head and does not go round
     std::vector<Moan> check(int w = 80, int h = 50);    // look through the whole film for what a viewer would miss
     double length() const;
     const std::vector<std::string>& written() const { return given; }
@@ -96,7 +108,10 @@ private:
     std::vector<Eyes> eyes;
     std::vector<Thread> threads;
     std::vector<std::pair<double, bool>> drawn; // true: in lines on black, false: in faces of colour
-    std::vector<Unseen> unseens;
+    std::vector<Unseen> unseens, shies, meetings;
+    std::vector<Say> answers;                   // what they say when they are looked at, one after the other
+    bool spot {false};
+    std::vector<Heard> notes;
     std::vector<Round> rounds;
     std::map<std::string, V> voices;            // somebody who is only heard
     std::vector<Shot> shots;

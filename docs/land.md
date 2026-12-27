@@ -56,6 +56,19 @@ python3 tools/land.py film walk.land walk.mp4 --sound song.wav
 - Two windows with the same world and `from=wib` in one, `from=wob` in the other show one second twice.
 - `rainbow at=2 over=3`: 42 degrees round the shadow of whoever looks, as in life. The camera, Wib and Wob each have their own, and it comes along when they walk. The sun has to be behind and lower than 42 degrees: `hour 18` and `sky west=159` puts it in the north. Try `app/land/worlds/bow.land`.
 
+## Somebody is here
+
+A world in a window can know whether anybody is looking. The arrows turn the head; `v` or `open_land voices=1` says the lines aloud; `r` begins again. Try `open_land world=away voices=1`.
+
+- `shy wob at=10 over=45`: while Wob is on the screen the story stands still. Wind, sea and birds go on. It runs only in a window: a film goes straight through.
+- `answer wib "hey!"`, `answer wob "The sea is the other way."`: what they say the first time somebody looks, the second time, and so on.
+- `meet wib at=55`: the story waits there until Wib is on the screen.
+- `spot`: the arrows turn a head that stays where it is. Without it the camera goes round what is in the middle.
+- `camera ... take=1`: leads whoever holds the camera there, once, and then lets go.
+- `note C-3 at=2 over=1 tone=bell loud=.4`: a note on the desk's own instrument, in a window. `land.py film` does not play it.
+- `land_state` says `waits` (somebody is looking) and `looks` (how often they have).
+- A thing put at 0 stands on the block from 0 to 1, so its middle is .5: `camera .5 13 15 look=.5,15,-20` has it in the middle.
+
 ## Lines on black
 
 - `drawn lines` draws the same world as edges typed on black, with nothing filled. Wib, Wob and Scramble are white; things keep their colours. James on the film it comes from ("one long thread", 27 Dec 2026): "wibwob weird but 3d and lovingly drawn and weird and 1990 feeling".
@@ -87,7 +100,7 @@ python3 tools/land.py film walk.land walk.mp4 --sound song.wav
 
 ## On the desk
 
-- Tools > Desk things > Land, or `open_land world=hill|edge|small|bow`. It plays by the desk's clock and goes round again.
+- Tools > Desk things > Land, or `open_land world=hill|edge|small|bow|away`. It plays by the desk's clock and goes round again.
 - Keys: space holds it, arrows go round, `+` `-` nearer and further, `c` the film's own camera, `m` the display, `,` `.` two seconds, `r` from the start, `w` the next world. Drag and wheel work too.
 - `open_land text="grow flat 0 0 40 40 y=5|put tower 6 6|being wib 0 0"`: your own world, `|` between the lines.
 - `land_line line="put tree 4 9"` adds a line while it plays. A wrong line is refused and changes nothing.

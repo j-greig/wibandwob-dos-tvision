@@ -352,6 +352,19 @@ struct Words {
 
     void voice() { p.voices[say(0)] = colour(str("colour", "#AAAAAA")); }
     void unseen() { if (being(say(0))) p.unseens.push_back({say(0), at(), val("over", 1), p.number()}); }
+    void shy() { if (being(say(0))) p.shies.push_back({say(0), at(), val("over", 30), p.number()}); }
+    void meet() { if (being(say(0))) p.meetings.push_back({say(0), at(), 0, p.number()}); }
+    void answer() {
+        if (!being(say(0))) return;
+        if (say(1).empty()) { fail("needs the words, in \"quotes\""); return; }
+        p.answers.push_back({0, val("over", std::max(1.4f, say(1).size() * .06f)), say(0), say(1), false, p.number()});
+    }
+    void note() {
+        const std::string n = say(0);
+        if (n.empty()) { fail("needs a note, as C-3 or F#4"); return; }
+        p.notes.push_back({at(), val("over", .25f), clamp(val("loud", .6f)), n, str("tone", "pluck"), ""});
+    }
+    void spot() { p.spot = true; }
     void cycle() {
         Place::Round r {{}, val("speed", 3), at(), val("until", 1e9)};
         for (auto& c : plain) r.colours.push_back(colour(c));
@@ -366,6 +379,7 @@ struct Words {
         s.at = at();
         if (!p.shots.empty() && s.at < p.shots.back().at) fail("write the camera's shots in order of time");
         s.cut = val("cut", 0) > 0;
+        s.take = val("take", 0) > 0;
         s.lens = val("lens", s.lens);
         s.drift = val("drift", s.drift);
         if (has("follow")) {
@@ -496,9 +510,14 @@ const std::vector<Verb>& table() {
         {"sing", "NAME \"words\"", "at over", "the same, with a singing mouth", [](Words& w) { w.speak(true); }},
         {"voice", "NAME", "colour", "somebody who is only heard: an echo, the sea. They can say and sing", [](Words& w) { w.voice(); }},
         {"unseen", "NAME", "at over", "nobody should see them now: check says when they are in view after all", [](Words& w) { w.unseen(); }},
+        {"note", "C-3", "at over tone loud", "a sound of the desk's own synth, in a window: tone= bass organ bell brass lead pluck chip air drone hum drop croak; loud= 0 to 1", [](Words& w) { w.note(); }},
+        {"shy", "NAME", "at over", "in a window, the story goes on only while nobody sees them. Look at them and everything they do waits; the wind and the sea do not. In a film it means nothing", [](Words& w) { w.shy(); }},
+        {"meet", "NAME", "at", "in a window, the story waits at this second until somebody sees them", [](Words& w) { w.meet(); }},
+        {"answer", "NAME \"words\"", "over", "what is said when somebody looks at one who is shy: the first line the first time, the next the next time", [](Words& w) { w.answer(); }},
+        {"spot", "", "", "whoever turns the camera by hand stands still and turns their head, and does not go round things", [](Words& w) { w.spot(); }},
         {"captions", "off|bottom|top", "", "where the words go", [](Words& w) { w.captions(); }},
 
-        {"camera", "X Y Z", "look follow from away up around turn lens drift cut at", "a shot. look=X,Y,Z or a name. follow=wib away=9 up=3 around=40 turn=2 keeps near them (around: 0 is south, 90 west; turn: degrees a second). from=wib look=0,20,50 looks out of their eyes. Shots flow into each other unless cut=1", [](Words& w) { w.camera(); }},
+        {"camera", "X Y Z", "look follow from away up around turn lens drift cut take at", "a shot. look=X,Y,Z or a name. follow=wib away=9 up=3 around=40 turn=2 keeps near them (around: 0 is south, 90 west; turn: degrees a second). from=wib look=0,20,50 looks out of their eyes. Shots flow into each other unless cut=1. take=1: somebody who holds the camera by hand is led here", [](Words& w) { w.camera(); }},
     };
     return t;
 }

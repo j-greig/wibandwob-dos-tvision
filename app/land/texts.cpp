@@ -914,6 +914,32 @@ size 3
 ╞═════╡
 │     │
 
+# a long one, with room for whoever comes
+card longbench #B98A54 1.9 solid
+size 1
+▬▬▬▬
+size 2
+┬───────────┬
+│           │
+size 3
+┌─────────────────────┐
+╞═════════════════════╡
+│                     │
+size 5
+┌─────────────────────────────────────────┐
+│                                         │
+╞═════════════════════════════════════════╡
+│                                         │
+╧                                         ╧
+size 7
+┌─────────────────────────────────────────────────────────────┐
+│                                                             │
+╞═════════════════════════════════════════════════════════════╡
+│                                                             │
+╞═════════════════════════════════════════════════════════════╡
+│                                                             │
+╧                                                             ╧
+
 card house #D8B48C 5.5 solid
 size 1
 ⌂
@@ -1088,7 +1114,8 @@ size 4
 ╭╮╭╮
 │◕◕│
 │ ◡│
-╰╯╰╯
+)~~~"
+    R"~~~(╰╯╰╯
 size 7
  ╭╮╭╮╭╮
 ╭╯╰╯╰╯╰╮
@@ -1145,8 +1172,7 @@ size 22
 |  ┌─┬─┬─┬─┬─┬─┬─┬─┐                      |   |
 |  │1│0│1│0│1│0│1│0│                      |   |
 |  ├─┼─┼─┼─┼─┼─┼─┼─┤                      |   |
-|  │0│1│0│1│0│1│0│1│                      |  )~~~"
-    R"~~~( |
+|  │0│1│0│1│0│1│0│1│                      |   |
 |  ├─┼─┼─┼─┼─┼─┼─┼─┤                      |   |
 |  │1│0│1│0│1│0│1│0│                      |   |
 |  ├─┼─┼─┼─┼─┼─┼─┼─┤                      |   |
@@ -1163,6 +1189,107 @@ size 22
 )~~~";
 const std::vector<std::pair<std::string, std::string>>& worlds() {
     static const std::vector<std::pair<std::string, std::string>> all = {
+    {"away",
+    R"~~~(# don't look: they are making something for you, and it gets no further while you watch. A thing to play: arrows turn your head (docs/land.md, Somebody is here).
+mode vga
+sky west=168 clouds=.10
+hour 18.7
+hour 19.9 at=34
+hour 21.0 at=57
+sea 7 colour=#2C5C8C
+stuff turf f #5C9C48 #6A5A3C .,_:__'___ :___ grain=.3
+grow island 0 6 25 y=10 high=1 rough=.5 stuff=turf
+stuff far r #4C7A48 #456C44 .___,___ .___ grain=0
+grow hill 4 29 13 high=6 rough=0 stuff=far under=far
+put tree -9 17
+put tree 11 19
+put wibhouse -14 10
+put fence -6 -7
+put fence 5 -8
+birds 0 22 -40 many=5 wide=12
+spot
+
+being wib -3 10
+being wob 3 10
+being scramble 1.5 -6
+say wib "oh! hello." at=1 over=1.2
+say wob "It is not ready." at=3 over=1.4
+say wib "could you look the other way?" at=5.2 over=2
+say wob "At the sea. Turn right round." at=8 over=2
+shy wob at=10 over=45
+
+say wib "are they looking?" at=12 over=1.4
+say wob "No." at=14 over=.8
+note C-2 at=16 tone=drop
+note C-2 at=16.5 tone=drop
+note C-2 at=17 tone=drop
+put longbench 0 11 at=17
+say wob "Left a bit." at=17.8 over=1.2
+say wib "my left?" at=19.4 over=1
+say wob "I have been wondering that for years." at=21 over=2.2
+note G-1 at=24 tone=bass over=.6
+note A-1 at=24.08 tone=croak over=.4
+put lamp -5 13 at=24
+say wib "ow." at=24.8 over=.7
+say wob "That was the lamp." at=26 over=1.4
+say wib "do you think they'll like it?" at=28.4 over=1.9
+say wob "They stayed. That is a good sign." at=30.8 over=2.4
+sing wib "la la, la" at=34 over=2.2
+note E-4 at=34 tone=hum over=.7
+note G-4 at=34.8 tone=hum over=.7
+note C-4 at=35.6 tone=hum over=1
+put lamp 5 13 at=33
+say wob "Is it straight?" at=37 over=1.2
+say wib "no." at=38.7 over=.7
+say wob "Good." at=39.9 over=.8
+walk wib -2.6 10.8 at=41 over=2
+walk wob 2.6 10.8 at=41.5 over=2
+sit wib at=43.6
+sit wob at=44
+say wib "leave a gap." at=45 over=1.2
+say wob "I have left a gap. I measured somebody." at=47 over=2.4
+say wib "ready?" at=50.4 over=.9
+say wib "you can look now!" at=53 over=1.8
+shy wib at=10 over=45
+meet wib at=55.5
+sing wib "it's a bench!" at=57 over=1.4
+say wob "It is mostly a gap. The gap is yours." at=59.2 over=2.4
+sing wib "come and sit down" at=62.6 over=2.6
+look wib 0,10,-60 at=67
+look wob 0,10,-60 at=67.4
+look scramble 0,10,-60 at=66
+walk scramble 0 7 at=66 over=5
+stand scramble 0 11.2 at=71 y=12.2
+sing wib "she likes you." at=72.6 over=1.6
+say wob "Now you can't get up. That is the rule." at=75.6 over=2.6
+note C-4 at=59 tone=bell over=1.5 loud=.3
+note E-4 at=60 tone=bell over=1.5 loud=.3
+note G-4 at=61 tone=bell over=1.5 loud=.3
+note C-3 at=66 tone=drone over=6 loud=.4
+note G-4 at=66 tone=bell over=2 loud=.3
+note E-4 at=67.5 tone=bell over=2 loud=.3
+note C-4 at=69 tone=bell over=2 loud=.3
+note F-2 at=72 tone=drone over=5 loud=.4
+note A-4 at=72 tone=bell over=2 loud=.3
+note G-4 at=73.5 tone=bell over=2 loud=.3
+note E-4 at=75 tone=bell over=2 loud=.3
+note C-3 at=78 tone=drone over=7 loud=.4
+note C-5 at=78.5 tone=bell over=3 loud=.3
+note G-4 at=80 tone=bell over=3 loud=.25
+note C-4 at=82 tone=bell over=4 loud=.25
+length 90
+
+answer wib "hey!"
+answer wob "The sea is the other way."
+answer wib "it isn't ready!"
+answer wob "Nothing happens while you look." over=2
+answer wib "you're very bad at this."
+answer wob "I would look too."
+
+camera .5 13.6 -.5 look=.5,12.4,10 lens=66 drift=.02
+camera .5 13.6 -.5 look=.5,12.4,10 lens=66 at=64
+camera .5 13.8 15.6 look=.5,15.3,-20 lens=80 drift=0 at=67 take=1
+)~~~"},
     {"bow",
     R"~~~(# A rainbow, two of them looking at it, and whoever watches. Each has a rainbow of their own (docs/land.md).
 # To see Wib's, take the camera lines out and write: camera from=wib look=0,330,990 lens=84
