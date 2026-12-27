@@ -1,12 +1,20 @@
 #include "paint.h"
 
+#include <map>
+
 namespace land {
 
 namespace {
 const std::vector<Mode> kModes = {
     {"ega", "the 16 standard colours, shaded with dots", {0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xAA5500, 0xAAAAAA,
         0x555555, 0x5555FF, 0x55FF55, 0x55FFFF, 0xFF5555, 0xFF55FF, 0xFFFF55, 0xFFFFFF}, 0, false},
-    {"vga", "262,144 colours, six bits a channel", {}, 6, false},
+    {"ega64", "16 of EGA's 64, picked for the world", [] {
+        std::vector<uint32_t> all;              // two bits a channel
+        for (uint32_t c = 0; c < 64; ++c) all.push_back((c >> 4) * 0x550000 + (c >> 2 & 3) * 0x5500 + (c & 3) * 0x55);
+        return all;
+    }(), 0, false, 16},
+    {"vga", "256 of VGA's 262,144, picked for each picture", {}, 6, false},
+    {"cga", "black, cyan, magenta and white", {0x000000, 0x55FFFF, 0xFF55FF, 0xFFFFFF}, 0, false},
     {"green", "one green phosphor, four strengths", {0x001A08, 0x0A6A2C, 0x22B850, 0x7CFF9C}, 0, true},
     {"amber", "one amber phosphor, four strengths", {0x1A0C00, 0x7A4400, 0xD08410, 0xFFD070}, 0, true},
 };
@@ -23,6 +31,73 @@ int place(V c) { auto b = [](float v) { return (int) (clamp(v) * 31 + .5f); }; r
 
 const std::vector<Mode>& modes() { return kModes; }
 const Mode* mode(const std::string& name) { for (auto& m : kModes) if (name == m.name) return &m; return nullptr; }
+
+Mode picked(const Mode& m, const std::vector<Cell>& shown) {
+    std::map<uint32_t, int> many;
+    for (auto& c : shown) { ++many[c.paper]; if (c.ch != ' ') ++many[c.ink]; }
+    Mode out = m;
+    out.pick = 0;
+    out.palette = {0x000000, 0xFFFFFF, 0xFF55FF, 0xFFFF55};     // the words, Wib and Wob
+    std::vector<std::pair<V, float>> want;
+    std::vector<float> off;
+    for (auto& c : many) { want.push_back({hex(c.first), std::sqrt((float) c.second)}); off.push_back(1e9f); }
+    auto have = [&](uint32_t q) { for (size_t i = 0; i < want.size(); ++i) off[i] = std::min(off[i], apart(want[i].first, hex(q))); };
+    for (uint32_t q : out.palette) have(q);
+    while ((int) out.palette.size() < m.pick) {                 // each time the one that mends the most
+        float best = -1;
+        uint32_t next = 0;
+        for (uint32_t q : m.palette) {
+            float mends = 0;
+            for (size_t i = 0; i < want.size(); ++i) mends += want[i].second * std::max(0.f, off[i] - apart(want[i].first, hex(q)));
+            if (mends > best && std::find(out.palette.begin(), out.palette.end(), q) == out.palette.end()) { best = mends; next = q; }
+        }
+        out.palette.push_back(next);
+        have(next);
+    }
+    return out;
+}
+
+void atMost(std::vector<Cell>& cells, int n) {
+    std::map<uint32_t, uint32_t> count, now;
+    for (auto& c : cells) { ++count[c.ink]; ++count[c.paper]; }
+    if ((int) count.size() <= n) return;
+    struct Box { std::vector<uint32_t> of; int channel; float cost; };
+    auto part = [](uint32_t c, int k) { return (int) (c >> (16 - 8 * k) & 255); };
+    auto box = [&](std::vector<uint32_t> of) {
+        Box b {std::move(of), 0, 0};
+        const float weight[3] = {.30f, .59f, .11f};
+        float widest = 0, many = 0;
+        for (uint32_t c : b.of) many += count[c];
+        for (int k = 0; k < 3; ++k) {
+            int lo = 255, hi = 0;
+            for (uint32_t c : b.of) { lo = std::min(lo, part(c, k)); hi = std::max(hi, part(c, k)); }
+            if ((hi - lo) * weight[k] > widest) { widest = (hi - lo) * weight[k]; b.channel = k; }
+        }
+        b.cost = widest * widest * std::sqrt(many);
+        return b;
+    };
+    std::vector<uint32_t> all;
+    for (auto& c : count) all.push_back(c.first);
+    std::vector<Box> boxes {box(all)};
+    while ((int) boxes.size() < n) {                            // the widest box is cut in two
+        auto big = std::max_element(boxes.begin(), boxes.end(), [](const Box& a, const Box& b) { return a.cost < b.cost; });
+        if (big->cost <= 0) break;
+        const int k = big->channel;
+        std::vector<uint32_t> of = std::move(big->of);
+        std::sort(of.begin(), of.end(), [&](uint32_t a, uint32_t b) { return part(a, k) != part(b, k) ? part(a, k) < part(b, k) : a < b; });
+        const int middle = (part(of.front(), k) + part(of.back(), k)) / 2;
+        size_t cut = 1;
+        while (cut + 1 < of.size() && part(of[cut], k) <= middle) ++cut;
+        *big = box({of.begin(), of.begin() + (long) cut});
+        boxes.push_back(box({of.begin() + (long) cut, of.end()}));
+    }
+    for (auto& b : boxes) {
+        uint32_t best = b.of[0];                                // the one there is most of, so nothing gets a colour that was not there
+        for (uint32_t c : b.of) if (count[c] > count[best]) best = c;
+        for (uint32_t c : b.of) now[c] = best;
+    }
+    for (auto& c : cells) { c.ink = now[c.ink]; c.paper = now[c.paper]; }
+}
 
 Painter::Painter(const Mode& m) : how(m) {
     if (m.palette.empty()) return;

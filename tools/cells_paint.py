@@ -278,6 +278,38 @@ def _rgb(ix, ink, paper, masks, table, w, h, out):
                     out[y, cx * w + i, c] = table[pair, a, c]
 
 
+@njit(parallel=True, cache=True)
+def _deep(ix, ink, paper, colours, masks, w, h, out):
+    rows, cols = ix.shape
+    for y in prange(rows * h):
+        cy, gy = y // h, y % h
+        for cx in range(cols):
+            m, f, b = ix[cy, cx], ink[cy, cx], paper[cy, cx]
+            for i in range(w):
+                a = int(masks[m, gy, i])
+                for c in range(3):
+                    p = int(colours[b, c])
+                    out[y, cx * w + i, c] = p + (int(colours[f, c]) - p) * a // 255
+
+
+@njit(parallel=True, cache=True)
+def _rgb_yuv(p, K, Y, U, V):
+    for y in prange(Y.shape[0]):
+        for x in range(Y.shape[1]):
+            r, g, b = p[y, x]
+            Y[y, x] = int((K[0, 0] * r + K[0, 1] * g + K[0, 2] * b) * 219 / 255 + 16.5)
+    for y in prange(U.shape[0]):
+        for x in range(U.shape[1]):
+            r = g = b = 0.
+            for j in range(2):
+                for i in range(2):
+                    r += p[y * 2 + j, x * 2 + i, 0]
+                    g += p[y * 2 + j, x * 2 + i, 1]
+                    b += p[y * 2 + j, x * 2 + i, 2]
+            U[y, x] = int((K[1, 0] * r + K[1, 1] * g + K[1, 2] * b) * 224 / 1020 + 128.5)
+            V[y, x] = int((K[2, 0] * r + K[2, 1] * g + K[2, 2] * b) * 224 / 1020 + 128.5)
+
+
 class Painter:
     def __init__(self):
         self.atlases = {}
@@ -347,6 +379,20 @@ class Painter:
             drawn.append(args)
         return pic.tobytes()
 
+    def deep(self, ch, ink, paper, colours, cell=12, yuv=False):
+        """The whole of a frame in 256 colours (read_deep), as rgb or as yuv420p bytes."""
+        A = self._at(cell)
+        H, W = ch.shape[0] * cell * 2, ch.shape[1] * cell
+        out = np.empty((H, W, 3), np.uint8)
+        _deep(A.index(ch), ink, paper, colours, A.masks, cell, cell * 2, out)
+        if not yuv:
+            return out
+        self.last = None
+        n, q = H * W, (H // 2) * (W // 2)
+        pic = np.empty(n + 2 * q, np.uint8)
+        _rgb_yuv(out, _K, pic[:n].reshape(H, W), pic[n:n + q].reshape(H // 2, W // 2), pic[n + q:].reshape(H // 2, W // 2))
+        return pic.tobytes()
+
     def rgb(self, ch, ink, paper, cell=12, x=0, y=0, size=None):
         W, H = size or (ch.shape[1] * cell, ch.shape[0] * cell * 2)
         A = self._at(cell)
@@ -365,8 +411,18 @@ CELL = np.dtype([("ch", "<u4"), ("ink", "u1"), ("paper", "u1"), ("none", "<u2")]
 def read_cells(path):
     with open(path, "rb") as f:
         w, h = np.fromfile(f, "<i4", 2)
-        a = np.fromfile(f, CELL).reshape(h, w)
+        a = np.fromfile(f, CELL, int(w) * int(h)).reshape(h, w)
     return a["ch"], a["ink"], a["paper"]
+
+
+def read_deep(path):
+    """(ink, paper, colours) of a frame that shows more than the sixteen colours: numbers into 256 colours. Nothing for the usual frame."""
+    with open(path, "rb") as f:
+        w, h = np.fromfile(f, "<i4", 2)
+        a = np.fromfile(f, CELL, int(w) * int(h)).reshape(h, w)
+        if f.read(4) != b"P256":
+            return None
+        return (a["none"] & 255).astype(np.uint8), (a["none"] >> 8).astype(np.uint8), np.fromfile(f, "u1", 768).reshape(256, 3)
 
 
 CLEAR = 0xFFFFFFFF                                 # the character of a cell that shows what is under it

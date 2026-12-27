@@ -150,9 +150,11 @@ struct Words {
                 for (auto& s : stood) room &= std::hypot(s.x - x, s.z - z) > val("apart", 3);
                 if (!room) continue;
                 const std::string& name = names[(size_t) (chance(k, p.seed, 93) * names.size())];
+                const Card* card = p.cards.find(name);
                 const Grid* g = p.pieces.find(name);
-                if (!g) { fail("no piece called " + name + near(name, p.pieces.names())); return; }
-                build(turned(*g, (int) (chance(k, p.seed, 94) * 4)), x, f, z, has("at") || has("over") ? at() + val("over", 0) * chance(k, p.seed, 95) : 0, 0);
+                if (!g && !card) { fail("no drawing or piece called " + name + near(name, things())); return; }
+                if (card) stands(card, (float) x, -1, (float) z, has("at") || has("over") ? at() + val("over", 0) * chance(k, p.seed, 95) : 0, 0, 0);
+                else build(turned(*g, (int) (chance(k, p.seed, 94) * 4)), x, f, z, has("at") || has("over") ? at() + val("over", 0) * chance(k, p.seed, 95) : 0, 0);
                 stood.push_back({(float) x, 0, (float) z});
                 ++got;
             }
@@ -175,9 +177,26 @@ struct Words {
     }
 
     // things -----------------------------------------------------------------------------------------------------
+    // A drawing that stands there and faces us.
+    void stands(const Card* c, float x, float y, float z, double when, float fall, float over) {
+        Place::Being b;
+        b.name = c->name + " " + std::to_string(p.beings.size());       // a name nobody can write
+        b.card = c; b.line = p.number(); b.from = when; b.thing = true; b.fall = fall; b.over = over;
+        b.steps.push_back({0, 0, {x, y, z}, 1, ""});
+        p.beings.push_back(b);
+    }
+    std::vector<std::string> things() const { auto a = p.pieces.names(), b = p.cards.names(); a.insert(a.end(), b.begin(), b.end()); return a; }
     void put() {
+        if (const Card* c = p.cards.find(say(0))) {
+            const float x = need(1, "X"), z = need(2, "Z");
+            const int f = p.floorAt(x, z);
+            if (!has("y") && !f) { fail("there is no ground at " + say(1) + " " + say(2) + ": give y="); return; }
+            const double when = at();
+            stands(c, x, has("y") ? val("y", 0) : has("up") ? f + val("up", 0) : -1, z, when, val("fall", 0), val("over", 0));
+            return;
+        }
         const Grid* g = p.pieces.find(say(0));
-        if (!g) { fail("no piece called " + say(0) + near(say(0), p.pieces.names())); return; }
+        if (!g) { fail("no drawing or piece called " + say(0) + near(say(0), things())); return; }
         const int x = (int) need(1, "X"), z = (int) need(2, "Z"), f = p.floorAt((float) x, (float) z);
         const int y = has("y") ? (int) val("y", 0) : f + (int) val("up", 0);
         if (!has("y") && !f) { fail("there is no ground at " + say(1) + " " + say(2) + ": give y="); return; }
@@ -208,6 +227,7 @@ struct Words {
             // the furthest first, one at a time
             const double t = when + span * clamp(1 - (d - keep) / std::max(r - keep, .5f) * .8f - .2f * chance(x + i, z + k, 44));
             for (int y = (int) above; y < p.base.H; ++y) p.put(x + i, y, z + k, 0, t + .04 * chance(x + i, z + k, y));
+            for (auto& b : p.beings) if (b.thing && above <= 0 && (int) std::floor(b.steps[0].to.x + .5f) == x + i && (int) std::floor(b.steps[0].to.z + .5f) == z + k) b.gone = std::min(b.gone, t);      // what stood there leaves too
         }
     }
     void write() {
@@ -335,8 +355,7 @@ struct Words {
         std::vector<std::string> all;
         for (auto& m : modes()) all.push_back(m.name);
         if (!land::mode(say(0))) { fail("no mode called " + say(0) + near(say(0), all)); return; }
-        p.modeName = say(0);
-        p.painter.reset();
+        p.displays.push_back({at(), say(0)});
     }
     void length() { p.told = -need(0, "SECONDS"); }
     void seed() { p.seed = (int) need(0, "N"); }
@@ -352,7 +371,7 @@ namespace {
 struct Verb { const char* name; const char* takes; const char* keys; const char* says; std::function<void(Words&)> run; };
 const std::vector<Verb>& table() {
     static const std::vector<Verb> t = {
-        {"mode", "ega|vga|green|amber", "", "the display: ega when this line is left out", [](Words& w) { w.mode(); }},
+        {"mode", "ega|ega64|vga|cga|green|amber", "at", "the display: ega when this line is left out. With at= it changes on the way", [](Words& w) { w.mode(); }},
         {"length", "SECONDS", "", "how long the film is; the last thing that happens, and 2 s, when left out", [](Words& w) { w.length(); }},
         {"size", "WIDE HIGH DEEP", "", "how many blocks the world may take: 128 56 128 when left out", [](Words& w) { w.size(); }},
         {"seed", "N", "", "another number is another world", [](Words& w) { w.seed(); }},
@@ -371,10 +390,10 @@ const std::vector<Verb>& table() {
         {"grow path", "X Z X Z", "wide bend stuff at over", "along the ground as it lies", [](Words& w) { w.grow(); }},
         {"grow steps", "X Z X Z", "wide bend stuff at over", "an even climb from the one place to the other, cut or built", [](Words& w) { w.grow(); }},
         {"grow bridge", "X Y Z X Y Z", "wide bend sag stuff at over", "through the air", [](Words& w) { w.grow(); }},
-        {"grow wood", "X Z R", "piece many apart clear anywhere at over", "pieces scattered on the ground. piece=tree,pine mixes them", [](Words& w) { w.grow(); }},
+        {"grow wood", "X Z R", "piece many apart clear anywhere at over", "drawings scattered on the ground. piece=tree,flower mixes them", [](Words& w) { w.grow(); }},
         {"grow edge", "FROM TO", "way", "the ground breaks up from here on until nothing is left", [](Words& w) { w.grow(); }},
 
-        {"put", "PIECE X Z", "y up turn at over fall", "stands a piece on the ground. over= one block at a time; fall= dropped from that high", [](Words& w) { w.put(); }},
+        {"put", "CARD|PIECE X Z", "y up turn at over fall", "stands a drawing on the ground, or a piece made of blocks. over= bit by bit; fall= dropped from that high", [](Words& w) { w.put(); }},
         {"block", "STUFF X Y Z", "at", "one block", [](Words& w) { w.block(); }},
         {"fill", "STUFF X Y Z WIDE HIGH DEEP", "at over", "a box of them; X and Z are its middle", [](Words& w) { w.fill(); }},
         {"take", "X Z R", "keep above at over", "the blocks round here leave, the furthest first, until those within keep= are left", [](Words& w) { w.take(); }},
@@ -430,6 +449,7 @@ std::string Place::language() {
 
 std::string Place::line(const std::string& text) {
     given.push_back(text);
+    painters.erase("ega64");                             // its colours were picked for the world as it was
     std::vector<std::string> words;
     std::vector<bool> quoted;
     for (size_t i = 0; i < text.size();) {

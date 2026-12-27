@@ -13,12 +13,19 @@ struct Cell { uint32_t ch {' '}, ink {0}, paper {0}; };         // colours are 0
 struct Mode {
     const char* name;
     const char* says;
-    std::vector<uint32_t> palette;              // empty: any colour, `bits` a channel
+    std::vector<uint32_t> palette;              // empty: any colour of `bits` a channel, and atMost() keeps the picture to its 256
     int bits;
     bool grey;                                  // only the brightness counts
+    int pick {0};                               // how many of the palette can be on the screen at once; 0 is all of it
 };
 const std::vector<Mode>& modes();
 const Mode* mode(const std::string& name);      // nullptr when there is none
+
+// The colours of the palette that a world needs most: `pick` of them, chosen for what is to be shown.
+Mode picked(const Mode& m, const std::vector<Cell>& shown);
+// No more than n colours in a picture: near ones become one.
+void atMost(std::vector<Cell>& cells, int n);
+const int kVga = 240;                           // of its 256; the other sixteen are the desk's
 
 class Painter {
 public:
@@ -29,7 +36,7 @@ public:
     Cell over(uint32_t ch, V ink, const Cell& was) const;       // something small in front of what is there
     uint32_t nearest(V colour) const;
 private:
-    const Mode& how;
+    const Mode how;
     std::vector<Cell> table;                    // the best flat cell for each of 32 x 32 x 32 colours
     std::vector<uint32_t> pure;
 };

@@ -30,11 +30,17 @@ for path in sorted((REPO / "app/land/worlds").glob("*.land")):
     ok(f"{path.name}: nothing to moan about", not w.check(), w.check())
     late = w.frame(w.length * .8)
     ok(f"{path.name}: a picture depends only on its time", same(late, land.World(text).frame(w.length * .8)))
-    used = set()
-    for t in np.linspace(0, w.length, 9):
-        f = w.frame(t)
-        used |= set(np.unique(f.ink)) | set(np.unique(f.paper))
-    ok(f"{path.name}: only the 16 colours", used <= EGA, [hex(c) for c in used - EGA])
+    plain = "\n".join(l for l in text.splitlines() if not l.startswith("mode "))
+    for mode, most in (("ega", 16), ("ega64", 16), ("vga", 256), ("cga", 4), ("green", 4), ("amber", 4)):
+        m, used, widest = land.World(plain + "\nmode " + mode), set(), 0
+        for t in np.linspace(0, m.length, 5):
+            f = m.frame(t)
+            now = set(np.unique(f.ink)) | set(np.unique(f.paper))
+            used |= now
+            widest = max(widest, len(now))
+        ok(f"{path.name}: no more colours than {mode} had", (widest if mode == "vga" else len(used)) <= most, (widest, len(used)))
+        if mode == "ega":
+            ok(f"{path.name}: only the 16 colours of ega", used <= EGA, [hex(c) for c in used - EGA])
 
 # every word does something to the picture, or is about time or words
 tries = {
@@ -46,7 +52,7 @@ tries = {
     "being": ("being wib 0 0", 0), "walk": ("being wib 0 0\nwalk wib 9 0", 3), "stand": ("being wib 0 0\nstand wib 9 0 at=1", 3), "sit": ("being wib 0 -9\nsit wib", 1),
     "ride": ("being wib 0 0\nraft r boat 9 14 0\nride wib r at=1", 2), "leave": ("being wib 0 0\nleave wib at=1", 2), "say": ('being wib 0 0\nsay wib "hello"', .9), "sing": ('being wib 0 0\nsing wib "hello"', .5),
     "captions": ('being wib 0 0\nsay wib "hello"\ncaptions top', .5), "camera": ("camera 9 30 -9 cut=1", 0), "stuff": ("stuff grass g #FF00FF #FF00FF _ _\ngrow flat 0 0 9 9 y=15", 0),
-    "mode": ("mode vga", 0), "seed": ("seed 5\ngrow island 0 0 9 y=16 high=3", 0), "size": None, "length": None,
+    "mode": ("mode vga at=1", 2), "seed": ("seed 5\ngrow island 0 0 9 y=16 high=3", 0), "size": None, "length": None,
 }
 verbs = [l.split(" ")[:2] for l in land.lib().land_language().decode().split("\n\n")[1:3] for l in l.splitlines() if l and l[0] != " " and not l.split(" ")[0].endswith(":")]
 words = {" ".join(v) if v[0] == "grow" else v[0] for v in verbs}
