@@ -14,6 +14,10 @@
 - Take the top one. Ask whether the command should do what was asked: `opne_land` is a slip, but forty tries at `window_close` mean it should be a name for `close_window`.
 - Mend it, with a test, and take it off the list: `python3 tools/moans.py --mended "WORDS"`.
 
+- `--how "what to type now"` goes with `--mended`; `python3 tools/moans.py --news` lists what was mended and how, so whoever moaned can try the same line again.
+- No desk at hand: `python3 tools/moans.py --say "what I did, what I expected, what I got" --about COMMAND`.
+- Making things to find moans: `docs/stretch.md`.
+
 ## For somebody who writes a command
 
 - Read words through `Params` (`app/command_params.h`), or name them in the command's description. A word that is in neither counts as not read.

@@ -2,7 +2,9 @@
 """What got in people's way on this machine, the most frequent first (docs/moans.md).
 
   python3 tools/moans.py [--md FILE] [--home DIR ...]   every desk's MOANS, the screens kit and tools/land.py
-  python3 tools/moans.py --mended "WORDS"               this one is mended: hidden until it happens again
+  python3 tools/moans.py --say "WORDS" [--about COMMAND]   one more, from somebody who is making something
+  python3 tools/moans.py --mended "WORDS" [--how "..."]  this one is mended: hidden until it happens again
+  python3 tools/moans.py --news                         what was mended and how, the latest first: try your line again
 
 DIR is a desk's WWDOS_HOME; ~/.wwdos and $WWDOS_HOME are always read.
 """
@@ -38,23 +40,39 @@ def gather(homes=()):
     for line in (KIT / "moans.jsonl").read_text().splitlines() if (KIT / "moans.jsonl").exists() else ():
         m = json.loads(line)
         add(1, m["t"], "said", m.get("name") or "-", " ".join(m["words"].split()))
-    mended = json.loads((KIT / "mended.json").read_text()) if (KIT / "mended.json").exists() else {}
-    rows = [(times, last, *key) for key, (times, last) in all_.items() if last > mended.get(key[2], 0)]
+    done = mended()
+    rows = [(times, last, *key) for key, (times, last) in all_.items() if last > done.get(key[2], (0,))[0]]
     return sorted(rows, key=lambda r: (-r[0], -r[1]))
+
+
+def mended():
+    """{words: (when, how)}"""
+    path = KIT / "mended.json"
+    kept = json.loads(path.read_text()) if path.exists() else {}
+    return {words: tuple(v) if isinstance(v, list) else (v, "") for words, v in kept.items()}
 
 
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("--md")
     a.add_argument("--home", nargs="*", default=[])
+    a.add_argument("--say")
+    a.add_argument("--about", default="-")
     a.add_argument("--mended")
+    a.add_argument("--how", default="")
+    a.add_argument("--news", action="store_true")
     o = a.parse_args()
+    if o.say:
+        return say(o.say, o.about)
+    if o.news:
+        for words, (when, how) in sorted(mended().items(), key=lambda m: -m[1][0]):
+            print(f"- {time.strftime('%H:%M', time.localtime(when))} {words}\n  mended: {how or 'no word on how'}")
+        return
     if o.mended:
         if not any(r[4] == o.mended for r in gather(o.home)):
             raise SystemExit("nobody moans of that: give the words exactly as they are listed")
         KIT.mkdir(parents=True, exist_ok=True)
-        path = KIT / "mended.json"
-        path.write_text(json.dumps({**(json.loads(path.read_text()) if path.exists() else {}), o.mended: round(time.time())}))
+        (KIT / "mended.json").write_text(json.dumps({**mended(), o.mended: (round(time.time()), o.how)}))
         return
     rows = gather(o.home)
     lines = [f"- {times} x {about}, {kind}: {words}" for times, _, kind, about, words in rows]
