@@ -58,10 +58,12 @@ SPEAKING = "calvin_s", "mini", "shadow", "slant", "small", "standard"      # lin
 
 START = '''"""{name}. Make it with tools/film.py still|film|check {name}"""
 from film import FPS, Line
+from film_end import show
 
 SIZE = {cols}, {rows}               # cells, menu bar and status line included
 CELL = {cell}                       # pixels a cell is wide; it is twice as high
-SECONDS = 8
+CARD = 8                        # when the end card comes
+SECONDS = 12
 SEED = 7
 BARS = False                    # the menu bar and the status line
 SMOOTH = False                  # True: gliding windows move by pixels, off the grid of cells
@@ -81,6 +83,8 @@ def script(d, f):
         d.my.garden = d.do("open_garden", x=4, y=24)["id"]
     if f == 4 * FPS:
         d.do("glide", line=f"move_window id={{d.my.garden}} x=36 y=8", ms=1500)
+    if f >= CARD * FPS:         # every film ends on this card, and something of its own happens to it: move card()'s pieces about
+        show(d, f / FPS - CARD, *SIZE, "play")
 
 
 def sound(m):

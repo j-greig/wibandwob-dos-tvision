@@ -43,7 +43,7 @@ def test_kit():
     R.check(kit("new", "a").returncode == 0, "new makes a folder")
     R.check(kit("new", "a").returncode != 0, "new does not write over a film")
     f = Path(TMP, "a/film.py")
-    f.write_text(f.read_text().replace("SECONDS = 8", "SECONDS = 6"))
+    f.write_text(f.read_text().replace("SECONDS = 12", "SECONDS = 6"))
     r = kit("still", "a", "0.5", "2")
     R.check(r.returncode == 0 and Path(TMP, "a/stills/sheet.png").exists(), f"still {r.stderr[-300:]}")
     r = kit("film", "a", "--from", "1", "--to", "2")
