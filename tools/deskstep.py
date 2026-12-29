@@ -16,6 +16,7 @@ film() cuts the time into parts and films each on a desk of its own, all at once
 the same script give the same desk. A part first runs its desk up to where it starts, without drawing it.
 """
 import collections
+import importlib.util
 import json
 import os
 import shutil
@@ -35,6 +36,12 @@ from resident_lib import Desk  # noqa: E402
 BINARY = os.environ.get("WWDOS_BIN", str(HERE.parent / "build" / "app" / "wwdos"))
 
 
+def _faces():
+    """figlet's own folder has about twenty faces; pyfiglet, which the film tools need anyway, brings over five hundred."""
+    here = importlib.util.find_spec("pyfiglet")
+    return {"FIGLET_FONTDIR": str(Path(here.origin).parent / "fonts")} if here else {}
+
+
 class SteppedDesk:
     def __init__(self, name="film", binary=BINARY, cols=160, rows=50, fps=25, seed=1, wall="2026-12-26T12:00", theme=("dark", "ega"),
                  texture=" ", ground=(1, 0), env=None, apps=None, caret=False):
@@ -46,7 +53,7 @@ class SteppedDesk:
         self.used = collections.Counter()
         self.dir = tempfile.mkdtemp(prefix=f"deskstep-{name}-", dir="/dev/shm" if os.path.isdir("/dev/shm") else None)
         self.desk = Desk(f"{name}{os.getpid()}", str(Path(binary).resolve()), cols=cols, rows=rows,
-                         env={"WWDOS_SOUND_OUT": "step", "WWDOS_TR808_AUDIO": "1", "PATH": self._path(), "WWDOS_RATE": "0", "WWDOS_SEED": str(seed), "WWDOS_WARM": "0", **(env or {})})
+                         env={"WWDOS_SOUND_OUT": "step", "WWDOS_TR808_AUDIO": "1", "PATH": self._path(), "WWDOS_RATE": "0", "WWDOS_SEED": str(seed), "WWDOS_WARM": "0", **_faces(), **(env or {})})
         self.desk.start()
         for a in sorted(Path(apps).glob("*.app")) if apps else ():
             (Path(self.desk.home) / "APPS").mkdir(exist_ok=True)

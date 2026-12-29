@@ -27,13 +27,18 @@ Style categories (`data`, `decorative`) overlap with size categories by design.
 
 ## Favourites
 
-The `favourites` array is a curated shortlist of 20 fonts for right-click menus
-and other quick-access surfaces where showing all 148 would be unwieldy:
+The `favourites` array is the shortlist to choose from. Each face has a job, and no face goes in every film:
 
 ```
-standard, big, banner, block, doom, slant, shadow, small, mini, digital,
-graffiti, gothic, script, lean, speed, starwars, larry3d, isometric1, thin, bubble
+a sentence     small, mini, standard, shadow, slant, calvin_s, future
+a title        larry3d, impossible, isometric1, elite, script, graffiti, speed, lean, big, emboss2, eftirobot
+one subject    bloody (horror), digital (a program's own voice)
 ```
+
+Not used in anything we make: `ansi_shadow`, `banner` (and 3, 3-D, 4), `block`, `bubble`, `doh`, `doom`, `fender`, `roman`, `smblock`, `thin`.
+
+`future`, `elite`, `calvin_s`, `emboss2`, `eftirobot`, `impossible` and `bloody` come with `pyfiglet`, not with the `figlet` program.
+The film tools show a desk all of pyfiglet's faces (`docs/film-kit.md`, Letters).
 
 ## Usage
 

@@ -14,6 +14,7 @@ import argparse
 import importlib.util
 import json
 import os
+import random
 import subprocess
 import sys
 import tempfile
@@ -49,6 +50,10 @@ class Line(NamedTuple):
     side: str = "above"             # where the bubble stands: above, below, left or right of the point
     clip: str = ""                  # a recording of the line, in the film's folder
     room: int = 0                   # letters in a row at most; 0 is what there is room for
+    face: str = ""                  # a FIGlet face for this line; without one, the film's FACE
+
+
+SPEAKING = "calvin_s", "mini", "shadow", "slant", "small", "standard"      # line faces that carry a sentence: `new` deals one
 
 
 START = '''"""{name}. Make it with tools/film.py still|film|check {name}"""
@@ -61,6 +66,7 @@ SEED = 7
 BARS = False                    # the menu bar and the status line
 SMOOTH = False                  # True: gliding windows move by pixels, off the grid of cells
 DESK_SOUND = 1                  # how loud the desk's own sound is (synth, voices, drum machine); 0 leaves it out
+FACE = "{face}"{gap}# the FIGlet face of the bubbles, dealt by chance: change it to one that suits the film. "" is the plain small letters
 VOICE = "voice"                 # the folder of the lines' recordings: 01.wav is the first line's, or give a line clip="name.wav"
 
 LINES = [                       # from, to, who, words, where the tail points
@@ -111,7 +117,7 @@ class Film:
         self.m.script(d, f)
         for i, l in enumerate(self.lines):
             if f == round(l.at * FPS):
-                say(d, f"{l.who}{i}", l.text, l.x, l.y, ink=l.ink, paper=l.paper, big=l.big, side=l.side, room=l.room or None, cols=self.size[0], rows=self.rows)
+                say(d, f"{l.who}{i}", l.text, l.x, l.y, ink=l.ink, paper=l.paper, big=l.big, side=l.side, room=l.room or None, cols=self.size[0], rows=self.rows, face=l.face or getattr(self.m, "FACE", None))
             if f == round(l.to * FPS):
                 hush(d, f"{l.who}{i}")
 
@@ -157,7 +163,8 @@ def new(a):
         sys.exit(f"{folder}/film.py is there already")
     cols, rows = map(int, a.size.lower().split("x"))
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "film.py").write_text(START.format(name=folder.name, cols=cols, rows=rows, cell=max(8, 1440 // cols // 2 * 2)))
+    face = random.choice(SPEAKING)
+    (folder / "film.py").write_text(START.format(name=folder.name, face=face, gap=" " * (23 - len(face)), cols=cols, rows=rows, cell=max(8, 1440 // cols // 2 * 2)))
     print(f"{folder}/film.py")
 
 

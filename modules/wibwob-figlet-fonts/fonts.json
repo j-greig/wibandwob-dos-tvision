@@ -92,10 +92,10 @@
     }
   ],
   "favourites": [
-    "standard", "big", "banner", "block", "doom", "slant",
-    "shadow", "small", "mini", "digital", "graffiti", "gothic",
-    "script", "lean", "speed", "starwars", "larry3d", "isometric1",
-    "thin", "bubble"
+    "standard", "big", "slant", "shadow", "small", "mini",
+    "digital", "graffiti", "script", "lean", "speed", "larry3d",
+    "isometric1", "future", "elite", "impossible", "bloody", "calvin_s",
+    "eftirobot", "emboss2"
   ],
   "font_metadata": {
     "3-d":               { "height": 8,  "width": 19 },
