@@ -8,6 +8,7 @@
 
 When a session touches both, SAY SO explicitly at each switch: name the repo and branch before running git commands or editing files there.
 
+- This repository is public. `tools/hooks/pre-push` stops a push that carries a file copied from a private one (`git config core.hooksPath tools/hooks` once per clone). Read private drawings from where they live; never copy them in.
 - Never `ls` the repo root: it holds thousands of `*-spawned.txt` files (one per plain `send_text`). List directories with `ls -d */`.
 - Build vintage demos standalone: `cmake -B build/demos -S app/demos && cmake --build build/demos -j8` (targets: `demo_golem`, `demo_winwin`, `demo_corpus`, +20 more)
 - The pan desk in a terminal James watches (Rex on the MacBook Air, Ghostty on the work iMac): `python3 tools/desk_term.py up|play|check|look|down`. Run `look` after every `up` and after any colour or sprite change, and read the PNGs before reporting: the same output shows different colours per terminal and theme. Rules for colour code: `docs/development/terminals.md`.
