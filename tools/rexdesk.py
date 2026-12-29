@@ -36,6 +36,7 @@ import os
 import re
 import shlex
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -142,6 +143,12 @@ class Desk:
         return f"cd {shlex.quote(ROOT)} && {extra} exec {prog} 2>{shlex.quote(self.log)}"
 
     def start(self, timeout: float = 15.0) -> "Desk":
+        if not self.cmd:
+            try:
+                socket.socket(socket.AF_UNIX, socket.SOCK_STREAM).close()
+            except OSError as e:
+                raise SystemExit(f"Unix sockets are blocked here ({e}), so tmux and ipc cannot work. A desk still runs, all in "
+                                 "one go: python3 tools/tape.py once out.png 'open_cube x=2 y=1 w=40 h=16'")
         self.stop()
         if os.path.exists(self.sock):
             os.unlink(self.sock)

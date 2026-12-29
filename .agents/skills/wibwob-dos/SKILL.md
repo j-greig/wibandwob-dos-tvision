@@ -37,6 +37,11 @@ Only what the files do not make plain. `help` on the desk explains the rest.
 - Same commands. The desk runs in tmux, so it stays up between your tool calls and needs no terminal of yours.
 - Blocked or missing: the download needs `github.com` and `*.githubusercontent.com` on the network's allowed list. Without a clone, install `tmux`, and `pillow` for the PNG.
   `tools/cloud_setup.sh --desk` installs both, but pillow lands a little after the desk: if the first `look` fails, try again.
+- Some sandboxes (ChatGPT's) refuse Unix sockets, so tmux and `ipc` cannot work; `up` says so. Do it all in one go instead:
+  `python3 tools/tape.py once out.png 'create_window type=text_editor x=2 y=1 w=40 h=10' 'send_text id=w1 content="hello"'`.
+  It starts a desk, runs the lines, prints the last screen, writes the PNG and names lines it refused (a wrong window id slips by, so
+  look at the picture). Windows are w1, w2... in the order they open. Nothing stays running: run it again with more lines.
+  - `help` cannot answer there: `COMMANDS.txt` in the download has every command. For timed lines and films: the top of `tools/tape.py`.
 - Your person cannot see the desk. Send the PNG, or film it: `ipc NAME desk_record action=start file=/tmp/a.cast`, then `action=stop`, then
   `uv run tools/cast_to_video.py /tmp/a.cast -o a.mp4` (needs ffmpeg). To try one themselves: https://wwdos.vercel.app, a different desk from yours.
 - It is silent: `rexdesk.py` turns sound off. A film made with `tools/film.py` has the sound in it.
