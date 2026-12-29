@@ -4,13 +4,14 @@
 # It compares the exact contents of every new file in the push with the private checkouts on this machine: those beside
 # this one, and those in ~/Repos. An edited copy is not noticed. On a machine with no private checkout it does nothing.
 # Turned on by .claude/settings.json when an agent starts here; by hand: git config core.hooksPath tools/hooks
+# macOS runs this in bash 3.2: inside $( ) a case pattern needs its opening bracket.
 # Test: bash tools/hooks/test.sh
 set -uo pipefail
-PUBLIC='/(wibandwob-dos-tvision|wibandwob-symbiotica)(\.git)?$'
+PUBLIC='/(wibandwob-(dos|dos-tvision|symbiotica|draw|pachipachi|wiki)|cc-threads|commentdown|isa-synthetic-body|jgs|light-type|pi-powerline-footer|tvision|tvterm)(\.git)?$'
 [ -n "${SHARE:-}" ] && { cat >/dev/null; echo "pre-push: sharing on purpose: $SHARE" >&2; exit 0; }
 
 new=$(while read -r _ sha _ _; do
-  case $sha in *[!0]*) git rev-list --objects "$sha" --not --remotes 2>/dev/null ;; esac
+  case $sha in (*[!0]*) git rev-list --objects "$sha" --not --remotes 2>/dev/null ;; esac
 done | awk 'NF > 1' | git cat-file --batch-check='%(objecttype) %(objectsize) %(objectname) %(rest)' |
   awk '$1 == "blob" && $2 > 100 { sub(/^[^ ]+ [^ ]+ /, ""); print }')
 [ -n "$new" ] || exit 0
@@ -20,7 +21,7 @@ mine=$(git config remote.origin.url)
 found=$(for d in "$here"/../*/ ${GUARD_ONLY_BESIDE:+/none} $([ -n "${GUARD_ONLY_BESIDE:-}" ] || echo "$HOME"/Repos/*/); do
   [ -e "$d/.git" ] || continue
   url=$(git -C "$d" config remote.origin.url) || continue
-  case $url in *j-greig/*) ;; *) continue ;; esac
+  case $url in (*j-greig/*) ;; (*) continue ;; esac
   [[ $url =~ $PUBLIC || $url == "$mine" ]] && continue
   for ref in HEAD origin/main; do
     GIT_NO_LAZY_FETCH=1 git -C "$d" ls-tree -r "$ref" 2>/dev/null
