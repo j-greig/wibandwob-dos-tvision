@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# This repository is public. Stops a push that would carry a file copied from one of our private repositories.
+#
+# It compares the exact contents of every new file in the push with the private checkouts on this machine: those beside
+# this one, and those in ~/Repos. An edited copy is not noticed. On a machine with no private checkout it does nothing.
+# Turned on by .claude/settings.json when an agent starts here; by hand: git config core.hooksPath tools/hooks
+# Test: bash tools/hooks/test.sh
+set -uo pipefail
+PUBLIC='/(wibandwob-dos-tvision|wibandwob-symbiotica)(\.git)?$'
+[ -n "${SHARE:-}" ] && { cat >/dev/null; echo "pre-push: sharing on purpose: $SHARE" >&2; exit 0; }
+
+new=$(while read -r _ sha _ _; do
+  case $sha in *[!0]*) git rev-list --objects "$sha" --not --remotes 2>/dev/null ;; esac
+done | awk 'NF > 1' | git cat-file --batch-check='%(objecttype) %(objectsize) %(objectname) %(rest)' |
+  awk '$1 == "blob" && $2 > 100 { sub(/^[^ ]+ [^ ]+ /, ""); print }')
+[ -n "$new" ] || exit 0
+
+here=$(cd "$(git rev-parse --git-common-dir)/.." && pwd -P)
+mine=$(git config remote.origin.url)
+found=$(for d in "$here"/../*/ ${GUARD_ONLY_BESIDE:+/none} $([ -n "${GUARD_ONLY_BESIDE:-}" ] || echo "$HOME"/Repos/*/); do
+  [ -e "$d/.git" ] || continue
+  url=$(git -C "$d" config remote.origin.url) || continue
+  case $url in *j-greig/*) ;; *) continue ;; esac
+  [[ $url =~ $PUBLIC || $url == "$mine" ]] && continue
+  for ref in HEAD origin/main; do
+    GIT_NO_LAZY_FETCH=1 git -C "$d" ls-tree -r "$ref" 2>/dev/null
+  done | awk -v repo="$(basename "${url%.git}")" 'NR == FNR { p = $0; sub(/^[^ ]+ /, "", p); want[$1] = p; next }
+    $3 in want { q = $0; sub(/^[^\t]*\t/, "", q); print "  " want[$3] "   is " q " in " repo }' <(printf '%s\n' "$new") -
+done | sort -u)
+[ -n "$found" ] || exit 0
+cat >&2 <<END
+pre-push: STOPPED. This repository is public and these files are copies from a private one:
+$found
+Leave them there and read them from there, or draw new ones here. A push cannot be taken back: GitHub keeps the commit.
+Take them out of the commits, not only out of the last one. If James has said this file may be public:
+  SHARE="what he said" git push ...
+END
+exit 1
