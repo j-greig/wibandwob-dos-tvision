@@ -35,12 +35,12 @@ Only what the files do not make plain. `help` on the desk explains the rest.
 ## In a cloud session
 
 - Same commands. The desk runs in tmux, so it stays up between your tool calls and needs no terminal of yours.
-- Blocked or missing: the download needs `github.com` on the network's allowed list. Without a clone, install `tmux`, and `pillow` for the PNG.
+- Blocked or missing: the download needs `github.com` and `release-assets.githubusercontent.com` on the network's allowed list. Without a clone, install `tmux`, and `pillow` for the PNG.
   `tools/cloud_setup.sh --desk` installs both, but pillow lands a little after the desk: if the first `look` fails, try again.
 - Your person cannot see the desk. Send the PNG, or film it: `ipc NAME desk_record action=start file=/tmp/a.cast`, then `action=stop`, then
   `uv run tools/cast_to_video.py /tmp/a.cast -o a.mp4` (needs ffmpeg). To try one themselves: https://wwdos.vercel.app, a different desk from yours.
 - It is silent: `rexdesk.py` turns sound off. A film made with `tools/film.py` has the sound in it.
-- The desk goes when the machine does. `save_workspace path=FILE` keeps the windows and their text, `open_workspace path=FILE` brings them back;
+- The desk goes when the machine does. `save_workspace path=FILE` keeps the windows and the text in editors, `open_workspace path=FILE` brings them back;
   put the file somewhere that lasts.
 
 ## On a desk where somebody is
