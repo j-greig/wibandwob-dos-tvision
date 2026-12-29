@@ -164,13 +164,13 @@ public:
     void draw() override {
         TDrawBuffer b;
         for(int y=0;y<H;y++){
-            for(int x=0;x<W;x++){ Cell&c=fb[(size_t)y*W+x]; b.moveChar(x,c.ch,TColorAttr(TColorDesired(c.fg),TColorDesired(c.bg)),1); }
+            for(int x=0;x<W;x++){ Cell&c=fb[(size_t)y*W+x]; b.moveChar(x,c.ch,TColorAttr(TColorRGB(c.fg),TColorRGB(c.bg)),1); }
             writeLine(0,y,(short)W,1,b);
         }
         char st[96]; snprintf(st,sizeof(st)," meltcode  melt=%.0f dir=%c %s%s  .,melt d dir r rainbow l nums ",
             melt,"DURL"[meltDir], rainbow?"RAINBOW ":"", frozen?"FROZEN":"");
-        TDrawBuffer sb; sb.moveChar(0,' ',TColorAttr(TColorDesired(0xE0E0E0),TColorDesired(0x202040)),(short)W);
-        sb.moveStr(0,st,TColorAttr(TColorDesired(0xE0E0E0),TColorDesired(0x202040))); writeLine(0,0,(short)W,1,sb);
+        TDrawBuffer sb; sb.moveChar(0,' ',TColorAttr(TColorRGB(0xE0E0E0),TColorRGB(0x202040)),(short)W);
+        sb.moveStr(0,st,TColorAttr(TColorRGB(0xE0E0E0),TColorRGB(0x202040))); writeLine(0,0,(short)W,1,sb);
     }
 
     void step(double dt){

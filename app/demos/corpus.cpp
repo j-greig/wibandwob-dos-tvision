@@ -1,6 +1,6 @@
 // CORPUS.CPP — a breeding tank of winning Wib&Wob artworks, in windows.
 //
-// Loads ASCII pieces from the golden-corpus (heartbeat /output) that Zilla
+// Loads ASCII pieces from the golden-corpus (repository wibwob, record/works) that Zilla
 // judged "great", samples each to a uniform SPECIMEN canvas, and floats them in
 // windows. The new verbs — the corpus signature is literally "primers rebred":
 //   MUTATE  a specimen (density-drift / smear / decay / speck)
@@ -37,15 +37,16 @@
 #define Uses_TView
 #include <tvision/tv.h>
 
-// ---- winner sources (heartbeat /output) -----------------------------------
+// ---- winner sources (wibwob_art.h finds them) -----------------------------------
+#include "wibwob_art.h"
 struct Src { const char* path; const char* name; };
 static const Src SRCS[] = {
- {"/Users/james/Repos/wibandwob-heartbeat/output/catnip-sequencer/catnip-sequencer-02-purrr-oscillations-iii-v1.txt","catnip"},
- {"/Users/james/Repos/wibandwob-heartbeat/output/cloud-scallop-variations/cloud-scallop-variations-02-mares-tails-v1.txt","cloud"},
- {"/Users/james/Repos/wibandwob-heartbeat/output/thinkism/thinkism-04-umwelt-triptych-v1.txt","thinkism"},
- {"/Users/james/Repos/wibandwob-heartbeat/output/digital-shamans/digital-shamans-the-descent-line-v1.txt","shamans"},
- {"/Users/james/Repos/wibandwob-heartbeat/output/who-watches/who-watches-03-eye-of-eyes-v1.txt","eyes"},
- {"/Users/james/Repos/wibandwob-heartbeat/output/outsider-art-for-llms/outsider-art-for-llms-02-ledger-of-marks-v1.txt","ledger"},
+ {"catnip-sequencer/catnip-sequencer-02-purrr-oscillations-iii-v1.txt","catnip"},
+ {"cloud-scallop-variations/cloud-scallop-variations-02-mares-tails-v1.txt","cloud"},
+ {"thinkism/thinkism-04-umwelt-triptych-v1.txt","thinkism"},
+ {"digital-shamans/digital-shamans-the-descent-line-v1.txt","shamans"},
+ {"who-watches/who-watches-03-eye-of-eyes-v1.txt","eyes"},
+ {"outsider-art-for-llms/outsider-art-for-llms-02-ledger-of-marks-v1.txt","ledger"},
 };
 static const int NSRC = sizeof(SRCS)/sizeof(SRCS[0]);
 
@@ -87,7 +88,7 @@ struct Specimen {
 // load a winner .txt -> sampled specimen
 static Specimen loadSpecimen(const Src& s){
     std::vector<std::string> art; std::string line; bool tag=false, sawTag=false;
-    std::ifstream f(s.path);
+    std::ifstream f(wibwobArt(s.path));
     if(f){ std::vector<std::string> all;
         while(std::getline(f,line)) all.push_back(line);
         for(auto&l:all) if(l.find("<art>")!=std::string::npos){ sawTag=true; break; }
@@ -278,4 +279,8 @@ public:
     void idle() override { TApplication::idle(); if(v) v->idle(); }
 };
 
-int main(){ TApp app; app.run(); return 0; }
+int main(){
+    std::vector<std::string> files; for(auto& s:SRCS) files.push_back(s.path);
+    if(!wibwobArtReady("demo_corpus",files)) return 1;
+    TApp app; app.run(); return 0;
+}
