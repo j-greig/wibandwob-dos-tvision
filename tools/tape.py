@@ -11,6 +11,7 @@
         gone. The last screen as text and as OUT.png, and which lines were refused. Exit 1 when any was.
         '@2.5 open_cube' runs that line 2.5 s after the start; the ones after it follow at --gap. '-' reads lines from stdin.
         A film: lines 'desk_record action=start file=/tmp/a.cast' and, later, 'desk_record action=stop'; then cast_to_video.py.
+        Refused lines are not named while it films: try the lines without the recording first.
 
 TAPE is a name from the list or a path to a .cast. A bug report is a tape and the line that replays it.
 """
@@ -132,9 +133,12 @@ def cmd_once(a):
         ev.append((t, name, dict(w.split("=", 1) for w in words)))
         t += a.gap
     end = t + a.wait
+    # A tape says which lines were refused, and puts a red dot in the menu bar: it stops before the picture, and there is none in a film.
+    filming = any(name == "desk_record" for _, name, _ in ev)
+    ev += [] if filming else [(end - 0.4, "tape", {"action": "stop"})]
     ev.append((end, "screenshot", {"path": ans}))
     d = Desk(f"once{os.getpid()}", cols=a.cols, rows=a.rows, backend="pty", cmd=[DEFAULT_BIN],
-             env={"WWDOS_WARM": "0", "WWDOS_TAPE_PLAY": "lines", "WWDOS_TAPE_ALLOW": "out", "WWDOS_TAPE": "done"})
+             env={"WWDOS_WARM": "0", "WWDOS_TAPE_PLAY": "lines", "WWDOS_TAPE_ALLOW": "out", "WWDOS_TAPE": "0" if filming else "done"})
     folder = os.path.join(d.home, "TAPES")
     os.makedirs(folder)
     with open(os.path.join(folder, "lines.cast"), "w") as f:
@@ -149,12 +153,11 @@ def cmd_once(a):
             while not os.path.exists(ans) and time.time() - t0 < end + 5:
                 time.sleep(0.05)
             time.sleep(0.2)
-        # only now: the desk writes its tape out when it closes
-        done = [json.loads(e[2]) for e in events(os.path.join(folder, "done.cast"))[1] if e[1] == "c"]
-        done = [c for c in done if c["by"] == a.actor]
         if not os.path.exists(ans):
             with open(d.log) as f:
                 sys.exit("no last screen: the desk did not start, or a line opened a dialog that waits for an answer.\n" + f.read()[-600:])
+        done = [] if filming else [json.loads(e[2]) for e in events(os.path.join(folder, "done.cast"))[1] if e[1] == "c"]
+        done = [c for c in done if c["by"] == a.actor]
     finally:
         shutil.rmtree(d.home, ignore_errors=True)
         for left in (d.log, d.sock):
