@@ -51,6 +51,12 @@ number (`01.wav` or `1 wib.mp3` is the first line) or is called by its words (`i
 gain=.8)` itself: a line is placed once. `Mix.lines(lines, folder)` and `voices(lines, folder)` take
 the lines and the folder, so they work for any film.
 
+## A screen that comes apart (`tools/film_loose.py`)
+
+- For a film where windows turn into something alive, made only of what was on them.
+- `shell` and `outline`: a window that goes from square to round. `thread` and `rope`: words along a curve. `loose` and `Flock`: every mark leaves, flies with the others and lands where you say.
+- Test: `python3 tests/test_film_loose.py` (needs numpy).
+
 ## The end card (`tools/film_end.py`)
 
 Every film ends on the same card: tower, logo, wibandwob.com and a prompt, one under another in the middle of the picture. Each film then
