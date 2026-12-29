@@ -54,6 +54,14 @@ TScriptView::~TScriptView() {
     stopScript();
 }
 
+const char* TScriptView::cannotRun() {
+#ifdef __EMSCRIPTEN__
+    return "err a web page has no python3 to draw this with: open_mycelium, open_life and open_orbit draw by themselves here";
+#else
+    return nullptr;
+#endif
+}
+
 // ── The script ──────────────────────────────────────────────────────────────
 
 void TScriptView::launch() {
@@ -68,6 +76,10 @@ void TScriptView::launch() {
     setLimit(0, 0);
 
     stopScript();
+    if (const char* why = cannotRun()) {
+        lines = {std::string("tools/") + script + " draws this, with python3.", why + 4};
+        return drawView();
+    }
     const std::string cmd = "WWDOS_PACE=1 python3 " + shell_quote(toolPath(script)) + " --width " + std::to_string(std::max(5, size.x - 2)) +
                             " --height " + std::to_string(std::max(5, size.y - spareRows())) + " --seed " + std::to_string(seed) +
                             arguments() + " 2>/tmp/" + name + "_bridge_err.log";

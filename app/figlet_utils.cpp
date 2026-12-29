@@ -201,6 +201,7 @@ std::vector<std::string> listFonts() {
     for (auto& f : fonts) f.resize(f.size() - 4);
     if (!fonts.empty()) fonts.insert(fonts.end(), {"letters", "letters-big"});
     std::sort(fonts.begin(), fonts.end());                  // again: "a-b.flf" is before "a.flf"
+    fonts.erase(std::unique(fonts.begin(), fonts.end()), fonts.end());      // some collections have a "letters" too
     return fonts.empty() ? std::vector<std::string>{"letters", "letters-big"} : fonts;      // no figlet: those are all there is
 }
 

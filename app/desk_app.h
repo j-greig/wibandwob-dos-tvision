@@ -216,6 +216,7 @@ private:
 // The same text with its `from` line set (or taken out when it is empty): done to an app that arrives.
 std::vector<std::string> argsOf(const std::string& s);         // "!" x(sky) y(sky) - 1  is three
 const std::vector<std::pair<const char*, const char*>>& screens();        // the ones that come with the desk (screens/): name, text
+std::string faults(const std::string& text);                    // every mistake in it, "" for none; parse() stops at the first
 std::string language();                                       // how an app is written, for whoever writes one
 void handMoves(const TEvent& ev);                                   // the hand on an app goes on, or is let go: a mouse event that is sent to a window and not to the desk
 bool takesKey(TEvent& ev);                                    // the app in front has named this F key; it is done

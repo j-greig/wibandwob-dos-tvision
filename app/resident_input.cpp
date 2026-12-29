@@ -1032,6 +1032,12 @@ std::string cmdMouse(const KV& kv) {
     } else {
         return "err unknown action: " + action;
     }
+    if (action == "drag") {                             // asked at once, get_state still has the window where it was
+        std::string out = enqueueAll(items);
+        if (out[0] != '{') return out;
+        out.pop_back();
+        return out + ",\"note\":\"not done yet: resident_status since= says when it is delivered. move_window is done when it answers\"}";
+    }
     return enqueueAll(items);
 }
 
