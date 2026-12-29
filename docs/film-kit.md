@@ -25,6 +25,15 @@ stops the film with a message. It stands over the point; `side="left"`, `"right"
 folds its words into the room on that side; `room=12` is the most letters in a row. A bubble moved to fit keeps its tail on the point.
 With no y (`Line(1, 4, "wib", "Hello.", 20)`) it goes to the rows where it covers the fewest letters and drawings at the moment it comes. `tools/film_bubble.py` has `say` and `hush` for use without the kit.
 
+### Letters
+
+- `FACE = "calvin_s"` in `film.py` sets every bubble in that FIGlet face, `Line(..., face="small")` one of them. `new` deals a face by chance, so that
+  two films do not look the same: change it to one that suits yours. Without `FACE`, and with `film_bubble.say` without `face=`, bubbles have the plain small letters.
+- A face can be a file: `face="/path/own.tlf"`. A letter that a face lacks stops the film with a message.
+- A title: `d.do("sprite", name="title", x=4, y=4, text="\n".join(words("he is tall", "larry3d")))`, with `from film_bubble import words`.
+- The desk of a film knows every face of pyfiglet by its name: `open_figlet_text font=larry3d`, `sprite font=script`.
+- Which face for what: `modules/wibwob-figlet-fonts/README.md`, Favourites. Look at a still at phone size before you keep a thin one.
+
 `--voices` has Wib and Wob speak their lines (`docs/voices.md`; fetch the voice once), one file a line in `my-film/voice/`. A changed line
 gets a new file. 
 Your own recordings: `VOICE = "clips"` in `film.py` names a folder in the film's folder, and each line takes the file that begins with its

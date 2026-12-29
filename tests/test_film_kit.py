@@ -18,8 +18,8 @@ import numpy as np  # noqa: E402
 import film_check  # noqa: E402
 from cells_paint import Painter, read_cells, write_cells  # noqa: E402
 from deskstep import Covered, SteppedDesk  # noqa: E402
-from film import Line  # noqa: E402
-from film_bubble import bubble, hush, say  # noqa: E402
+from film import SPEAKING, Line  # noqa: E402
+from film_bubble import bubble, hush, say, words  # noqa: E402
 from film_sound import Mix, clip as clip_of  # noqa: E402
 from resident_lib import Results  # noqa: E402
 
@@ -81,6 +81,21 @@ def test_letters():
     big = bubble("Bum.", big=2)[0]
     R.check(len(big) - 2 >= 2 * (len(bubble("Bum.")[0]) - 3) and "▀" not in "".join(big), "big=2 is twice as wide and twice as high")
     R.check(refused(lambda: bubble("incomprehensibilities", big=2)) and refused(lambda: bubble("ᐢ")), "what does not fit, or has no letter, is refused")
+
+
+def test_faces():
+    for face in SPEAKING:
+        rows, _, _ = bubble("Is it raining? I ask for the plants.", face=face)
+        R.check(len({len(r) for r in rows[:-1]}) == 1 and len(rows[0]) <= 80 and " " not in "".join(rows[:-1]), f"{face}: a bubble is whole and solid")
+    own = Path(TMP, "own.flf")
+    own.write_text(f"flf2a$ 1 1 4 -1 0\n" + "".join(f"{chr(c) if c != 64 else 'a'}{chr(c) if c != 64 else 'a'}@@\n" for c in range(32, 127)))
+    R.check(words("Hi", str(own)) == ("HHii",), "a face can be a file")
+    R.check(refused(lambda: bubble("Hi", face="no-such-face")) and refused(lambda: bubble("ᐢ", face="small")), "no such face, or no such letter, is refused")
+    R.check(refused(lambda: bubble("incomprehensibilities", face="larry3d")), "a word wider than the screen is refused")
+    with SteppedDesk("faces", cols=80, rows=50) as d:
+        w = d.do("open_figlet_text", text="eel", font="larry3d", x=0, y=0)
+        got = d.do("preview_figlet", text="eel", font="larry3d", width=80)
+        R.check("/\\_" in str(got), f"the desk's own FIGlet windows know the faces of pyfiglet {w} {got}")
 
 
 def test_bubble_sides():
