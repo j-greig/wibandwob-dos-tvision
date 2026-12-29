@@ -8,11 +8,18 @@
 # Test: bash tools/hooks/test.sh
 set -uo pipefail
 PUBLIC='/(wibandwob-(dos|dos-tvision|symbiotica|draw|pachipachi|wiki)|cc-threads|commentdown|isa-synthetic-body|jgs|light-type|pi-powerline-footer|tvision|tvterm)(\.git)?$'
-[ -n "${SHARE:-}" ] && { cat >/dev/null; echo "pre-push: sharing on purpose: $SHARE" >&2; exit 0; }
+refs=$(cat)
+
+# With core.hooksPath set, git no longer runs the clone's own push hook, so run it here first; what it refuses stays refused.
+own=$(git rev-parse --git-common-dir)/hooks/pre-push
+if [ -x "$own" ] && ! grep -q 'Stops a push that would carry a file copied' "$own"; then
+  printf '%s\n' "$refs" | "$own" "$@" || exit 1
+fi
+[ -n "${SHARE:-}" ] && { echo "pre-push: sharing on purpose: $SHARE" >&2; exit 0; }
 
 new=$(while read -r _ sha _ _; do
   case $sha in (*[!0]*) git rev-list --objects "$sha" --not --remotes 2>/dev/null ;; esac
-done | awk 'NF > 1' | git cat-file --batch-check='%(objecttype) %(objectsize) %(objectname) %(rest)' |
+done <<<"$refs" | awk 'NF > 1' | git cat-file --batch-check='%(objecttype) %(objectsize) %(objectname) %(rest)' |
   awk '$1 == "blob" && $2 > 100 { sub(/^[^ ]+ [^ ]+ /, ""); print }')
 [ -n "$new" ] || exit 0
 
