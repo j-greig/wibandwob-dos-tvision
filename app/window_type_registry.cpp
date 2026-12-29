@@ -109,7 +109,6 @@ static const char* spawn_hill(TWwdosApp& app, const KV& kv) {
 
 static ContourStart g_contour;                         // of the map that is opening; the menu opens a plain meadow
 static const char* spawn_contour_map(TWwdosApp& app, const KV& kv) {
-    if (const char* why = TScriptView::cannotRun()) return why;
     const Params p(kv);
     TRect r;
     g_contour = {p.str("terrain"), p.str("mode"), (int)p.num("seed", 0), (int)p.num("levels", 5), p.on("grow"), p.on("triptych")};
@@ -144,7 +143,6 @@ static const char* spawn_torus(TWwdosApp& app, const KV& kv) { openPicture(app, 
 static const char* spawn_cube(TWwdosApp& app, const KV& kv) { openPicture(app, kv, "cube", "whole"); return nullptr; }
 
 static const char* spawn_generative_lab(TWwdosApp& app, const KV& kv) {
-    if (const char* why = TScriptView::cannotRun()) return why;
     const Params p(kv);
     TRect r;
     const std::string preset = p.str("preset");

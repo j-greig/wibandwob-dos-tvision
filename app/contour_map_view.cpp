@@ -1,10 +1,10 @@
 #include "contour_map_view.h"
 
 namespace {
-// The names contour_stream.py knows, in its order.
+// In the order of ww::ContourPlan.
 const char* const kTerrains[] = {"archipelago", "saddle pass", "ridge valley", "caldera", "lone peak", "meadow", "twin peaks"};
 const int kTerrainCount = 7;
-const char* const kModeNames[] = {"chaos", "order", "order-spread", "hybrid"};      // as contour_stream.py takes them
+const char* const kModeNames[] = {"chaos", "order", "order-spread", "hybrid"};
 
 int terrainOf(std::string s) {                       // -1: no such land
     if (s.empty()) return 5;
@@ -20,23 +20,18 @@ int modeOf(const std::string& s) {
 }
 
 TContourMapView::TContourMapView(const TRect& bounds, TScrollBar* bar, int seed, int terrain, int levels, bool grow, bool triptych, int mode)
-    : TScriptView(bounds, bar, "contour", "contour_stream.py"), terrain(terrain), levels(levels), grow(grow), triptych(triptych), mode(mode) {
+    : TStudioView(bounds, bar, "contour"), terrain(terrain), levels(levels), grow(grow), triptych(triptych), mode(mode) {
     this->seed = seed;
 }
 
-std::string TContourMapView::arguments() const {
-    std::string s = std::string(" --terrain \"") + kTerrains[terrain] + "\" --levels " + std::to_string(levels);
-    if (grow) s += " --grow";
-    if (triptych) s += " --triptych";
-    if (mode) s += std::string(" --mode ") + kModeNames[mode];
-    if (mode == 3) s += " --order-ratio " + std::to_string(orderRatio);
-    return s;
+std::unique_ptr<ww::Drawing> TContourMapView::drawing(int width, int height) const {
+    return ww::contourMap({width, height, seed, terrain, levels, grow, triptych, mode, orderRatio});
 }
 
 std::string TContourMapView::preset() const { return kTerrains[terrain]; }
 void TContourMapView::nextPreset() { terrain = (terrain + 1) % kTerrainCount; }
 
-std::vector<TScriptView::Button> TContourMapView::buttons() const {
+std::vector<TStudioView::Button> TContourMapView::buttons() const {
     static const char* const modes[] = {"[O:Chaos] ", "[O:Order:Pop] ", "[O:Order:Spread] ", "[O:Hybrid] "};
     std::vector<Button> b;
     for (int i = 0; i < kTerrainCount; ++i)
@@ -87,9 +82,9 @@ bool TContourMapView::key(char ch) {
 
 // The first buttons take the mouse: a terrain, grow, the triptych.
 void TContourMapView::handleEvent(TEvent& ev) {
-    if (ev.what != evMouseDown) return TScriptView::handleEvent(ev);
+    if (ev.what != evMouseDown) return TStudioView::handleEvent(ev);
     const TPoint at = makeLocal(ev.mouse.where);
-    if (at.y != size.y - 2) return TScriptView::handleEvent(ev);
+    if (at.y != size.y - 2) return TStudioView::handleEvent(ev);
     if (at.x >= 1 && at.x <= 21) { terrain = (at.x - 1) / 3; reseed(); }
     else if (at.x >= 22 && at.x <= 30) { grow = !grow; launch(); }
     else if (at.x >= 31 && at.x <= 38) { triptych = !triptych; launch(); }
