@@ -32,7 +32,7 @@ With no y (`Line(1, 4, "wib", "Hello.", 20)`) it goes to the rows where it cover
 - A face can be a file: `face="/path/own.tlf"`. A letter that a face lacks stops the film with a message.
 - A title: `d.do("sprite", name="title", x=4, y=4, text="\n".join(words("he is tall", "larry3d")))`, with `from film_bubble import words`.
 - The desk of a film knows every face of pyfiglet by its name: `open_figlet_text font=larry3d`, `sprite font=script`.
-- Which face for what: `modules/wibwob-figlet-fonts/README.md`, Favourites. Look at a still at phone size before you keep a thin one.
+- Look at a still at phone size before you keep a thin one.
 
 `--voices` has Wib and Wob speak their lines (`docs/voices.md`; fetch the voice once), one file a line in `my-film/voice/`. A changed line
 gets a new file. 
