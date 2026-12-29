@@ -46,7 +46,7 @@ const size_t kMostThings = 16;          // on one desk
 const size_t kMostBody = 8000;          // letters of an app that crosses
 const int kMostW = 40, kMostH = 12;     // cells of a drawing that arrives
 const double kFall = 45, kGrow = 900;   // milliseconds for a cell, a row and a stage
-const double kBeatStays = 20000;            // how long a landed beat lies about
+const double kBeatStays = 2500;             // how long a landed beat lies about: its value is said, so it only marks where it came in
 
 double nowMs() { return ww::deskMillis(); }
 
