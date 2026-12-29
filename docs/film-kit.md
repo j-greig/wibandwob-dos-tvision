@@ -55,7 +55,8 @@ the lines and the folder, so they work for any film.
 
 Every film ends on the same card: tower, logo, wibandwob.com and a prompt, one under another in the middle of the picture. Each film then
 does something of its own to it, the way a cartoon's opening has a new joke every week: a lace pulls it together, a word climbs on the
-tower, it comes up out of a well on a rope. `card(w, h, t, word)` gives the pieces and where they belong; `word` is typed at the prompt. Move
+tower, it comes up out of a well on a rope. `card(w, h, t, word)` gives the pieces and where they belong; `word` is typed at the prompt. `show(d, t, *SIZE, word)`
+in a script puts it up, and a new film already does. Move
 them as the film likes, and leave them in their places for two seconds or more.
 
 ## check
