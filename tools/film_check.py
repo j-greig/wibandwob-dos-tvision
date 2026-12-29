@@ -187,6 +187,16 @@ def your_checks(path):
     return bad
 
 
+def calm(path):
+    """Says where the film flashes too fast. -> True when it never does"""
+    bad = flashes(path)
+    for first, kind, count, last in bad:
+        print(f"{path}: {first:.2f} to {last:.2f} s: {count} flashes of {kind} in a second (3 is the most)")
+    if not bad:
+        print(f"{path}: no second has more than 3 flashes")
+    return not bad
+
+
 def main(paths, grid=GRID):
     """grid: columns and rows, or None for a film whose windows glide between the cells"""
     wrong = 0
@@ -196,12 +206,7 @@ def main(paths, grid=GRID):
             wrong += not fine
             if fine:
                 print(f"{p}: every character is in the {grid[0]} x {grid[1]} grid")
-        bad = flashes(p)
-        wrong += bool(bad)
-        for first, kind, count, last in bad:
-            print(f"{p}: {first:.2f} to {last:.2f} s: {count} flashes of {kind} in a second (3 is the most)")
-        if not bad:
-            print(f"{p}: no second has more than 3 flashes")
+        wrong += not calm(p)
     return 1 if wrong else 0
 
 
