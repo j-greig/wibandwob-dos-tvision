@@ -1,5 +1,7 @@
 # wibandwob-dos-tvision
 
+**Making a piece as Wib&Wob (a film, a song, a drawing)? Start in `j-greig/wibwob`:** who we are, the places, lettering and voices are there, and `uv run tools/film.py new NAME` there films with this repo. This repo is the instrument.
+
 **Repo disambiguation** — two similarly-named repos, easy to conflate:
 - `wibandwob-dos-tvision` (THIS repo): C++ / Turbo Vision build + vintage demos
 - `~/Repos/wibandwob-dos`: TS / bun TUI — WibWob-DOS app, microapps (wibwobworld flightsim), control API :8099
@@ -109,11 +111,9 @@ When a session touches both, SAY SO explicitly at each switch: name the repo and
 - The desk ahead (`app/desk_ahead.cpp`, `docs/desk-ahead.md`): `fork()`ed copies of the desk run ahead of it and send their screen back. Terminal build only. A command that changes nothing on the desk must be read-only in the act logger, or each call throws the copies away. Try a command without doing it: `desk_ahead line=`.
 - Glass (`app/glass.cpp`, `docs/glass.md`): a window that shows the desk behind it through its colour. `glass::look()` hides windows for a moment while the desktop draws into its own buffer; code that watches windows from the floor's `draw()` returns early when `glass::looking()`.
 - One grid: every character in a film sits in one cell of 80 x 50, captions, titles and sung words too (James's rule). Write words with `land.put`/`put_big` or through the desk, never as pixels over a picture; `tools/film_check.py FILM` finds any that are not.
-- Letters in a film: choose the bubbles' face (`FACE`) and the title's for each film, never the same as the last one (`docs/film-kit.md`, Letters).
 - Films of the desk: `tools/film.py new|still|film|check|join` (`docs/film-kit.md`); a painter bug or a slow frame belongs in `tools/cells_paint.py`. `app/ega_theme.cpp` is compiled into the film engine, whose wasm is compared byte for byte: a colour for the desktop only goes in `TWwdosApp::getPalette` or `app/readable.h` (`ww::dimmed` for dim words that can be read on their paper).
 - A new source file goes in `WWDOS_BY_NAME` in `app/sources.cmake`, in its place in the alphabet, so two branches do not meet on one line. Commands that take a size read it with `Params::sized/wide/high` (`w`/`h` and `width`/`height`).
 - `tests/desk_record.py` runs on a stopped clock with a seed: two runs of one build are the same, so any line that differs is a change. New output that holds a time or a made-up name needs a mask there.
-- Journey films (Wib sings, Wob talks, the two of them go somewhere): read `docs/journeys.md` first. It is what moved people and why, to think with, not a recipe.
 - Land (`app/land/`, `tools/land.py`, `docs/land.md`): 3D worlds of blocks from one text file, for journey films and places. No desk needed. The parts include no Turbo Vision header. After changing pieces, cards, letters or stuff run `python3 app/land/embed.py`; after any change `python3 tests/land/test_land.py`. Describe the look in our own words, never by a toy's or a game's name. The desk plays a world live in a window (`app/land_window.cpp`, `open_land`). James's rule for displays: nothing newer than 1993, so VGA is 256 colours at once and there is no full colour. A `desk_frame` file may end in a `P256` colour table, so a reader takes w*h cells and not the rest of the file.
 - A sound opens no window: `synth` and `tr808 action=hit` play unseen unless `window=1`. In a film, letters to be read are `open_pour big=2`, and what a script keeps goes in `d.my`.
 - Moans (`app/moan.cpp`, `tools/moans.py`; a film made elsewhere asks with `--ask`; `docs/moans.md`): the desk counts every `err` it answers and every word a command that opens a window was given and did not read. Read a command's words through `Params`, or name them in its description. When something here got in your way, `moan words=`; before starting work on the desk, look at what is moaned about most and mend one.
