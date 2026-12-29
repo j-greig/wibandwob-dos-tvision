@@ -9,7 +9,7 @@ set -euo pipefail
 out=$(realpath "$1")
 cd "$(dirname "$0")/.."
 FILES="LICENSE README.md CLAUDE.md AGENTS.md .agents .claude docs tools modules places scores residents casts rooms tracks paintings
-       app/donut.txt app/llm/config app/llm/sdk_bridge app/screens tests/resident/resident_lib.py"
+       app/donut.txt app/llm/config app/llm/sdk_bridge app/screens tests/resident/resident_lib.py unkernel/web/cell.ttf unkernel/web/OFL.txt"      # cell.ttf: the letters of the desk's pictures
 own=build/bundle      # what is not in git, laid out as in the checkout
 mkdir -p $own/build/app
 strip -o $own/build/app/wwdos build/app/wwdos
