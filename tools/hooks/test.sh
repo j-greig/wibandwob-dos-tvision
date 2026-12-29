@@ -16,4 +16,9 @@ rm "$t/pub/copy.txt"; commit pub three
 if try; then echo "FAIL: a private file went out"; exit 1; fi
 grep -q "copy.txt   is a drawing.txt in secret" "$t/out" || { echo "FAIL: it does not say which"; cat "$t/out"; exit 1; }
 SHARE=yes try || { echo "FAIL: sharing on purpose was stopped"; exit 1; }
+own=$t/pub/.git/hooks/pre-push; mkdir -p "$(dirname "$own")"
+printf '#!/bin/sh\ngrep -q refs/heads/x && { echo "own hook says no"; exit 1; }\n' >"$own"; chmod +x "$own"
+if SHARE=yes try; then echo "FAIL: the clone's own push hook was passed over"; exit 1; fi
+grep -q "own hook says no" "$t/out" || { echo "FAIL: the clone's own hook did not get the refs"; cat "$t/out"; exit 1; }
+cp "$hook" "$own"; SHARE=yes try || { echo "FAIL: a copy of this hook in the clone stops the push"; exit 1; }
 echo "ok"
