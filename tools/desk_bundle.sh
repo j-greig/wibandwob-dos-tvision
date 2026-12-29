@@ -8,7 +8,7 @@ set -euo pipefail
 [ $# = 1 ] || { sed -n '2,6p' "$0"; exit 2; }
 out=$(realpath "$1")
 cd "$(dirname "$0")/.."
-FILES="LICENSE README.md CLAUDE.md docs tools modules places scores residents casts rooms tracks paintings
+FILES="LICENSE README.md CLAUDE.md AGENTS.md .agents .claude docs tools modules places scores residents casts rooms tracks paintings
        app/donut.txt app/llm/config app/llm/sdk_bridge app/screens tests/resident/resident_lib.py"
 own=build/bundle      # what is not in git, laid out as in the checkout
 mkdir -p $own/build/app
