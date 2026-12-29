@@ -116,7 +116,9 @@ set(WWDOS_SOURCES
     game_terminals.cpp
     pan_mode.cpp
     pattern_windows.cpp
-    script_view.cpp
+    studio_view.cpp
+    contour_drawing.cpp
+    growth_drawing.cpp
     paint/paint_panels.cpp
     chat_speech.cpp
     wild.cpp

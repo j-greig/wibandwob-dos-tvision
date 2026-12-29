@@ -565,7 +565,7 @@ def studios():
                 d.do("close_window", id=i)
             return out
 
-    print("\n[studios] a stepped desk waits for the script behind a window")
+    print("\n[studios] a stepped desk has the same frames each time")
     with ThreadPoolExecutor(2) as pool:
         one, two = pool.map(film, (1, 2))
     for name, a, b in zip(("Generative Lab", "Contour Studio"), one, two):

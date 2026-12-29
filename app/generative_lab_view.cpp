@@ -8,20 +8,17 @@
 #include "generative_lab_view.h"
 
 #include "core/files.h"
-#include "llm/base/command_pipe.h"
 #include "ui/ui_helpers.h"
 #include "ui/input_text.h"
 
 #include <fstream>
 #include <set>
 
-#include <unistd.h>
-
 extern std::string findPrimerDir();   // wwdos_app.cpp
 
 namespace {
 
-// The names generative_stream.py knows, in its order. Dots: its grid is half the screen each way.
+// The names of growth_drawing.cpp, in its order. Dots: its grid is half the screen each way.
 struct Preset { const char* name; const char* label; bool dots; };
 const Preset kPresets[] = {
     {"game-of-life", "Life", true},   {"corners-bleed", "Corners", false}, {"eno-bloom", "Bloom", true},
@@ -259,7 +256,7 @@ private:
 // ── The lab ─────────────────────────────────────────────────────────────────
 
 TGenerativeLabView::TGenerativeLabView(const TRect& bounds, TScrollBar* bar)
-    : TScriptView(bounds, bar, "generative", "generative_stream.py") {}
+    : TStudioView(bounds, bar, "generative") {}
 
 const char* const TGenerativeLabView::kNoPreset =
     "err preset is game-of-life, corners-bleed, eno-bloom, coral-reef, mycelium, crystal, tidal, erosion, aurora, spiral-life or random";
@@ -278,14 +275,11 @@ void TGenerativeLabView::start(const std::string& name, int with) {
 std::string TGenerativeLabView::preset() const { return presetIndex < kRandom ? kPresets[presetIndex].name : "random"; }
 void TGenerativeLabView::nextPreset() { presetIndex = (presetIndex + 1) % (kRandom + 1); }
 
-std::string TGenerativeLabView::arguments() const {
-    std::string s = " --preset " + preset() + " --max-ticks " + std::to_string(maxTicks) + " --snapshot " + shell_quote(fileName(".yml"));
-    for (const GenStamp& st : stamps)
-        s += " --stamp " + shell_quote(st.path + ":" + std::to_string(st.x) + ":" + std::to_string(st.y) + (st.locked ? ":locked" : ":seeded"));
-    return canvasMode ? s + " --canvas" : s;
+std::unique_ptr<ww::Drawing> TGenerativeLabView::drawing(int width, int height) const {
+    return ww::growth({width, height, seed, preset(), maxTicks, stamps, canvasMode, fileName(".yml")});
 }
 
-std::vector<TScriptView::Button> TGenerativeLabView::buttons() const {
+std::vector<TStudioView::Button> TGenerativeLabView::buttons() const {
     std::vector<Button> b;
     for (int i = 0; i < kRandom; ++i)
         b.push_back({"[" + std::to_string((i + 1) % 10) + ":" + kPresets[i].label + "] ", i == presetIndex});
@@ -338,13 +332,9 @@ void TGenerativeLabView::mutate() {
     launch();
 }
 
-// Lets the script go for as long as one tick takes.
 void TGenerativeLabView::stepOnce() {
-    setPaused(false);
-    usleep(50000);
-    setPaused(true);
-    poll();
-    drawView();
+    frame();
+    show();
 }
 
 void TGenerativeLabView::setSpeed(int ms) {

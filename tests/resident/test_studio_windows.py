@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""The two windows that a Python script draws, Contour Studio and the Generative Lab, really draw. About 6 s."""
+"""Contour Studio and the Generative Lab, as windows: they draw, pause, step and say why not. About 3 s.
+The pictures themselves: tests/studios/test_studios.py."""
 import os
+import re
 import sys
-import tempfile
 import time
-from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from resident_lib import Desk, Results  # noqa: E402
@@ -42,19 +42,26 @@ def main():
         plain = words(d, d.j("create_window", type="contour_map", **box)["id"], drawn)
         R.check(drawn(plain), "with no words at all")
         lab = words(d, d.j("create_window", type="generative_lab", **box)["id"])
-        R.check(bool(lab.strip()) and "drew nothing" not in lab, f"the Generative Lab draws: {lab[:200]}")
+        R.check(bool(lab.strip()) and "Nothing to draw" not in lab, f"the Generative Lab draws: {lab[:200]}")
+
+        i = d.j("open_generative_lab", preset="tidal", seed=4, **box)["id"]
+        def lab_do(action, **kv):
+            return d.j("gen_lab", id=i, action=action, **kv)
+        tick = lambda: int(re.search(r"tick:(\d+)", lab_do("get_info")["status"]).group(1))
+        lab_do("pause")
+        a = tick()
+        time.sleep(0.4)
+        R.check(tick() == a, "paused, it stands still")
+        lab_do("step")
+        R.check(tick() == a + 1, "and a step is one tick")
+        lab_do("resume")
+        time.sleep(0.6)
+        R.check(tick() > a + 1, "resumed, it goes on")
+        lab_do("stamp", path="/tmp/no-such-primer.txt")
+        text = words(d, i, lambda t: "Nothing" in t)
+        R.check("no-such-primer.txt: No such file" in text, f"a primer that is not there is named: {text[:200]}")
     finally:
         d.stop()
-
-    with tempfile.TemporaryDirectory() as tmp:                       # a script that breaks says so in its window
-        (Path(tmp) / "tools").mkdir()
-        (Path(tmp) / "tools/contour_stream.py").write_text("import no_such_part\n")
-        d = Desk(f"scripts2{os.getpid()}", env={"WWDOS_SOUND_OUT": "null", "PATH": "/usr/bin:/bin", "WIBWOB_REPO_ROOT": tmp}).start()
-        try:
-            text = words(d, d.j("open_contour_map")["id"], lambda t: "drew nothing" in t)
-            R.check("drew nothing" in text and "no_such_part" in text, f"a broken script says what is wrong: {text[:200]}")
-        finally:
-            d.stop()
     R.finish()
 
 
