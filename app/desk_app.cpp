@@ -485,18 +485,29 @@ struct Row { int n; std::string text; };      // a line, and which it was in the
 
 std::string said(int n, const std::string& why) { return "line " + std::to_string(n) + ": " + why; }
 
+// The next place in a line: a number, or an {expression} with whatever blanks it has.
+bool place1(std::istringstream& in, std::string& out) {
+    out.clear();
+    in >> std::ws;
+    if (in.peek() == '{') {
+        for (int deep = 0, c; (c = in.get()) != EOF;) { out += (char)c; deep += c == '{' ? 1 : c == '}' ? -1 : 0; if (!deep) return true; }
+        return false;
+    }
+    in >> out;
+    char* end = nullptr;
+    return !out.empty() && (std::strtol(out.c_str(), &end, 10), !*end);
+}
 // `text at 6 1 "words"` and `at 6 1 text "words"` are `at 6 1` and the thing on the next line.
 bool twoInOne(const std::string& line, std::string& place, std::string& thing) {
     std::istringstream in(line);
     std::string what, at, x, y, left;
-    const auto whole = [](const std::string& s) { char* end = nullptr; return !s.empty() && (std::strtol(s.c_str(), &end, 10), !*end); };
     in >> what;
     if (what == "at") {
         place = what;
         int numbers = 0;
         std::streampos here = in.tellg();
-        while (in >> x && whole(x)) { place += " " + x; ++numbers; here = in.tellg(); }
-        if (numbers < 2 || numbers > 4 || !in || !std::isalpha((unsigned char)x[0]) || x == "x") return false;
+        while (place1(in, x)) { place += " " + x; ++numbers; here = in.tellg(); }
+        if (numbers < 2 || numbers > 4 || x.empty() || !std::isalpha((unsigned char)x[0]) || x == "x") return false;
         in.clear();
         in.seekg(here);
         std::getline(in, left);
@@ -504,7 +515,7 @@ bool twoInOne(const std::string& line, std::string& place, std::string& thing) {
         return true;
     }
     if (what != "text" && what != "centre" && what != "big" && what != "button" && what != "box") return false;
-    if (!(in >> at >> x >> y) || at != "at" || !whole(x) || !whole(y)) return false;
+    if (!(in >> at) || at != "at" || !place1(in, x) || !place1(in, y)) return false;
     std::getline(in, left);
     left = trim(left);
     if (left.empty() || (what != "button" && what != "box" && left[0] != '"' && left[0] != '{')) return false;      // the words "at 6 1 today"
@@ -1062,6 +1073,42 @@ std::string App::parse(const std::string& text) {
     if (!maps.empty() && !values.count("by")) values["by"] = Value(std::string("@"));
     firstMaps = maps;
     return check();
+}
+
+// Every mistake in a text, up to eight: the line of each is made harmless and the rest is read again. "" when there is none.
+std::string faults(const std::string& text) {
+    std::vector<std::string> lines;
+    std::istringstream in(text);
+    for (std::string l; std::getline(in, l);) lines.push_back(l);
+    std::vector<std::pair<int, std::string>> found;
+    for (std::string now = text;;) {
+        App a;
+        const std::string err = a.parse(now);
+        int n = 0;
+        if (err.empty()) break;
+        if (std::sscanf(err.c_str(), "line %d:", &n) != 1 || n < 1 || n > (int)lines.size()) { if (found.empty()) return err; break; }
+        if (std::any_of(found.begin(), found.end(), [n](const auto& f) { return f.first == n; })) break;       // it is not only that line
+        found.push_back({n, err});
+        std::string rest = lines[(size_t)n - 1];
+        const std::string what = word(rest), name = word(rest);
+        // What stands in for it keeps the names and the blocks, or lines that are right would be blamed for it.
+        if (what == "map" || what == "art" || what == "part" || what == "for" || what == "end" || what == "else" || err.find("has no end") != std::string::npos || found.size() == 8) break;
+        std::string& l = lines[(size_t)n - 1];
+        if (what == "if") l = "if 1";
+        else if (what == "box" || what == "row" || what == "menu") l = what;
+        else if (what == "let" && name == "list") l = "let list " + word(rest);
+        else if ((what == "let" || what == "keep" || what == "list") && isName(name)) l = what + " " + name;
+        else if ((what == "field" || what == "check" || what == "page" || what == "tabs" || what == "choice") && isName(name)) l = "field " + name;
+        else if (what == "do" && isName(name)) l = "do " + name + " : said = said";
+        else if (what == "text" || what == "centre" || what == "center" || what == "big" || what == "button" || what == "meter" || what == "show" || what == "table" || what == "chart" || what == "feed" || what == "ticker") l = "text .";
+        else l = "#";
+        now.clear();
+        for (const auto& k : lines) now += k + "\n";
+    }
+    std::sort(found.begin(), found.end());
+    std::string out;
+    for (const auto& f : found) out += (out.empty() ? "" : "; and ") + f.second;
+    return out;
 }
 
 bool App::shown(int i) const {

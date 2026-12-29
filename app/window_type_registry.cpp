@@ -53,7 +53,16 @@ using KV = std::map<std::string, std::string>;
 // ── How a type with parameters of its own opens ───────────────────────────────
 // Each returns nullptr, or its error.
 
-static const TRect* opt_bounds(const KV& kv, TRect& buf) { return Params(kv).bounds(buf); }
+// Where it was asked for; a size with no place is in the middle of the desk.
+static const TRect* opt_bounds(const KV& kv, TRect& buf) {
+    const Params p(kv);
+    if (const TRect* box = p.bounds(buf)) return box;
+    if (p.wide() <= 0 || p.high() <= 0) return nullptr;
+    const TPoint desk = TProgram::deskTop->size;
+    const int x = p.num("x", std::max(0, (desk.x - p.wide()) / 2)), y = p.num("y", std::max(0, (desk.y - p.high()) / 2));
+    buf = TRect(x, y, x + p.wide(), y + p.high());
+    return &buf;
+}
 
 // A window that reads only x, y, w and h.
 template <void (*F)(TWwdosApp&, const TRect*)>
@@ -100,6 +109,7 @@ static const char* spawn_hill(TWwdosApp& app, const KV& kv) {
 
 static ContourStart g_contour;                         // of the map that is opening; the menu opens a plain meadow
 static const char* spawn_contour_map(TWwdosApp& app, const KV& kv) {
+    if (const char* why = TScriptView::cannotRun()) return why;
     const Params p(kv);
     TRect r;
     g_contour = {p.str("terrain"), p.str("mode"), (int)p.num("seed", 0), (int)p.num("levels", 5), p.on("grow"), p.on("triptych")};
@@ -134,6 +144,7 @@ static const char* spawn_torus(TWwdosApp& app, const KV& kv) { openPicture(app, 
 static const char* spawn_cube(TWwdosApp& app, const KV& kv) { openPicture(app, kv, "cube", "whole"); return nullptr; }
 
 static const char* spawn_generative_lab(TWwdosApp& app, const KV& kv) {
+    if (const char* why = TScriptView::cannotRun()) return why;
     const Params p(kv);
     TRect r;
     const std::string preset = p.str("preset");

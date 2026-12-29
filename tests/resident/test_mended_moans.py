@@ -130,6 +130,7 @@ def main():
     second()
     third()
     fourth()
+    fifth()
     voices()
     fifth()
     sixth()
@@ -753,7 +754,7 @@ def studios():
             d.step(look=False)
             d.do("downstairs", on=0)
         fonts = json.loads(d.desk.ipc("list_figlet_fonts"))
-        R.check(fonts == json.loads(d.desk.ipc("figlet_list_fonts"))["fonts"] and not any(d.desk.ipc("preview_figlet", text="A", font=f).startswith("err") for f in fonts),
+        R.check(fonts == json.loads(d.desk.ipc("figlet_list_fonts"))["fonts"] and not any(d.desk.ipc("preview_figlet", text="Aa", font=f).startswith("err") for f in fonts),
                 f"the {len(fonts)} fonts there are said to be, and in the menu, are all here")
         d.do("open_glass", x=3, y=3, w=1, h=16)
         d.do("open_glass", x=9, y=3, w=40, h=1)
@@ -829,6 +830,47 @@ def fourth():
             except AttributeError as e:
                 said = str(e)
             R.check("d.my.n" in said, f"a film cannot write over the desk's own count: {said}")
+
+
+def fifth():
+    with tempfile.TemporaryDirectory() as tmp, Asked("fifth", cols=120, rows=40, apps=tmp) as d:
+        print("\n[map] what helpers at desks on a mind map said")
+        r = d.do("new_app", about="chess")
+        R.check(r["matched"] is False and "notes" in r["note"] and "matched" not in d.do("new_app", about="a timer for tea"), f"no chess here, and it says so: {r}")
+
+        size = lambda i: (d.win(i)["w"], d.win(i)["h"])
+        torus = d.do("open_torus", x=30, y=8, w=40, h=16)["id"]
+        castle = d.do("create_window", type="text_editor", title="The Castle", x=5, y=5, w=40, h=12)["id"]
+        for words, i, fits in (("make the castle bigger", castle, lambda a, b: b == (60, 18)), ("Please make the castle a bit smaller.", castle, lambda a, b: b[0] < a[0] and b[1] < a[1]),
+                               ("make the torus window wider", torus, lambda a, b: b[0] > a[0] and b[1] == a[1]), ("make it taller", castle, lambda a, b: b[0] == a[0] and b[1] > a[1]),
+                               ("shrink the torus", torus, lambda a, b: b < a)):
+            if words == "make it taller":
+                d.do("focus_window", id=castle)
+            was, n = size(i), len(d.do("get_state")["windows"])
+            r = d.do("ask", text=words)
+            w = d.win(i)
+            R.check(r["ok"] and fits(was, size(i)) and len(d.do("get_state")["windows"]) == n and w["x"] >= 0 and w["x"] + w["w"] <= 120, f"{words}: {was} {size(i)}, {r['in_words']}")
+        r = d.do("ask", text="make the moat bigger")
+        R.check(not r["ok"] and "no window called moat" in r["stopped"] and not r["opened"], f"nothing is opened for one that is not there: {r}")
+        r = d.do("ask", text="open a cube, then make it bigger")
+        R.check(r["ok"] and size(r["opened"][0])[1] > 20, f"one step after another: {r}")
+        R.check("grow" not in d.do("ask_plan", text="make a bigger castle")["program"], "a bigger castle is a new one")
+
+        for line in ('at {n * 2} 2 text "HERE"', 'text at {n * 2} {n - 1} "HERE"', 'at {n * 2} 2 9 1 text "HERE"'):
+            d.do("app_write", called="spot", text=f"app Spot\nsize 30 8\nlet n = 3\n{line}\n")
+            i = d.do("open_app", called="spot", another=1)["id"]
+            ch, _, _ = d.shown(i)
+            at = [(y, row(r).find("HERE")) for y, r in enumerate(ch) if "HERE" in row(r)]
+            R.check(at and at[0][1] >= 6, f"{line}: {at}")
+        why = d.refused("app_write", called="bad", text='app Bad\nlabel hi\nlet n = nobody\ntext {n} {gone}\nif oops\ntext yes\nend\nfield word Word : other = 1\ntext {word} {n}\nevery 1\n')
+        R.check([int(n) for n in re.findall(r"line (\d+)", why)] == [2, 3, 4, 5, 8, 10], f"every mistake at once, and no line that is right: {why}")
+        R.check(d.refused("app_write", called="bad", text="app Bad\ntext {gone}\n").count("line") == 1, "one is one")
+        R.check("no app" in d.refused("app_read", called="bad"), "and nothing was written")
+        d.do("app_write", called="long", text="app Long\n" + "".join(f'text "line {k} of a long one"\n' for k in range(300)))
+        R.check(len(d.do("app_read", called="long")["text"]) > 8000, "a long one is taken")
+        w = d.win(d.do("create_window", type="text_editor", w=40, h=12)["id"])
+        R.check([w[k] for k in "xywh"] == [40, 13, 40, 12], f"a size with no place is in the middle: {w}")
+        R.check("not done yet" in d.do("resident_mouse", id=torus, action="drag", x=d.win(torus)["x"] + 8, y=d.win(torus)["y"], x2=20, y2=10)["note"], "a drag says that it is not done yet")
 
 
 if __name__ == "__main__":

@@ -21,6 +21,7 @@
 class TScriptView : public TScroller, public ww::Describable {
 public:
     ~TScriptView() override;
+    static const char* cannotRun();                  // why no script runs in this build, as an answer to a command; nullptr when they do
     void draw() override;
     void handleEvent(TEvent& ev) override;
     void setState(ushort state, Boolean enable) override;
