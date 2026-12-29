@@ -136,7 +136,8 @@ def off_grid(path, cols=80, rows=50, every=0.25):
         return [(0.0, 0.0, cols * rows, [])]
     cell, step = w // cols, max(1, round(fps * every))
     known = _alphabet(cell)
-    ff = subprocess.Popen(["ffmpeg", "-v", "error", "-i", str(path), "-vf", f"select=not(mod(n\\,{step})),format=gray", "-fps_mode", "passthrough", "-f", "rawvideo", "-"], stdout=subprocess.PIPE)
+    # setpts closes the gaps select leaves, or ffmpeg fills them with copies. (-fps_mode would do, but Ubuntu 22.04's ffmpeg 4.4 has no such option.)
+    ff = subprocess.Popen(["ffmpeg", "-v", "error", "-i", str(path), "-vf", f"select=not(mod(n\\,{step})),setpts=N/FRAME_RATE/TB,format=gray", "-f", "rawvideo", "-"], stdout=subprocess.PIPE)
     bad, n = [], 0
     while len(raw := ff.stdout.read(w * h)) == w * h:
         a = np.frombuffer(raw, np.uint8).reshape(rows, 2 * cell, cols, cell).transpose(0, 2, 1, 3).reshape(rows * cols, -1)
