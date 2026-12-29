@@ -33,8 +33,9 @@
 #define Uses_TView
 #include <tvision/tv.h>
 
+#include "wibwob_art.h"
 static const char* ART_PATH =
-  "/Users/james/Repos/wibandwob-heartbeat/output/ribosome-take2-atelier-expansion/"
+  "ribosome-take2-atelier-expansion/"
   "ribosome-take2-atelier-expansion-04-golem-the-twinned-v1.txt";
 
 // UTF-8 -> ASCII so multibyte box/shade glyphs fit single-cell char buffer
@@ -93,7 +94,7 @@ public:
     }
 
     void loadArt() {
-        std::ifstream f(ART_PATH);
+        std::ifstream f(wibwobArt(ART_PATH));
         bool in=false; std::string line;
         if (f) while (std::getline(f, line)) {
             if (line.find("<art>")!=std::string::npos){ in=true; continue; }
@@ -185,10 +186,10 @@ public:
 
     void draw() override {
         TDrawBuffer b;
-        for(int y=0;y<H;y++){ for(int x=0;x<W;x++){ Cell&c=fb[(size_t)y*W+x]; b.moveChar(x,c.ch,TColorAttr(TColorDesired(c.fg),TColorDesired(c.bg)),1);} writeLine(0,y,(short)W,1,b);}
+        for(int y=0;y<H;y++){ for(int x=0;x<W;x++){ Cell&c=fb[(size_t)y*W+x]; b.moveChar(x,c.ch,TColorAttr(TColorRGB(c.fg),TColorRGB(c.bg)),1);} writeLine(0,y,(short)W,1,b);}
         char st[110]; snprintf(st,sizeof(st)," THE TWINNED  mode=%s  parts=%d  melt=%.0f  %s a assemble s scatter o orbit . melt ",
             mode==ASSEMBLE?"ASSEMBLE":mode==SCATTER?"SCATTER":"ORBIT",(int)parts.size(),melt,frozen?"FROZEN ":"");
-        TDrawBuffer sb; TColorAttr h(TColorDesired(0xF0F0F0),TColorDesired(0x202840));
+        TDrawBuffer sb; TColorAttr h(TColorRGB(0xF0F0F0),TColorRGB(0x202840));
         sb.moveChar(0,' ',h,(short)W); sb.moveStr(0,st,h); writeLine(0,0,(short)W,1,sb);
     }
 
@@ -236,4 +237,7 @@ public:
     void idle() override { TApplication::idle(); if(v) v->idle(); }
 };
 
-int main(){ TApp app; app.run(); return 0; }
+int main(){
+    if(!wibwobArtReady("demo_golem",{ART_PATH})) return 1;
+    TApp app; app.run(); return 0;
+}
