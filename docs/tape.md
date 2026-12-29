@@ -53,6 +53,10 @@ starts a clean desk of the tape's size, plays the keys and the commands into it 
 screen. That is a bug report anybody can run, and a test nobody had to write. Art that is random or tells the time will
 differ; the answer says which rows. `tools/tape.py` also lists tapes and makes an mp4.
 
+    python3 tools/tape.py once out.png 'open_cube x=2 y=1 w=40 h=16'
+
+runs lines on a desk that needs no socket and no tmux, for sandboxes that refuse both: the lines go in as a tape, and the last screen comes out.
+
 `WWDOS_TAPE=1` (or a name) records from the first moment. `WWDOS_TAPE_PLAY=NAME`, `WWDOS_TAPE_SPEED` play one; commands
 that reach past the desk are left out unless `WWDOS_TAPE_ALLOW=out`.
 

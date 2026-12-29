@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """The tape (docs/tape.md): record a desk, read it, scrub it, go back to a moment of it, play it into a clean desk.
 
-    WWDOS_BIN=build/app/wwdos python3 tests/resident/test_tape.py [record replay]
+    WWDOS_BIN=build/app/wwdos python3 tests/resident/test_tape.py [record replay once]
 
 Starts its own desktops (tmux -L tapetest, or TAPE_TEST_NAME). About 25 s.
 """
 import json
 import os
 import shutil
+import subprocess
 import sys
 import time
 
@@ -142,5 +143,14 @@ def replay():
         c.stop()
 
 
+def once():
+    """Lines on a desk with no socket: what an agent does where a sandbox refuses Unix sockets."""
+    out = f"/tmp/{NAME}-once.png"
+    r = subprocess.run([sys.executable, f"{REPO}/tools/tape.py", "once", out, "create_window type=text_editor x=2 y=1 w=40 h=10",
+                        'send_text id=w1 content="hello once"', "no_such_command"], capture_output=True, text=True)
+    R.check("hello once" in r.stdout and os.path.getsize(out) > 0, f"lines without a socket: the screen as text and a picture: {r.stderr[-300:]}")
+    R.check(r.returncode == 1 and r.stdout.count("refused:") == 1 and "refused: no_such_command" in r.stdout, "and the line that was refused")
+
+
 if __name__ == "__main__":
-    run_suite(R, {"record": record, "replay": replay})
+    run_suite(R, {"record": record, "replay": replay, "once": once})

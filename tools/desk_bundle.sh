@@ -14,6 +14,16 @@ own=build/bundle      # what is not in git, laid out as in the checkout
 mkdir -p $own/build/app
 strip -o $own/build/app/wwdos build/app/wwdos
 echo "wibandwob-dos-tvision at $(git rev-parse HEAD), $(uname -m). No git here: to change the app, clone the repository." > $own/BUNDLE.txt
+# Every command and what it does, for a machine where nobody can ask the desk (no Unix sockets: tools/tape.py once).
+python3 - > $own/COMMANDS.txt <<'E'
+import sys; sys.path.insert(0, "tools")
+from rexdesk import Desk
+with Desk("bundle", backend="pty") as d:
+    for c in sorted(d.ipc_json("get_capabilities")["commands"], key=lambda c: c["name"]):
+        print(f"{c['name']}: {' '.join(c['description'].split())}")
+    for n in d.ipc_json("help").get("socket", []):
+        print(f"{n}: {d.ipc_json('help', name=n)['description']}")
+E
 git archive -o build/bundle.tar HEAD $FILES
-tar -rf build/bundle.tar -C $own build BUNDLE.txt
+tar -rf build/bundle.tar -C $own build BUNDLE.txt COMMANDS.txt
 gzip -c build/bundle.tar > "$out"

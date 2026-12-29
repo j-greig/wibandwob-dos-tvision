@@ -6,18 +6,25 @@
     python3 tools/tape.py mp4 TAPE -o film.mp4 [--scale 2]  a video (tools/cast_to_video.py; needs uv and ffmpeg)
     python3 tools/tape.py replay TAPE [--bin wwdos] [--speed 4] [--show]
         plays it into a clean desk of its own and compares the last screen. Exit 0 when it is the same.
+    python3 tools/tape.py once OUT.png 'create_window type=text_editor x=2 y=1 w=40 h=10' 'send_text id=w1 content="hello"'
+        a desk for where Unix sockets are blocked (no tmux, no IPC): it starts in a pty, does the lines in order, and is
+        gone. The last screen as text and as OUT.png, and which lines were refused. Exit 1 when any was.
+        '@2.5 open_cube' runs that line 2.5 s after the start; the ones after it follow at --gap. '-' reads lines from stdin.
+        A film: lines 'desk_record action=start file=/tmp/a.cast' and, later, 'desk_record action=stop'; then cast_to_video.py.
 
 TAPE is a name from the list or a path to a .cast. A bug report is a tape and the line that replays it.
 """
 import argparse
 import json
 import os
+import re
+import shlex
 import shutil
 import subprocess
 import sys
 import time
 
-from rexdesk import Desk
+from rexdesk import DEFAULT_BIN, Desk
 
 HOME = os.environ.get("WWDOS_HOME") or os.path.expanduser("~/.wwdos")
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -32,11 +39,11 @@ def find(tape):
 
 def events(path):
     """The head of a cast and its events, without a last line that was cut off."""
-    with open(path) as f:
+    with open(path, "rb") as f:      # bytes: the last line can be cut off inside a letter
         head = json.loads(f.readline())
         out = []
         for line in f:
-            if line.endswith("\n"):
+            if line.endswith(b"\n"):
                 out.append(json.loads(line))
     return head, out
 
@@ -106,6 +113,62 @@ def cmd_replay(a):
     sys.exit(1 if differ else 0)
 
 
+def cmd_once(a):
+    out = os.path.abspath(a.out)
+    ans = os.path.splitext(out)[0] + ".ans"
+    if os.path.exists(ans):
+        os.unlink(ans)
+    lines = [x for x in (sys.stdin.read().splitlines() if a.lines == ["-"] else a.lines) if x.strip() and not x.startswith("#")]
+    ev, t = [], 0.5
+    for line in lines:
+        name, *words = shlex.split(line)
+        if name.startswith("@"):
+            at = float(name[1:])
+            if ev and at < ev[-1][0]:
+                sys.exit(f"earlier than the line before it: {line}")
+            t, name, words = at, words[0], words[1:]
+        if bad := [w for w in words if "=" not in w]:
+            sys.exit(f"not name=value: {' '.join(bad)}   in: {line}")
+        ev.append((t, name, dict(w.split("=", 1) for w in words)))
+        t += a.gap
+    end = t + a.wait
+    ev.append((end, "screenshot", {"path": ans}))
+    d = Desk(f"once{os.getpid()}", cols=a.cols, rows=a.rows, backend="pty", cmd=[DEFAULT_BIN],
+             env={"WWDOS_WARM": "0", "WWDOS_TAPE_PLAY": "lines", "WWDOS_TAPE_ALLOW": "out", "WWDOS_TAPE": "done"})
+    folder = os.path.join(d.home, "TAPES")
+    os.makedirs(folder)
+    with open(os.path.join(folder, "lines.cast"), "w") as f:
+        print(json.dumps({"version": 2, "width": a.cols, "height": a.rows}), file=f)
+        print(json.dumps([0, "o", " "]), file=f)      # a tape without a frame is no tape
+        for t, name, kv in ev:
+            act = {"by": a.actor, "source": "visitor", "name": name, "id": "", "ok": True, "kv": kv}
+            print(json.dumps([round(t, 3), "c", json.dumps(act, separators=(",", ":"))]), file=f)      # the desk reads it without blanks
+    try:
+        with d:
+            t0 = time.time()
+            while not os.path.exists(ans) and time.time() - t0 < end + 5:
+                time.sleep(0.05)
+            time.sleep(0.2)
+        # only now: the desk writes its tape out when it closes
+        done = [json.loads(e[2]) for e in events(os.path.join(folder, "done.cast"))[1] if e[1] == "c"]
+        done = [c for c in done if c["by"] == a.actor]
+        if not os.path.exists(ans):
+            with open(d.log) as f:
+                sys.exit("no last screen: the desk did not start, or a line opened a dialog that waits for an answer.\n" + f.read()[-600:])
+    finally:
+        shutil.rmtree(d.home, ignore_errors=True)
+        for left in (d.log, d.sock):
+            if os.path.exists(left):
+                os.unlink(left)
+    with open(ans) as f:
+        print(re.sub(r"\x1b\[[0-9;]*m", "", f.read()))
+    refused = [line for line, c in zip(lines, done) if not c["ok"]]
+    for line in refused:
+        print("refused:", line)
+    subprocess.run([sys.executable, os.path.join(HERE, "ansi_to_png.py"), ans, "-o", out], check=True)
+    sys.exit(1 if refused else 0)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="what", required=True)
@@ -126,6 +189,15 @@ def main():
     p.add_argument("--speed", type=float, default=2)
     p.add_argument("--show", action="store_true")
     p.set_defaults(run=cmd_replay)
+    p = sub.add_parser("once")
+    p.add_argument("out")
+    p.add_argument("lines", nargs="+")
+    p.add_argument("--actor", default="visitor")
+    p.add_argument("--gap", type=float, default=0.3, help="seconds between two lines")
+    p.add_argument("--wait", type=float, default=1, help="seconds after the last one")
+    p.add_argument("--cols", type=int, default=120)
+    p.add_argument("--rows", type=int, default=36)
+    p.set_defaults(run=cmd_once)
     a = ap.parse_args()
     a.run(a)
 
