@@ -1,6 +1,6 @@
 # Where everything is
 
-One page to find a file by what it does. The traps are in `CLAUDE.md`; a header's opening comment says how its
+One page to find a file by what it does. The traps are in `docs/gotchas.md` (search it) and `CLAUDE.md`; a header's opening comment says how its
 part works.
 
 ## The desktop (`app/`)
