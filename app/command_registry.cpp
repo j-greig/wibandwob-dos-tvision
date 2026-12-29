@@ -471,7 +471,7 @@ const Command kCommands[] = {
     {"get_guestbook", "", named<life::command>, false, "GUESTS.TXT as notes (when, name, source, lines), marked as data; limit="},
     {"guestbook_open", "", named<life::command>, false, "Open GUESTS.TXT in a text editor window"},
     {"get_life", "", named<life::command>, false, "Whether the residents are awake or asleep, how long the person has been away, the dream and what was tidied, the kaomoji and status line shown"},
-    {"residents_sleep", "", named<life::command>, true, "Put the residents to sleep now (they also sleep after WWDOS_SLEEP_MS without the person's input)"},
+    {"residents_sleep", "", named<life::command>, true, "Put the residents to sleep now (they also sleep after WWDOS_SLEEP_MS without the person's input); after=<minutes> changes when they do so by themselves, 0 never"},
     {"residents_wake", "", named<life::command>, true, "Wake the residents (the person's first key or click at the console also wakes them)"},
     {"door_enter", "", named<life::command>, true, "A visiting agent comes in by the door: name=; returns the house rules, its budget (acts, minutes), a token and its desk window"},
     {"door_act", "", named<life::command>, true, "A visitor acts: token=, do= send_text|move_window|resize_window|raise_window|paint_*|look_*, id= its desk or a window it was invited to, and that command's arguments"},

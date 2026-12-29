@@ -480,16 +480,14 @@ void TTextFileView::draw()
             // For solid colors and transparency, use efficient text rendering
             if (useThemed || bgConfig.type == TBackgroundType::Solid || bgConfig.type == TBackgroundType::Transparent) {
                 TColorAttr attr = attrAt(0, y, viewWidth, viewHeight);
-                TAttrPair attrs{attr, attr};
-                ushort written = buf.moveCStr(0, line.c_str(), attrs, viewWidth);
+                ushort written = buf.moveStr(0, line, attr, viewWidth);
                 if (written < viewWidth) {
                     buf.moveChar(written, ' ', attr, viewWidth - written);
                 }
             } else {
                 // For gradients, render entire line first then apply background
                 TColorAttr defaultAttr = attrAt(viewWidth/2, y, viewWidth, viewHeight);
-                TAttrPair attrs{defaultAttr, defaultAttr};
-                ushort written = buf.moveCStr(0, line.c_str(), attrs, viewWidth);
+                ushort written = buf.moveStr(0, line, defaultAttr, viewWidth);
                 if (written < viewWidth) {
                     buf.moveChar(written, ' ', defaultAttr, viewWidth - written);
                 }

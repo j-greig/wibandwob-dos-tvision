@@ -1711,9 +1711,16 @@ void tickSleep() {
     }
 }
 
-std::string cmdLife(const std::string& name, const KV&) {
+std::string cmdLife(const std::string& name, const KV& kv) {
     Who w = resident::currentWho();
     if (name == "residents_sleep") {
+        if (kv.count("after")) {                               // when they sleep by themselves; a desk in a page stays as it was put
+            const long minutes = std::max(0L, std::min(1440L, std::atol(str(kv, "after").c_str())));
+            g_sleepMs = minutes * 60000;
+            if (!minutes && g_asleep) wakeUp(w, "asked");
+            g_lastPerson = nowMs();
+            return "{\"ok\":true,\"sleep_ms\":" + std::to_string(g_sleepMs) + "}";
+        }
         if (g_asleep) return "{\"ok\":true,\"state\":\"asleep\",\"already\":true}";
         fallAsleep("asked by " + w.actor);
         return "{\"ok\":true,\"state\":\"asleep\"}";
