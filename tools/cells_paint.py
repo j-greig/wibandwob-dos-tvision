@@ -9,7 +9,9 @@ Frames, blocks and shades are drawn from their rules, so lines meet at every siz
 and, for what it lacks, the other fonts here, made to fit one cell, or two where the desk gives a character two (its
 second cell holds 0).
 """
+import glob
 import os
+import sys
 import unicodedata
 from typing import NamedTuple
 
@@ -29,6 +31,10 @@ FONTS = ["/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", "/usr/share/font
          "/usr/share/fonts/truetype/freefont/FreeMono.ttf", "/usr/share/fonts/truetype/freefont/FreeSerif.ttf",
          "/usr/share/fonts/truetype/noto/NotoSerifTibetan-Regular.ttf", "/usr/share/fonts/opentype/ipafont-gothic/ipag.ttf",
          "/usr/share/fonts/opentype/unifont/unifont.otf", "/usr/share/fonts/opentype/unifont/unifont_upper.otf"]
+if sys.platform == "darwin":           # the same files where a Mac keeps fonts, else Menlo, which has DejaVu's shapes
+    kept = [os.path.expanduser("~/Library/Fonts/"), "/Library/Fonts/"]
+    FONTS = [d + os.path.basename(f) for f in FONTS for d in kept] + ["/System/Library/Fonts/Menlo.ttc", "/System/Library/Fonts/Supplemental/Arial Unicode.ttf"]
+    FONTS += sorted(glob.glob(kept[0] + "unifont*.otf"))
 FONTS = [f for f in FONTS if os.path.exists(f)]
 # up, right, down, left: 0 nothing, 1 thin, 2 double, 3 thick
 BOX = {}
