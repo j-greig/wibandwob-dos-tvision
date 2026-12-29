@@ -42,20 +42,19 @@ def card(w, h, t=9., word="", top=None):
 
 
 def show(d, t, w, h, word="", pieces=None):
-    """In a film's script: the card over the whole desk, w x h cells. pieces: your own, once you have moved them about."""
+    """In a film's script: the card on the bare desk, w x h cells, no window round it. pieces: your own, once you have moved them."""
     import numpy as np
 
     from cells_paint import write_cells
-    ch, ink = np.full((h - 2, w - 2), 32, np.int32), np.full((h - 2, w - 2), 15, np.int32)
-    for p in pieces or card(w - 2, h - 2, t, word):
+    ch, ink = np.full((h, w), 32, np.int32), np.full((h, w), 15, np.int32)
+    for p in pieces or card(w, h, t, word):
         for j, row in enumerate(p.rows):
             for i, c in enumerate(row):
-                if c != " " and 0 <= p.y + j < h - 2 and 0 <= p.x + i < w - 2:
+                if c != " " and 0 <= p.y + j < h and 0 <= p.x + i < w:
                     ch[p.y + j, p.x + i], ink[p.y + j, p.x + i] = ord(c), p.ink
     path = f"{d.dir}/end.cells"
     write_cells(path, ch, ink, np.zeros_like(ch))
     if not hasattr(d.my, "end_card"):
-        d.my.end_card = d.do("open_cells", path=path, x=0, y=0, w=w, h=h, title="")["id"]
-        d.do("window_colour", id=d.my.end_card, colour="black")
-        d.do("window_shadow", id=d.my.end_card, on=0)
-    d.do("cells_show")
+        d.my.end_card = True
+        d.do("close_all")
+    d.do("desk_cells", path=path)
