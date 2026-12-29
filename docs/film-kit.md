@@ -51,6 +51,13 @@ number (`01.wav` or `1 wib.mp3` is the first line) or is called by its words (`i
 gain=.8)` itself: a line is placed once. `Mix.lines(lines, folder)` and `voices(lines, folder)` take
 the lines and the folder, so they work for any film.
 
+## The end card (`tools/film_end.py`)
+
+Every film ends on the same card: tower, logo, wibandwob.com and a prompt, one under another in the middle of the picture. Each film then
+does something of its own to it, the way a cartoon's opening has a new joke every week: a lace pulls it together, a word climbs on the
+tower, it comes up out of a well on a rope. `card(w, h, t, word)` gives the pieces and where they belong; `word` is typed at the prompt. Move
+them as the film likes, and leave them in their places for two seconds or more.
+
 ## check
 
 - Words that a window or a sprite covers for a second or more, with the time and the window. `--covered 3` waits longer, `--covered 0` lists all.
