@@ -156,6 +156,20 @@ static void testMixer() {
         auto cap = m.capture(300, end);
         check(cap.size() == 300 && end == 400 && cap[0] == out[100], "capture gives the last samples and the clock at their end");
     }
+    // A closed hat cuts the open one, and a drum its own last hit; the wide output is the same mix at twice the rate.
+    {
+        auto flat = std::make_shared<std::vector<int16_t>>(4000, (int16_t)8000), wide = std::make_shared<std::vector<int16_t>>(8000, (int16_t)8000);
+        auto tick = std::make_shared<std::vector<int16_t>>(10, (int16_t)8000);
+        Mixer a(1000), b(1000);
+        for (Mixer* m : {&a, &b}) m->scheduleSample(flat, 1.0, 0, {wide, 1, 0});
+        a.scheduleSample(tick, 1.0, 1000, {tick, 2, 1});
+        b.scheduleSample(tick, 1.0, 1000, {tick, 2, 0});
+        std::vector<int16_t> x(2000), y(2000), w(4000);
+        a.render(x.data(), x.size());
+        b.renderWide(w.data(), y.size(), y.data());
+        check(x[999] > 7000 && x[1200] == 0 && y[1200] > 7000, "a hit cuts what rings in the group it names, and only then");
+        check(std::abs(w[2400] - y[1200]) <= 1, "renderWide plays a sample's own wide copy, at the same moment");
+    }
 }
 
 static void testHold() {

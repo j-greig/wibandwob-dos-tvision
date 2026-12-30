@@ -14,11 +14,12 @@
 namespace tr808 {
 
 constexpr int kSteps = 16;
-constexpr int kVoices = 13;
+constexpr int kVoices = 16;
+constexpr int kFills = 4;
 constexpr int kAccentSel = kVoices;   // selection index of the accent row
 constexpr int kMaxParams = 5;
 
-enum Voice { BD, SD, LT, MT, HT, RS, CB, CP, MA, CL, CY, OH, CH };
+enum Voice { BD, SD, LT, MT, HT, RS, CB, CP, MA, CL, CY, OH, CH, LC, MC, HC };
 
 struct ParamDef {
     const char* id;     // "tune", "attack", "tone", "snappy", "decay", "level"
@@ -35,7 +36,7 @@ struct VoiceDef {
 };
 
 const VoiceDef& voiceDef(int v);
-// "bd".."ch" -> 0..12, "accent"/"ac" -> kAccentSel, else -1. Case-insensitive.
+// "bd".."hc" -> 0..15, "accent"/"ac" -> kAccentSel, else -1. Case-insensitive.
 int voiceIndex(const std::string& id);
 // Index of param `id` in voiceDef(v).params, or -1.
 int paramIndex(int v, const std::string& id);
@@ -45,6 +46,7 @@ struct Pattern {
     std::array<bool, kSteps> accent{};
     std::array<std::array<int, kMaxParams>, kVoices> params{};
     int lastStep = kSteps;
+    std::string name;         // the preset it came from ("" when none)
     Pattern();
 };
 
@@ -57,11 +59,22 @@ struct StepEvent {
     int step = 0;
     std::vector<int> voices;  // voices that sound (mute/solo applied)
     bool accent = false;
+    bool fill = false;        // the step came from a fill-in, not the rhythm
     double gapMs = 0;         // time until the following step
     double atMs = 0;          // when the step is due on the caller's clock (its nominal time)
 };
 
 const std::vector<std::string>& presetNames();
+
+struct PresetInfo { const char* name; const char* style; int bpm; const char* about; };
+// What a rhythm known from records is (style, tempo, where it is from), or null for the plain ones, which leave the tempo.
+const PresetInfo* presetInfo(const std::string& name);
+
+// MIDI numbers, those of Roland's TR-08.
+constexpr int kCcAccent = 71, kCcVolume = 7, kCcSwing = 9, kCcFill = 14;
+int ccOf(int v, const std::string& param);                    // -1 when the knob has none
+bool ccMeans(int cc, int& voice, std::string& param);         // the first drum of a shared column
+int noteVoice(int note);                                      // -1 when no drum is on it
 
 class Engine {
 public:
@@ -76,6 +89,28 @@ public:
     // bank/variation 'A'|'B' (0 keeps), number 1-8 (0 keeps). Invalid values are ignored.
     void setSlot(char bank, int number, char variation);
     std::string slotLabel() const;  // "A1-A"
+
+    // ── Playing rhythms, as in the machine's MANUAL PLAY ──
+    // Go to a rhythm when the bar ends (at once when stopped).
+    void cue(char bank, int number);
+    bool cued() const { return cueNumber_ > 0; }
+    char cueBank() const { return cueBank_; }
+    int cueNumber() const { return cueNumber_; }
+    // A and B in turn, bar by bar.
+    void setChain(bool on) { chain_ = on; }
+    bool chain() const { return chain_; }
+    // Fill-ins: four patterns of their own. One plays for the last bar of every `bars` (0: only when tapped).
+    void setAutoFill(int bars);
+    int autoFill() const { return autoFill_; }
+    void setFill(int n) { if (n >= 1 && n <= kFills) fillNumber_ = n; }
+    int fill() const { return fillNumber_; }
+    void tapFill();                      // the next bar is a fill-in
+    bool fillWaiting() const { return fillNext_; }
+    bool filling() const { return filling_; }
+    // Rhythms known from records, on the eleven buttons after the first one.
+    void factoryRhythms();
+    // The step the clock is nearest to now, for writing in time (-1 when stopped).
+    int nearestStep(double nowMs) const;
 
     // ── Selection ──
     int selected() const { return selected_; }
@@ -144,6 +179,7 @@ public:
 private:
     StepEvent advance();
     int slotIndex() const;
+    void barEnds();
 
     std::array<Pattern, 32> patterns_{};
     char bank_ = 'A';
@@ -158,6 +194,11 @@ private:
     int master_ = 100;
     int swing_ = 50;
     double nextAt_ = 0;
+    std::array<Pattern, kFills> fills_{};
+    char cueBank_ = 'A';
+    int cueNumber_ = 0;
+    bool chain_ = false, fillNext_ = false, filling_ = false;
+    int autoFill_ = 0, fillNumber_ = 1, bars_ = 0;
     std::array<bool, kVoices> muted_{};
     std::array<bool, kVoices> soloed_{};
     Pattern clip_{};

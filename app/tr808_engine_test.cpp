@@ -35,7 +35,7 @@ static void testDefaults() {
     CHECK(!e.setParam(RS, "tune", 10));
     CHECK(voiceIndex("BD") == BD && voiceIndex("ch") == CH && voiceIndex("accent") == kAccentSel);
     CHECK(voiceIndex("zz") == -1);
-    CHECK(presetNames().size() == 8 && presetNames()[0] == "classic-house");
+    CHECK(presetNames()[0] == "classic-house" && !presetInfo("classic-house"));
 }
 
 static void testTiming() {
@@ -176,13 +176,66 @@ static void testEditsAndEvents() {
     CHECK(e.countSteps(CH) == 8 || e.countSteps(CH) == 16);
 }
 
+// PLAY: a rhythm asked for comes with the next bar, A and B take turns, a fill-in takes one bar.
+static void testPlaying() {
+    Engine e;
+    e.factoryRhythms();
+    CHECK(e.countSteps(BD) == 0 && e.slotLabel() == "A1-A");      // the first rhythm stays empty
+    e.cue('A', 3);
+    CHECK(e.slotLabel() == "A3-A" && e.countSteps(BD) > 0);       // at once when stopped
+    e.start(0);
+    double t = 0;
+    auto step = [&] { t += 125; return e.poll(t).at(0); };
+    for (int i = 1; i < 8; ++i) step();
+    e.cue('B', 1);
+    CHECK(e.cued() && e.slotLabel() == "A3-A");
+    for (int i = 8; i < 16; ++i) step();
+    CHECK(e.slotLabel() == "A3-A");
+    CHECK(step().step == 0 && e.slotLabel() == "B1-A" && !e.cued());
+    e.setChain(true);
+    e.tapFill();
+    for (int i = 1; i < 16; ++i) CHECK(!step().fill);
+    CHECK(step().fill && e.variation() == 'B');
+    for (int i = 1; i < 16; ++i) CHECK(step().fill);
+    CHECK(!step().fill && e.variation() == 'A');
+    CHECK(e.nearestStep(t + 20) == 0 && e.nearestStep(t + 100) == 1);
+
+    Engine f;                                                      // every fourth bar
+    f.setAutoFill(4);
+    f.start(0);
+    std::string bars;
+    for (int i = 0; i < 16 * 8; ++i) { if (i) { const auto ev = f.poll(i * 125.0); if (ev.at(0).step == 0) bars += ev[0].fill ? 'f' : '.'; } else bars += '.'; }
+    CHECK(bars == "...f...f");
+}
+
+// The rhythms from records: both bars, their knobs; every knob with a MIDI number comes back as itself.
+static void testFamous() {
+    Engine e;
+    CHECK(presetInfo("planet-rock") && presetInfo("planet-rock")->bpm == 127);
+    CHECK(e.loadPreset("planet-rock") && e.countSteps(BD) == 2 && e.countSteps(CB) == 9 && e.getParam(BD, "decay") == 70);
+    e.setSlot(0, 0, 'B');
+    CHECK(e.countSteps(BD) == 4 && e.getStep(13, BD) && e.pattern().name == "planet-rock");
+    for (const auto& n : presetNames()) CHECK(e.loadPreset(n) && e.countSteps(BD) > 0);
+    CHECK(e.loadPreset("classic-house") && e.getParam(BD, "decay") > 0);
+    for (int v = 0; v < kVoices; ++v)
+        for (int i = 0; i < voiceDef(v).nParams; ++i) {
+            int back = -1;
+            std::string id;
+            const int cc = ccOf(v, voiceDef(v).params[i].id);
+            CHECK(cc > 0 && ccMeans(cc, back, id) && id == voiceDef(v).params[i].id);
+        }
+    CHECK(ccOf(HC, "tune") == 52 && ccOf(CH, "level") == 63 && noteVoice(36) == BD && noteVoice(62) == HC && noteVoice(60) == -1);
+}
+
 int main() {
+    testFamous();
     testDefaults();
     testTiming();
     testSwing();
     testLastStepAndTempoChange();
     testStall();
     testEditsAndEvents();
+    testPlaying();
     if (fails) std::fprintf(stderr, "%d check(s) failed\n", fails);
     else std::printf("tr808_engine_test: all checks passed\n");
     return fails;

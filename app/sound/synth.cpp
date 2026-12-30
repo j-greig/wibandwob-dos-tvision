@@ -142,14 +142,14 @@ std::vector<int16_t> render(const std::vector<Note>& notes, double totalMs) {
     return out;
 }
 
-bool writeWav(const std::string& path, const std::vector<int16_t>& s) {
+bool writeWav(const std::string& path, const std::vector<int16_t>& s, int rate) {
     FILE* f = std::fopen(path.c_str(), "wb");
     if (!f) return false;
     auto u32 = [&](uint32_t v) { unsigned char b[4] = {(unsigned char)v, (unsigned char)(v >> 8), (unsigned char)(v >> 16), (unsigned char)(v >> 24)}; std::fwrite(b, 1, 4, f); };
     auto u16 = [&](uint16_t v) { unsigned char b[2] = {(unsigned char)v, (unsigned char)(v >> 8)}; std::fwrite(b, 1, 2, f); };
     const uint32_t data = (uint32_t)(s.size() * 2);
     std::fwrite("RIFF", 1, 4, f); u32(36 + data); std::fwrite("WAVE", 1, 4, f);
-    std::fwrite("fmt ", 1, 4, f); u32(16); u16(1); u16(1); u32(kRate); u32(kRate * 2); u16(2); u16(16);
+    std::fwrite("fmt ", 1, 4, f); u32(16); u16(1); u16(1); u32((uint32_t)rate); u32((uint32_t)rate * 2); u16(2); u16(16);
     std::fwrite("data", 1, 4, f); u32(data);
     for (int16_t v : s) u16((uint16_t)v);
     const bool ok = std::ferror(f) == 0;

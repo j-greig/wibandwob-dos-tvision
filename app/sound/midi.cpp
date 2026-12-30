@@ -39,8 +39,8 @@ long inCount() { std::lock_guard<std::mutex> lk(g_mu); return g_inCount; }
 long outCount() { std::lock_guard<std::mutex> lk(g_mu); return g_outCount; }
 
 int gmDrum(int v) {
-    static const int map[13] = {36, 38, 41, 45, 48, 37, 56, 39, 70, 75, 49, 46, 42};
-    return (v >= 0 && v < 13) ? map[v] : 36;
+    static const int map[16] = {36, 38, 43, 47, 50, 37, 56, 39, 70, 75, 49, 46, 42, 64, 63, 62};
+    return (v >= 0 && v < 16) ? map[v] : 36;
 }
 
 std::string hex(const std::vector<uint8_t>& b) {
