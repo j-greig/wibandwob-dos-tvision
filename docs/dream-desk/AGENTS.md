@@ -1,6 +1,6 @@
 # Dream desk: carry on from here
 
-For any agent picking this up (Codex, Claude, a person). Written 30 December 2026, 08:20 UTC. The state may have moved on: check the branch first.
+For any agent picking this up (Codex, Claude, a person). Written 30 December 2026, 08:20 UTC. The state may have moved on: check `main` first.
 
 ## What James wants
 
@@ -16,9 +16,9 @@ For any agent picking this up (Codex, Claude, a person). Written 30 December 202
 
 | what | where |
 |---|---|
-| Code (public repo) | `wibandwob-dos-tvision`, branch `claude/project-thread-dqipex`, `tools/dream/` |
+| Code (public repo) | `wibandwob-dos-tvision`, `main`, `tools/dream/` |
 | How each part works | `docs/dream-desk/README.md`; ideas and open questions in `IDEAS.md` |
-| Nets and practice screens (private repo) | `wibandwob-wwdos-modules-private`, same branch, `dream-nets/` |
+| Nets and practice screens (private repo) | `wibandwob-wwdos-modules-private`, `main`, `dream-nets/` |
 | Live on the MacBook Air | `~/Dropbox/wibwob-brain/planning/wwdos-dream-desk/live/`: `dream.command` (dreams alone), `drive.command` (waits for you) |
 | Ideas file with Codex's comments | `~/Dropbox/wibwob-brain/planning/wwdos-dream-desk/IDEAS.md` |
 
@@ -33,10 +33,10 @@ Some practice screens come from Microsoft Works. Keep `screens.npz`, the nets ta
 
 ## Do this next
 
-1. Get the files. Do not switch branches in a checkout someone is using:
+1. Get the files. Use fresh copies, not a checkout someone is using:
 
-       git clone --depth 1 -b claude/project-thread-dqipex https://github.com/j-greig/wibandwob-dos-tvision dream
-       git clone --depth 1 -b claude/project-thread-dqipex https://github.com/j-greig/wibandwob-wwdos-modules-private dream-private
+       git clone --depth 1 https://github.com/j-greig/wibandwob-dos-tvision dream
+       git clone --depth 1 https://github.com/j-greig/wibandwob-wwdos-modules-private dream-private
        cd dream
 
 2. See if a finished imagining net is there: `ls ../dream-private/dream-nets/imagine/`. The number is the training step. A run of 3,000 steps
