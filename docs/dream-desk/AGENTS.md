@@ -104,3 +104,12 @@ Some practice screens come from Microsoft Works. Keep `screens.npz`, the nets ta
   The eight most colourful from step 3000 were 20% to 47% the same. No copies seen.
 - Weak point: words are letter soup, and few windows close. More screens and a longer run are the first things to try.
 - `imagine.py still` works on the MacBook Air. Teaching there has not been tried, and its disk is nearly full.
+
+## Teaching a net something new
+
+- Carry on from a net that dreams well: `imagine.py learn SCREENS.npz OUT --start NET --extra MORE.npz --extra-share .5 --lr 6e-4`. Half of each batch is the new
+  screens, half the old ones, so it keeps what it knew. `hf_job.py` takes the same options, with paths in the dataset repo.
+- What worked (30 Dec 2026): 16,000 tidy desks, each being whole and centred in a window, in many colours; one hour on an a10g-small. In 24 dreams from blank,
+  12 held a being that matched its drawing by 60% or more; the net before did so in 1 of 12.
+- What did not: 14 or 26 minutes on a laptop-size machine with the smaller net.
+- James's rules: nothing is planted or put on a dream; a being comes out of the net. Lessons hold no missing cells and no glitch: the weirdness is the net's.

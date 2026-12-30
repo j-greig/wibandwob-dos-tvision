@@ -27,6 +27,12 @@ if not api.repo_info(repo, repo_type="dataset").private:
     sys.exit(f"{repo} is public: the practice screens are private")
 for f in ("imagine.py", "screens.npz"):
     hf_hub_download(repo, f, repo_type="dataset", local_dir=here)
+for flag in ("--start", "--extra"):                                              # these name a folder or a file in the dataset repo
+    if flag in rest:
+        i = rest.index(flag) + 1
+        for f in [rest[i]] if flag == "--extra" else [f"{rest[i]}/imagine.pt", f"{rest[i]}/vocab.json"]:
+            hf_hub_download(repo, f, repo_type="dataset", local_dir=here)
+        rest[i] = str(here / rest[i])
 out = here / "out"
 out.mkdir(parents=True, exist_ok=True)
 going = subprocess.Popen(f"python -u {here}/imagine.py learn {here}/screens.npz {out} {' '.join(rest)} 2>&1 | tee {out}/log.txt", shell=True)
