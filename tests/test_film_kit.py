@@ -14,6 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tests" / "resident")]
 import numpy as np  # noqa: E402
+from PIL import Image  # noqa: E402
 
 import film_check  # noqa: E402
 from cells_paint import Painter, read_cells, write_cells  # noqa: E402
@@ -251,6 +252,35 @@ def test_between():
         layers = d.layers()
         flat = P.layers([l._replace(x=round(l.x), y=round(l.y)) for l in layers], cell=12)
         R.check(any(l.x % 1 for l in layers) and flat == whole, "a window of 256 colours keeps them between the cells")
+
+
+def test_glides_and_lands():
+    """A film whose window glides from 1 to 3 s is right; a line laid over it between the cells is found, at rest and beside the glide."""
+    folder = Path(TMP, "glides")
+    folder.mkdir()
+    (folder / "film.py").write_text("""SIZE, CELL, SECONDS, SMOOTH, BARS = (80, 50), 16, 4, True, False
+def script(d, f):
+    if f == 0:
+        d.my.w = d.do("open_text_editor", x=3, y=3, w=40, h=12, text="somebody is at the door and it is raining")["id"]
+    if f == 25:
+        d.do("glide", id=d.my.w, x=30, y=10, ms=2000)
+""")
+    r = kit("film", "glides")
+    R.check(r.returncode == 0, f"it is filmed {r.stderr[-300:]}")
+    made = folder / "film.mp4"
+    R.check(film_check.off_grid(made) != [], "its letters do stand between the cells on the way")
+    r = kit("check", "glides")
+    R.check(r.returncode == 0 and "but for windows on their way" in r.stdout, f"and check lets them {r.stdout} {r.stderr[-500:]}")
+    clean = folder / "clean.mp4"
+    made.rename(clean)
+    line = np.array([[ord(c) for c in "a line laid over the picture"]], np.uint32)
+    strip = Painter().rgb(line, np.full(line.shape, 15, np.uint8), np.zeros(line.shape, np.uint8), cell=16)
+    Image.fromarray(np.asarray(strip)).save(folder / "line.png")
+    for when, a, b in (("at rest", 3.4, 4), ("beside the glide", 1.4, 2.4)):
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(clean), "-i", str(folder / "line.png"), "-filter_complex",
+                        f"[0][1]overlay=71:1415:enable='between(t,{a},{b})'", "-crf", "17", str(made)], check=True)
+        r = kit("check", "glides")
+        R.check(r.returncode == 1 and "film.mp4: " in r.stderr and "44" in r.stderr, f"a line laid over it {when} is found {r.stdout} {r.stderr[-500:]}")
 
 
 def test_desk():

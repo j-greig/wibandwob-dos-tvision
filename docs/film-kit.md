@@ -13,7 +13,8 @@ A fresh machine: `tools/cloud_setup.sh`, or `python3 -m pip install -r tools/req
   frame and gives the desk commands, and `sound(m)`. `DESK = {"texture": "░", "ground": (1, 0)}` sets anything else of `SteppedDesk`. `DESK = {"caret": True}` films the blinking caret of the text that is typed in.
 - What a script keeps from one frame to the next goes in `d.my` (`d.my.cat = id`). A name that the desk uses itself (`d.n`, `d.ms`, `d.do`) is refused.
 - A key in a film: `d.do("resident_key", id=..., keys="Space", wait=1)`. Without `wait=1` it lands some frames later, and not the same number each time.
-- `SMOOTH = False`, also when a film does not say: windows move by whole cells, on the grid. A sprite with `win=` goes with its window exactly, either way. `still` shows what `film` films.
+- `SMOOTH = False`, also when a film does not say: windows move by whole cells, on the grid. `SMOOTH = True` lets them glide between the cells while
+  they travel, and they land on the grid (James, 30 Dec 2026). Glide when a window goes somewhere or we browse along a row; for the rest, step or cut. A sprite with `win=` goes with its window exactly, either way. `still` shows what `film` films.
 - The film is cut in parts and all parts are filmed at once, each on its own desk. So a script may depend on the frame number and on
   what it did before on `d`, and not on chance or on the time of day.
 - `film --from 4 --to 9` makes only that piece.
@@ -72,8 +73,8 @@ frame (`cells_show` does not read that file again). Open a window when the scene
 ## check
 
 - Words that a window or a sprite covers for a second or more, with the time and the window. `--covered 3` waits longer, `--covered 0` lists all.
-- The grid: every character in its own cell, 80 x 50 unless `SIZE` says more. A film with `SMOOTH = True` is not looked at, because its windows glide
-  between the cells. For any file: `python3 tools/film_check.py film.mp4` (`--grid 80x71`).
+- The grid: every character in its own cell, 80 x 50 unless `SIZE` says more. In a film with `SMOOTH = True` the cells under a window
+  that is on its way are left out, and all else is looked at. For that, check the folder: the file alone does not say which windows were moving. For any file: `python3 tools/film_check.py film.mp4` (`--grid 80x71`).
 - Flashing (`tools/film_check.py`, which takes any film file; `film` looks for it too, as its last step): more than three flashes in a second, light or red, as in WCAG 2.3.1. It is a help, not
   a certificate.
 - Your own checks: every program in `~/.cache/wibwob/film-checks/` (or `WWDOS_FILM_CHECKS`) is given the file's path; anything but exit 0 is a
