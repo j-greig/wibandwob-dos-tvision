@@ -1,6 +1,6 @@
 # Dream desk: carry on from here
 
-For any agent picking this up (Codex, Claude, a person). Written 30 December 2026, 08:20 UTC. The state may have moved on: check `main` first.
+For any agent picking this up (Codex, Claude, a person). Brought up to date 30 December 2026, 19:20 UTC. The state may have moved on: check `main` first.
 
 ## What James wants
 
@@ -8,9 +8,33 @@ For any agent picking this up (Codex, Claude, a person). Written 30 December 202
 - **The look:** dense, colourful DOS programs (Norton Commander, Turbo Pascal, XTree, CompuServe), but dreamt: jaggy, melting, wrong.
 - **He likes** the blue half-taught dreams, and `dream.command` because an actual trained net is behind it.
 - **He does not like** forced mosh: a script smearing drawings by rule. Do not build that. The net has to make the picture.
-- **Every still:** the screen alone, 2x (1280 x 800), one file each, no labels or captions. `tools/dream/still.py` does this.
+- **Every still:** the screen alone, 2x (1280 x 1600 for a portrait dream, 1280 x 800 for a wide one), one file each, no labels or captions, in the films' letters (next section).
 - He likes being able to play with it live in a terminal.
 - Ask him before spending money, before posting anything, and before touching the nightly dream job.
+
+## Drawing a dream: letters, cells, colours
+
+Use `save(cells, "out.png")` or `flat(cells, cell)` in `tools/dream/still.py` for every picture and film. Do not write another painter.
+
+- **Letters:** the set the terminal film page draws with, `kernel/pages/atlas-film.js` (GNU Unifont, one bit a dot, baked by `kernel/tools/make_atlas.py`).
+  A character the set lacks comes from Unifont by the same rule. James, 30 Dec: the earlier letters were "not right if u look at wwdos tfilms vs these".
+- **Cell:** 8 x 16 dots. Stills draw it at 16 x 32 pixels; other sizes are multiples of 8. Whole dots only, no smoothing, no resizing afterwards.
+- **Wide letters** (つ in the menu face) take the empty cell after them.
+- **Colours:** exactly the 16 EGA colours in `EGA`. Brown is (170, 85, 0).
+- **Cells** are three grids: character code, ink 0 to 15, paper 0 to 15. `save` keeps them beside the picture as `.npz`, so any still can be drawn again.
+- **Not for dreams:** `picture()` and `tools/cells_paint.py` draw DejaVu letters, smoothed. `tools/film.py` uses that for films of the desk, which is another look.
+- **Films of dreams:** draw each frame with `flat()`, turn numbers into colours with `EGA`, and send them to ffmpeg. `show.py` does this.
+- `films.py` reads films back into cells with the same letters. A change to them changes what it can read: 48 frames of 12 films matched 98.15% of cells
+  with this set, 97.95% with the one before.
+
+## Best net and how to dream with it
+
+- **`desks`, step 27979** (80 x 50, 11.7 million weights): private repo, branch `claude/dream-tall-nets`, `dream-nets/tall/desks/27979/`. Keep that branch.
+- Best settings: colour heat .88, letter heat .6, 16 passes, 2 rereads of the 400 least likely cells. Only `dream-nets/beings-test/clean.py` in the private
+  repo takes these: `clean.py NET OUT.npz .88 .6 16 2 SEED` makes four dreams. `imagine.py still` and `watch` take one heat; use .88.
+- Loss on films it never saw: desks 1.412, bigger 1.521, beings 1.533. Lower is better.
+- **A dream James loves is kept whole:** picture, cells, net, code, every setting and the seed, with a script that makes it again and checks it. Copy
+  `dream-nets/keepers/gake-first-desks-dream/` in the private repo; `RECIPE.md` is the pattern. The number dreamt at once changes the dice, so write it down.
 
 ## Where things are
 
@@ -31,7 +55,7 @@ Some practice screens come from Microsoft Works. Keep `screens.npz`, the nets ta
 2. **The imagining net** (`imagine.py`, new, the one to carry on with). Learns by filling hidden parts of 425 colourful screens. Hide
    everything and it invents a whole screen. Hide a patch and it dreams that patch again. No real screen is shown when it dreams.
 
-## Do this next
+## The wide net, step by step
 
 1. Get the files. Use fresh copies, not a checkout someone is using:
 
@@ -53,14 +77,14 @@ Some practice screens come from Microsoft Works. Keep `screens.npz`, the nets ta
 
        uv run --with torch --with numpy --with pillow tools/dream/imagine.py still NET_FOLDER OUT_FOLDER --n 8 --heat 0.88
 
-5. Put a `imagine.command` beside `dream.command` on the Air, so he can double-click it.
+5. On the Air, `live/imagine.command` shows it, and `live/tall.command` the portrait nets.
 
 ## Two sizes, both kept (James, 30 Dec)
 
 | | wide, 80 x 25 | portrait, 80 x 50 |
 |---|---|---|
 | practice screens | `dream-nets/screens.npz` (425), or the tall ones with `--rows 25` | `dream-nets/tall/screens.npz` (3,880) |
-| net | `dream-nets/imagine/` | `dream-nets/tall/` as they are taught |
+| net | `dream-nets/imagine/` | `dream-nets/tall/` on branch `claude/dream-tall-nets` |
 | teach | `imagine.py learn SCREENS OUT` | the same: the net is as tall as its screens |
 
 - A net carries its own height; `still`, `watch` and `poster.py` read it from there. Never overwrite one size with the other.
@@ -71,8 +95,7 @@ Some practice screens come from Microsoft Works. Keep `screens.npz`, the nets ta
 
 - `tools/dream/poster.py NET OUT --across 3 --down 6`: a grid of dreams, and one big dream grown across the seams. Hard edges, exactly 16
   EGA colours, 300 dpi; also a six-ink version on white paper with one plate per ink. `--again poster.npz` draws saved cells again without dreaming.
-- `still.py flat()` draws every character on an 8 x 16 dot grid, whole dots only, shades running on from cell to cell. James zoomed in and
-  saw checkers that did not fit their cells (30 Dec); `picture()` still does that, so use `flat()` for anything he will look at.
+- James zoomed in and saw checkers that did not fit their cells (30 Dec). `flat()` keeps every dot on the grid.
 - James sees faces in the dreams and enjoys it.
 - James, 30 Dec, on making the net smaller: "do not shrink yet".
 
