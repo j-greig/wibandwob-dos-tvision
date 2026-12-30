@@ -134,7 +134,12 @@ def cells(chars, ch, col, hidden=None):
 
 
 def learn(a):
-    z = np.load(a.screens)
+    z = dict(np.load(a.screens))
+    if a.rows and a.rows < z["ch"].shape[1]:                                     # tall screens cut into wide ones, top to bottom
+        n = z["ch"].shape[1] // a.rows
+        for k in ("ch", "ink", "paper"):
+            z[k] = z[k][:, :n * a.rows].reshape(-1, a.rows, COLS)
+        z["names"] = np.repeat(z["names"], n)
     names = [str(n) for n in z["names"]]
     seen, count = np.unique(z["ch"], return_counts=True)
     chars = seen[count >= 3]
@@ -345,6 +350,7 @@ def main():
     p.add_argument("screens"), p.add_argument("out")
     p.add_argument("--steps", type=int, default=3000), p.add_argument("--batch", type=int, default=8), p.add_argument("--lr", type=float, default=1e-3)
     p.add_argument("--c", type=int, default=96), p.add_argument("--deep", type=int, default=3), p.add_argument("--minutes", type=float, default=0, help="stop after this long"), p.add_argument("--keep", type=int, default=250), p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--rows", type=int, default=0, help="25 cuts 80 x 50 screens into 80 x 25; left out, the net is as tall as the screens")
     p.add_argument("--lively", type=float, default=1., help="how strongly to prefer colourful screens; 0 for not at all")
     p.add_argument("--dos", type=float, default=5., help="how much more often a real DOS program is shown than our own screens")
     p = sub.add_parser("still")
