@@ -685,251 +685,6 @@ size 14
     |. :||
     |:  ||
     |___|/
-# What is lost at sea, and what it meets there. The four toys were made for a bath: they sit in water up to their last row.
-
-card duck #FFE14A 1.5 solid
-size 1
-▸
-size 2
-(◕)>
-\__/
-size 3
-  _
-_(◕)>
-\___/
-size 5
-     __
-    /◕ \
-|\__\  _>
-( `--' )
- `----'
-size 8
-        .--.
-       / ◕  \__
-       \   (__/
-|\      )   )
-| \____/    )
-(   `--.    )
- \    -'   /
-  `-------'
-
-card beaver #E8483C 1.5 solid
-size 1
-◂
-size 2
-(◕◕)
-\""/
-size 3
- n__n
-(◕◕ )__
- \""/##
-size 5
-  _   _
- (_)_(_)
- (◕  ◕ )__
-  \_""_/ ##
-   `---'###
-size 8
-   _    _
-  (_)--(_)
-  /      \
- (  ◕  ◕  )
-  \  ()  /____
-  |`-""-'| ####
-  |  ""  |#####
-   `----'-####
-
-card turtle #4FA3FF 1.5 solid
-size 1
-▾
-size 2
- .-.
-◕\_/
-size 3
-  .--.
-◕/_/\_\
- `u--u'
-size 5
-     .---.
- __ /_/ \_\
-(◕ )_\_/_/_\
- `-.______/>
-   `u'  `u'
-size 8
-        _.---._
-      .'\_/ \_/`.
- ___ /_/ \_/ \_\_\
-/ ◕ \ \_/ \_/ \_/|
-\__  )_\_/_\_/__/_
-   `-.__________.>
-     (_)    (_)
-      `      `
-
-card frog #5FD45A 1.5 solid
-size 1
-▴
-size 2
-◕__◕
-\__/
-size 3
- ◕_◕
-(___)
-/u_u\
-size 5
-  _    _
- (◕)__(◕)
- (  ``  )
-/ \____/ \
-\uu\__/uu/
-size 8
-   __     __
-  /◕ \___/ ◕\
-  \__/   \__/
- /  `-----'  \
-(  .       .  )
- \  `-----'  /
-/ |\_______/| \
-\uuu)     (uuu/
-
-card ship #C8D0D8 9 solid
-size 1
-▄
-size 3
- _|_
-_|_|__
-\____/
-size 6
- ___|_
-|_::_|
-|____|__________________
-\                      /
- \  o o              _/
-  `-----------------'
-size 10
-    _|_
-  _|___|_
- | o o o |                               |
- |_______|                               |\
- | o o o |                               | \
-_|_______|_______________________________|__\
-\                                           /
- \   o  o  o                               /
-  \                                      _/
-   `------------------------------------'
-size 14
-      __|__
-    _|_____|_
-   | _  _  _ |
-   ||_||_||_||                                             |
-   |_________|                                             |\
-   | _  _  _ |                                             | \
-   ||_||_||_||                                             |  \
-___|_________|_____________________________________________|___\
-\                                                              /
- \    o   o   o                                               /
-  \                                                          /
-   \                                                        /
-    \                                                    __/
-     `--------------------------------------------------'
-
-card palm #5FD45A 7 solid foot=#C8965A:.6
-size 1
-♣
-size 3
-\|/
- |
- |
-size 6
-_\\|//_
-/ /|\ \
-  /|\
-   |
-   /
-  /
-size 10
-  __ \ / __
- /  `\|/'  \
-/ .--/|\--. \
- /  / o \  \
-/  /  \  \  \
-      /
-      \
-      /
-     /
-     \
-size 14
-   ___  \  /  ___
- .'   `\ \/ /'   `.
-/  .---.`||'.---.  \
- /'  .--/oo\--.  `\
-/  /'   \o /   `\  \
-  /     / \      \
-        ) |
-        | )
-        ) |
-       | /
-       ) |
-      | /
-      ) |
-     /  |
-
-card lighthouse #F4F0E4 14 solid glow
-size 1
-I
-size 3
-_o_
-| |
-|_|
-size 7
- _^_
- |o|
- `-'
- |#|
- | |
-/ # \
-|___|
-size 12
-   _^_
-  /___\
-  |o o|
- _|___|_
-  |   |
-  |###|
-  |   |
- /#####\
- |     |
- |#####|
-/   _   \
-|__| |__|
-
-card iceberg #CFEFFF 8 solid
-size 1
-^
-size 3
-  /\_
- /  \/\
-/_____\
-size 7
-      /\
-     /  \_   /\
-    / .   \_/  \
-   /   \    \   \_
-  / /   \_   \    \
- / /   \  \      . \
-/_/_____\__________\
-size 12
-            /\
-           /  \
-          / .  \_
-         /   \   \      /\
-        /     \   \    /  \_
-       /  /    \_  \__/ .   \
-      /  /   .   \     \     \_
-     /  /         \_    \   .  \
-    /     \    .    \    \      \
-   /   /   \         \_        . \
-  /   /     \_   .     \    \     \
- /___/________\_________\____\_____\
 # Things that stand in the world. The big sizes are our own drawings from the brand kit, copied, never redrawn;
 # the small ones are those, seen from further off.
 # more extras: foot=#RRGGBB:PART (the lowest PART of it in another colour)   flag (W flies)   glow (o is lit at dusk)
@@ -1100,8 +855,7 @@ size 1
 ▄
 size 2
 .♣.
-()~~~"
-    R"~~~(♣)
+(♣)
 size 3
  .-~-.
 ( ♣ ♣ )
@@ -1342,7 +1096,8 @@ size 10
 _ _ ___ ___ _
 |;|_|;|_|;|_|
 |   .---.   |
-|  /     \  |
+|  /     \  |)~~~"
+    R"~~~(
 | |       | |
 | |       | |
 | |       | |
@@ -1589,8 +1344,7 @@ size 7
       '\ ;/'
         \|
          |
-si)~~~"
-    R"~~~(ze 11
+size 11
          .'..:,.,.
     .:.'.  . .  ,:'''.
  .:' ' :,: ,' , :: .' ..
@@ -1722,7 +1476,8 @@ size 27
 │  ││  │               │               │  ││  │
 └──┘│  │               │               │  │└──┘
     │  │               │               │  │
-    │  │               │               │  │
+    │  │               │               )~~~"
+    R"~~~(│  │
     │  └───────────────┴───────────────┘  │
     ├─────────────────────────────────────┤
     │  ╭─────╮  ┌─────────────┐  ╭─────╮  │
@@ -1918,8 +1673,7 @@ size 36
                             .‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾.
                       (                           )
                   (                                   )
-               (                  (_)                    ))~~~"
-    R"~~~(
+               (                  (_)                    )
             (                                .---.          )
           (                                 /     \           )
         (                                   |  .  |             )
@@ -1956,6 +1710,52 @@ size 36
 card clipping #FFD9C9 .4
 size 1
 ‿
+
+# the small one from the castle wall (heartbeat brand parts, creatures/wib-triangle), and the cat with its house on her head
+card mite #55FFFF 2.4 solid
+size 1
+^^
+size 2
+╱◕◕╲
+╱╲╱╲
+size 3
+  ╱╲
+ ╱◕◕╲
+╱╲╱╲╱╲
+size 5
+    ╱╲
+   ╱◕◕╲
+  ╱ .  ╲
+ ╱      ╲
+╱╲╱╲╱╲╱╲╱╲
+size 9
+        ╱╲
+       ╱  ╲
+      ╱    ╲
+     ╱ ◕  ◕ ╲
+    ╱        ╲
+   ╱    o     ╲
+  ╱            ╲
+ ╱              ╲
+╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲
+
+card catbox #FFFFFF 3.6 solid
+size 2
+┌──┐
+^ﻌ^~
+size 4
+┌─home─┐
+│╱╲  ╱╲│
+└/ᐠ｡ﻌ｡ᐟ\
+ (_____)~
+size 7
+┌──── home ────┐
+│  ╱╲      ╱╲  │
+│ ╱◕◕╲    ╱◕◕╲ │
+└──────────────┘
+    /ᐠ｡ﻌ｡ᐟ\
+   (       )~
+    ‾‾   ‾‾
 )~~~";
 const std::vector<std::pair<std::string, std::string>>& worlds() {
     static const std::vector<std::pair<std::string, std::string>> all = {
@@ -2516,6 +2316,7 @@ length 21
     R"~~~(# us: one heap of blocks: it says WIB from the south, WOB from the east, US from straight above. A thing to play (docs/land.md, view).
 mode vga
 drawn lines
+captions clear
 hour 13
 sky noon=89
 sky clouds=.12

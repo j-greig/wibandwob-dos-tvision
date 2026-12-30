@@ -48,6 +48,7 @@ tries = {
     "hour": ("hour 22", 0), "sky": ("sky tint=#FF8080", 0), "sea": ("sea 14", 0), "fog": ("fog 20", 0), "plain": ("plain 9 stuff=sand", 0), "weather": ("weather snow", 5), "arrive": ("arrive 0 0 at=2", 1),
     "grow island": ("grow island 0 0 8 y=16", 0), "grow hill": ("grow hill 0 0 9 high=6", 0), "grow flat": ("grow flat 0 0 9 9 y=15", 0), "grow path": ("grow path -9 0 9 0", 0),
     "grow steps": ("grow hill 0 0 9 high=6\ngrow steps -9 0 0 0 stuff=pink", 0), "grow bridge": ("grow bridge -9 14 0 9 14 0", 0), "grow wood": ("grow wood 0 0 12", 0), "grow edge": ("grow edge -5 5", 0),
+    "card": ('card cup #D8A860 3 " __ " "(~@)" "|__|"\nput cup 0 0', 0),
     "put": ("put house 0 0 at=1 fall=9", 1.3), "block": ("block pink 0 10 0", 0), "fill": ("fill brick 0 10 0 3 3 3", 0), "take": ("take 0 0 6 at=1", 2), "write": ('write "HI" 0 0', 0), "road": ('road "we said so" -9 0 9 0 at=1', 2), "sign": ('sign "hi" 0 -8', 0),
     "raft": ("raft r boat 0 14 0", 0), "move": ("raft r boat 0 14 0\nmove r 9 14 0 at=1 over=1", 3), "lamp": ("hour 23\nlamp 0 12 0", 0), "birds": ("birds 0 14 0", 0), "eyes": ("eyes 0 10 -12", 0),
     "being": ("being wib 0 0", 0), "walk": ("being wib 0 0\nwalk wib 9 0", 3), "stand": ("being wib 0 0\nstand wib 9 0 at=1", 3), "sit": ("being wib 0 -9\nsit wib", 1), "look": ("being wib 0 -9\nlook wib 0,10,40", 1), "rainbow": ("hour 18\nsky west=159\nrainbow over=.1", 1),
@@ -77,10 +78,28 @@ for name, text, base, t in (("big letters that fly", 'thread "hello" 9 14 0 -9 1
                             ("sides of another colour", "stuff brick b #AA0000 #AA0000 _ _ east=#FFFF55\nfill brick 0 10 0 5 5 5\ncamera 20 14 -20 cut=1", "stuff brick b #AA0000 #AA0000 _ _\nfill brick 0 10 0 5 5 5\ncamera 20 14 -20 cut=1", 0)):
     a, b = land.World(FLAT + text), land.World(FLAT + base)
     ok(f"{name}: changes the picture", not a.moans and not b.moans and not same(a.frame(t), b.frame(t)), a.moans + b.moans)
+def told_apart(world, t=2):
+    f = land.World("hour 12\ncamera 0 20 -25 look=0,24,0 cut=1\n" + world).frame(t)
+    lum = lambda c: sum(((c >> k & 255) / 255) * p for k, p in ((16, .30), (8, .59), (0, .11)))
+    return [abs(lum(int(f.ink[y, x])) - lum(int(f.paper[y, x]))) for y, x in np.argwhere(f.ch == ord("m"))]
+
+
+for colour in ("#FFFFFF", "#CCE6FF", "#000000"):
+    seen = told_apart(f'thread "mmmmmm" -9 26 0 9 26 0 over=1 colour={colour}')
+    ok(f"small letters of a thread in {colour} can be read on the sky", len(seen) > 3 and min(seen) > .3, seen)
 w = land.World(FLAT + 'thread "hi" 9 14 0 -9 14 0 over=2 fly=1 tall=3')
 ok("words that have flown are gone", same(w.frame(3), land.World(FLAT).frame(3)))
 far = "fill brick 0 10 0 30 30 5\ncamera 0 20 -500 look=0,20,0 lens=5 cut=1\n"
 ok("with fog beyond it, a far wall is seen", not same(land.World(FLAT + far + "fog 4000").frame(0), land.World(FLAT + far.split("\n", 1)[1] + "fog 4000").frame(0)))
+
+behind = FLAT + 'being wib 0 20\nfill brick 0 10 10 30 12 2\nsay wib "in here" at=1 over=2'
+for more, told in (("", True), (" unseen=1", False)):
+    m = land.World(behind + more).check()
+    ok(f"a face behind a wall is {'told' if told else 'left alone when it is meant'}", any("front of the face" in x[1] or "not in the picture" in x[1] for x in m) == told, m)
+for text, told in (("fill brick 0 10 0 3 3 3\nfill stone 0 10 0 9 9 9", True), ("fill stone 0 10 0 9 9 9\nfill brick 0 10 0 3 3 3", False), ("fill brick 0 10 0 3 3 3\nfill air 0 10 0 9 9 9", True),
+                   ("fill brick 0 10 0 3 3 3\nfill air 0 10 0 9 9 9 at=2", False), ("fill brick 0 10 0 3 3 3\nfill stone 2 10 0 3 3 3", False)):
+    m = [x for x in land.World(FLAT + text).check() if "nothing is left" in x[1]]
+    ok(f"a box laid over another: {text!r}", bool(m) == told and (not told or m[0][0] == 3), m)
 
 # what is wrong is said, with the word that was meant
 for text, says in (("grwo hill 0 0 4", "did you mean"), ("put hose 0 0", "did you mean house"), ("being wib 0 0 att=3", "did you mean at"), ("walk wib 3 3", "nobody called wib"),
@@ -135,6 +154,24 @@ alone = "being wob 0 0\nwalk wob 9 0 at=0 over=2\nbeing wib 5 5\nstand wib 12 0 
 ok("whoever rides somebody goes along with them", same(land.World(FLAT + two).frame(3), land.World(FLAT + alone).frame(3)) or np.mean(land.World(FLAT + two).frame(3).ch != land.World(FLAT + alone).frame(3).ch) < .005)
 ok("nobody rides somebody who rides them", "rides them" in str(moan("being wib 0 0\nbeing wob 3 0\nride wib wob\nride wob wib")), moan("being wib 0 0\nbeing wob 3 0\nride wib wob\nride wob wib"))
 
+own = land.World(FLAT + "mode vga\nbeing wib 0 -9\ndrawn lines own=1").frame(1)
+ok("drawn lines own=1: they keep their colours", len(set(own.ink[own.ch == ord("┬")].tolist()) - {0xFFFFFF}) > 0 and same(own, land.World(FLAT + "mode vga\nbeing wib 0 -9\ndrawn lines").frame(1)) is False)
+
+# a drawing of the world's own, and somebody who carries it
+cup = 'card cup #D8A860 1.4 " ___ " "(~@~)"\nbeing wib 0 0\n'
+over = land.World(FLAT + cup + "being c 0 0 as=cup\nride c wib y=3.4\nwalk wib 6 0 at=1 over=2\ncamera 0 14 -14 look=0,12,0 cut=1")
+
+
+def middle(t, c):
+    y, x = np.nonzero(over.frame(t).ch == ord(c))
+    return (float(y.mean()), float(x.mean())) if len(y) else (-1, -99)
+
+
+a, b, head, later = middle(.5, "@"), middle(4, "@"), middle(.5, "┬"), middle(4, "┬")
+ok("a world brings its own drawing, and somebody carries it over their head", 0 < a[0] < head[0] and 0 < b[0] < later[0] and abs(a[1] - head[1]) < 2 and abs(b[1] - later[1]) < 2 and abs(a[1] - b[1]) > 5, (a, b, head, later))
+ok("a drawing cannot take a name there is", "already" in str(moan('card tree #FFFFFF 2 "x"')), moan('card tree #FFFFFF 2 "x"'))
+ok("a drawing needs rows", "rows" in str(moan("card cup #FFFFFF 2")), moan("card cup #FFFFFF 2"))
+
 
 def refuses(what, do):
     try:
@@ -144,10 +181,10 @@ def refuses(what, do):
     ok(what, False)
 
 
-def clip(name, pictures):
+def clip(name, pictures, crf=16):
     out = f"{tmp}/{name}.mp4"
     h, w = pictures[0].shape[:2]
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", "4", "-i", "-", "-crf", "16", "-pix_fmt", "yuv420p", out], input=b"".join(p.tobytes() for p in pictures), check=True)
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", "4", "-i", "-", "-crf", str(crf), "-pix_fmt", "yuv420p", out], input=b"".join(p.tobytes() for p in pictures), check=True)
     return out
 
 
@@ -166,6 +203,11 @@ with tempfile.TemporaryDirectory() as tmp:
         over = good.copy()
         over[y:y + laid.shape[0], x:x + laid.shape[1]] = laid
         ok(f"letters {name} are found in a finished film", film_check.off_grid(clip("bad", [over] * 4)) != [])
+    walk = land.World("grow hill 0 0 90 90 y=10 rough=2\nbeing wib 0 0\ncamera follow=wib away=14 up=4\ncamera follow=wib away=20 up=9 around=70 at=5\n")
+    grass = [land.picture(walk.frame(t)) for t in np.arange(0, 1, 1 / 12)]
+    ok("grass under a camera that moves, pressed small, is on the grid", film_check.off_grid(clip("grass", grass, 34), every=.01) == [])
+    faint = [(p.astype(int) * 2 // 5 + 60).astype(np.uint8) for p in [np.roll(good, 9, 0)]]
+    ok("faint letters between the cells are found all the same", film_check.off_grid(clip("faint", faint * 4, 18)) != [])
     # the film tool keeps its name from a film that fails
     true = land.picture
     land.picture = lambda f, cell=16: np.roll(true(f, cell), 5, 1)
@@ -188,6 +230,10 @@ ok("east= changes a block from the side and not from the front", front == [True,
 for text, says in (("stuff ink K #FFFFFF #FF0000 _ _ east=green", "#RRGGBB"), ('view wib "me" within=0', "1 to 90"), ("view wib", "needs the words")):
     m = land.World("being wib 0 0\n" + text).moans
     ok(f'"{text}" is answered', len(m) == 1 and says in m[0][1], m)
+
+ok("fill from=corner is laid from its lowest corner", all(same(land.World(FLAT + f"fill brick -3 10 2 {n} 3 {n} from=corner").frame(0), land.World(FLAT + f"fill brick {-3 + n // 2} 10 {2 + n // 2} {n} 3 {n}").frame(0)) for n in (4, 5)))
+m = land.World("fill brick 0 10 0 3 3 3 from=side").moans
+ok('"from=side" is answered', len(m) == 1 and "from=corner" in m[0][1], m)
 
 # the ground bent
 half = 3.14159 * 12

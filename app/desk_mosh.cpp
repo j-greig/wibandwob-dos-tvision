@@ -64,6 +64,7 @@ struct Settings {
     uint32_t seed = 1;
     int count = 240;     // most shards at once
     std::string scope;   // "" = desktop, else a window id
+    std::vector<std::string> spare;   // windows no shard covers
 } g_set;
 
 bool g_on = false;
@@ -478,8 +479,7 @@ TPoint caretPoint() {
     if (!d || !d->current) return {-1, -1};
     TView* v = d->current;
     while (auto* g = dynamic_cast<TGroup*>(v)) { if (!g->current) break; v = g->current; }
-    // The view's caret, shown by the terminal (sfCursorVis) or drawn by the view itself at the
-    // same cell, as the text editor does.
+    // The caret of the view that is being typed in.
     if (!(v->state & sfFocused) || v->cursor.x < 0 || v->cursor.y < 0 || v->cursor.x >= v->size.x || v->cursor.y >= v->size.y)
         return {-1, -1};
     return d->makeLocal(v->makeGlobal(v->cursor));
@@ -1092,39 +1092,61 @@ void clearShards(bool held) {
     if (d) d->unlock();
 }
 
-// A frameless shard over the person's caret becomes up to four shards around it, so the
-// caret's own cell (and only that cell) shows the real window and the caret stays drawn.
-void holeAtCaret(std::vector<Spec>& specs) {
+// A frameless shard over `hole` (cells of the desk) becomes up to four shards around it, so what is there shows. n tells the
+// holes of one step apart: each gives its pieces slots of their own.
+void cutAround(std::vector<Spec>& specs, const TRect& hole, int n) {
+    int step = 200000;
+    for (int i = 0; i < n; ++i) step *= 5;
     std::vector<Spec> out;
     for (Spec& s : specs) {
         TRect r = s.r;
         r.move(g_region.a.x, g_region.a.y);
-        if (s.keep || !r.contains(g_caret)) { out.push_back(std::move(s)); continue; }
+        TRect in = r;
+        in.intersect(hole);
+        if (s.keep || in.isEmpty()) { out.push_back(std::move(s)); continue; }
         if (s.framed) { s.r.move(0, 10000); out.push_back(std::move(s)); continue; }
-        int w = s.r.b.x - s.r.a.x, cx = g_caret.x - r.a.x, cy = g_caret.y - r.a.y;
+        in.move(-r.a.x, -r.a.y);
+        const int w = r.b.x - r.a.x, h = r.b.y - r.a.y;
         auto piece = [&](int k, int x0, int y0, int x1, int y1) {
             if (x1 <= x0 || y1 <= y0) return;
             Spec p;
-            p.slot = s.slot + 200000 * k;
+            p.slot = s.slot + step * k;
             p.r = TRect(s.r.a.x + x0, s.r.a.y + y0, s.r.a.x + x1, s.r.a.y + y1);
             for (int y = y0; y < y1; ++y)
                 for (int x = x0; x < x1; ++x) p.cells.push_back(s.cells[(size_t)y * w + x]);
             out.push_back(std::move(p));
         };
-        int h = s.r.b.y - s.r.a.y;
-        piece(1, 0, 0, w, cy);              // rows above
-        piece(2, 0, cy + 1, w, h);          // rows below
-        piece(3, 0, cy, cx, cy + 1);        // left of the caret
-        piece(4, cx + 1, cy, w, cy + 1);    // right of the caret
+        piece(1, 0, 0, w, in.a.y);                  // rows above
+        piece(2, 0, in.b.y, w, h);                  // rows below
+        piece(3, 0, in.a.y, in.a.x, in.b.y);        // left of it
+        piece(4, in.b.x, in.a.y, w, in.b.y);        // right of it
     }
     specs.swap(out);
+}
+
+const size_t kMostSpared = 4;
+TWindow* spared(const std::string& id) {
+    TWindow* w = resident::hooks().findWindow ? resident::hooks().findWindow(id) : nullptr;
+    return w && !isShard(w) && (w->state & sfVisible) ? w : nullptr;
+}
+
+bool isSpared(TWindow* w) { for (auto& id : g_set.spare) if (spared(id) == w) return true; return false; }
+
+// The person's caret stays drawn, and so does every window that is spared.
+void leaveWhole(std::vector<Spec>& specs) {
+    cutAround(specs, TRect(g_caret.x, g_caret.y, g_caret.x + 1, g_caret.y + 1), 0);
+    for (size_t i = 0; i < g_set.spare.size(); ++i) if (TWindow* w = spared(g_set.spare[i])) cutAround(specs, w->getBounds(), (int)i + 1);
+    // A shard that stays as it was may be lying there in pieces: they stay too.
+    std::vector<int> stay;
+    for (auto& s : specs) if (s.keep && !g_pool.count(s.slot)) stay.push_back(s.slot);
+    for (int slot : stay) for (auto& kv : g_pool) if (kv.first != slot && kv.first % 200000 == slot) { Spec p; p.slot = kv.first; p.keep = true; specs.push_back(std::move(p)); }
 }
 
 void apply(std::vector<Spec>& specs) {
     TDeskTop* d = TProgram::deskTop;
     if (!d) return;
     if ((int)specs.size() > g_set.count) specs.resize((size_t)g_set.count);
-    holeAtCaret(specs);
+    leaveWhole(specs);
     d->lock();
     std::map<int, bool> want;
     for (Spec& s : specs) {
@@ -1253,7 +1275,7 @@ void runStep(const Hit& hitIn, bool beat = true) {
         if (beat && w == Wrap && hit.kick && amt() > 0.2) {
             int i = 0;
             for (TWindow* rw : realWindows()) {
-                if (!(rw->flags & wfGrow) || dynamic_cast<TDialog*>(rw)) { ++i; continue; }
+                if (!(rw->flags & wfGrow) || dynamic_cast<TDialog*>(rw) || isSpared(rw)) { ++i; continue; }
                 TRect base = g_real.count(rw) && g_real[rw].moved ? g_real[rw].orig : rw->getBounds();
                 int dw = WRAPS[(B.nk + i * 3 + g_set.seed) % NWRAPS];
                 dw = std::max(-(base.b.x - base.a.x) / 2, std::min(dw, 24));
@@ -1303,6 +1325,16 @@ std::string str(const KV& kv, const char* k, const std::string& d = "") {
     return it == kv.end() ? d : it->second;
 }
 
+// The internal clock starts now, and its first step is part of what asked for it. Left to the next tick(), a film that says
+// mosh_tempo bpm=0 right after mosh_on had that step or had not, by chance.
+void startBeat() {
+    g_nextAt = Clock::now();
+    if (!(g_on || g_screenOn) || g_set.tempo <= 0 || g_frozen || g_playing || TheTopView || g_nextAt - g_last808 < std::chrono::seconds(1)) return;
+    const int pos = (B.pos + 1) % 16;
+    runStep(internalHit(pos, B.bar + (pos == 0 ? 1 : 0)));
+    g_nextAt += std::chrono::microseconds((long long)(stepMs() * 1000));
+}
+
 void turnOn() {
     if (g_on) return;
     g_on = true;
@@ -1317,12 +1349,12 @@ void turnOn() {
     g_frozen = false;
     B.active = wayFor(0);
     captureTrue();
-    g_nextAt = Clock::now();
     g_queue.clear();
     g_lastNoteMs = g_lastDrumEarMs = sound::clockMs();
     g_stepMsAvg = 0; g_loopMsAvg = 0;
     resident::addAct(w, std::string("mosh on (way ") + kWayNames[g_set.way] + ", amount " + std::to_string(g_set.amount) +
                      ", seed " + std::to_string(g_set.seed) + (g_set.scope.empty() ? "" : ", scope " + g_set.scope) + ")", "", "");
+    startBeat();
 }
 
 void screenStop() {
@@ -1348,12 +1380,14 @@ void turnOff(const char* how) {
                      " steps (on by " + g_by + ")", "", "");
 }
 
+std::string join(const std::vector<std::string>& ids) { std::string s; for (auto& id : ids) s += (s.empty() ? "" : ",") + id; return s; }
+
 std::string statusJson() {
     std::ostringstream o;
     o << "{\"on\":" << (g_on ? "true" : "false") << ",\"way\":" << json_quote(kWayNames[g_set.way])
       << ",\"showing\":" << json_quote(g_on ? kWayNames[B.active] : "") << ",\"amount\":" << g_set.amount
       << ",\"tempo\":" << g_set.tempo << ",\"seed\":" << g_set.seed << ",\"count\":" << g_set.count
-      << ",\"scope\":" << json_quote(g_set.scope.empty() ? "desktop" : g_set.scope) << ",\"shards\":" << g_pool.size()
+      << ",\"scope\":" << json_quote(g_set.scope.empty() ? "desktop" : g_set.scope) << ",\"spare\":" << json_quote(join(g_set.spare)) << ",\"shards\":" << g_pool.size()
       << ",\"held\":" << g_held.size() << ",\"screen\":" << (g_screenOn ? "true" : "false")
       << ",\"score\":" << json_quote(g_scoreOn ? g_score.name : "") << ",\"score_part\":" << (g_scoreOn ? g_scorePart : -1)
       << ",\"score_bars\":" << (g_scoreOn ? g_score.total : 0) << ",\"flying\":" << g_flights.size() << ",\"frozen\":" << (g_frozen ? "true" : "false")
@@ -1470,7 +1504,10 @@ std::string recordStart(const std::string& path, const std::string& cast) {
     g_recPath = path;
     g_rec.str("");
     g_rec.clear();
+    const int tempo = g_set.tempo;
+    g_set.tempo = 0;                                  // the beat starts below, when there is something to write it in
     turnOn();
+    g_set.tempo = tempo;
     g_recording = true;
     g_recStart = sound::clockMs();
     g_rec << "# desk mosh recording: replay with mosh_play path=" << path << "\n"
@@ -1480,6 +1517,7 @@ std::string recordStart(const std::string& path, const std::string& cast) {
         std::string err = g_cast.open(cast, "desk mosh");
         if (!err.empty()) return err;
     }
+    startBeat();
     return "";
 }
 
@@ -1802,6 +1840,7 @@ std::string command(const std::string& nameIn, const KV& kvIn) {
         else if (verb == "seed") kv["n"] = val;
         else if (verb == "scope") { kv["scope"] = val; std::string id; ss >> id; if (!id.empty()) kv["id"] = id; }
         else if (verb == "step") kv["hits"] = val;
+        else if (verb == "spare") kv["id"] = val;
         else if (verb == "screen") kv["value"] = val.empty() ? "on" : val;
         else if (verb == "score") kv["path"] = val;
         else if (verb == "hit") kv["hits"] = val.empty() ? "kick" : val;
@@ -1873,9 +1912,11 @@ std::string command(const std::string& nameIn, const KV& kvIn) {
         std::string v = str(kv, "value", str(kv, "on", "on"));
         bool want = v == "on" || v == "1" || v == "true";
         if (want && !g_screenOn) {
-            if (!g_on) { B = Beat{}; B.active = wayFor(0); g_step = 0; g_nextAt = Clock::now(); }
+            if (!g_on) { B = Beat{}; B.active = wayFor(0); g_step = 0; }
+            const bool alone = !g_on;
             g_prevShown = Grid{}; g_stepShown = Grid{};
             g_screenOn = true;
+            if (alone) startBeat();
             resident::addAct(resident::currentWho(), "mosh screen on", "", "");
         } else if (!want && g_screenOn) {
             g_screenOn = false;
@@ -1908,7 +1949,7 @@ std::string command(const std::string& nameIn, const KV& kvIn) {
         int v = whole(str(kv, "bpm", str(kv, "value", str(kv, "tempo"))));
         if (v != 0 && (v < 20 || v > 400)) return "err tempo 0 (manual) or 20..400";
         g_set.tempo = v;
-        g_nextAt = Clock::now();
+        startBeat();
         return statusJson();
     }
     if (name == "mosh_seed") {
@@ -1936,6 +1977,20 @@ std::string command(const std::string& nameIn, const KV& kvIn) {
         if (g_on) { clearShards(false); restoreReal(); }
         return statusJson();
     }
+    if (name == "mosh_spare") {
+        std::vector<std::string> ids;
+        std::stringstream all(str(kv, "id", str(kv, "value")));
+        for (std::string id; std::getline(all, id, ',');) {
+            if (id.empty() || id == "none") continue;
+            TWindow* w = resident::hooks().findWindow ? resident::hooks().findWindow(id) : nullptr;
+            if (!w || isShard(w)) return "err window not found: " + id;
+            ids.push_back(id);
+        }
+        if (ids.size() > kMostSpared) return "err no more than " + std::to_string(kMostSpared) + " windows can be spared";
+        g_set.spare = ids;
+        if (g_on) { clearShards(false); restoreReal(); }
+        return statusJson();
+    }
     if (name == "mosh_step") {
         if (!g_on && !g_screenOn) return "err mosh is off";
         Hit h;
@@ -1944,7 +1999,7 @@ std::string command(const std::string& nameIn, const KV& kvIn) {
         for (int i = 0; i < n; ++i) runStep(h);
         return statusJson();
     }
-    return "err mosh is on [WAY], off, panic, way WAY, amount N, tempo N, seed N, count N, scope desktop|window ID, step HITS, score PATH, screen on|off";
+    return "err mosh is on [WAY], off, panic, way WAY, amount N, tempo N, seed N, count N, scope desktop|window ID, spare ID, step HITS, score PATH, screen on|off";
 }
 
 bool handleCommand(unsigned short cmd) {

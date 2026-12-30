@@ -165,6 +165,8 @@ void leave(const std::string& window) {
 
 std::string report() { return height() ? "one sprout" : "nothing yet"; }
 
+int sproutX(int w) { return w * 2 / 3; }
+
 std::vector<std::string> rows(int w, int h) {
     ww::Grid g(w, h);
     const int soil = h - 4;                                      // three rows of it, and the report under them
@@ -176,7 +178,7 @@ std::vector<std::string> rows(int w, int h) {
             if (k < 3) g.put(x, soil + y, k == 0 ? "." : k == 1 ? "·" : ",");
         }
     for (int i = 0; i < 2; ++i) g.put(kNiffX, soil - 2 + i, kNiff[i]);
-    for (int i = 0; i < height(); ++i) g.put(w * 2 / 3, soil - 1 - i, kSprout[i]);
+    for (int i = 0; i < height(); ++i) g.put(sproutX(w), soil - 1 - i, kSprout[i]);
     // The hum goes up from beside Niff and is gone.
     for (int i = 0; g_bed.hummed && i < 2; ++i) {
         const double t = since(g_bed.hummed) - i * 1.6;
@@ -222,6 +224,7 @@ public:
     void changeBounds(const TRect& r) override { TWindow::changeBounds(r); refresh(); }
     void sizeLimits(TPoint& min, TPoint& max) override { TWindow::sizeLimits(min, max); min.x = 24; min.y = 9; }
     void shutDown() override;
+    TPoint inside() const { return view->size; }
     std::string describeState() const override { return "Niff's garden: " + garden::says(); }
     bool describeText(std::vector<std::string>& out) const override { out = view->rows; return true; }
     WW_COLOUR_PALETTE_OVERRIDE
@@ -259,7 +262,12 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
         return "{\"ok\":true,\"id\":\"" + g_window->id + "\"" + (there ? ",\"already_open\":true,\"says\":\"there is one garden: it came to the front and stayed where it was\"" : "") + "}";
     }
     if (Params(kv).str("action", "state") != "state") return "err action is state; there is nothing to do in the garden";
-    return "{\"ok\":true,\"id\":\"" + std::string(g_window ? g_window->id : "") + "\"," + garden::stateJson().substr(1);
+    std::string where;                                      // the cell of the window it comes out of the soil at, as window_text and a sprite with win= count them
+    if (g_window) {
+        const TPoint in = g_window->inside();
+        where = "\"sprout_x\":" + std::to_string(1 + garden::sproutX(in.x)) + ",\"sprout_y\":" + std::to_string(1 + in.y - 5) + ",";
+    }
+    return "{\"ok\":true,\"id\":\"" + std::string(g_window ? g_window->id : "") + "\"," + where + garden::stateJson().substr(1);
 }
 
 const char* spawn(TWwdosApp& app, const KV& kv) { open(app, kv); return nullptr; }
@@ -270,7 +278,7 @@ bool matches(TWindow* w) { return dynamic_cast<TGardenWindow*>(w) != nullptr; }
 WW_DESK_FEATURE(garden) {
     f.commands = {
         {"open_garden", "Open Niff's garden: bare soil, and after days of real time one sprout. Nothing makes it faster (optional x, y, w, h). There is one garden: when it is open it comes to the front, and the answer has already_open", false},
-        {"garden", "action=state: the report (\"nothing yet\" or \"one sprout\"), the sprout's height in characters, how old the garden is, when Niff last hummed and when it last rained there. Changes nothing", false},
+        {"garden", "action=state: the report (\"nothing yet\" or \"one sprout\"), the sprout's height in characters, sprout_x and sprout_y (the cell of the window where it stands, or will), how old the garden is, when Niff last hummed and when it last rained there. Changes nothing", false},
     };
     f.exec = exec;
     f.says = [](const std::string& name, const KV&) { return name == "garden" ? std::string() : name; };

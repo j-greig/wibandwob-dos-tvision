@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <map>
 #include <set>
 
 #include "app_api.h"
@@ -64,6 +66,7 @@ class Doer {
 public:
     Doer(TWwdosApp& app, const resident::Who& who) : app(app), who(who) {}
     std::vector<std::string> opened;
+    std::string note;                                     // what is not as it was asked, though it was done
 
     void step(Reader& r) {
         const std::string verb = r.next();
@@ -80,6 +83,7 @@ public:
         else if (verb == "layout") layout(r);
         else if (verb == "fill" || verb == "put") place(r, verb == "fill");
         else if (verb == "size" || verb == "move") adjust(r, verb == "size");
+        else if (verb == "grow" || verb == "shrink") grow(r, verb == "grow");
         else if (verb == "search") run("open_find", {{"text", r.quoted()}});
         else if (verb == "post") run("board_post", {{"text", r.quoted()}, {"by", who.actor}});
         else if (verb == "say") run("say", {{"text", r.quoted()}});
@@ -130,6 +134,11 @@ private:
             keep([](const std::string& a, const std::string& b) { return a == b; }, want)
                 || keep([](const std::string& a, const std::string& b) { return !b.empty() && a.find(b) != std::string::npos; }, want)
                 || keep([](const std::string& a, const std::string& b) { const auto have = finder::stems(a), all = finder::stems(b); return !all.empty() && std::all_of(all.begin(), all.end(), [&](const std::string& s) { return std::count(have.begin(), have.end(), s) > 0; }); }, want);
+            if (out.empty()) {                            // many have no title: "torus" is then the kind it is
+                std::string kind = want;
+                std::replace(kind.begin(), kind.end(), ' ', '_');
+                for (const auto& id : all()) if (type(id) == kind) out.push_back(id);
+            }
             if (out.empty()) missing = "no window called " + want;
         } else {
             const std::string arg = kind == "type" || kind == "narrower" || kind == "wider" ? r.next() : "";
@@ -163,7 +172,7 @@ private:
             KV kv = {{"type", t}};
             if (!called.empty()) kv["title"] = called;
             answer = run("create_window", kv);
-        } else if (verb == "app") answer = run("new_app", {{"about", r.quoted()}});
+        } else if (verb == "app") { answer = run("new_app", {{"about", r.quoted()}}); note = json_string_field(answer, "note"); }
         else answer = run("open_primer", {{"path", picture(r.quoted())}});
         // The answer names it, or it is the one that was not there before.
         std::string id = json_string_field(answer, "id");
@@ -265,6 +274,26 @@ private:
         }
     }
 
+    // Half as big again, or two thirds, about its middle; `wide` or `tall` only that way.
+    void grow(Reader& r, bool up) {
+        const auto which = some(r);
+        const std::string way = r.more() ? r.next() : "";
+        if (which.empty()) throw Stop{"there is " + missing};
+        const int W = desk().b.x, H = desk().b.y;
+        const auto next = [up](int n, int least, int most) { return std::max(std::min(n, least), std::min(most, up ? std::max(n + 1, n * 3 / 2) : std::max(least, n * 2 / 3))); };
+        bool changed = false;
+        for (const auto& id : which) {
+            const TRect o = window(id)->getBounds();
+            const int w0 = o.b.x - o.a.x, h0 = o.b.y - o.a.y;
+            const int w = way == "tall" ? w0 : next(w0, 20, std::max(w0, W)), h = way == "wide" ? h0 : next(h0, 7, std::max(h0, H));
+            if (w == w0 && h == h0) continue;
+            changed = true;
+            const int x = std::max(0, std::min(o.a.x - (w - w0) / 2, W - w)), y = std::max(0, std::min(o.a.y - (h - h0) / 2, H - h));
+            to(id, TRect(x, y, x + w, y + h));
+        }
+        if (!changed) throw Stop{std::string("it is as ") + (up ? "big as the desk" : "small as it goes")};
+    }
+
     void later(Reader& r) {
         const std::string job = r.next();
         char at[8];
@@ -298,6 +327,51 @@ Words parts(const std::string& s) {
     }
     out.erase(std::remove_if(out.begin(), out.end(), [](const std::string& p) { return p.find_first_not_of(" .,;\n") == std::string::npos; }), out.end());
     return out;
+}
+
+// "make the castle bigger" is about a window that is there, never something new. The model has no word for it and
+// opened a drawing of a castle, so these few plain sentences are read here.
+bool resizing(const std::string& sentence, Words& step) {
+    Words w;
+    std::string t;
+    for (char c : lower(sentence) + " ") {
+        if (std::isspace((unsigned char)c) || std::strchr(",.!?\"", c)) { if (!t.empty()) w.push_back(t); t.clear(); }
+        else t += c;
+    }
+    const auto lead = [&](std::initializer_list<const char*> ws) { for (const char* x : ws) if (!w.empty() && w.front() == x) { w.erase(w.begin()); return true; } return false; };
+    const auto tail = [&](std::initializer_list<const char*> ws) { for (const char* x : ws) if (!w.empty() && w.back() == x) { w.pop_back(); return true; } return false; };
+    while (lead({"please", "can", "could", "you", "now"})) {}
+    while (tail({"please"})) {}
+    static const std::map<std::string, std::pair<const char*, const char*>> ends = {
+        {"bigger", {"grow", ""}}, {"larger", {"grow", ""}}, {"wider", {"grow", "wide"}}, {"taller", {"grow", "tall"}},
+        {"smaller", {"shrink", ""}}, {"narrower", {"shrink", "wide"}}, {"shorter", {"shrink", "tall"}}};
+    const char *verb = "", *way = "";
+    if (lead({"make"})) {
+        const auto e = w.empty() ? ends.end() : ends.find(w.back());
+        if (e == ends.end()) return false;
+        verb = e->second.first; way = e->second.second;
+        w.pop_back();
+        while (tail({"much", "bit", "a", "little", "even", "slightly", "lot"})) {}
+    }
+    else if (lead({"enlarge"})) verb = "grow";
+    else if (lead({"shrink"})) verb = "shrink";
+    else if (lead({"widen"})) { verb = "grow"; way = "wide"; }
+    else return false;
+    bool all = false;
+    for (bool more = true; more;) { more = lead({"the", "my", "this", "that"}); if (lead({"all", "every"})) all = more = true; }
+    if (tail({"window", "windows"}) && all && w.empty()) step = {verb, "[", "all", "]"};
+    else if (w.empty() || (w.size() == 1 && (w[0] == "it" || w[0] == "front"))) step = {verb, "[", all ? "all" : "front", "]"};
+    else if (w[0] == "everything" || w[0] == "them") step = {verb, "[", "all", "]"};
+    else {
+        if (w.size() > 5) return false;
+        static const std::set<std::string> more = {"a", "an", "and", "that", "app", "then", "to", "by", "than", "without", "so"};      // something new, a size, or more than one thing
+        for (const auto& x : w) if (more.count(x) || std::isdigit((unsigned char)x[0])) return false;
+        step = {verb, "[", "title", "\""};
+        step.insert(step.end(), w.begin(), w.end());
+        step.insert(step.end(), {"\"", "]"});
+    }
+    if (*way) step.push_back(way);
+    return true;
 }
 
 // ---------------------------------------------------------------- the same in words
@@ -349,6 +423,11 @@ std::string saying(Reader& r, KV& names) {
         return (v == "fill" ? "fill " + there + " with " + w : "move " + w + " to " + there);
     }
     if (v == "size" || v == "move") { const auto w = which(r, names), a = r.next(), b = r.next(); return (v == "size" ? "make " : "move ") + w + (v == "size" ? " " : " to ") + (a == "=" ? "as it is" : a) + " by " + (b == "=" ? "as it is" : b); }
+    if (v == "grow" || v == "shrink") {
+        const auto w = which(r, names), way = r.more() ? r.next() : "";
+        const bool up = v == "grow";
+        return "make " + w + (way == "wide" ? up ? " wider" : " narrower" : way == "tall" ? up ? " taller" : " shorter" : up ? " bigger" : " smaller");
+    }
     if (v == "search") return "look for " + r.quoted();
     if (v == "post") return "put \"" + r.quoted() + "\" on the board";
     if (v == "say") return "say \"" + r.quoted() + "\" aloud";
@@ -381,9 +460,11 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
         program = made.program();
     }
     std::vector<std::string> opened;
-    const std::string wrong = run(app, program, resident::currentWho(), &opened);
+    std::string note;
+    const std::string wrong = run(app, program, resident::currentWho(), &opened, &note);
     std::string out = "{\"ok\":" + std::string(wrong.empty() ? "true" : "false") + ",\"program\":\"" + json_escape(program) + "\",\"in_words\":\"" + json_escape(inWords(program)) + "\"";
     if (!wrong.empty()) out += ",\"stopped\":\"" + json_escape(wrong) + "\"";
+    if (!note.empty()) out += ",\"note\":\"" + json_escape(note) + "\"";
     out += ",\"opened\":[";
     for (size_t i = 0; i < opened.size(); ++i) out += (i ? ",\"" : "\"") + opened[i] + "\"";
     return out + "]}";
@@ -396,20 +477,26 @@ std::string Plan::program() const { std::string out; for (const auto& s : steps)
 Plan plan(const std::string& sentence) {
     Plan whole, cut;
     const auto& m = nano::builtIn();
+    const Words p = parts(sentence);
+    Words sized;
+    bool ours = false;
+    for (const auto& s : p) ours = resizing(s, sized) || ours;
+    if (ours && p.size() == 1) { whole.steps = {sized}; whole.sure = 1; return whole; }
     const auto w = m.program(sentence, &whole.sure);
     if (!w.empty()) whole.steps = {w};
-    const Words p = parts(sentence);
     // A whole that has fewer statements than the sentence has parts left something out.
-    if (p.size() < 2 || p.size() > 12 || (whole.sure > 0.8 && 1 + std::count(w.begin(), w.end(), ";") >= (long)p.size())) return whole;
+    if (p.size() < 2 || p.size() > 12 || (!ours && whole.sure > 0.8 && 1 + std::count(w.begin(), w.end(), ";") >= (long)p.size())) return whole;
     cut.sure = 1;
     for (const auto& s : p) {
         double sure = 0;
-        const auto one = m.program(s, &sure);
+        const bool size = resizing(s, sized);
+        const auto one = size ? sized : m.program(s, &sure);
+        if (size) sure = 1;
         if (one.empty()) return whole;
         cut.steps.push_back(one);
         cut.sure = std::min(cut.sure, sure);
     }
-    return cut.sure > std::min(whole.sure, 0.6) ? cut : whole;
+    return ours || cut.sure > std::min(whole.sure, 0.6) ? cut : whole;
 }
 
 bool worthOffering(const Plan& p) {
@@ -432,7 +519,7 @@ std::string inWords(const std::string& program) {
     return out;
 }
 
-std::string run(TWwdosApp& app, const std::string& program, const resident::Who& who, std::vector<std::string>* opened) {
+std::string run(TWwdosApp& app, const std::string& program, const resident::Who& who, std::vector<std::string>* opened, std::string* note) {
     const Words w = nano::split(program);
     // Steps of a longer request each start their own names, so each is a program of its own to the grammar.
     std::vector<Words> steps(1);
@@ -444,7 +531,17 @@ std::string run(TWwdosApp& app, const std::string& program, const resident::Who&
         steps.back().push_back(w[i]);
     }
     const auto& table = nano::builtIn().table();
-    for (const auto& s : steps) { const std::string bad = nano::wrong(table, s); if (!bad.empty()) return bad; }
+    for (const auto& s : steps) {                          // grow and shrink are not in the model's table: the rest is read without them
+        Words known;
+        for (size_t a = 0, e; a < s.size(); a = e + 1) {
+            e = (size_t)(std::find(s.begin() + (long)a, s.end(), ";") - s.begin());
+            if (s[a] == "grow" || s[a] == "shrink") continue;
+            if (!known.empty()) known.push_back(";");
+            known.insert(known.end(), s.begin() + (long)a, s.begin() + (long)e);
+        }
+        const std::string bad = known.empty() && !s.empty() ? "" : nano::wrong(table, known);
+        if (!bad.empty()) return bad;
+    }
     std::string stopped;
     for (const auto& s : steps) {
         Doer d(app, who);
@@ -457,6 +554,7 @@ std::string run(TWwdosApp& app, const std::string& program, const resident::Who&
                 r.next();
             }
         } catch (const Stop& e) { stopped = e.why; }
+        if (note && !d.note.empty()) *note = d.note;
         if (opened) opened->insert(opened->end(), d.opened.begin(), d.opened.end());
         if (!stopped.empty()) break;
     }

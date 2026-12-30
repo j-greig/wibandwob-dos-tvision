@@ -48,10 +48,15 @@ struct Params {
     int high(int otherwise = 0) const { return num("h", num("height", otherwise)); }
     // x, y, w and h as a rectangle in box, or nullptr unless all four are given.
     const TRect* bounds(TRect& box) const {
-        if (!has("x") || !has("y") || !has("w") || !has("h")) return nullptr;
-        int x = num("x"), y = num("y");
-        box = TRect(x, y, x + num("w"), y + num("h"));
+        const bool at = has("x") && has("y"), wide_ = has("w") || has("width"), high_ = has("h") || has("height");
+        if (!at || !wide_ || !high_) return nullptr;
+        box = within(box);
         return &box;
+    }
+    // Those of the four that are given, and the rest from another rectangle.
+    TRect within(const TRect& other) const {
+        const int x = num("x", other.a.x), y = num("y", other.a.y);
+        return TRect(x, y, x + wide(other.b.x - other.a.x), y + high(other.b.y - other.a.y));
     }
 
     // What a command needs, in the words of its own refusal: "id/x/y" and "id or on" want every name in them,

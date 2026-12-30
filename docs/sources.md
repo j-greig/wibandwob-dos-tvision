@@ -11,7 +11,7 @@ replaced); the rest comes again after it. An event is something that happened, n
 
     node tools/gap/source.mjs --clock 60 /tmp/wwdos.sock                      a tick each minute
     node tools/gap/source.mjs --tape FILE --speed 2 /tmp/wwdos.sock           a tape's marks and acts, as they fell
-    node tools/gap/source.mjs --house invented --once /tmp/wwdos.sock         twelve rooms nobody has sold (docs/house.md)
+    node tools/gap/source.mjs --house invented --once /tmp/wwdos.sock         twelve houses nobody has sold (docs/house.md)
     node tools/gap/source.mjs --house RPC CONTRACT FROM_BLOCK SOCKET...       the same from a node
 
 What a desk does with one:

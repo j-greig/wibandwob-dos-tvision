@@ -30,7 +30,7 @@ SKIP = {"person_wait", "room_wait", "residents_sleep", "residents_wake", "rex_ev
         # test_desk_ahead.py cover them.
         "find", "look_back", "came_back", "desk_ahead",
         # The wild grows by the world's clock, whatever the desk's own says; tests/resident/test_wild.py covers it.
-        "wild", "wild_state", "wild_home", "wild_clear", "wild_loose", "wild_visit", "wild_harvest",
+        "wild", "wild_state", "wild_home", "wild_clear", "wild_loose", "wild_cross", "wild_visit", "wild_harvest",
         # Closing her window crashes builds from before app/scramble_view.h onGone; tests/resident/test_desk_keeps.py covers it.
         "open_scramble", "scramble_expand"}
 MASK = [(r"desk-\d{4}-\d\d-\d\d-\d{4}", "desk-<time>"), (r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d(:\d\d)?(\.\d+)?Z?", "<time>"), (r"\b\d\d:\d\d(:\d\d)?\b", "<clock>"),

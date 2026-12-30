@@ -5,6 +5,7 @@
 /*---------------------------------------------------------*/
 
 #include "room_chat_view.h"
+#include "desk_clock.h"
 #include "text_wrap.h"
 
 #include <algorithm>
@@ -150,10 +151,11 @@ public:
 
     void draw() override {
         ww::paintRows(*this, 0, 1, inputBgColor(), [this](int, TDrawBuffer& b) {
-            const std::string shown = ("> " + input.text).substr(0, std::max(0, size.x - 1));
+            std::string shown = "> " + input.text;
+            shown.resize(TText::scroll(shown, std::max(0, size.x - 1), False));
             b.moveStr(0, shown, inputBgColor());
             if (cursor.on && (state & sfFocused))
-                b.moveStr((ushort) shown.size(), " ", TColorAttr(TColorRGB(25, 25, 35), TColorRGB(220, 220, 230)));
+                b.moveStr((ushort) strwidth(shown), " ", TColorAttr(TColorRGB(25, 25, 35), TColorRGB(220, 220, 230)));
         });
     }
 
@@ -230,7 +232,7 @@ std::vector<std::string> TRoomChatWindow::drainPending() {
 }
 
 void TRoomChatWindow::say(const std::string& sender, const std::string& text) {
-    msgView_->addMessage({sender, text, hhmm(std::time(nullptr))});
+    msgView_->addMessage({sender, text, hhmm(ww::wallTime())});
 }
 
 bool TRoomChatWindow::handleSlashCommand(const std::string& text) {
@@ -263,27 +265,6 @@ TRoomChatWindow::~TRoomChatWindow() {
 void TRoomChatWindow::handleEvent(TEvent& event) {
     if (event.what == evCommand) {
         switch (event.message.command) {
-
-            case cmRoomChatReceive: {
-                auto* msg = static_cast<RoomChatMessage*>(event.message.infoPtr);
-                if (msg) {
-                    receiveMessage(*msg);
-                    delete msg;
-                }
-                clearEvent(event);
-                return;
-            }
-
-            case cmRoomPresence: {
-                auto* participants =
-                    static_cast<std::vector<RoomParticipant>*>(event.message.infoPtr);
-                if (participants) {
-                    updatePresence(*participants);
-                    delete participants;
-                }
-                clearEvent(event);
-                return;
-            }
 
             case cmRoomChatSend: {
                 auto* text = static_cast<std::string*>(event.message.infoPtr);

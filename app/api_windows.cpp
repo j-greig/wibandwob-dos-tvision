@@ -4,6 +4,7 @@
 #define Uses_TFrame
 #define Uses_TScrollBar
 #include "wwdos_app.h"
+#include "screen_text.h"
 #include "command_params.h"
 
 #include "core/json_utils.h"
@@ -19,6 +20,7 @@
 #include "window_type_registry.h"
 #include "windows/frame_animation_window.h"
 
+#include <fstream>
 #include <algorithm>
 #include <cstdlib>
 #include <sstream>
@@ -256,20 +258,61 @@ std::string api_lower_window(TWwdosApp& app, const std::string& id)
     return kDone;
 }
 
+extern TView* TheTopView;   // the dialog or menu being answered (tgroup.cpp), nullptr when there is none
+
+namespace ww {
+namespace {
+std::vector<TWindow*> g_closed;   // off the desk, not taken apart yet
+
+bool onDesk(TWindow* w)
+{
+    const std::vector<TWindow*> all = deskWindows();
+    return std::find(all.begin(), all.end(), w) != all.end();
+}
+}  // namespace
+
+void closeWindow(TWindow* w, bool final)
+{
+    if (!TheTopView) {
+        w->close();
+        if (final && onDesk(w)) {   // it refused (valid(cmClose) failed)
+            TProgram::deskTop->remove(w);
+            TObject::destroy(w);
+        }
+        return;
+    }
+    if (!w->valid(cmClose) && !final) return;
+    TProgram::deskTop->remove(w);
+    g_closed.push_back(w);
+    for (TView* v = TheTopView; v; v = v->owner)
+        if (v == w) {   // the question stood in the window itself, where nobody can answer it now
+            TEvent esc = {};
+            esc.what = evKeyDown;
+            esc.keyDown.keyCode = kbEsc;
+            TProgram::application->putEvent(esc);
+            break;
+        }
+}
+
+void takeApartClosed()
+{
+    if (TheTopView) return;
+    for (; !g_closed.empty(); g_closed.pop_back()) {
+        TWindow* w = g_closed.back();
+        if (TProgram::deskTop->current == w) {   // the dialog gave the focus back to the window it had it from
+            TProgram::deskTop->current = nullptr;
+            TProgram::deskTop->resetCurrent();
+        }
+        TObject::destroy(w);
+    }
+}
+}  // namespace ww
+
 std::string api_close_window(TWwdosApp& app, const std::string& id)
 {
     TWindow* w = app.findWindowById(id);
     if (!w) return kNoWindow;
-    auto open = [w] {
-        const std::vector<TWindow*> all = ww::deskWindows();
-        return std::find(all.begin(), all.end(), w) != all.end();
-    };
-    w->close();
-    if (open()) {   // it refused (valid(cmClose) failed): a caller's close is final
-        if (w->owner) w->owner->remove(w);
-        TObject::destroy(w);
-        if (open()) return "{\"error\":\"Close failed\"}";
-    }
+    ww::closeWindow(w, true);   // a caller's close is final
     app.forgetWindow(w);
     app.publishWindowEvent("window_closed", id);
     app.publishWindowEvent("state_changed", id);
@@ -279,8 +322,15 @@ std::string api_close_window(TWwdosApp& app, const std::string& id)
 void api_cascade(TWwdosApp& app) { app.cascade(); }
 void api_tile(TWwdosApp& app) { app.tile(); }
 void api_close_all(TWwdosApp& app) { app.closeAll(); }
-std::string api_screenshot(TWwdosApp& app)
+std::string api_screenshot(TWwdosApp& app, const std::string& path)
 {
+    if (!path.empty()) {
+        const bool coloured = path.size() > 4 && path.compare(path.size() - 4, 4, ".ans") == 0;
+        std::ofstream out(path);
+        out << (coloured ? ww::screenAnsi() : ww::screenText());
+        out.close();
+        return out ? "ok saved " + path : "err cannot write " + path;
+    }
     const std::string saved = app.takeScreenshot(false);
     return saved.empty() ? "err logs/screenshots cannot be written" : "ok saved" + saved;
 }
@@ -309,12 +359,18 @@ namespace {
 class TSetFrame : public TFrame {
 public:
     explicit TSetFrame(const TRect& r) : TFrame(r) {}
-    enum Lines { Auto, Single, Double } lines = Auto;
+    enum Lines { Auto, Single, Double, None } lines = Auto;
     int ink = -1, titleInk = -1, paper = -1;
     bool icons = true;
 
     void draw() override {
         auto* w = (TWindow*) owner;
+        if (lines == None) {                              // its paper alone: the window goes to its edge
+            TDrawBuffer b;
+            b.moveChar(0, ' ', getColor(state & sfActive ? 3 : 1), size.x);
+            writeLine(0, 0, size.x, size.y, b);
+            return;
+        }
         const ushort was = state;
         const uchar flags = w->flags;
         if (lines == Double) state |= sfActive;
@@ -370,6 +426,13 @@ static TSetFrame* setFrame(TWindow* w)      // its frame as one that can be told
     return f;
 }
 
+bool api_frame_paper(TWindow* w, int paper)
+{
+    auto* f = paper >= 0 ? setFrame(w) : dynamic_cast<TSetFrame*>(w->frame);
+    if (f) f->paper = paper;
+    return f || paper < 0;
+}
+
 std::string api_window_frame(TWwdosApp& app, const Params& p)
 {
     TWindow* w = app.findWindowById(p.str("id"));
@@ -377,12 +440,12 @@ std::string api_window_frame(TWwdosApp& app, const Params& p)
     auto* f = dynamic_cast<TSetFrame*>(w->frame);
     int ink = f ? f->ink : -1, titleInk = f ? f->titleInk : -1;
     const std::string lines = p.str("lines");
-    if (!lines.empty() && lines != "double" && lines != "single" && lines != "auto") return "err lines is double, single or auto";
+    if (!lines.empty() && lines != "double" && lines != "single" && lines != "none" && lines != "auto") return "err lines is double, single, none or auto";
     if (!readInk(p, "ink", ink) || !readInk(p, "title_ink", titleInk)) return "err ink and title_ink are 0 to 15, or auto";
     if (!f && !(f = setFrame(w))) return "err this window draws a frame of its own";
     f->ink = ink;
     f->titleInk = titleInk;
-    if (!lines.empty()) f->lines = lines == "double" ? TSetFrame::Double : lines == "single" ? TSetFrame::Single : TSetFrame::Auto;
+    if (!lines.empty()) f->lines = lines == "double" ? TSetFrame::Double : lines == "single" ? TSetFrame::Single : lines == "none" ? TSetFrame::None : TSetFrame::Auto;
     if (p.has("icons")) f->icons = p.on("icons");
     ww::redrawDeep(w);
     return "ok";
@@ -430,9 +493,7 @@ std::string api_window_colour(TWwdosApp& app, const std::string& id,
     if (!rich) w->palette = c.bg == 3 ? wpCyanWindow : c.bg == 7 ? wpGrayWindow : wpBlueWindow;
     // The palettes know eight papers for a coloured window, and three for one with a picture of its own: the frame is told the rest.
     const bool told = c.bg > 7 || (!rich && c.bg >= 0 && c.bg != 1 && c.bg != 3 && c.bg != 7);
-    auto* f = told ? setFrame(w) : dynamic_cast<TSetFrame*>(w->frame);
-    if (told && !f && !rich) return "err this window draws a frame of its own, and takes blue|cyan|grey only";
-    if (f) f->paper = told ? c.bg : -1;
+    if (!api_frame_paper(w, told ? c.bg : -1) && !rich) return "err this window draws a frame of its own, and takes blue|cyan|grey only";
     ww::setWindowColour(w, c);
     ww::redrawDeep(w);
     return "ok";

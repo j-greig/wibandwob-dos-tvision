@@ -8,7 +8,12 @@
 The letters are Pillow's own small bitmap font drawn in quarter blocks (big=1) or whole cells (big=2), so the desk shows
 them as it shows any text. At 80 columns a line of big=1 holds 23 letters and one of big=2 holds 11. The bubble is a sprite: over every
 window, solid, and it is taken away by hush().
+
+Those letters are one plain face. face= sets the words in any FIGlet face instead, by its name or as a .flf or .tlf file:
+    say(desk, "wib", "Is it raining?", x=40, y=30, face="calvin_s")
+    desk.do("sprite", name="title", x=4, y=4, text="\\n".join(words("he is tall", "larry3d")))
 """
+import functools
 import tempfile
 from pathlib import Path
 
@@ -37,30 +42,62 @@ def letters(text, big=1):
     return ["".join(QUARTERS[sum(b for dx, dy, b in bit if at[x + dx // big, y + dy // big])] for x in range(0, im.width, step)) for y in range(0, HIGH, step)]
 
 
-def fold(text, room):
+@functools.cache
+def figlet(face):
+    """A FIGlet face, from pyfiglet by its name or from a file."""
+    from pyfiglet import Figlet, FontNotFound
+    name = str(Path(face).resolve().with_suffix("")) if str(face).endswith((".flf", ".tlf")) else face
+    try:
+        return Figlet(font=name, width=10000)
+    except FontNotFound:
+        raise ValueError(f"no FIGlet face {face}: python3 -m pyfiglet -l lists them, or give a .flf or .tlf file") from None
+
+
+@functools.cache
+def words(text, face):
+    """One line of text in a FIGlet face: rows of equal length, as many for every text in that face."""
+    f = figlet(face)
+    odd = sorted({c for c in text if c != " " and not "".join(f.Font.chars.get(ord(c), "")).strip(" " + f.Font.hardBlank)})
+    if odd:
+        raise ValueError(f"{face} has no letter for {' '.join(odd)}")
+    rows = f.renderText(text).split("\n")[:f.Font.height]
+    rows += [""] * (f.Font.height - len(rows))
+    wide = max(map(len, rows))
+    return tuple(r.ljust(wide) for r in rows)
+
+
+def fold(text, room, size=len):
     lines = [""]
     for word in text.split():
-        if len(word) > room:
-            raise ValueError(f'"{word}" is wider than the bubble may be ({room} letters)')
-        if lines[-1] and len(lines[-1]) + 1 + len(word) > room:
+        if size(word) > room:
+            raise ValueError(f'"{word}" is wider than the bubble may be ({room} {"letters" if size is len else "cells"})')
+        if lines[-1] and size(lines[-1] + " " + word) > room:
             lines.append("")
         lines[-1] += (" " if lines[-1] else "") + word
     return lines
 
 
-def bubble(text, big=1, room=None, cols=80, tail=0.25, side="above", down=0):
+def bubble(text, big=1, room=None, cols=80, tail=0.25, side="above", down=0, face=None):
     """Its rows, and the column and row in them that its tail points from. room: letters a line. A space inside is a no-break space,
     so it covers what is under it. side: where it stands from the one who speaks: above, below, left or right.
-    down: how many rows lower than its top the tail of one beside them is, as far as it goes."""
+    down: how many rows lower than its top the tail of one beside them is, as far as it goes. face: a FIGlet face for the words, in place of big."""
     if side not in SIDES:
         raise ValueError(f"side is {', '.join(SIDES)}, not {side}")
     wide, beside = 3 * big, side in ("left", "right")
-    most = (cols - 4 - 2 * beside) // wide
-    lines = fold(text, max(1, min(room or most, most)))
-    w = max(map(len, lines)) * wide + 2
+    most = cols - 4 - 2 * beside
+    if face:
+        lines = fold(text, most, lambda s: most + 1 if room and len(s) > room else len(words(s, face)[0]))
+        drawn = [words(line, face) for line in lines]
+        used = [y for y in range(len(drawn[0])) if any(d[y].strip() for d in drawn)]      # the rows no line uses are left out
+        drawn = [d[used[0]:used[-1] + 1] for d in drawn]
+        w = max(len(d[0]) for d in drawn) + 2
+    else:
+        lines = fold(text, max(1, min(room or most // wide, most // wide)))
+        drawn = [letters(line, big) for line in lines]
+        w = max(map(len, lines)) * wide + 2
     rows = ["╭" + "─" * w + "╮"]
-    for line in lines:
-        rows += ["│ " + r.ljust(w - 2) + " │" for r in letters(line, big)]
+    for line in drawn:
+        rows += ["│ " + r.ljust(w - 2) + " │" for r in line]
     rows += ["╰" + "─" * w + "╯"]
     solid = lambda some: [r.replace(" ", "\u00a0") for r in some]
     if beside:
@@ -94,7 +131,7 @@ def free(desk, wide, high, left, rows=None):
     return max(t for t, s in enumerate(sums) if s == min(sums))
 
 
-def say(desk, name, text, x, y, ink=0, paper=15, big=1, room=None, tail=0.25, cols=80, side="above", rows=None):
+def say(desk, name, text, x, y, ink=0, paper=15, big=1, room=None, tail=0.25, cols=80, side="above", rows=None, face=None):
     """The bubble with the tip of its tail at x, y of the screen as the camera stands now; it stays on that place of the desk
     when the camera moves. One above or below is moved sideways to stay on the screen; one beside has only the room there is
     on that side, and stands higher when there is no room below. rows: how high the desk is, when it is not all of it.
@@ -104,13 +141,13 @@ def say(desk, name, text, x, y, ink=0, paper=15, big=1, room=None, tail=0.25, co
     if rows is None:
         size = desk.do("get_canvas_size")
         rows = size["height"] - size["desk_row"]
-    text_rows, dx, dy = bubble(text, big, room, space, tail, side)
+    text_rows, dx, dy = bubble(text, big, room, space, tail, side, face=face)
     if y is not None and side in ("left", "right"):
-        text_rows, dx, dy = bubble(text, big, room, space, tail, side, down=y - dy + len(text_rows) - rows)
+        text_rows, dx, dy = bubble(text, big, room, space, tail, side, down=y - dy + len(text_rows) - rows, face=face)
     w = max(map(len, text_rows))
     if side in ("above", "below"):
         at = max(2, min(w - 3, x - max(0, min(cols - w, x - dx))))         # the tail's column, once the bubble is where it fits
-        text_rows, dx, dy = bubble(text, big, room, space, (at + .001) / (w - 2), side)
+        text_rows, dx, dy = bubble(text, big, room, space, (at + .001) / (w - 2), side, face=face)
     left = x - dx
     if side in ("above", "below"):
         left = max(0, min(cols - w, left))         # the outermost two columns are the bubble's corners

@@ -3,6 +3,7 @@
 #ifndef CHAT_PARTS_H
 #define CHAT_PARTS_H
 
+#define Uses_TText
 #define Uses_TView
 #define Uses_TScroller
 #define Uses_TScrollBar
@@ -95,15 +96,20 @@ public:
         switch (ev.keyDown.keyCode) {
             case kbEnter: return Submit;
             case kbBack:
-                if (cursor > 0) text.erase(--cursor, 1);
+                if (cursor > 0) { const int back = (int) TText::prev(text, cursor); text.erase(cursor -= back, back); }
                 return Used;
             case kbDel: case kbLeft: case kbRight: case kbHome: case kbEnd:
                 if (!moves) break;
-                if (ev.keyDown.keyCode == kbDel) { if (cursor < end) text.erase(cursor, 1); }
-                else if (ev.keyDown.keyCode == kbLeft) cursor = std::max(0, cursor - 1);
-                else if (ev.keyDown.keyCode == kbRight) cursor = std::min(end, cursor + 1);
+                if (ev.keyDown.keyCode == kbDel) { if (cursor < end) text.erase(cursor, TText::next(TStringView(text).substr(cursor))); }
+                else if (ev.keyDown.keyCode == kbLeft) cursor -= cursor > 0 ? (int) TText::prev(text, cursor) : 0;
+                else if (ev.keyDown.keyCode == kbRight) cursor += cursor < end ? (int) TText::next(TStringView(text).substr(cursor)) : 0;
                 else cursor = ev.keyDown.keyCode == kbHome ? 0 : end;
                 return Used;
+        }
+        if (ev.keyDown.textLength > 1) {                        // Ã¤: a letter of several bytes
+            text.insert(cursor, ev.keyDown.text, ev.keyDown.textLength);
+            cursor += ev.keyDown.textLength;
+            return Used;
         }
         const char ch = ev.keyDown.charScan.charCode;
         if (ch < 32 || ch >= 127) return NotMine;

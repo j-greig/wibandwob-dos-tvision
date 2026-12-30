@@ -17,12 +17,14 @@
 
 - `--how "what to type now"` goes with `--mended`; `python3 tools/moans.py --news` lists what was mended and how, so whoever moaned can try the same line again.
 - No desk at hand: `python3 tools/moans.py --say "what I did, what I expected, what I got" --about COMMAND`.
-- To tell the makers too, add `--send private` (or `public`): `docs/moan-box.md`. Nothing leaves the machine without it.
+- To tell the makers too, add `--send private` (or `public`): `docs/moan-box.md`. A moan does not leave the machine without it.
 - Making things to find moans: `docs/stretch.md`.
 
 ## A film made elsewhere asks for something
 
 - `python3 tools/moans.py --ask "words along a path in 3D" --about land --by-hand "a small engine" --where PATH`, or `moans.ask(...)` from Python. No desk needed. It lands in the same list, as `asked`.
+- It is also sent to the moan box (`docs/moan-box.md`), where only the makers read it: the words, `--about` and `--by-hand`, never `--where`. The same words go once from one machine. `--here` (`here=True`) sends nothing.
+- The box does not answer: the film goes on, and the request stays in the list.
 - Take one that more than one film asks for, build it into the desk with a test, and say `--mended "WORDS" --how "..."`.
 - This repository is public. `--in-public "WORDS"` prints how a request would read to everybody: never `--where`, and it refuses paths, file names, repositories, addresses and code. It sends nothing.
 

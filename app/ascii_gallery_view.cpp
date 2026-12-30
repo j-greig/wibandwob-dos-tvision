@@ -5,6 +5,7 @@
 #include "core/files.h"
 #include "ui/tab_bar.h"
 #include "core/words.h"
+#include "ui/input_text.h"
 
 #include <cctype>
 #include <sys/stat.h>
@@ -104,6 +105,7 @@ void TGalleryFileList::clicked(TEvent& event) {
 
 // Up from the first goes to the last, and down from the last to the first.
 void TGalleryFileList::key(ushort code) {
+    if (rows.empty()) return;
     const int last = (int)rows.size() - 1;
     int row = focused;
     switch (code) {
@@ -134,6 +136,7 @@ void TGalleryPreview::loadFile(const std::string& newPath) {
     if (!in) lines.push_back("(cannot open file)");
     for (std::string line; lines.size() < 2000 && std::getline(in, line);) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (lines.empty() && (line.rfind("FPS=", 0) == 0 || line == "----")) continue;      // an animation: its first picture
         if (line == "----") break;
         lines.push_back(line);
     }
@@ -209,7 +212,7 @@ void TGalleryWindow::chosen() {
 
 void TGalleryWindow::setSearchText(const std::string& text) {
     lastSearchText = text;
-    searchInput->setData(const_cast<char*>(text.c_str()));
+    ww::setInput(searchInput, text);
     if (finding()) applyFilter();
 }
 
@@ -245,7 +248,8 @@ void TGalleryWindow::handleEvent(TEvent& event) {
         clearEvent(event);
         return;
     }
-    TWindow::handleEvent(event);
+    const bool key = event.what == evKeyDown;
+    TWindow::handleEvent(event);                               // it may have closed the window: after anything but a key, nothing of it is read
 
     if (event.what == evCommand) {
         const ushort command = event.message.command;
@@ -265,7 +269,7 @@ void TGalleryWindow::handleEvent(TEvent& event) {
         clearEvent(event);
     }
 
-    if (finding() && lastSearchText != searchInput->data) {     // the search follows the typing
+    if (key && finding() && lastSearchText != searchInput->data) {     // the search follows the typing
         lastSearchText = searchInput->data;
         applyFilter();
     }

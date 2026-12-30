@@ -1,5 +1,5 @@
-/* The house of twelve rooms as a chain tells of it (docs/house.md): its two kinds of event, and an invented one to try things on.
- * What the bytes of a room mean is contracts/house.json. What the house does is worked out by the desk (app/house.cpp).
+/* The twelve houses of "One cat" as a chain tells of it (docs/house.md): its two kinds of event, and an invented one to try things on.
+ * What the bytes of a house mean is contracts/house.json. How the houses stand is worked out by the desk (app/house_life.cpp).
  */
 import { moves, TRANSFER } from './chain.js';
 
@@ -14,17 +14,15 @@ const word = n => '0x' + BigInt(n).toString(16).padStart(64, '0');
 export const lit = (room, to = 1) => ({ topics: [TRANSFER, word(0), word(to), word(room)], data: '0x' });
 export const set = (room, state) => ({ topics: [ROOM, word(room)], data: '0x' + state.padEnd(64, '0') });
 
-// An invented house: a room every `each` seconds from `start`, and things its holders do in between. The same every time.
-export function invented({ start, each = 3600, rooms = 12 } = {}) {
+// Invented sales: a house every `each` seconds from `start`. The holder of house 5 puts the lamp out for a while when 7 is sold. The same every time.
+export function invented({ start, each = 3600, houses = 12 } = {}) {
   const logs = [];
   let block = 100;
   const add = (time, l) => logs.push({ ...l, blockNumber: '0x' + (++block).toString(16), blockHash: '0xh' + block, logIndex: '0x0', blockTimestamp: '0x' + Math.round(time).toString(16) });
-  for (let n = 1; n <= rooms; n++) {
+  for (let n = 1; n <= houses; n++) {
     const t = start + (n - 1) * each;
     add(t, lit(n));
-    add(t + each * 0.2, set(n, '00' + (n * 5 % 16).toString(16).padStart(2, '0') + (n % 16).toString(16).padStart(2, '0') + '00'));
-    if (n % 4 === 0) add(t + each * 0.5, set(n - 2, '00' + ((n - 2) * 5 % 16).toString(16).padStart(2, '0') + (n - 2).toString(16).padStart(2, '0') + '01'));   // somebody calls her
-    if (n === 7) { add(t + each * 0.6, set(5, '020905' + '00')); add(t + each * 0.9, set(5, '000905' + '00')); }                                                  // a door is shut for a while
+    if (n === 7) { add(t + each * 0.6, set(5, '01000000')); add(t + each * 0.9, set(5, '00000000')); }
   }
   return logs;
 }

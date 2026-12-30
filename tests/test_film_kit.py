@@ -14,12 +14,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tests" / "resident")]
 import numpy as np  # noqa: E402
+from PIL import Image  # noqa: E402
 
 import film_check  # noqa: E402
 from cells_paint import Painter, read_cells, write_cells  # noqa: E402
 from deskstep import Covered, SteppedDesk  # noqa: E402
-from film import Line  # noqa: E402
-from film_bubble import bubble, hush, say  # noqa: E402
+from film import SPEAKING, Line  # noqa: E402
+from film_bubble import bubble, hush, say, words  # noqa: E402
 from film_sound import Mix, clip as clip_of  # noqa: E402
 from resident_lib import Results  # noqa: E402
 
@@ -43,7 +44,7 @@ def test_kit():
     R.check(kit("new", "a").returncode == 0, "new makes a folder")
     R.check(kit("new", "a").returncode != 0, "new does not write over a film")
     f = Path(TMP, "a/film.py")
-    f.write_text(f.read_text().replace("SECONDS = 8", "SECONDS = 6"))
+    f.write_text(f.read_text().replace("SECONDS = 12", "SECONDS = 6"))
     r = kit("still", "a", "0.5", "2")
     R.check(r.returncode == 0 and Path(TMP, "a/stills/sheet.png").exists(), f"still {r.stderr[-300:]}")
     r = kit("film", "a", "--from", "1", "--to", "2")
@@ -81,6 +82,21 @@ def test_letters():
     big = bubble("Bum.", big=2)[0]
     R.check(len(big) - 2 >= 2 * (len(bubble("Bum.")[0]) - 3) and "▀" not in "".join(big), "big=2 is twice as wide and twice as high")
     R.check(refused(lambda: bubble("incomprehensibilities", big=2)) and refused(lambda: bubble("ᐢ")), "what does not fit, or has no letter, is refused")
+
+
+def test_faces():
+    for face in SPEAKING:
+        rows, _, _ = bubble("Is it raining? I ask for the plants.", face=face)
+        R.check(len({len(r) for r in rows[:-1]}) == 1 and len(rows[0]) <= 80 and " " not in "".join(rows[:-1]), f"{face}: a bubble is whole and solid")
+    own = Path(TMP, "own.flf")
+    own.write_text(f"flf2a$ 1 1 4 -1 0\n" + "".join(f"{chr(c) if c != 64 else 'a'}{chr(c) if c != 64 else 'a'}@@\n" for c in range(32, 127)))
+    R.check(words("Hi", str(own)) == ("HHii",), "a face can be a file")
+    R.check(refused(lambda: bubble("Hi", face="no-such-face")) and refused(lambda: bubble("ᐢ", face="small")), "no such face, or no such letter, is refused")
+    R.check(refused(lambda: bubble("incomprehensibilities", face="larry3d")), "a word wider than the screen is refused")
+    with SteppedDesk("faces", cols=80, rows=50) as d:
+        w = d.do("open_figlet_text", text="eel", font="larry3d", x=0, y=0)
+        got = d.do("preview_figlet", text="eel", font="larry3d", width=80)
+        R.check("/\\_" in str(got), f"the desk's own FIGlet windows know the faces of pyfiglet {w} {got}")
 
 
 def test_bubble_sides():
@@ -222,6 +238,49 @@ def test_between():
             d.step()
         R.check(len(d.layers()) == 1, "at rest there is one picture")
         R.check(d.covered() == [(a, ["nothing", "yet"])], f"covered words are named {d.covered()}")
+
+        table = np.zeros((256, 3), np.uint8)
+        table[1:, 0], table[1:, 2] = np.arange(1, 256), 200
+        many = (np.arange(240) % 120 * 2 + 1).astype(np.uint8).reshape(8, 30)
+        write_cells(f"{TMP}/many", np.full((8, 30), ord("x"), np.uint32), many[::-1], many, table)
+        d.do("close_all")
+        i = d.do("open_cells", path=f"{TMP}/many", x=34, y=2, w=32, h=10, title="Many")["id"]
+        d.do("glide", line=f"move_window id={i} x=41 y=9", ms=1000)
+        for _ in range(9):
+            d.step()
+        whole = P.deep(d.step()[0], *d.deep, cell=12, yuv=True)
+        layers = d.layers()
+        flat = P.layers([l._replace(x=round(l.x), y=round(l.y)) for l in layers], cell=12)
+        R.check(any(l.x % 1 for l in layers) and flat == whole, "a window of 256 colours keeps them between the cells")
+
+
+def test_glides_and_lands():
+    """A film whose window glides from 1 to 3 s is right; a line laid over it between the cells is found, at rest and beside the glide."""
+    folder = Path(TMP, "glides")
+    folder.mkdir()
+    (folder / "film.py").write_text("""SIZE, CELL, SECONDS, SMOOTH, BARS = (80, 50), 16, 4, True, False
+def script(d, f):
+    if f == 0:
+        d.my.w = d.do("open_text_editor", x=3, y=3, w=40, h=12, text="somebody is at the door and it is raining")["id"]
+    if f == 25:
+        d.do("glide", id=d.my.w, x=30, y=10, ms=2000)
+""")
+    r = kit("film", "glides")
+    R.check(r.returncode == 0, f"it is filmed {r.stderr[-300:]}")
+    made = folder / "film.mp4"
+    R.check(film_check.off_grid(made) != [], "its letters do stand between the cells on the way")
+    r = kit("check", "glides")
+    R.check(r.returncode == 0 and "but for windows on their way" in r.stdout, f"and check lets them {r.stdout} {r.stderr[-500:]}")
+    clean = folder / "clean.mp4"
+    made.rename(clean)
+    line = np.array([[ord(c) for c in "a line laid over the picture"]], np.uint32)
+    strip = Painter().rgb(line, np.full(line.shape, 15, np.uint8), np.zeros(line.shape, np.uint8), cell=16)
+    Image.fromarray(np.asarray(strip)).save(folder / "line.png")
+    for when, a, b in (("at rest", 3.4, 4), ("beside the glide", 1.4, 2.4)):
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(clean), "-i", str(folder / "line.png"), "-filter_complex",
+                        f"[0][1]overlay=71:1415:enable='between(t,{a},{b})'", "-crf", "17", str(made)], check=True)
+        r = kit("check", "glides")
+        R.check(r.returncode == 1 and "film.mp4: " in r.stderr and "44" in r.stderr, f"a line laid over it {when} is found {r.stdout} {r.stderr[-500:]}")
 
 
 def test_desk():

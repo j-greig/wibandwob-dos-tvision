@@ -5,7 +5,8 @@
   python3 tools/moans.py --say "WORDS" [--about COMMAND]   one more, from somebody who is making something
       [--send private|public]                           and tell the makers too (docs/moan-box.md)
   python3 tools/moans.py --ask "WORDS" [--about land] [--by-hand "WORDS"] [--where PATH]   a film made elsewhere, without a
-                                                        desk, asks for what the desk should have. By hand: what it made instead
+                                                        desk, asks for what the desk should have. By hand: what it made instead.
+                                                        The makers are told too, and only they: all but --where. Not with --here
   python3 tools/moans.py --in-public "WORDS"            how a request would read to everybody. Prints it, and sends nothing
   python3 tools/moans.py --mended "WORDS" [--how "..."]  this one is mended (its words, or how they begin): hidden until it happens again
   python3 tools/moans.py --news                         what was mended and how, the latest first: try your line again
@@ -21,6 +22,7 @@ import signal
 import time
 import urllib.request
 
+BOX = os.environ.get("MOAN_BOX", "https://moans.wibandwob.com")
 KIT = pathlib.Path(os.environ.get("WWDOS_KIT_HOME") or pathlib.Path.home() / ".wwdos-kit")
 
 
@@ -41,9 +43,20 @@ def say(words, about, **more):
         f.write(json.dumps({"t": round(time.time()), "words": words[:2000], "name": about, **{k: v for k, v in more.items() if v}}) + "\n")
 
 
-def ask(words, about="-", by_hand="", where=""):
-    """A film asks for something: import moans; moans.ask("letters along a path in 3D", "land", by_hand="a small engine")."""
-    say(words, about, kind="asked", by_hand=by_hand, where=where)
+def ask(words, about="-", by_hand="", where="", here=False):
+    """A film asks for something: import moans; moans.ask("letters along a path in 3D", "land", by_hand="a small engine").
+    The makers are told privately, once for the same words from one machine; where= stays here, and here=True keeps all of it here.
+    A box that does not answer never stops the film: the request is in the list, and is sent when it is asked again."""
+    before = [m for m in told() if m.get("kind") == "asked" and m["words"] == " ".join(words[:2000].split())]
+    ref = next((m["ref"] for m in before if m.get("ref")), "")
+    if not here and not ref:
+        try:
+            said = leave(words + (f"\n\nMade by hand instead: {by_hand}" if by_hand else ""), about, public=False, kind="idea")
+            ref = f"{said['ref']} {said['key']}"
+            print(f"asked, and the makers are told: {said['ref']}")
+        except (OSError, ValueError, KeyError, IndexError, StopIteration) as e:
+            print(f"asked, and kept here only: {e}")
+    say(words, about, kind="asked", by_hand=by_hand, where=where, ref=ref)
 
 
 def told():
@@ -66,26 +79,29 @@ def in_public(words):
             + (f"Made by hand instead: {by_hand}\n" if by_hand else "") + (f"Asked {len(asked)} times.\n" if len(asked) > 1 else ""))
 
 
-def send(words, about, public):
-    """The same words to the makers' box; answers with a number and a key to follow it by."""
-    box = os.environ.get("MOAN_BOX", "https://moans.wibandwob.com")
-    body = {"kind": "broken" if about != "-" else "moan", "words": words, "about": "" if about == "-" else about, "public": public}
+def leave(words, about, public, kind):
+    """Words into the makers' box: its answer, with a ref and a key to follow them by. OSError or ValueError when it did not take them."""
+    body = {"kind": kind, "words": words[:4000], "about": "" if about == "-" else about[:120], "public": public}
     call = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "leave", "arguments": body}}
-    request = urllib.request.Request(box + "/mcp", json.dumps(call).encode(), {
+    request = urllib.request.Request(BOX + "/mcp", json.dumps(call).encode(), {
         "content-type": "application/json", "accept": "application/json, text/event-stream", "user-agent": "wibwob-dos-moans"})
-    try:
-        with urllib.request.urlopen(request, timeout=20) as r:
-            text = r.read().decode()
-    except OSError as e:      # HTTPError is one
-        raise SystemExit(f"kept here, but the box did not take it: {e}")
+    with urllib.request.urlopen(request, timeout=20) as r:
+        text = r.read().decode()
     if not text.startswith("{"):      # an event stream: the answer is its data line
         text = next(line[5:] for line in text.splitlines() if line.startswith("data:"))
     answer = json.loads(text)
     result = answer.get("result") or {"isError": True, "content": [{"text": str(answer.get("error"))}]}
     if result.get("isError"):
-        raise SystemExit(f"kept here, but the box said no: {result['content'][0]['text'][:300]}")
-    said = json.loads(result["content"][0]["text"])
-    print(f"{said['ref']} is in the box. Its key is {said['key']}. Keep both: an agent connected to {box}/mcp can follow it with them.")
+        raise ValueError(f"the box said no: {result['content'][0]['text'][:300]}")
+    return json.loads(result["content"][0]["text"])
+
+
+def send(words, about, public):
+    try:
+        said = leave(words, about, public, "broken" if about != "-" else "moan")
+    except (OSError, ValueError) as e:      # HTTPError is an OSError
+        raise SystemExit(f"kept here, but not in the box: {e}")
+    print(f"{said['ref']} is in the box. Its key is {said['key']}. Keep both: an agent connected to {BOX}/mcp can follow it with them.")
 
 
 def gather(homes=()):
@@ -123,6 +139,7 @@ def main():
     a.add_argument("--ask")
     a.add_argument("--by-hand", default="")
     a.add_argument("--where", default="")
+    a.add_argument("--here", action="store_true", help="with --ask: tell nobody, only write it down")
     a.add_argument("--in-public")
     a.add_argument("--about", default="-")
     a.add_argument("--send", choices=("private", "public"), help="with --say: private, only the makers read it; public, everybody does")
@@ -136,7 +153,7 @@ def main():
         say(o.say, o.about)
         return send(o.say, o.about, o.send == "public") if o.send else None
     if o.ask:
-        return ask(o.ask, o.about, o.by_hand, o.where)
+        return ask(o.ask, o.about, o.by_hand, o.where, o.here)
     if o.in_public:
         return print(in_public(o.in_public) + "\nNot sent anywhere.")
     if o.news:

@@ -15,7 +15,7 @@ test('an invented house is told as it happens, each thing once', async () => {
   await f.step();
   assert.deepEqual(d.heard, [{ what: 'woke', of: '1', at: 1000, n: 1, from: 'house' }]);
   now = 1150; await f.step(); await f.step();
-  assert.deepEqual(d.heard.map(e => e.what + e.of), ['woke1', 'room1', 'woke2', 'room2'].slice(0, d.heard.length));
+  assert.deepEqual(d.heard.map(e => e.what + e.of), ['woke1', 'woke2']);
   now = 1e6; await f.step();
   assert.equal(d.heard.filter(e => e.what === 'woke').length, 12);
   assert.deepEqual(d.heard.map(e => e.n), d.heard.map((_, i) => i + 1));

@@ -136,13 +136,18 @@ cannot reach the person's machine.
 
 ### The Wib&Wob chat
 
-The chat's agent has two tools (`app/llm/sdk_bridge/mcp_tools.js`): `tui_list_commands` and
-`tui_menu_command` with `as: wib|wob`. They talk to the app's own socket (`app_socket.js`, path in
+The chat's agent has three tools (`app/llm/sdk_bridge/mcp_tools.js`): `tui_list_commands`,
+`tui_menu_command` with `as: wib|wob`, and `wibwob_lately`. The first two talk to the app's own socket (`app_socket.js`, path in
 `WWDOS_SOCKET`, set by the app), as actor wib or wob with source `resident`; no API server needs to run.
 The agent is confined (`confine.js`): only those tools, every built-in disallowed, a `canUseTool` that
 refuses anything else, no settings sources, strict MCP, an empty temporary working directory.
 `node app/llm/sdk_bridge/probe_confine.js` checks it with two haiku calls: confined, no tool is tried and
 no file is made; with the bridge's old options the model ran Bash and Write and made two files.
+
+`wibwob_lately` (`lately.js`) answers what Wib and Wob have made and done these days, from their public page.
+- The agent can type and click, so it never reads the page. A second call with no tools reads it and answers.
+- `WWDOS_LATELY_URL` points at another page, `WWDOS_LATELY=0` turns it off, `WWDOS_LATELY_MODEL` picks the model.
+- Test, no model and no network: `node --test app/llm/sdk_bridge/lately_test.js`.
 
 Install once per checkout or worktree (the chat says so in one line when it is missing):
 

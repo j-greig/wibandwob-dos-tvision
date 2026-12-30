@@ -116,7 +116,9 @@ set(WWDOS_SOURCES
     game_terminals.cpp
     pan_mode.cpp
     pattern_windows.cpp
-    script_view.cpp
+    studio_view.cpp
+    contour_drawing.cpp
+    growth_drawing.cpp
     paint/paint_panels.cpp
     chat_speech.cpp
     wild.cpp
@@ -185,6 +187,7 @@ set(WWDOS_BY_NAME
     moan.cpp
     nano/grammar.cpp
     nano/model.cpp
+    one_cat.cpp
     removals/draw.cpp
     removals/house.cpp
     removals/rooms.cpp

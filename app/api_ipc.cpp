@@ -448,7 +448,7 @@ bool ApiIpcServer::pollOne() {
 
 // ── The socket's own verbs ───────────────────────────────────────────────────
 // Those the registry does not have, and those that answer differently here than by exec_command: other parameter
-// names, "ok" instead of a new window's id, or paint cells taken as they are. Every other registry command is
+// names, or "ok" instead of a new window's id. Every other registry command is
 // reached by its own name through the registry.
 
 namespace {
@@ -486,6 +486,7 @@ std::string createWindow(Call& c) {
     std::string id = api_take_last_registered_window_id(c.app);
     if (id.empty()) return "{\"success\":true}";
     if (c.kv.count("title") && !Params::wasRead("title")) api_window_title(c.app, id, c.str("title"));      // a type that takes no title of its own
+    if (c.has("x") && c.has("y") && !c.sized()) api_move_window(c.app, id, c.num("x"), c.num("y"));      // a type that only takes a place with a size
     std::string painted = colour.empty() && ink.empty() ? "" : api_window_colour(c.app, id, colour, ink);
     return "{\"success\":true,\"id\":\"" + id + "\"" +
            (painted.rfind("err", 0) == 0 ? ",\"colour_error\":\"" + painted + "\"" : "") + "}";
@@ -497,8 +498,9 @@ std::string patternMode(Call& c) {   // continuous|tiled
     return "ok";
 }
 
-std::string openWorkspace(Call& c) {
-    return api_open_workspace_path(c.app, c.str("path")) ? "ok" : "err open workspace failed";
+std::string openWorkspace(Call& c) {   // answers "ok", where the registry's gives the id of a window
+    const std::string why = api_open_workspace_path(c.app, c.str("path"));
+    return why.empty() ? "ok" : "err " + why;
 }
 
 // moves = "id,x,y[,w,h];id,x,y;..." applied in one IPC round trip (glide, fall).
@@ -536,7 +538,7 @@ std::string importState(Call& c) {
     std::string content = buffer.str();
     if (content.find("\"version\"") == std::string::npos || content.find("\"windows\"") == std::string::npos)
         return "err invalid snapshot";
-    if (api_open_workspace_path(c.app, path)) return "ok";
+    if (api_open_workspace_path(c.app, path).empty()) return "ok";
     // A state snapshot has "rect" where a workspace has "bounds": try it again under that name.
     if (content.find("\"bounds\"") == std::string::npos)
         for (size_t pos = 0; (pos = content.find("\"rect\"", pos)) != std::string::npos; pos += 8)
@@ -546,9 +548,9 @@ std::string importState(Call& c) {
     if (!out.is_open()) return "err cannot write import temp";
     out << content;
     out.close();
-    bool ok = api_open_workspace_path(c.app, tmp);
+    const std::string why = api_open_workspace_path(c.app, tmp);
     ::unlink(tmp.c_str());
-    return ok ? "ok" : "err import apply failed";
+    return why.empty() ? "ok" : "err " + why;
 }
 
 template <typename Draw>
@@ -557,19 +559,6 @@ std::string onCanvas(Call& c, Draw draw) {
     if (!canvas) return "err paint window not found";
     draw(*canvas);
     return "ok";
-}
-
-std::string paintCell(Call& c) {
-    return onCanvas(c, [&](TPaintCanvasView& v) { v.putCell(c.num("x"), c.num("y"), c.num("fg", 15), c.num("bg")); });
-}
-std::string paintText(Call& c) {
-    return onCanvas(c, [&](TPaintCanvasView& v) { v.putText(c.num("x"), c.num("y"), c.str("text"), c.num("fg", 15), c.num("bg")); });
-}
-template <void (TPaintCanvasView::*Shape)(int, int, int, int, bool)>
-std::string paintShape(Call& c) {
-    return onCanvas(c, [&](TPaintCanvasView& v) {
-        (v.*Shape)(c.num("x0"), c.num("y0"), c.num("x1"), c.num("y1"), c.str("erase") == "1");
-    });
 }
 
 std::string paintExport(Call& c) {   // into path=, or in the answer
@@ -599,8 +588,8 @@ const Verb kVerbs[] = {
     {"resize_window", "", [](Call& c) {
         return c.has("id") && c.sized() ? api_resize_window(c.app, c) : "err missing id/width/height"; }},
     {"move_many", "moves", moveMany},
-    {"pattern_mode", "", patternMode},
     {"open_workspace", "path!", openWorkspace},
+    {"pattern_mode", "", patternMode},
     {"export_state", "", exportState},
     {"import_state", "path!", importState},
     {"send_text", "id or content", [](Call& c) {
@@ -612,10 +601,6 @@ const Verb kVerbs[] = {
     {"room_chat_pending", "", says<api_get_room_chat_pending>},
     {"room_chat_display_name", "", says<api_get_room_chat_display_name>},
     {"browser_fetch", "url", [](Call& c) { return api_browser_fetch(c.app, c.str("url")); }},
-    {"paint_cell", "id/x/y", paintCell},
-    {"paint_text", "id/x/y/text", paintText},
-    {"paint_line", "id/x0/y0/x1/y1", paintShape<&TPaintCanvasView::putLine>},
-    {"paint_rect", "id/x0/y0/x1/y1", paintShape<&TPaintCanvasView::putRect>},
     {"paint_export", "id", paintExport},
     {"gen_lab", "id or action", genLab},
 };

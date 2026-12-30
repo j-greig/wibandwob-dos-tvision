@@ -1,19 +1,13 @@
-// Generative Lab: rules that grow a picture, drawn by tools/generative_stream.py, with primers
+// Generative Lab: rules that grow a picture, drawn by growth_drawing.cpp, with primers
 // stamped on the canvas first.
 #ifndef GENERATIVE_LAB_VIEW_H
 #define GENERATIVE_LAB_VIEW_H
 
-#include "script_view.h"
+#include "studio_view.h"
 
 #include <map>
 
-struct GenStamp {
-    std::string path;
-    int x, y;
-    bool locked;                // the rules leave it alone
-};
-
-class TGenerativeLabView : public TScriptView {
+class TGenerativeLabView : public TStudioView {
 public:
     TGenerativeLabView(const TRect& bounds, TScrollBar* bar);
     std::string describeState() const override;
@@ -24,7 +18,7 @@ public:
     std::string handleApiAction(const std::string& action, const std::map<std::string, std::string>& params);
 
 private:
-    std::string arguments() const override;
+    std::unique_ptr<ww::Drawing> drawing(int width, int height) const override;
     std::string preset() const override;
     void nextPreset() override;
     std::vector<Button> buttons() const override;

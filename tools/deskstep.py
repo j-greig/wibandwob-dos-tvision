@@ -16,12 +16,15 @@ film() cuts the time into parts and films each on a desk of its own, all at once
 the same script give the same desk. A part first runs its desk up to where it starts, without drawing it.
 """
 import collections
+import importlib.util
 import json
+import math
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 from concurrent.futures import ProcessPoolExecutor
 from multiprocessing import get_context
 from pathlib import Path
@@ -34,16 +37,24 @@ from resident_lib import Desk  # noqa: E402
 BINARY = os.environ.get("WWDOS_BIN", str(HERE.parent / "build" / "app" / "wwdos"))
 
 
+def _faces():
+    """figlet's own folder has about twenty faces; pyfiglet, which the film tools need anyway, brings over five hundred."""
+    here = importlib.util.find_spec("pyfiglet")
+    return {"FIGLET_FONTDIR": str(Path(here.origin).parent / "fonts")} if here else {}
+
+
 class SteppedDesk:
     def __init__(self, name="film", binary=BINARY, cols=160, rows=50, fps=25, seed=1, wall="2026-12-26T12:00", theme=("dark", "ega"),
-                 texture=" ", ground=(1, 0), env=None, apps=None):
+                 texture=" ", ground=(1, 0), env=None, apps=None, caret=False):
+        self.caret = caret                            # the blinking caret of the text that is being typed in belongs to the picture
+        self.my = SimpleNamespace()                  # for whatever a film wants to keep from one frame to the next: d.my.n = 3
         self.ms = 1000 / fps
         self.n = 0
         self.deep = None
         self.used = collections.Counter()
         self.dir = tempfile.mkdtemp(prefix=f"deskstep-{name}-", dir="/dev/shm" if os.path.isdir("/dev/shm") else None)
         self.desk = Desk(f"{name}{os.getpid()}", str(Path(binary).resolve()), cols=cols, rows=rows,
-                         env={"WWDOS_SOUND_OUT": "step", "WWDOS_TR808_AUDIO": "1", "PATH": self._path(), "WWDOS_RATE": "0", "WWDOS_SEED": str(seed), "WWDOS_WARM": "0", **(env or {})})
+                         env={"WWDOS_SOUND_OUT": "step", "WWDOS_TR808_AUDIO": "1", "PATH": self._path(), "WWDOS_RATE": "0", "WWDOS_SEED": str(seed), "WWDOS_WARM": "0", **_faces(), **(env or {})})
         self.desk.start()
         for a in sorted(Path(apps).glob("*.app")) if apps else ():
             (Path(self.desk.home) / "APPS").mkdir(exist_ok=True)
@@ -53,6 +64,12 @@ class SteppedDesk:
         self.do("set_theme_variant", variant=theme[1])
         self.do("desktop_texture", char=texture)
         self.do("desktop_color", fg=ground[0], bg=ground[1])
+        self.__dict__["_own"] = {*self.__dict__, *dir(type(self))}
+
+    def __setattr__(self, name, value):
+        if name in self.__dict__.get("_own", ()):
+            raise AttributeError(f"d.{name} is the desk's own ({name} = {str(self.__dict__.get(name, 'one of its commands'))[:40]}). Keep yours in d.my.{name}")
+        super().__setattr__(name, value)
 
     def _path(self):
         """The machine's own programs, and node for the voices when it is somewhere else (beside things a film must not find)."""
@@ -76,13 +93,13 @@ class SteppedDesk:
 
     def step(self, look=True):
         """One frame on. Its cells (ch, ink, paper), or nothing when look is false."""
-        self.n += 1
+        self.__dict__["n"] += 1
         ms = round(self.n * self.ms) - round((self.n - 1) * self.ms)
         if not look:
             self.do("desk_step", ms=ms)
             return None
-        self.do("desk_step", ms=ms, file=f"{self.dir}/f")
-        self.deep = read_deep(f"{self.dir}/f")      # ink, paper and colours of 256, when a window shows more than the sixteen
+        self.do("desk_step", ms=ms, file=f"{self.dir}/f", **({"caret": 1} if self.caret else {}))
+        self.__dict__["deep"] = read_deep(f"{self.dir}/f")      # ink, paper and colours of 256, when a window shows more than the sixteen
         return read_cells(f"{self.dir}/f")
 
     def sound(self, path, seconds=0):
@@ -112,6 +129,12 @@ class SteppedDesk:
 
     def __exit__(self, *_):
         self.close()
+
+
+def between(layers):
+    """[(left, top, right, foot)]: the cells touched by windows that stand between the cells, shadow and all. Empty when all are at rest."""
+    return [(math.floor(a.x), math.floor(a.y), math.ceil(a.x + a.ch.shape[1]) + 2 * a.shadow, math.ceil(a.y + a.ch.shape[0]) + a.shadow)
+            for a in layers if a.x % 1 or a.y % 1]
 
 
 class Covered:
@@ -151,7 +174,7 @@ def _part(job):
                                        "-r", str(kw.get("fps", 25)), "-colorspace", "bt709", "-color_range", "tv", "-i", "-", "-c:v", "libx264",
                                        "-preset", "veryfast", "-crf", str(crf), "-threads", "1", "-pix_fmt", "yuv420p", "-colorspace", "bt709",
                                        "-color_primaries", "bt709", "-color_trc", "bt709", out], stdin=subprocess.PIPE)
-            ff.stdin.write(paint.deep(got[0], *d.deep, cell=cell, yuv=True) if d.deep else paint.layers(d.layers(), cell=cell) if smooth else paint.yuv(*got, cell=cell))
+            ff.stdin.write(paint.layers(d.layers(), cell=cell) if smooth else paint.deep(got[0], *d.deep, cell=cell, yuv=True) if d.deep else paint.yuv(*got, cell=cell))
         ff.stdin.close()
         if ff.wait():
             raise RuntimeError(f"ffmpeg failed on {out}")
@@ -192,8 +215,8 @@ def film(script, seconds, out, cell=12, desks=None, crf=17, sound=None, smooth=F
         subprocess.run([*cmd, "-c:v", "copy", "-movflags", "+faststart", out], check=True)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    if tracks:
-        from film_check import your_checks
-        if your_checks(out):
-            sys.exit(f"{out} is made, and it is not right yet: see above")
+    from film_check import calm, your_checks
+    fine = calm(out)                       # some 3 s for a minute of film, so whoever makes it hears of flashing at once
+    if tracks and your_checks(out) or not fine:
+        sys.exit(f"{out} is made, and it is not right yet: see above")
     return out

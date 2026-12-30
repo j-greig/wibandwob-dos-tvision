@@ -46,7 +46,7 @@ public:
     bool shy(const std::string& name, double t) const;   // the story goes on only while nobody sees them
     std::vector<Heard> heard(double from, double to) const;             // what begins to sound between these seconds
     Heard answered(int looks) const;                    // what is said at this look; no who when nobody answers
-    struct Say { double at, over; std::string who, words; bool sung; int line; };
+    struct Say { double at, over; std::string who, words; bool sung; int line; bool unseen {false}; };      // unseen: no face is wanted, so check does not miss it
     struct View { Say say; float around, up, within; };
     int standing(float around, float up) const;         // the view= somebody looks from, by the bearing and height of their camera; -1 is none
     int lineAt(int view, int visit) const;              // which line is said there on the first visit, the second, and round again
@@ -71,7 +71,7 @@ private:
     friend struct Words;
     struct Change { double at; size_t index; uint8_t stuff; uint16_t owner; };
     struct Fall { double at, over; Grid piece; V to; float from; int who; };                // a piece on its way down
-    struct Raft { std::string name; Grid piece; Keys<V> at; float bob; int who; double afloat {1e9}; float deck(float dx, float dz) const; };
+    struct Raft { std::string name; Grid piece; Keys<V> at; float bob; int who; float deck(float dx, float dz) const; };
     struct Step { double at, over; V to; int kind; std::string on; bool even {false}; V by; };       // kind: 0 walk there, 1 be there, 2 ride; even: nearer to `by`, or further, by an equal share each second
     struct Gaze { double at; V to; std::string who; int kind; };                            // kind: 0 at a place, 1 at somebody, 2 at whoever watches
     struct Being {
@@ -80,8 +80,6 @@ private:
         std::vector<std::pair<double, bool>> sits;
         std::vector<Gaze> gazes;                                                            // none: the face is always turned to us
         float lift {0};
-        Keys<V> dye {V {-1, 0, 0}};                                                         // their own colour, in place of the drawing's
-        double afloat {1e9};                                                                // from then on it goes up and down with the sea
         bool thing {false};                                                                 // stands where it was put
         float fall {0}, over {0}, pop {0};                                                           // it comes down from so high, or is drawn from the ground up
     };
@@ -118,8 +116,10 @@ private:
     std::vector<Bow> bows;
     std::vector<Eyes> eyes;
     std::vector<Thread> threads;
-    std::vector<std::pair<double, bool>> drawn; // true: in lines on black, false: in faces of colour
+    std::vector<std::pair<double, int>> drawn;  // 0: in faces of colour, 1: in lines on black, 2: and ours in their colours
     std::vector<Unseen> unseens, shies, meetings;
+    struct Box { int line, x, y, z, w, h, d; double at; bool air; };
+    std::vector<Box> boxes;                             // every fill, to tell when one leaves nothing of another
     std::vector<Say> answers;                   // what they say when they are looked at, one after the other
     std::vector<View> views;                    // places to stand, and what is said there
     bool spot {false};
@@ -128,7 +128,7 @@ private:
     std::map<std::string, V> voices;            // somebody who is only heard
     std::vector<Shot> shots;
     Air air;
-    Keys<float> hour {16.f}, sea {-1000.f}, waves {0.f}, fog {1e5f}, reach {1e5f};
+    Keys<float> hour {16.f}, sea {-1000.f}, fog {1e5f}, reach {1e5f};
     V seaColour {.13f, .33f, .60f};
     int plain {0}, plainStuff {0};              // ground without an end, this high; 0 is none
     float mirage {0};                           // how many degrees of it, under the horizon, show the sky
@@ -154,8 +154,6 @@ private:
     void put(int x, int y, int z, int stuff, double at = 0);        // a block, now or later; 0 takes it away
     void lay(int x, int z, int height) { if (base.inside(x, 0, z)) floor[column(x, z)] = (int16_t) height; }
     const Being* who(const std::string& name) const;
-    V raftAt(const Raft& r, double t) const;
-    float surface(float x, float z, double t) const;                  // how high the sea stands there
     V stand(const Being& b, double t, bool& walking, bool& sitting) const;
     bool turned(const Being& b, V feet, V from, double t) const;      // whether somebody standing at `from` sees their back
     V faceOf(const std::string& name, double t) const;

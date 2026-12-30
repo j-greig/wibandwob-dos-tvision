@@ -165,7 +165,13 @@ void travel() {
         for (int i = 0; i < 4; ++i) y.at[i] = a[i] + (b[i] - a[i]) * e;
         y.at[1] -= y.arc * 4 * t * (1 - t);
         const int x = (int)std::lround(y.at[0]), top = (int)std::lround(y.at[1]);
-        const int wide = std::max(1, (int)std::lround(y.at[2])), high = std::max(1, (int)std::lround(y.at[3]));
+        // The far edge is a place of its own: one that is the same at both ends stands still on the way.
+        auto size = [&](int i, int from) {
+            if (a[i + 2] == b[i + 2]) return (int)b[i + 2];
+            const double far = a[i] + a[i + 2] == b[i] + b[i + 2] && (i == 0 || !y.arc) ? b[i] + b[i + 2] : y.at[i] + y.at[i + 2];
+            return std::max(1, (int)std::lround(far) - from);
+        };
+        const int wide = size(0, x), high = size(1, top);
         arrange::put(w, TRect(x, top, x + wide, top + high));
         if (t >= 1) there.push_back(w);
     }
@@ -175,6 +181,7 @@ void travel() {
         arrive(w, y);
     }
     if (g_ways.empty() && !carried()) deskundo::arrived();
+    sprites::layout();                                       // what stands on a window is never a frame behind it
 }
 
 // ---------------------------------------------------------------- pointers
@@ -315,7 +322,12 @@ std::string glide(TWwdosApp& app, const KV& kv) {
             for (TWindow* w : wins) {
                 auto b = before.find(w);
                 if (b == before.end() || b->second == w->getBounds()) continue;
-                const TRect to = w->getBounds();
+                TRect to = w->getBounds();
+                if (auto y = under.find(w); y != under.end() && !y->second.roll) {      // on its way: what the command left alone still gets there
+                    const TPoint size = to.b - to.a, had = b->second.b - b->second.a;
+                    if (to.a == b->second.a) to.a = y->second.to.a;
+                    to.b = to.a + (size == had ? y->second.to.b - y->second.to.a : size);
+                }
                 arrange::put(w, b->second);
                 setOut(w, to, ms, delay + stagger * n++, arc, how);
             }

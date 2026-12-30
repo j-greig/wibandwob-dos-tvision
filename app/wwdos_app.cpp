@@ -303,6 +303,7 @@ void TWwdosApp::idle()
 {
     ww::featuresScreenLift();   // idle work reads and draws the true screen
     TApplication::idle();
+    ww::takeApartClosed();
     stepSweep();
 #ifdef __EMSCRIPTEN__
     page::poll([this](const std::string& name, const std::map<std::string, std::string>& kv) -> std::string {
@@ -514,18 +515,6 @@ bool TWwdosApp::runCommand(ushort cmd, const TEvent& event)
         case cmFeed: api_spawn_feed(*this, nullptr, ""); break;
         case cmWibWobChat: newWibWobWindow(); break;
         case cmRoomChat: newRoomChatWindow(); break;
-        case cmRoomPresence: {   // these two carry what the socket was given (api_content.cpp)
-            std::unique_ptr<std::vector<RoomParticipant>> people(static_cast<std::vector<RoomParticipant>*>(event.message.infoPtr));
-            TRoomChatWindow* room = getRoomChatWindow();
-            if (people && room) room->updatePresence(*people);
-            break;
-        }
-        case cmRoomChatReceive: {
-            std::unique_ptr<RoomChatMessage> msg(static_cast<RoomChatMessage*>(event.message.infoPtr));
-            TRoomChatWindow* room = getRoomChatWindow();
-            if (msg && room) room->receiveMessage(*msg);
-            break;
-        }
         case cmRepaint: deskTop->drawView(); break;
         case cmQuantumPrinter:
             messageBox("🚀 QUANTUM PRINTER ACTIVATED! 🚀\n\nPrinting reality at 42Hz...", mfInformation | mfOKButton);
@@ -669,7 +658,7 @@ void TWwdosApp::openMonodrawFile(const std::string& fileName)
 void TWwdosApp::closeAll()
 {
     for (TWindow* w : ww::deskWindows())
-        if (w->flags & wfClose) w->close();
+        if (w->flags & wfClose) ww::closeWindow(w);
 }
 
 void TWwdosApp::setPatternMode(bool continuous)

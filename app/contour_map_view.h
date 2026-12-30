@@ -1,19 +1,18 @@
-// Contour Studio: maps of made-up land, drawn by tools/contour_stream.py.
+// Contour Studio: maps of made-up land, drawn by contour_drawing.cpp.
 #ifndef CONTOUR_MAP_VIEW_H
 #define CONTOUR_MAP_VIEW_H
 
-#include "script_view.h"
+#include "studio_view.h"
 
-class TContourMapView : public TScriptView {
+class TContourMapView : public TStudioView {
 public:
     TContourMapView(const TRect& bounds, TScrollBar* bar, int seed, int terrain, int levels, bool grow, bool triptych, int mode);
     void handleEvent(TEvent& ev) override;
     std::string describeState() const override;
 
 private:
-    std::string arguments() const override;
+    std::unique_ptr<ww::Drawing> drawing(int width, int height) const override;
     int spareRows() const override { return 2; }
-    bool framed() const override { return grow; }
     std::string preset() const override;
     void nextPreset() override;
     std::vector<Button> buttons() const override;

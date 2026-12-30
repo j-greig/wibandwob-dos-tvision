@@ -29,6 +29,7 @@ A window named in the sentence is looked for by its title, then by a title that 
 | `write` `replace` `figlet` `reverse` `copy` | words in a text window, `/` for a new line |
 | `layout $a $b \| $c`, `layout in left ...` | rows of windows; `tile`, `cascade` |
 | `fill` `put` `size` `move` | `fill $a topleft`, `size $a 40 =` |
+| `grow` `shrink` | `grow [ title " castle " ]`, `shrink [ front ] wide`: "make the castle bigger", "widen it". Read without the model, and only for windows that are there |
 | `close` `keep` `focus` | `keep` closes everything else |
 | `search` `post` `say` `send` `later` `record` `weather` `undo` | the other things a desk does |
 

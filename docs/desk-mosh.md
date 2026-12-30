@@ -21,9 +21,10 @@ Code: `app/desk_mosh.cpp`, `app/desk_mosh.h`. Tests: `tests/resident/test_desk_m
 | `mosh_way` | `way=wrap\|tear\|mosh\|bleed\|raw\|timelag\|all\|sound` | `all` (default) changes way every two bars through the six ways; `sound` lets the newest sound pick (see The clock) |
 | `mosh_amount` | `value=0..100` | strength and share of the shard budget used (default 70) |
 | `mosh_tempo` | `bpm=20..400`, or `0` | internal clock (default 128); `0` = steps only from the TR-808 or `mosh_step` |
-| `mosh_seed` | `n=` | same seed and same steps give the same frames |
+| `mosh_seed` | `n=` | same seed and same steps give the same frames. `mosh_on` takes the first step itself: for none, `mosh_tempo bpm=0` before it |
 | `mosh_count` | `value=1..4000` | most shard windows at once (default 240) |
 | `mosh_scope` | `scope=desktop`, or `scope=window id=wN` | one window moshes, the rest stay clean |
+| `mosh_spare` | `id=w1`, `id=w1,w3` (four at most), `id=none` | no shard covers these windows, so they stay whole with the sprites (`sprite win=`) and bubbles in them. Copies of parts of them still turn up elsewhere. A sprite of the desk itself, or one with `air=2`, stays whole anyway |
 | `mosh_step` | `hits=kick,snare,tick,rat,metal,accent`, `n=` | runs steps now (tests, scores) |
 | `mosh_screen` | `value=on\|off` | the optional screen layer (below) |
 | `mosh_score` | `path=FILE`, `text=...`, or `path=off` | the mosh follows a score of parts (see A mosh score) |
@@ -32,7 +33,7 @@ Code: `app/desk_mosh.cpp`, `app/desk_mosh.h`. Tests: `tests/resident/test_desk_m
 | `mosh_record` | `value=on path=FILE [cast=FILE.cast]`, `value=off` | records a performance as steps (see Record and play back) |
 | `mosh_play` | `path=FILE [fast=1]` | plays a recording back step for step |
 | `mosh_status` | | settings, shard count, clock source, step and loop times |
-| `mosh` | `args="way tear"` | the same commands as words, for the chat: `on`, `off`, `panic`, `way X`, `amount N`, `tempo N`, `seed N`, `count N`, `scope window wN`, `step HITS`, `screen on`, `score PATH` |
+| `mosh` | `args="way tear"` | the same commands as words, for the chat: `on`, `off`, `panic`, `way X`, `amount N`, `tempo N`, `seed N`, `count N`, `scope window wN`, `spare wN`, `step HITS`, `screen on`, `score PATH` |
 
 ## How it works
 

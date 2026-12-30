@@ -98,6 +98,8 @@ def flashes(path):
 GRID = 80, 50
 LIKE, STRAY, LOUD = 0.9, 5, 60            # how like a character a cell must be; how many cells may fail; how much light counts as drawn (less is
                                           # what the film's compression leaves where something has just been)
+LEFT = 10                                 # and how much light no character explains: at crf 23 compression leaves up to 9 round a faint blade of grass, a faint
+                                          # letter between two cells leaves 13 and more
 
 
 def _alphabet(cell):
@@ -126,15 +128,17 @@ def _alphabet(cell):
     return m
 
 
-def off_grid(path, cols=80, rows=50, every=0.25):
+def off_grid(path, cols=80, rows=50, every=0.25, gliding=None):
     """[(first second, last second, the most cells that hold no whole character, where they are)]: the stretches where something is off the
-    grid. Where: (column, row) of each at the worst moment."""
+    grid. Where: (column, row) of each at the worst moment.
+    gliding: {frame: [(left, top, right, foot)]}, the cells under windows that are on their way there (deskstep.between): those are not looked at."""
     w, h, fps = shape(path)
     if w % cols or h % rows or h // rows != 2 * (w // cols):
         return [(0.0, 0.0, cols * rows, [])]
     cell, step = w // cols, max(1, round(fps * every))
     known = _alphabet(cell)
-    ff = subprocess.Popen(["ffmpeg", "-v", "error", "-i", str(path), "-vf", f"select=not(mod(n\\,{step})),format=gray", "-fps_mode", "passthrough", "-f", "rawvideo", "-"], stdout=subprocess.PIPE)
+    # setpts closes the gaps select leaves, or ffmpeg fills them with copies. (-fps_mode would do, but Ubuntu 22.04's ffmpeg 4.4 has no such option.)
+    ff = subprocess.Popen(["ffmpeg", "-v", "error", "-i", str(path), "-vf", f"select=not(mod(n\\,{step})),setpts=N/FRAME_RATE/TB,format=gray", "-f", "rawvideo", "-"], stdout=subprocess.PIPE)
     bad, n = [], 0
     while len(raw := ff.stdout.read(w * h)) == w * h:
         a = np.frombuffer(raw, np.uint8).reshape(rows, 2 * cell, cols, cell).transpose(0, 2, 1, 3).reshape(rows * cols, -1)
@@ -143,7 +147,11 @@ def off_grid(path, cols=80, rows=50, every=0.25):
         a -= a.mean(1, keepdims=True)
         size = np.linalg.norm(a, axis=1, keepdims=True)
         a = a / np.maximum(size, 1e-6)
-        where = [(int(i % cols), int(i // cols)) for i in loud[np.abs(a @ known.T).max(1) < LIKE]] if len(a) else []
+        like = np.abs(a @ known.T).max(1) if len(a) else np.zeros(0)
+        left = np.sqrt(np.maximum(0, 1 - like ** 2)) * size[:, 0] / np.sqrt(a.shape[1])
+        where = [(int(i % cols), int(i // cols)) for i in loud[(like < LIKE) & (left > LEFT)]]
+        under = (gliding or {}).get(n * step, ())
+        where = [(x, y) for x, y in where if not any(l <= x < r and t <= y < b for l, t, r, b in under)]
         stray = len(where)
         t = n * step / fps
         if stray > STRAY:
@@ -157,9 +165,9 @@ def off_grid(path, cols=80, rows=50, every=0.25):
     return bad
 
 
-def on_grid(path, cols=80, rows=50, name=None):
+def on_grid(path, cols=80, rows=50, name=None, gliding=None):
     """Says where the film leaves the grid. -> True when it never does"""
-    bad = off_grid(path, cols, rows)
+    bad = off_grid(path, cols, rows, gliding=gliding)
     for a, b, k, where in bad:
         print(f"{name or path}: {a:.2f} to {b:.2f} s: up to {k} cells hold something that is not a character in its cell. Every letter goes in the {cols} x {rows} grid. "
               f"At column, row: {'  '.join(f'{x},{y}' for x, y in where[:8])}{' ...' if k > 8 else ''}", file=sys.stderr)
@@ -182,21 +190,25 @@ def your_checks(path):
     return bad
 
 
-def main(paths, grid=GRID):
-    """grid: columns and rows, or None for a film whose windows glide between the cells"""
+def calm(path):
+    """Says where the film flashes too fast. -> True when it never does"""
+    bad = flashes(path)
+    for first, kind, count, last in bad:
+        print(f"{path}: {first:.2f} to {last:.2f} s: {count} flashes of {kind} in a second (3 is the most)")
+    if not bad:
+        print(f"{path}: no second has more than 3 flashes")
+    return not bad
+
+
+def main(paths, grid=GRID, gliding=None):
+    """grid: columns and rows. gliding: see off_grid"""
     wrong = 0
     for p in paths:
-        if grid:
-            fine = on_grid(p, *grid)
-            wrong += not fine
-            if fine:
-                print(f"{p}: every character is in the {grid[0]} x {grid[1]} grid")
-        bad = flashes(p)
-        wrong += bool(bad)
-        for first, kind, count, last in bad:
-            print(f"{p}: {first:.2f} to {last:.2f} s: {count} flashes of {kind} in a second (3 is the most)")
-        if not bad:
-            print(f"{p}: no second has more than 3 flashes")
+        fine = on_grid(p, *grid, gliding=gliding)
+        wrong += not fine
+        if fine:
+            print(f"{p}: every character is in the {grid[0]} x {grid[1]} grid" + (", but for windows on their way" if gliding else ""))
+        wrong += not calm(p)
     return 1 if wrong else 0
 
 

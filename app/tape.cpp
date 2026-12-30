@@ -142,7 +142,7 @@ std::string start(const std::string& asked, int fps) {
     std::string name = asked;
     if (ww::slug(name).empty()) {
         char b[40];
-        const std::time_t t = std::time(nullptr);
+        const std::time_t t = ww::wallTime();
         std::strftime(b, sizeof b, "desk-%Y-%m-%d-%H%M", std::localtime(&t));
         name = b;
     }
@@ -351,11 +351,11 @@ bool Tape::load(const std::string& which) {
         switch (line[kind + 1]) {
             case 'o': frames.push_back({t, what}); break;
             case 'm': marks.push_back({t, what}); break;
-            case 's': desks.push_back({t, what}); break;
+            case 's': desks.push_back({t, what, acts.size()}); break;
             case 'p': inputs.push_back({t, what}); break;
             case 'c': {
                 Act a{t, json_string_field(what, "by"), json_string_field(what, "source"), json_string_field(what, "name"), json_string_field(what, "id"),
-                      what.find("\"ok\":true") != std::string::npos, {}};
+                      what.find("\"ok\":true") != std::string::npos, {}, acts.size()};
                 size_t k = what.find("\"kv\":{");
                 if (k != std::string::npos)
                     for (k += 6; k < what.size() && what[k] == '"';) {
@@ -418,7 +418,7 @@ std::string fork(TWwdosApp& app, Tape& tape, double at) {
     int ran = 0;
     std::set<std::string> left;
     for (const auto& a : tape.acts) {
-        if (a.t <= from->t || a.t > at) continue;
+        if (a.n < from->n || a.t > at) continue;
         const std::string no = again(a, ids, ww::Scopes("desk"));
         if (no.empty()) ++ran; else left.insert(no);
     }

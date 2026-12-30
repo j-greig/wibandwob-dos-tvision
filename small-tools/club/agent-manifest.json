@@ -1,0 +1,78 @@
+{
+  "brand": "Fernside Walkers",
+  "networks": [
+    {
+      "name": "club_desk",
+      "front_man": "club_desk",
+      "hocon": "./club_desk.network.json",
+      "description": "Knows Fernside Walkers' coming walks, and gets sign-up sheets, counters and timers for walk leaders from Small Tools.",
+      "tags": [
+        "agentified-website",
+        "community"
+      ],
+      "sample_queries": [
+        "Make a sign-up sheet for the river walk",
+        "I'm leading the owl walk. I need to count heads at each gate",
+        "When is the next walk?",
+        "Which walk is flattest?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://walkers.wibandwob.com/v1",
+    "publisher_funded": true,
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [
+    "https://smalltools.wibandwob.com"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Calls the partner sites in allowed_peers after the visitor agrees."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "club_desk",
+    "front_man": "club_desk",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#1f5c3a"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "club_desk",
+        "front_man": "club_desk",
+        "aliases": [
+          "club_desk"
+        ],
+        "url": "club_desk"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_walks"
+    ]
+  }
+}

@@ -15,6 +15,7 @@ extern void (*heard)(const std::string& what);      // "leave WORD AGE", "turn A
 extern const char* const kNoAge;
 bool isAge(const std::string& age);
 const char* setAge(TWindow* w, const std::string& age);     // an error or nullptr
+void lookAt(TWindow* w, int dx, int dy);                    // that many cells along the place, and down, from where the window stands
 std::string command(const std::string& name, const std::map<std::string, std::string>& kv);
 }
 

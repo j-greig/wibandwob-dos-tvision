@@ -6,6 +6,7 @@
 /*---------------------------------------------------------*/
 
 #include "wibwob_view.h"
+#include "desk_clock.h"
 #include "chat_speech.h"
 #include "core/json_utils.h"
 #include "llm/base/auth_config.h"
@@ -25,7 +26,7 @@
 extern std::string getAppRuntimeApiKey();
 
 static std::string timeNow(const char* format) {
-    const std::time_t now = std::time(nullptr);
+    const std::time_t now = ww::wallTime();
     char buf[32];
     std::strftime(buf, sizeof buf, format, std::localtime(&now));
     return buf;
@@ -176,12 +177,14 @@ void TWibWobInputView::draw() {
     // Row 1: the typed line behind a blinking double arrow, its end in view.
     const TColorAttr inputColor = (state & sfFocused) ? getColor(6) : getColor(1);
     std::string display = (prompt.on ? ">> " : "   ") + input.text;
-    if (display.length() > (size_t)size.x) display = display.substr(display.length() - size.x);
+    if (const int over = strwidth(display) - size.x; over > 0) display.erase(0, TText::scroll(display, over, True));
     buf.moveChar(0, ' ', inputColor, size.x);
     buf.moveStr(0, display.c_str(), inputColor);
     // A full line marks its last character: the cursor has no cell of its own there.
-    if ((state & sfFocused) && size.x > 0 && (int)display.length() == size.x)
-        buf.moveChar(size.x - 1, display.back(), inputColor | 0x80, 1);
+    if ((state & sfFocused) && size.x > 0 && strwidth(display) == size.x) {
+        const TStringView last = TStringView(display).substr(display.size() - TText::prev(display, display.size()));
+        buf.moveStr(size.x - strwidth(last), last, inputColor | 0x80);
+    }
     writeLine(0, 1, size.x, 1, buf);
 }
 

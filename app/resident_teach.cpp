@@ -61,7 +61,7 @@ const std::vector<SocketCommand>& socketCommands() {
         {"tile", "tile the windows"}, {"get_canvas_size", "the screen size in cells"},
         {"get_window_types", "every window type and whether it can be opened"},
         {"get_capabilities", "every registry command"}, {"exec_command", "name= runs a registry command"},
-        {"send_text", "id= text= mode= into a text editor"}, {"send_figlet", "id= text= font="},
+        {"send_text", "id= content= mode=append|replace into a text editor"}, {"send_figlet", "id= text= font="},
         {"paint_cell", "id= x= y= fg= bg="}, {"paint_text", "id= x= y= text="}, {"paint_line", "id= x0 y0 x1 y1"},
         {"paint_rect", "id= x0 y0 x1 y1"}, {"paint_clear", "id="}, {"paint_export", "id="},
         {"screenshot", "save a screenshot"}, {"save_workspace", "save the layout"}, {"open_workspace", "path="},

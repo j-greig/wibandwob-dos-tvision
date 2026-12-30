@@ -7,6 +7,20 @@ enable_testing()
 set(TV_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 add_subdirectory(vendor/tvision)
 
+# Turbo Vision draws a row of a window through a buffer as wide as the screen. On a desk with a camera a window can be
+# wider, and was drawn cut off. The submodule is left as it is: one file of it is compiled from a copy with a longer buffer.
+set(WW_DRIVERS ${CMAKE_CURRENT_SOURCE_DIR}/vendor/tvision/source/tvision/drivers.cpp)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${WW_DRIVERS})
+file(READ ${WW_DRIVERS} WW_DRIVERS_TEXT)
+string(REPLACE "TScreen::screenHeight), 80)" "TScreen::screenHeight), 1024)" WW_DRIVERS_WIDE "${WW_DRIVERS_TEXT}")
+if(WW_DRIVERS_WIDE STREQUAL WW_DRIVERS_TEXT)
+    message(FATAL_ERROR "vendor/tvision: TDrawBuffer has changed, see CMakeLists.txt")
+endif()
+file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/tvision-wide/drivers.cpp CONTENT "${WW_DRIVERS_WIDE}")
+get_target_property(WW_TV_SOURCES tvision SOURCES)
+list(FILTER WW_TV_SOURCES EXCLUDE REGEX "/tvision/drivers\\.cpp$")
+set_property(TARGET tvision PROPERTY SOURCES ${WW_TV_SOURCES} ${CMAKE_CURRENT_BINARY_DIR}/tvision-wide/drivers.cpp)
+
 # Build libvterm (C library used by tvterm-core for terminal emulation)
 add_subdirectory(vendor/tvterm/deps/vterm EXCLUDE_FROM_ALL)
 

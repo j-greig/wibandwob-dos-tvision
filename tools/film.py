@@ -14,6 +14,7 @@ import argparse
 import importlib.util
 import json
 import os
+import random
 import subprocess
 import sys
 import tempfile
@@ -26,7 +27,7 @@ try:
     from PIL import Image
 
     import film_check
-    from deskstep import Covered, SteppedDesk, film
+    from deskstep import Covered, SteppedDesk, between, film
     from cells_paint import Painter
     from film_bubble import hush, say
     from film_sound import Mix, clip, voices
@@ -49,18 +50,25 @@ class Line(NamedTuple):
     side: str = "above"             # where the bubble stands: above, below, left or right of the point
     clip: str = ""                  # a recording of the line, in the film's folder
     room: int = 0                   # letters in a row at most; 0 is what there is room for
+    face: str = ""                  # a FIGlet face for this line; without one, the film's FACE
+
+
+SPEAKING = "calvin_s", "mini", "shadow", "slant", "small", "standard"      # line faces that carry a sentence: `new` deals one
 
 
 START = '''"""{name}. Make it with tools/film.py still|film|check {name}"""
 from film import FPS, Line
+from film_end import show
 
 SIZE = {cols}, {rows}               # cells, menu bar and status line included
 CELL = {cell}                       # pixels a cell is wide; it is twice as high
-SECONDS = 8
+CARD = 8                        # when the end card comes
+SECONDS = 12
 SEED = 7
 BARS = False                    # the menu bar and the status line
-SMOOTH = True                   # gliding windows move by pixels
+SMOOTH = False                  # True: gliding windows move by pixels and land on the grid of cells
 DESK_SOUND = 1                  # how loud the desk's own sound is (synth, voices, drum machine); 0 leaves it out
+FACE = "{face}"{gap}# the FIGlet face of the bubbles, dealt by chance: change it to one that suits the film. "" is the plain small letters
 VOICE = "voice"                 # the folder of the lines' recordings: 01.wav is the first line's, or give a line clip="name.wav"
 
 LINES = [                       # from, to, who, words, where the tail points
@@ -72,9 +80,11 @@ LINES = [                       # from, to, who, words, where the tail points
 def script(d, f):
     """Before frame f. d.do(command, ...) is any command of the desk (docs/)."""
     if f == 0:
-        d.garden = d.do("open_garden", x=4, y=24)["id"]
+        d.my.garden = d.do("open_garden", x=4, y=24)["id"]
     if f == 4 * FPS:
-        d.do("glide", line=f"move_window id={{d.garden}} x=36 y=8", ms=1500)
+        d.do("glide", line=f"move_window id={{d.my.garden}} x=36 y=8", ms=1500)
+    if f >= CARD * FPS:         # every film ends on this card, and something of its own happens to it: move card()'s pieces about
+        show(d, f / FPS - CARD, *SIZE, "play")
 
 
 def sound(m):
@@ -93,6 +103,9 @@ class Film:
         spec = importlib.util.spec_from_file_location("this_film", path)
         self.m = sys.modules["this_film"] = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.m)
+        missing = [n for n in ("SIZE", "SECONDS", "script") if not hasattr(self.m, n)]
+        if missing:
+            sys.exit(f"{path} does not say {', '.join(missing)}: it is not a film of this kit (docs/film-kit.md), so run it with its own")
         self.size, self.seconds = self.m.SIZE, self.m.SECONDS
         self.lines, self.cell = getattr(self.m, "LINES", []), getattr(self.m, "CELL", 12)
         self.smooth = getattr(self.m, "SMOOTH", False)
@@ -108,7 +121,7 @@ class Film:
         self.m.script(d, f)
         for i, l in enumerate(self.lines):
             if f == round(l.at * FPS):
-                say(d, f"{l.who}{i}", l.text, l.x, l.y, ink=l.ink, paper=l.paper, big=l.big, side=l.side, room=l.room or None, cols=self.size[0], rows=self.rows)
+                say(d, f"{l.who}{i}", l.text, l.x, l.y, ink=l.ink, paper=l.paper, big=l.big, side=l.side, room=l.room or None, cols=self.size[0], rows=self.rows, face=l.face or getattr(self.m, "FACE", None))
             if f == round(l.to * FPS):
                 hush(d, f"{l.who}{i}")
 
@@ -126,11 +139,12 @@ class Film:
     def picture(self, d, paint, got):
         """got: the frame's cells, from d.step()."""
         w, h = self.size[0] * self.cell, self.size[1] * self.cell * 2
-        if d.deep:                                 # a window shows more than the sixteen colours
+        if d.deep and not self.smooth:             # a window shows more than the sixteen colours
             return Image.frombytes("RGB", (w, h), bytes(paint.deep(got[0], *d.deep, cell=self.cell)))
+        yuv = paint.layers(d.layers(), cell=self.cell) if self.smooth else bytes(paint.yuv(*got, cell=self.cell))      # what film makes of it
         raw = subprocess.run(["ffmpeg", "-v", "error", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", f"{w}x{h}", "-colorspace", "bt709", "-color_range", "tv", "-i", "-",
                               "-vf", "scale=in_color_matrix=bt709:in_range=tv:out_range=pc", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
-                             input=paint.layers(d.layers(), cell=self.cell), capture_output=True, check=True).stdout
+                             input=yuv, capture_output=True, check=True).stdout
         return Image.frombytes("RGB", (w, h), raw)
 
 
@@ -153,7 +167,8 @@ def new(a):
         sys.exit(f"{folder}/film.py is there already")
     cols, rows = map(int, a.size.lower().split("x"))
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "film.py").write_text(START.format(name=folder.name, cols=cols, rows=rows, cell=max(8, 1440 // cols // 2 * 2)))
+    face = random.choice(SPEAKING)
+    (folder / "film.py").write_text(START.format(name=folder.name, face=face, gap=" " * (23 - len(face)), cols=cols, rows=rows, cell=max(8, 1440 // cols // 2 * 2)))
     print(f"{folder}/film.py")
 
 
@@ -204,21 +219,21 @@ def make(a):
 
 
 def check(a):
-    path, wrong, grid = Path(a.what), 0, film_check.GRID
+    path, wrong, grid, gliding = Path(a.what), 0, film_check.GRID, {}
     if path.is_dir():
         eye, said = Covered(a.covered), 0
         with SteppedDesk("check", **FILM.desk) as d:
             for f in range(round(FILM.seconds * FPS)):
                 played(d, f, f + 1)
+                if FILM.smooth and (under := between(d.layers())):
+                    gliding[f] = under
                 if f % 5 == 0:                    # five times a second
                     for i, words in eye.look(d, f / FPS):
                         said += 1
                         print(f"{f / FPS - a.covered:7.2f} s  covered in {i} for {a.covered:g} s or more: {' '.join(words)}")
         if not said:
             print(f"no words are covered for {a.covered:g} s")
-        path, grid = FILM.dir / "film.mp4", None if FILM.smooth else FILM.size
-        if FILM.smooth:
-            print("grid: not checked, SMOOTH lets windows glide between the cells")
+        path, grid = FILM.dir / "film.mp4", FILM.size
         if not path.exists():
             print(f"no {path} yet, so flashing was not looked for")
             return 1
@@ -233,7 +248,7 @@ def check(a):
         wrong |= most < -60
     else:
         print("sound: none")
-    return wrong | bool(film_check.your_checks(path)) | film_check.main([str(path)], grid)
+    return wrong | bool(film_check.your_checks(path)) | film_check.main([str(path)], grid, gliding)
 
 
 def join(a):

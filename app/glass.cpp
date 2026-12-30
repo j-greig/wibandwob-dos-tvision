@@ -97,6 +97,7 @@ public:
 
     // Takes what is behind from the desktop's buffer; true when it shows something else than before.
     bool take(const TGroup* desk, TPoint at) {
+        if (size.x < 1 || size.y < 1) return false;    // a window one letter wide has no room inside its frame
         std::vector<TScreenCell> now((size_t)size.x * size.y);
         const TScreenCell blank(' ', TColorAttr(TColorBIOS(7), TColorBIOS(0)));
         for (int y = 0; y < size.y; ++y) for (int x = 0; x < size.x; ++x) {

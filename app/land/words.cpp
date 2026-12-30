@@ -212,7 +212,11 @@ struct Words {
     void block() { p.put((int) need(1, "X"), (int) need(2, "Y"), (int) need(3, "Z"), stuff(say(0)), at()); p.lay((int) num(1, 0), (int) num(3, 0), (int) num(2, 0) + 1); }
     void fill() {
         const bool air = say(0) == "air";
-        const int s = air ? 0 : stuff(say(0)), x = (int) need(1, "X"), y = (int) need(2, "Y"), z = (int) need(3, "Z"), w = (int) need(4, "WIDE"), h = (int) need(5, "HIGH"), d = (int) need(6, "DEEP");
+        int x = (int) need(1, "X"), z = (int) need(3, "Z");
+        const int s = air ? 0 : stuff(say(0)), y = (int) need(2, "Y"), w = (int) need(4, "WIDE"), h = (int) need(5, "HIGH"), d = (int) need(6, "DEEP");
+        if (named.count("from") && str("from") != "corner") fail("fill from=corner, or leave it out: X and Z are the middle");
+        if (named.count("from")) { x += w / 2; z += d / 2; }
+        p.boxes.push_back({p.number(), x - w / 2, y, z - d / 2, w, h, d, at(), air});
         if (air) {                                          // from the top down
             const double when = at(), span = val("over", 0);
             for (int j = 0; j < h; ++j) for (int k = 0; k < d; ++k) for (int i = 0; i < w; ++i)
@@ -320,6 +324,19 @@ struct Words {
         fail("no raft called " + say(0) + near(say(0), all));
     }
 
+    void card() {
+        Card c;
+        c.name = say(0);
+        if (say(1).size() != 7 || say(1)[0] != '#') { fail("needs a name, a #COLOUR, how tall it is, and its rows in \"quotes\""); return; }
+        c.colour = colour(say(1));
+        c.tall = need(2, "TALL");
+        if (c.tall <= 0) { fail("TALL is in blocks, more than 0"); return; }
+        if (plain.size() < 4) { fail("needs its rows, each in \"quotes\", the top one first"); return; }
+        c.solid = val("solid", 1) > 0; c.full = val("full", 0) > 0; c.glow = val("glow", 0) > 0; c.flag = val("flag", 0) > 0;
+        const std::string e = p.cards.draw(c, {plain.begin() + 3, plain.end()});
+        if (!e.empty()) fail(e);
+    }
+
     // somebody ---------------------------------------------------------------------------------------------------
     void being() {
         const std::string name = say(0), as = str("as", name);
@@ -328,13 +345,9 @@ struct Words {
         for (auto& b : p.beings) if (b.name == name) { fail(name + " is already here: use walk, or stand with x and z"); return; }
         Place::Being b;
         b.name = name; b.card = c; b.line = p.number(); b.from = at(); b.gone = val("until", 1e9); b.lift = val("up", 0); b.pop = val("pop", 0);
-        if (has("colour")) b.dye.add(0, colour(str("colour")));
         b.steps.push_back({0, 0, {need(1, "X"), has("y") ? val("y", 0) : -1, need(2, "Z")}, 1, ""});
         if (has("sit")) b.sits.push_back({0, val("sit", 1) > 0});
         p.beings.push_back(b);
-    }
-    void dye() {
-        if (auto* b = being(say(0))) { if (!b->dye.any()) b->dye.add(0, b->card->colour); b->dye.add(at(), colour(say(1)), over()); }
     }
     void add(Place::Being* b, Place::Step s) {
         if (!b) return;
@@ -358,10 +371,6 @@ struct Words {
         add(b, step);
         b->sits.push_back({when, false});
         p.told = std::max(p.told, when + takes);
-    }
-    void afloat() {
-        for (auto& r : p.rafts) if (r.name == say(0)) { r.afloat = at(); return; }
-        if (auto* b = being(say(0))) { b->afloat = at(); b->lift = -val("sunk", .3f); }
     }
     void ride() {
         bool there = false;
@@ -402,7 +411,7 @@ struct Words {
         if (!p.voices.count(say(0)) && !being(say(0))) return;
         if (say(1).empty()) { fail("needs the words, in \"quotes\""); return; }
         const double when = at(), takes = val("over", std::max(1.f, say(1).size() * (sung ? .11f : .06f)));
-        p.says.push_back({when, takes, say(0), say(1), sung, p.number()});
+        p.says.push_back({when, takes, say(0), say(1), sung, p.number(), val("unseen", 0) != 0});
         p.told = std::max(p.told, when + takes);
     }
 
@@ -496,11 +505,7 @@ struct Words {
         p.mirage = clamp(val("mirage", 0), 0, 5);
         if (p.plain < 1) { fail("the ground is 1 high or more"); p.plain = 1; }
     }
-    void sea() {
-        p.sea.add(at(), need(0, "how high the water is"), over());
-        if (has("waves")) { if (p.curve.any() || !p.folds.empty()) fail("waves are for flat ground"); p.waves.add(at(), clamp(val("waves", 0), 0, 12), over()); }
-        if (has("colour")) p.seaColour = colour(str("colour"));
-    }
+    void sea() { p.sea.add(at(), need(0, "how high the water is"), over()); if (has("colour")) p.seaColour = colour(str("colour")); }
     void fog() { p.fog.add(at(), need(0, "how far one can see"), over()); }
     void arrive() { p.arriveX = need(0, "X"); p.arriveZ = need(1, "Z"); const double t = at(); p.reach.add(0, val("from", 0)); p.reach.add(t, val("to", 120), std::max(.1, over(4))); }
     void planet() {
@@ -552,7 +557,7 @@ struct Words {
     void drawn() {
         const std::string how = say(0);
         if (how != "lines" && how != "faces") { fail("drawn lines or faces"); return; }
-        p.drawn.push_back({at(), how == "lines"});
+        p.drawn.push_back({at(), how == "faces" ? 0 : val("own", 0) > 0 ? 2 : 1});
     }
     void eyes() { p.eyes.push_back({{need(0, "X"), need(1, "Y"), need(2, "Z")}, p.number()}); }
     void sign() { p.signs.push_back({{need(1, "X"), has("y") ? val("y", 0) : p.floorAt(num(1, 0), num(2, 0)) + 2.f, need(2, "Z")}, glyphs(say(0)), p.number()}); }
@@ -582,7 +587,7 @@ struct Verb { const char* name; const char* takes; const char* keys; const char*
 const std::vector<Verb>& table() {
     static const std::vector<Verb> t = {
         {"mode", "ega|ega64|vga|cga|green|amber", "at", "the display: ega when this line is left out. With at= it changes on the way", [](Words& w) { w.mode(); }},
-        {"drawn", "lines|faces", "at", "lines: edges typed on black, like a drawing in a notebook. faces: flat colour, when this line is left out", [](Words& w) { w.drawn(); }},
+        {"drawn", "lines|faces", "at own", "lines: edges typed on black, like a drawing in a notebook; own=1: Wib, Wob and Scramble keep their colours. faces: flat colour, when this line is left out", [](Words& w) { w.drawn(); }},
         {"cycle", "#COLOUR #COLOUR ...", "speed at until", "palette rotation: whatever shows one of these colours shows the next, speed= times a second. In ega, #0000AA #5555FF #00AAAA makes the sea run", [](Words& w) { w.cycle(); }},
         {"length", "SECONDS", "", "how long the film is; the last thing that happens, and 2 s, when left out", [](Words& w) { w.length(); }},
         {"size", "WIDE HIGH DEEP", "", "how many blocks the world may take: 128 56 128 when left out", [](Words& w) { w.size(); }},
@@ -591,7 +596,7 @@ const std::vector<Verb>& table() {
 
         {"hour", "H", "at over west", "the hour of the day. Sunrise 6, sunset 20; two of these make the sun move", [](Words& w) { w.hour(); }},
         {"sky", "", "clouds stars west noon tint bands", "west= the bearing where the sun sets: 0 north, 90 east. noon= how high it stands at 13 h: 58, or 89 for shadows straight below. clouds= 0 to .5", [](Words& w) { w.sky(); }},
-        {"sea", "Y", "at over colour waves", "water up to this height; waves= so many blocks up and down, 1 is a breeze and 4 a storm, and they can grow with at= over=; two of these make it rise or fall. No line, no sea: the world hangs in the sky", [](Words& w) { w.sea(); }},
+        {"sea", "Y", "at over colour", "water up to this height; two of these make it rise or fall. No line, no sea: the world hangs in the sky", [](Words& w) { w.sea(); }},
         {"fog", "FAR", "at over", "nothing can be seen beyond this many blocks", [](Words& w) { w.fog(); }},
         {"weather", "snow|rain|petals|sparks", "at until many", "over the whole view", [](Words& w) { w.weather(); }},
         {"rainbow", "", "at until over wide", "round the shadow of whoever looks, 42 degrees out, so the camera and each pair of eyes have their own. Needs a sun that is up and lower than 42 degrees; the lower, the bigger. over= to come and to go; wide= degrees", [](Words& w) { w.rainbow(); }},
@@ -610,8 +615,9 @@ const std::vector<Verb>& table() {
         {"planet", "RADIUS", "at over y", "the ground rolled up into a ball so many blocks from its middle to the ground at 0 0; 0 is flat again. The edge of the ground is the far side: 3.14 x RADIUS away. Shots are written as if it were flat and go round with what they look at", [](Words& w) { w.planet(); }},
         {"fold", "east|west|north|south WHERE DEGREES", "at over y", "the ground beyond this line (an X or a Z) turns up on a hinge: 90 is a wall, 180 lies shut on top. Again with another at= it moves. More lines on one side make a chain. Drawings lie down as their page shuts", [](Words& w) { w.fold(); }},
         {"put", "CARD|PIECE X Z", "y up turn at over fall pop", "stands a drawing on the ground, or a piece made of blocks. over= bit by bit; fall= dropped from that high; pop= a drawing lies flat and swings up in so many seconds", [](Words& w) { w.put(); }},
+        {"card", "NAME #COLOUR TALL \"ROW\" \"ROW\" ...", "solid full glow flag", "a drawing of your own, TALL blocks high, its top row first. Once more with another number of rows: how it looks from nearer or further. Then put NAME, or being X Z as=NAME. solid=0: only its lines. full=1: the gaps in it are filled too", [](Words& w) { w.card(); }},
         {"block", "STUFF X Y Z", "at", "one block", [](Words& w) { w.block(); }},
-        {"fill", "STUFF X Y Z WIDE HIGH DEEP", "at over", "a box of them; X and Z are its middle, Y is its lowest block. fill air takes away what is there", [](Words& w) { w.fill(); }},
+        {"fill", "STUFF X Y Z WIDE HIGH DEEP", "at over from", "a box of them; X and Z are its middle, or its lowest corner with from=corner, Y is its lowest block. fill air takes away what is there", [](Words& w) { w.fill(); }},
         {"take", "X Z R", "keep above at over", "the blocks round here leave, the furthest first, until those within keep= are left", [](Words& w) { w.take(); }},
         {"write", "\"WORDS\" X Z", "y stuff thick turn at over", "words five blocks tall", [](Words& w) { w.write(); }},
         {"road", "\"words\" X Z X Z", "wide bend y stuff by at over lasts", "a sentence to walk on, a word to each step. It crosses gaps in the ground. over= as it is said, word by word; lasts= each word goes again after so many seconds; by=wib is in their colour", [](Words& w) { w.road(); }},
@@ -624,17 +630,15 @@ const std::vector<Verb>& table() {
         {"thread", "\"WORDS\" X Y Z X Y Z ...", "at over apart colour tall fly", "words in one line through all these places, let out over so many seconds, said again until the end is reached. Things in front hide it. apart= how many blocks from letter to letter. tall= big letters, that many blocks high. fly=1: said once, and the words travel the whole way together, the first letter ahead", [](Words& w) { w.thread(); }},
         {"eyes", "X Y Z", "", "eyes on a block, shut until somebody comes by", [](Words& w) { w.eyes(); }},
 
-        {"being", "NAME X Z", "as y up at until sit pop colour", "somebody: wib, wob, scramble, the tower, or with as= any card. colour= in place of its own, and in drawn lines, where they are white. The size follows the camera, from a dot to the whole figure", [](Words& w) { w.being(); }},
-        {"dye", "NAME #COLOUR", "at over", "they change colour, as a thing does that was long in the sun", [](Words& w) { w.dye(); }},
+        {"being", "NAME X Z", "as y up at until sit pop", "somebody: wib, wob, scramble or the tower. The size follows the camera, from a dot to the whole figure", [](Words& w) { w.being(); }},
         {"walk", "NAME X Z", "at over speed y near", "over the ground. With no at=, straight on from the last step. near=WHO or near=X,Y,Z: nearer to them by an equal share each second, so what comes from far off seems to grow all the way", [](Words& w) { w.walk(); }},
         {"stand", "NAME X Z", "at y", "gets up; with a place, is there at once", [](Words& w) { w.stand(); }},
         {"look", "NAME us|WHO|X,Y,Z", "at", "where they look from now on: at us, at somebody, at a place. Seen from behind they have no face. Without this line everybody looks at us", [](Words& w) { w.look(); }},
         {"sit", "NAME", "at", "sits down", [](Words& w) { w.sit(); }},
-        {"afloat", "NAME", "at sunk", "goes up and down with the sea from now on, wherever it walks or is moved: a being, sunk= blocks into the water, or a raft, whose Y counts from the water then", [](Words& w) { w.afloat(); }},
-        {"ride", "NAME RAFT|WHO DX DZ", "at y", "stands on a raft, or goes along with somebody, this far from their middle and y= above their feet, until the next step", [](Words& w) { w.ride(); }},
+        {"ride", "NAME RAFT|WHO DX DZ", "at y", "stands on a raft, or goes along with somebody, this far from their middle and y= above their feet, until the next step. So somebody carries a thing: being cup 0 0 as=flower, then ride cup wib y=3.4 is over Wib's head", [](Words& w) { w.ride(); }},
         {"leave", "NAME", "at", "is gone", [](Words& w) { w.leave(); }},
-        {"say", "NAME \"words\"", "at over", "the mouth moves and the words are typed below", [](Words& w) { w.speak(false); }},
-        {"sing", "NAME \"words\"", "at over", "the same, with a singing mouth", [](Words& w) { w.speak(true); }},
+        {"say", "NAME \"words\"", "at over unseen", "the mouth moves and the words are typed below. unseen=1: said out of sight on purpose", [](Words& w) { w.speak(false); }},
+        {"sing", "NAME \"words\"", "at over unseen", "the same, with a singing mouth", [](Words& w) { w.speak(true); }},
         {"voice", "NAME", "colour", "somebody who is only heard: an echo, the sea. They can say and sing", [](Words& w) { w.voice(); }},
         {"unseen", "NAME", "at over", "nobody should see them now: check says when they are in view after all", [](Words& w) { w.unseen(); }},
         {"note", "C-3", "at over tone loud", "a sound of the desk's own synth, in a window: tone= bass organ bell brass lead pluck chip air drone hum drop croak; loud= 0 to 1", [](Words& w) { w.note(); }},

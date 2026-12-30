@@ -46,6 +46,7 @@ const size_t kMostThings = 16;          // on one desk
 const size_t kMostBody = 8000;          // letters of an app that crosses
 const int kMostW = 40, kMostH = 12;     // cells of a drawing that arrives
 const double kFall = 45, kGrow = 900;   // milliseconds for a cell, a row and a stage
+const double kBeatStays = 2500;             // how long a landed beat lies about: its value is said, so it only marks where it came in
 
 double nowMs() { return ww::deskMillis(); }
 
@@ -195,6 +196,16 @@ std::string typeOf(TWindow* w) {
     return "window";
 }
 std::string titleOf(TWindow* w) { const char* t = w->getTitle(0); return t ? t : ""; }
+// A window answers to its title in a wire too, as one word: "Tea Timer" is tea-timer. new_app gives every app one type.
+std::string titleWord(TWindow* w) {
+    std::string out;
+    for (unsigned char c : titleOf(w)) {
+        if (std::isalnum(c)) out += (char)std::tolower(c);
+        else if (!out.empty() && out.back() != '-') out += '-';
+    }
+    while (!out.empty() && out.back() == '-') out.pop_back();
+    return out;
+}
 int deskW() { return TProgram::deskTop->size.x; }
 int deskH() { return TProgram::deskTop->size.y; }
 
@@ -275,7 +286,7 @@ std::string setShared(TWwdosApp& app, const std::string& key, const std::string&
         if (TView* v = d ? d->first() : nullptr) do {
             auto* win = dynamic_cast<TWindow*>(v);
             const std::string id = win && !deskmosh::isShard(win) ? ww::deskIdOf(app, win) : "";
-            if (!id.empty() && (w.type == id || typeOf(win) == w.type)) ids.push_back(id);
+            if (!id.empty() && (w.type == id || typeOf(win) == w.type || titleWord(win) == w.type)) ids.push_back(id);
             v = v->next;
         } while (v != d->first());
         for (const auto& id : ids) {
@@ -305,6 +316,7 @@ void land(TWwdosApp& app, Thing& t, TWindow* w, bool inside) {
         t.until = nowMs() + 6000;
     }
     if (!t.key.empty()) setShared(app, t.key, t.value, t.by, 0);
+    if (t.kind == "beat") t.until = nowMs() + kBeatStays;      // its value is said; a row of old beats would cover the desk
     draw(t);
 }
 
@@ -732,7 +744,7 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
             return "{\"ok\":true,\"wires\":[" + s + "]}";
         }
         const std::string key = p.str("key"), to = p.str("to"), run = p.str("run");
-        if (!word(key) || !word(to)) return "err wire needs key= and to=<window type or id>";
+        if (!word(key) || !word(to)) return "err wire needs key= and to=<window type, title or id>";
         g_wires.erase(std::remove_if(g_wires.begin(), g_wires.end(), [&](const Wire& w) { return w.key == key && w.type == to; }), g_wires.end());
         if (run.empty()) return "ok";                          // no command: the wire is taken out
         if (run.find("{}") == std::string::npos || run.size() > 120 || run.find('\n') != std::string::npos) return "err run is a command line with {} where the value goes";
@@ -812,7 +824,7 @@ WW_DESK_FEATURE(crossing) {
         {"thing_mend", "Change what a thing here looks like or is called: id= [text=] [name=]", false},
         {"thing_drop", "Put a thing away for good: id=", false},
         {"share", "Set a value that windows and neighbouring desks can follow: key=tempo value=128. With no key: every shared value", false},
-        {"wire", "Let a window follow a shared value: key=tempo to=<window type or id> run='tr808 action=tempo bpm={}' (no run= takes the wire out; no key= lists them). Only this desk's own wires decide what a value does here", false},
+        {"wire", "Let a window follow a shared value: key=tempo to=<window type, id or title as one word: tea-timer> run='tr808 action=tempo bpm={}' (no run= takes the wire out; no key= lists them). Only this desk's own wires decide what a value does here", false},
         {"gap_door", "Open or shut this desk's door to things from other desks: open=1|0, or toggle=1. What is already here may leave, and its own things may come home. stop=<column> is where arrivals come to rest, stop=-1 lets each find its own; pace=<ms> is the time a thing takes over a cell", false},
         {"gap_state", "What the ledger that links desks reads: the door, warmth, things here, made, used up and gone over an edge. Changes nothing", false},
         {"gap_join", "This desk joins a gap as desk=<name> (sent by the program that links desks, embed/gap/)", false},

@@ -10,8 +10,10 @@
 #define Uses_MsgBox
 #include "wwdos_app.h"
 
+#include "app_api.h"
 #include "ascii_gallery_view.h"
 #include "desk_feature.h"
+#include "ega_theme.h"
 #include "text_editor_view.h"
 #include "core/file_text.h"
 #include "core/json_utils.h"
@@ -301,6 +303,7 @@ std::string TWwdosApp::loadWorkspaceText(const std::string& data, std::map<std::
     if (get(data, desk, "gallery", gallery) && gallery) api_desktop_gallery(*this, true);
 
     closeAll();
+    forgetClosedWindows();
     pan::forgetBounds();   // a new window can stand at a closed one's address, and gallery mode has resized the desk
 
     // Camera offset the bounds were saved at (pan mode); a file without it is at home.
@@ -408,6 +411,12 @@ std::string TWwdosApp::loadWorkspaceText(const std::string& data, std::map<std::
                 shelf->setSelected(tab);
             }
         }
+        if (win) {
+            std::string paper, ink;
+            get(obj, 0, "windowPaper", paper);
+            get(obj, 0, "windowInk", ink);
+            if (!paper.empty() || !ink.empty()) api_window_colour(*this, registerWindow(win, false), paper, ink);
+        }
         if (win && zoomed) win->zoom();
     }
 
@@ -490,6 +499,14 @@ static std::string savedTitle(TWindow* w, const std::string& type)
     return dot != std::string::npos && dot != 0 ? name.substr(0, dot) : name;
 }
 
+// What window_colour gave it, as that command takes it; nothing for a window that follows the theme.
+static std::string savedColour(TWindow* w)
+{
+    const ww::WinColour c = ww::windowColour(w);
+    return (c.bg >= 0 ? "      \"windowPaper\": \"" + std::to_string(c.bg) + "\",\n" : "") +
+           (c.ink >= 0 ? "      \"windowInk\": \"" + std::to_string(c.ink) + "\",\n" : "");
+}
+
 std::string TWwdosApp::buildWorkspaceJson()
 {
     char stamp[64];
@@ -515,7 +532,7 @@ std::string TWwdosApp::buildWorkspaceJson()
         w->sizeLimits(least, most);
         const bool zoomed = w->size == most && w->origin.x == 0 && w->origin.y == 0;
         if (w->getState(sfSelected)) focused = count;
-        os << (count++ ? ",\n" : "") << "    {\n      \"id\": \"w" << count << "\",\n      \"window\": \"" << registerWindow(w, false) << "\",\n      \"type\": \"" << type << "\",\n"
+        os << (count++ ? ",\n" : "") << "    {\n      \"id\": \"w" << count << "\",\n      \"window\": \"" << registerWindow(w, false) << "\",\n      \"type\": \"" << type << "\",\n" << savedColour(w)
            << "      \"title\": \"" << json_escape(savedTitle(w, type)) << "\",\n"
            << "      \"bounds\": { \"x\": " << b.a.x << ", \"y\": " << b.a.y
            << ", \"w\": " << w->size.x << ", \"h\": " << w->size.y << " },\n"
@@ -745,16 +762,17 @@ void TWwdosApp::manageWorkspaces()
 
 // --- For the socket and the command registry: the same without dialogs, which would hold the event loop ---
 
-std::string api_save_workspace(TWwdosApp& app)
+std::string api_save_workspace(TWwdosApp& app, const std::string& path)
 {
+    if (!path.empty()) return app.saveWorkspacePath(path) ? "ok saved " + path : "err cannot write " + path;
     const std::string snapshot = saveLast(app);
     return snapshot.empty() ? std::string("err cannot write ") + kLastWorkspace : std::string("ok saved ") + kLastWorkspace + " " + snapshot;
 }
 bool api_save_workspace_path(TWwdosApp& app, const std::string& path) { return app.saveWorkspacePath(path); }
 
-bool api_open_workspace_path(TWwdosApp& app, const std::string& path)
+std::string api_open_workspace_path(TWwdosApp& app, const std::string& path)
 {
     const std::string why = app.loadWorkspaceFromFile(path);
     fprintf(stderr, "[workspace] open path=%s ok=%s%s%s\n", path.c_str(), why.empty() ? "true" : "false", why.empty() ? "" : " ", why.c_str());
-    return why.empty();
+    return why;
 }

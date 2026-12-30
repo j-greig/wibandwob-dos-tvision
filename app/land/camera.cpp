@@ -22,7 +22,7 @@ bool Eye::place(V p, float& x, float& y, float& far) const {
 }
 
 namespace {
-struct Pose { float n[7]; };                    // the place looked at, then log distance, bearing, height angle, lens
+struct Pose { float n[10]; };                   // the place looked at, then log distance, bearing, height angle, lens, and where the eye is
 Pose posed(const Shot& s, double t, const Where& where) {
     V look = s.look, eye = s.eye;
     if (!s.follow.empty()) {
@@ -35,7 +35,7 @@ Pose posed(const Shot& s, double t, const Where& where) {
     if (!s.from.empty()) look = eye + unit(look - eye) * .5f;       // a head turns where it is, it does not swing round what it saw
     const V d = eye - look;
     const float n = std::max(size(d), .05f);
-    return {{look.x, look.y, look.z, std::log(n), std::atan2(d.x, d.z) / kTurn, std::asin(clamp(d.y / n, -1, 1)) / kTurn, s.lens}};
+    return {{look.x, look.y, look.z, std::log(n), std::atan2(d.x, d.z) / kTurn, std::asin(clamp(d.y / n, -1, 1)) / kTurn, s.lens, eye.x, eye.y, eye.z}};
 }
 }  // namespace
 
@@ -58,7 +58,7 @@ Eye filmed(const std::vector<Shot>& shots, double t, int w, int h, const Where& 
     if (j > i) {
         const double a = all[before].at, b = all[i].at, c = all[j].at, d = all[after].at, span = std::max(1e-3, c - b);
         const float u = clamp((float) ((t - b) / span)), u2 = u * u, u3 = u2 * u;
-        for (int k = 0; k < 7; ++k) {
+        for (int k = 0; k < 10; ++k) {
             const float step = p[2].n[k] - p[1].n[k];
             auto slope = [&](float x, float y, double from, double to) { return to - from < 1e-3 ? 0.f : (float) ((y - x) / (to - from) * span); };
             float m0 = before == i ? step * .4f : slope(p[0].n[k], p[2].n[k], a, c), m1 = after == j ? step * .4f : slope(p[1].n[k], p[3].n[k], b, d);
@@ -71,9 +71,13 @@ Eye filmed(const std::vector<Shot>& shots, double t, int w, int h, const Where& 
     const float r = std::exp(o.n[3]), a = o.n[4] * kTurn, e = o.n[5] * kTurn, s = (float) t;
     const V look {o.n[0], o.n[1], o.n[2]};
     const V shake {std::sin(s * .61f) + .5f * std::sin(s * 1.37f + 1), .7f * std::sin(s * .83f + 2) + .3f * std::sin(s * 1.9f), std::sin(s * .47f + 4)};
+    // Round what is looked at, or straight from place to place: a head that turns where it stands does not swing out behind itself.
+    const V back = V {std::sin(a) * std::cos(e), std::sin(e), std::cos(a) * std::cos(e)} * r;
+    auto apart = [&](int k) { return size(V {p[2].n[k] - p[1].n[k], p[2].n[k + 1] - p[1].n[k + 1], p[2].n[k + 2] - p[1].n[k + 2]}); };
+    const float straight = j > i ? ease((1 - apart(7) / std::max(apart(0), 1e-3f)) / .65f) : 0;
+    const V off = (V {o.n[7], o.n[8], o.n[9]} - (look + back)) * straight;
     Eye eye;
-    const V from = look + V {std::sin(a) * std::cos(e), std::sin(e), std::cos(a) * std::cos(e)} * r + shake * hand;
-    eye.aim(from, look + shake * (hand * .4f), o.n[6], w, h);
+    eye.aim(look + back + off + shake * hand, look + off + shake * (hand * .4f), o.n[6], w, h);
     return eye;
 }
 

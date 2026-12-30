@@ -31,9 +31,11 @@
 
 #include "resident_input.h"
 #include "resident_senses.h"
+#include "resident_teach.h"
 #include "desk_app.h"
 #include "core/words.h"
 #include "core/json_utils.h"
+#include "ui/input_text.h"
 
 #include <algorithm>
 #include <chrono>
@@ -320,9 +322,7 @@ std::string pressControl(Item& it) {
     }
     if (auto* in = dynamic_cast<TInputLine*>(c)) {
         if (it.hasValue) {
-            std::vector<char> buf(in->dataSize() + 1, '\0');
-            std::strncpy(buf.data(), it.value.c_str(), buf.size() - 1);
-            in->setData(buf.data());
+            ww::setInput(in, it.value);
             in->drawView();
             return "set";
         }
@@ -1032,6 +1032,12 @@ std::string cmdMouse(const KV& kv) {
     } else {
         return "err unknown action: " + action;
     }
+    if (action == "drag") {                             // asked at once, get_state still has the window where it was
+        std::string out = enqueueAll(items);
+        if (out[0] != '{') return out;
+        out.pop_back();
+        return out + ",\"note\":\"not done yet: resident_status since= says when it is delivered. move_window is done when it answers\"}";
+    }
     return enqueueAll(items);
 }
 
@@ -1309,6 +1315,36 @@ TMenuItem* searchMenu(TMenu* menu, const std::string& name, int& count, int dept
     return found;
 }
 
+// Every item that can be chosen: its own label and the path to it.
+void menuPaths(TMenu* menu, const std::string& above, std::vector<std::pair<std::string, std::string>>& out) {
+    for (TMenuItem* it = menu ? menu->items : nullptr; it; it = it->next) {
+        if (!it->name) continue;
+        const std::string label = plainLabel(it->name), path = above.empty() ? label : above + ">" + label;
+        if (it->command != 0) out.push_back({matchKey(label), path});
+        else if (it->subMenu) menuPaths(it->subMenu, path, out);
+    }
+}
+
+std::string noMenuItem(TMenu* menu, const std::string& path, const std::string& wanted) {
+    // The menu is right and the item is not: what that menu holds.
+    const size_t cut = path.find_first_of(">/");
+    for (TMenuItem* it = menu && cut != std::string::npos ? menu->items : nullptr; it; it = it->next) {
+        if (!it->name || it->command != 0 || !it->subMenu || matchKey(it->name) != matchKey(path.substr(0, cut))) continue;
+        std::string holds;
+        for (TMenuItem* in = it->subMenu->items; in; in = in->next)
+            if (in->name) holds += (holds.empty() ? "" : ", ") + plainLabel(in->name);
+        return "err no menu item '" + path + "'; " + plainLabel(it->name) + " has: " + holds;
+    }
+    std::vector<std::pair<std::string, std::string>> all;
+    menuPaths(menu, "", all);
+    std::vector<std::string> labels;
+    for (const auto& a : all) labels.push_back(a.first);
+    std::string near;
+    for (const auto& l : didYouMean(matchKey(wanted), labels))
+        for (const auto& a : all) if (a.first == l) { near += (near.empty() ? "" : ", ") + a.second; break; }
+    return "err no menu item '" + path + "'" + (near.empty() ? " (resident_menu lists them)" : "; did you mean: " + near + "?");
+}
+
 }  // namespace
 
 std::string cmdFront(const KV&) {
@@ -1386,7 +1422,7 @@ std::string cmdMenu(const KV& kv) {
         item = searchMenu(menu, parts[0], count, 0);
         if (count > 1) return "err menu item '" + path + "' is ambiguous; give the path, e.g. File>Open";
     }
-    if (!item || item->command == 0) return "err no menu item '" + path + "'";
+    if (!item || item->command == 0) return noMenuItem(menu, path, parts.back());
     if (item->disabled || !TView::commandEnabled(item->command)) return "err menu item disabled: " + path;
     std::string err;
     TView* t = resolveTarget(kv, err);

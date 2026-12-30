@@ -4,6 +4,8 @@
 
 namespace land {
 
+float bright(V c) { return .30f * c.x + .59f * c.y + .11f * c.z; }
+
 namespace {
 const std::vector<Mode> kModes = {
     {"ega", "the 16 standard colours, shaded with dots", {0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA, 0xAA5500, 0xAAAAAA,
@@ -18,7 +20,6 @@ const std::vector<Mode> kModes = {
     {"green", "one green phosphor, four strengths", {0x001A08, 0x0A6A2C, 0x22B850, 0x7CFF9C}, 0, true},
     {"amber", "one amber phosphor, four strengths", {0x1A0C00, 0x7A4400, 0xD08410, 0xFFD070}, 0, true},
 };
-float bright(V c) { return .30f * c.x + .59f * c.y + .11f * c.z; }
 float apart(V a, V b) {
     const V d = a - b;
     const float l = bright(d);
@@ -165,9 +166,7 @@ Cell Painter::mark(uint32_t ch, V ink, V paper) const {
     return c;
 }
 
-Cell Painter::over(uint32_t ch, V ink, const Cell& was) const {
-    const uint32_t paper = was.ch == 0x2593 || was.ch == 0x2580 ? was.ink : was.paper;
-    return mark(ch, ink, hex(paper));
-}
+V Painter::behind(const Cell& was) const { return hex(was.ch == 0x2593 || was.ch == 0x2580 ? was.ink : was.paper); }
+Cell Painter::over(uint32_t ch, V ink, const Cell& was) const { return mark(ch, ink, behind(was)); }
 
 }  // namespace land

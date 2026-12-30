@@ -19,10 +19,10 @@ struct Params;
 void api_cascade(TWwdosApp& app);
 void api_tile(TWwdosApp& app);
 void api_close_all(TWwdosApp& app);
-std::string api_save_workspace(TWwdosApp& app);
+std::string api_save_workspace(TWwdosApp& app, const std::string& path);   // path "": workspaces/last_workspace.json and a dated copy
 bool api_save_workspace_path(TWwdosApp& app, const std::string& path);
-bool api_open_workspace_path(TWwdosApp& app, const std::string& path);
-std::string api_screenshot(TWwdosApp& app);
+std::string api_open_workspace_path(TWwdosApp& app, const std::string& path);   // "", or why not
+std::string api_screenshot(TWwdosApp& app, const std::string& path);
 std::string api_get_state(TWwdosApp& app);
 std::string api_get_canvas_size(TWwdosApp& app);
 void api_set_pattern_mode(TWwdosApp& app, const std::string& mode);
@@ -51,6 +51,7 @@ std::string api_resize_window(TWwdosApp& app, const std::string& id, int width, 
 std::string api_move_window(TWwdosApp& app, const Params& p);
 std::string api_resize_window(TWwdosApp& app, const Params& p);
 std::string api_window_frame(TWwdosApp& app, const Params& p);
+bool api_frame_paper(TWindow* w, int paper);     // the frame on any of the sixteen papers; -1: that of the window's palette. false: it draws one of its own
 std::string api_scroll_window(TWwdosApp& app, const std::string& id, const std::string& to, const std::string& by);
 std::string api_focus_window(TWwdosApp& app, const std::string& id);
 std::string api_raise_window(TWwdosApp& app, const std::string& id);

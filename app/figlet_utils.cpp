@@ -85,6 +85,19 @@ struct Reader {
     }
 };
 
+// The catalogue knows fonts that may not be on this machine, and those open an empty window. Not asked without
+// figlet, when all of them are drawn as "letters", nor when its fonts cannot be found.
+void keepInstalled(FontCatalogue& cat) {
+    const std::vector<std::string> here = listFonts();
+    if (std::all_of(here.begin(), here.end(), builtIn)) return;
+    std::map<std::string, int> heights;
+    for (const auto& font : here) heights[font] = cat.heights.count(font) ? cat.heights[font] : 0;
+    cat.heights = heights;
+    for (auto& c : cat.categories)
+        c.fonts.erase(std::remove_if(c.fonts.begin(), c.fonts.end(), [&](const std::string& f) { return !heights.count(f); }), c.fonts.end());
+    cat.categories.erase(std::remove_if(cat.categories.begin(), cat.categories.end(), [](const FontCategory& c) { return c.fonts.empty(); }), cat.categories.end());
+}
+
 FontCatalogue readCatalogue() {
     FontCatalogue cat;
     for (const char* base : {"modules-private", "modules"}) {
@@ -114,6 +127,7 @@ FontCatalogue readCatalogue() {
     }
     for (const char* own : {"letters", "letters-big"}) cat.heights[own] = 5;
     if (cat.categories.empty()) cat.categories.push_back({"Favourites", kCommonFonts});
+    if (isAvailable()) keepInstalled(cat);
     else fprintf(stderr, "[figlet] Loaded font catalogue: %zu categories, %zu fonts\n", cat.categories.size(), cat.heights.size());
     return cat;
 }
@@ -187,6 +201,7 @@ std::vector<std::string> listFonts() {
     for (auto& f : fonts) f.resize(f.size() - 4);
     if (!fonts.empty()) fonts.insert(fonts.end(), {"letters", "letters-big"});
     std::sort(fonts.begin(), fonts.end());                  // again: "a-b.flf" is before "a.flf"
+    fonts.erase(std::unique(fonts.begin(), fonts.end()), fonts.end());      // some collections have a "letters" too
     return fonts.empty() ? std::vector<std::string>{"letters", "letters-big"} : fonts;      // no figlet: those are all there is
 }
 

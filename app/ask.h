@@ -21,6 +21,6 @@ Plan plan(const std::string& sentence);
 std::string inWords(const std::string& program);           // the same for a person to read before it happens
 bool worthOffering(const Plan& p);                          // sure enough to be put before somebody who may only be looking for a thing
 // "" when all of it was done, else what stopped it; what was done before that stays done. did: the ids of windows it opened.
-std::string run(TWwdosApp& app, const std::string& program, const resident::Who& who, std::vector<std::string>* did = nullptr);
+std::string run(TWwdosApp& app, const std::string& program, const resident::Who& who, std::vector<std::string>* did = nullptr, std::string* note = nullptr);
 
 }  // namespace ask

@@ -55,30 +55,28 @@ template <class F> static std::string onCanvas(TWwdosApp& app, const std::string
     return canvas ? draw(*canvas) : std::string(kNoPaint);
 }
 
-// Moves a point onto the canvas; false when the canvas has no cells.
-static bool clampXY(const TPaintCanvasView& c, int& x, int& y)
+// What a drawing answers: "ok", and how big the canvas is when some of what was asked for lies outside it.
+static std::string drawn(TPaintCanvasView& c, bool all)
 {
-    x = std::min(std::max(x, 0), c.getCols() - 1);
-    y = std::min(std::max(y, 0), c.getRows() - 1);
-    return c.getCols() > 0 && c.getRows() > 0;
+    if (all) return "ok";
+    return "ok, but the canvas is " + std::to_string(c.getCols()) + " x " + std::to_string(c.getRows()) + " cells and the rest is outside it (paint_bare on=1 gives it the whole window)";
 }
-static const char* const kNoCells = "err canvas has zero size";
+static bool on(TPaintCanvasView& c, int x, int y) { return x >= 0 && y >= 0 && x < c.getCols() && y < c.getRows(); }
+static int near(int n) { return std::min(std::max(n, -4000), 4000); }
 
 std::string api_paint_cell(TWwdosApp& app, const std::string& id, int x, int y, uint8_t fg, uint8_t bg)
 {
     return onCanvas(app, id, [&](TPaintCanvasView& c) -> std::string {
-        if (!clampXY(c, x, y)) return kNoCells;
         c.putCell(x, y, fg, bg);
-        return "ok";
+        return drawn(c, on(c, x, y));
     });
 }
 
 std::string api_paint_text(TWwdosApp& app, const std::string& id, int x, int y, const std::string& text, uint8_t fg, uint8_t bg)
 {
     return onCanvas(app, id, [&](TPaintCanvasView& c) -> std::string {
-        if (!clampXY(c, x, y)) return kNoCells;
         c.putText(x, y, text, fg, bg);
-        return "ok";
+        return drawn(c, on(c, x, y) && on(c, x + std::max(0, strwidth(text) - 1), y));
     });
 }
 
@@ -96,18 +94,16 @@ std::string api_paint_grid(TWwdosApp& app, const std::string& id, int x, int y, 
 std::string api_paint_line(TWwdosApp& app, const std::string& id, int x0, int y0, int x1, int y1, bool erase)
 {
     return onCanvas(app, id, [&](TPaintCanvasView& c) -> std::string {
-        if (!clampXY(c, x0, y0) || !clampXY(c, x1, y1)) return kNoCells;
-        c.putLine(x0, y0, x1, y1, erase);
-        return "ok";
+        c.putLine(near(x0), near(y0), near(x1), near(y1), erase);
+        return drawn(c, on(c, x0, y0) && on(c, x1, y1));
     });
 }
 
 std::string api_paint_rect(TWwdosApp& app, const std::string& id, int x0, int y0, int x1, int y1, bool erase)
 {
     return onCanvas(app, id, [&](TPaintCanvasView& c) -> std::string {
-        if (!clampXY(c, x0, y0) || !clampXY(c, x1, y1)) return kNoCells;
-        c.putRect(x0, y0, x1, y1, erase);
-        return "ok";
+        c.putRect(near(x0), near(y0), near(x1), near(y1), erase);
+        return drawn(c, on(c, x0, y0) && on(c, x1, y1));
     });
 }
 
@@ -153,22 +149,7 @@ std::string api_paint_stamp_figlet(TWwdosApp& app, const std::string& id, const 
         if (text.empty()) return "err text required";
         const auto lines = figlet::renderLines(text, font.empty() ? "standard" : font, c.getCols());
         if (lines.empty()) return "err figlet render failed";
-        int stamped = 0;
-        for (int row = 0; row < (int) lines.size(); row++) {
-            const int cy = y + row;
-            if (cy < 0 || cy >= c.getRows()) continue;
-            for (int col = 0; col < (int) lines[row].size(); col++) {
-                const char ch = lines[row][col];
-                const int cx = x + col;
-                if (ch == ' ' || ch == '\0' || cx < 0 || cx >= c.getCols()) continue;
-                PaintCell& cell = c.cellAt(cx, cy);
-                cell.textChar = ch;
-                cell.textFg = fg;
-                cell.textBg = bg;
-                stamped++;
-            }
-        }
-        c.drawView();
+        const int stamped = c.stamp(x, y, lines, fg, bg);
         return "ok stamped " + std::to_string(stamped) + " chars (" + std::to_string(lines.size()) + " lines)";
     });
 }

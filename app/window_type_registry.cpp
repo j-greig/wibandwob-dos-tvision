@@ -53,7 +53,16 @@ using KV = std::map<std::string, std::string>;
 // ── How a type with parameters of its own opens ───────────────────────────────
 // Each returns nullptr, or its error.
 
-static const TRect* opt_bounds(const KV& kv, TRect& buf) { return Params(kv).bounds(buf); }
+// Where it was asked for; a size with no place is in the middle of the desk.
+static const TRect* opt_bounds(const KV& kv, TRect& buf) {
+    const Params p(kv);
+    if (const TRect* box = p.bounds(buf)) return box;
+    if (p.wide() <= 0 || p.high() <= 0) return nullptr;
+    const TPoint desk = TProgram::deskTop->size;
+    const int x = p.num("x", std::max(0, (desk.x - p.wide()) / 2)), y = p.num("y", std::max(0, (desk.y - p.high()) / 2));
+    buf = TRect(x, y, x + p.wide(), y + p.high());
+    return &buf;
+}
 
 // A window that reads only x, y, w and h.
 template <void (*F)(TWwdosApp&, const TRect*)>
@@ -86,6 +95,8 @@ static const char* spawn_when(TWwdosApp& app, const KV& kv) {
     const std::string age = Params(kv).str("age");
     if (!age.empty() && !when::isAge(age)) return when::kNoAge;
     TWindow* w = api_open_window_type(app, *find_window_type_by_name("when"), opt_bounds(kv, r));
+    const Params p(kv);
+    when::lookAt(w, p.num("place_x", 0), p.num("place_y", 0));
     return age.empty() ? nullptr : when::setAge(w, age);
 }
 

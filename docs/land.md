@@ -1,6 +1,5 @@
 # Land: places of blocks and drawings
 
-For what makes a journey film worth sending to somebody, read `docs/journeys.md`.
 
 One text file is a whole world and a whole shot: ground, sky, weather, Wib, Wob and Scramble, what they do, what they say, the camera.
 
@@ -100,7 +99,7 @@ A world in a window can know whether anybody is looking. The arrows turn the hea
 
 ## Lines on black
 
-- `drawn lines` draws the same world as edges typed on black, with nothing filled. Wib, Wob and Scramble are white; things keep their colours. James on the film it comes from ("one long thread", 27 Dec 2026): "wibwob weird but 3d and lovingly drawn and weird and 1990 feeling".
+- `drawn lines` draws the same world as edges typed on black, with nothing filled. Wib, Wob and Scramble are white (`own=1`: in their own colours); other beings and things keep their colours. James on the film it comes from ("one long thread", 27 Dec 2026): "wibwob weird but 3d and lovingly drawn and weird and 1990 feeling".
 - In `drawn lines` a `flat` material is typed all over with its own words: `stuff ink K #F4F0E0 #E0447C us wib flat east=#E8B020 eastmarks=wob` is a block whose top is made of us, its south side of wib, its east side of wob. Shadows are typed too, as `:`.
 - `drawn faces at=20` changes back to colour on the way.
 - Smooth ground (`rough=0`) gives few, long lines. Rough ground gives many short ones.
@@ -117,10 +116,12 @@ A world in a window can know whether anybody is looking. The arrows turn the hea
 - Lit blocks (`put lamp`) come on by themselves at dusk, one by one.
 - The ground never moves under a walk: walkers go over whatever `grow` made. Build ground first, then paths, then pieces, then beings.
 - Big far hills look like one thing each. A `stuff` line with `grain=0` calms a near wall too.
+- `say wib "in here" unseen=1`: the voice comes from behind something on purpose, so `check` does not miss the face.
 - `unseen wib at=28 over=2`: nobody should see Wib then, and `check` says from when to when they can.
 - `voice echo colour=#AAAAAA` is somebody who is only heard: `say echo "far?"`.
 - Somebody who comes from far off: `walk wib 0 -20 at=4 over=30 near=0,8,-26`, with near= where the camera is. They grow all the way. Without near= they are a dot until the last seconds.
 - `ride driver lorry 0 -.3 y=2`: goes along with somebody, not only a raft.
+- Somebody carries a thing the same way: `being cup 0 0 as=flower`, `ride cup wib y=3.4`. It stays over their head where the ground turns over.
 - Somebody's arm, a nail, a rope: `thread "████████" X Y Z X Y Z over=.5 apart=.12`.
 - `plain 5 stuff=sand mirage=.5`: ground that never ends, for a place with nothing in it. Things may stand 900 blocks off as dots. In life hot air shows the sky just under the horizon; `mirage=` does that.
 - Any card can be somebody: `being lorry 0 900 as=lorry`, then `walk` and `camera from=lorry`. To make something come steadily nearer, halve the distance in equal times: at one speed it is a dot until the last five seconds.
@@ -133,6 +134,7 @@ A world in a window can know whether anybody is looking. The arrows turn the hea
 - A material is one line: `stuff mud m #6A4A30 #58402A .:__ :___`. It can be in the world file, so each place has its own marks.
 - `flat` after a material keeps its colour the same in any light, and `east=#FFFF55` gives the faces that look east and west another colour. Together they make a solid that reads as one flat drawing from the south and as another from the west.
 - A drawing is a card with sizes, small first: `app/land/cards/things.card` (things), `ours.card` (the family). `foot=` colours a trunk, `flag` flies its Ws, `glow` lights its o's at dusk.
+- In the world file: `card sandwich #D8A860 1.2 " ____ " "(~@~@)"`, a row to each pair of quotes. The same name again with another number of rows is how it looks from nearer or further. A row cannot hold a `"`. In `open_land text=` write each `|` of a drawing as `\|`, or give the world its own line ends.
 - After changing pieces, cards, letters or `stuff.txt`: `python3 app/land/embed.py`.
 
 ## On the desk
@@ -192,7 +194,7 @@ Each is a file in `app/land/` that knows only the ones above it. None of them kn
 
 ## When something is hard to use
 
-- A wrong line is answered with the word you probably meant. `check` names hidden, small or missing faces, a blocked camera, walkers over holes, pieces nobody sees and lines too fast to read.
+- A wrong line is answered with the word you probably meant. `check` names hidden, small or missing faces, a blocked camera, walkers over holes, pieces nobody sees, a box that a later one fills whole, and lines too fast to read.
 - Every wrong line is counted with the desk's own moans: `python3 tools/moans.py` lists what trips people most (docs/moans.md). A word that many people try belongs in the table.
 - Anything else that cost you time: fix it here in the same pull request, or write it in the project's complaints folder.
 

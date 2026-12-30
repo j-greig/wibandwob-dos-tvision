@@ -16,6 +16,7 @@
 #include "core/files.h"
 #include "llm/base/command_pipe.h"
 #include "ui/ui_helpers.h"
+#include "ui/input_text.h"
 
 #include <cerrno>
 #include <csignal>
@@ -525,8 +526,8 @@ public:
         b = bar(w - 4, y, end);
         insert(custom = new TEditor(TRect(3, y, w - 4, end), nullptr, b, nullptr, 0x20000));
 
-        theme->setData((void*)"liminal spaces");
-        turns->setData((void*)"3");
+        ww::setInput(theme, "liminal spaces");
+        ww::setInput(turns, "3");
         model->press(1);
         available->names = scanPrimers();
         available->refill();

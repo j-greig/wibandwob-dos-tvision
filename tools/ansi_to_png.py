@@ -27,8 +27,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 FONT_CANDIDATES = [
     Path(__file__).resolve().parents[1] / 'unkernel/web/cell.ttf',
-    Path.home() / "Repos/wibandwob-heartbeat/.claude/skills/tweet/scripts/fonts/unifont-mono.ttf",
-    Path.home() / "Repos/wibandwob-heartbeat/fonts/UnifontExMono.ttf",
+    Path.home() / "Library/Fonts/merged-unifont-mono.ttf",         # Unifont, for what cell.ttf lacks
     Path("/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"),   # Linux, cloud sessions
 ]
 # The 16 EGA colours as Turbo Vision's 24-bit backend draws them (xterm-style index order).
@@ -132,11 +131,13 @@ def parse(text: str):
 
 def render(rows, out: Path, cell=(8, 16)):
     font_path = next((p for p in FONT_CANDIDATES if p.exists()), None)
-    font = ImageFont.truetype(str(font_path), 16) if font_path else ImageFont.load_default()
+    # DejaVu at 16 is 19 pixels high: the underscores fall out of the cell. At 13 it fits.
+    size = lambda p: 13 if p.name.startswith("DejaVu") else 16  # noqa: E731
+    font = ImageFont.truetype(str(font_path), size(font_path)) if font_path else ImageFont.load_default()
     # The compact atlas covers the desk. Keep a system fallback for arbitrary
     # shell output, including text outside the shipped primer collection.
     fallback_path = next((p for p in FONT_CANDIDATES[1:] if p.exists()), None)
-    fallback = ImageFont.truetype(str(fallback_path), 16) if fallback_path else None
+    fallback = ImageFont.truetype(str(fallback_path), size(fallback_path)) if fallback_path else None
     @lru_cache(maxsize=2048)
     def face_for(ch):
         if fallback and not font.getmask(ch).getbbox():

@@ -269,13 +269,23 @@ std::string exec(TWwdosApp& app, const std::string& name, const std::map<std::st
     if (!*handled) return "";
     auto num = [&](const char* k, double d) { auto i = kv.find(k); return i == kv.end() || i->second.empty() ? d : std::atof(i->second.c_str()); };
     auto str = [&](const char* k) { auto i = kv.find(k); return i == kv.end() ? std::string() : i->second; };
-    if (name == "removals") turn(app, kv.count("on") ? num("on", 1) != 0 : !g.house, (unsigned) num("seed", (double) (std::time(nullptr) % 100000)), num("at", 0), num("pace", 1));
+    if (name == "removals") turn(app, kv.count("on") ? num("on", 1) != 0 : !g.house, (unsigned) num("seed", (double) ((ww::clockSeeded() ? ww::dice() : (unsigned) std::time(nullptr)) % 100000)), num("at", 0), num("pace", 1));
     if (!g.house) return name == "removals" || name == "removals_state" ? "{\"on\":false}" : "err the house is off: removals on=1";
     House& h = *g.house;
     if (name == "removals" && num("open", 0)) h.formation("open");
     if (name == "removals_ask") {
         const std::string who = str("who");
-        if (!h.ask(who == "wob" ? kWob : who == "scramble" ? kCat : kWib, str("room"))) return "err no such room, or they are in it";
+        if (!h.ask(who == "wob" ? kWob : who == "scramble" ? kCat : kWib, str("room"))) {
+            const int w = who == "wob" ? kWob : who == "scramble" ? kCat : kWib;
+            const std::string name = w == kWob ? "wob" : w == kCat ? "scramble" : "wib";
+            std::string rooms;
+            for (const Room& r : h.rooms) rooms += " " + r.kind->name;
+            const std::string size = std::to_string(h.W) + " x " + std::to_string(h.H);
+            if (h.find(str("room")) < 0) return "err no such room in a house of " + size + ". It has:" + rooms + (h.rooms.size() < 8 ? ". A wider desk holds more of them" : "");
+            if (h.who[w].room < 0) return "err " + name + " is not in the house: only" + rooms + " fit on a desk of " + size + ". Ask with who= somebody who is, or use a wider desk (docs/wide-desk.md)";
+            if (h.who[w].room == h.find(str("room"))) return "err " + name + " is in the " + str("room") + " already";
+            return "err a room is in the air: ask when it is down";
+        }
     } else if (name == "removals_shape") { if (!h.formation(str("shape"))) return "err shape is dawn work lunch sunset supper night mirror us tall long gap, or open cascade flat close plug unplug on a wide desk, and nothing may be in the air"; }
     else if (name == "removals_keep") return h.state();
     else if (name == "removals_restore") { if (!h.restore(str("text"))) return "err not a house of this size"; }
