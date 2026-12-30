@@ -32,6 +32,10 @@ Use `save(cells, "out.png")` or `flat(cells, cell)` in `tools/dream/still.py` fo
 - **`desks`, step 27979** (80 x 50, 11.7 million weights): private repo, branch `claude/dream-tall-nets`, `dream-nets/tall/desks/27979/`. Keep that branch.
 - Best settings: colour heat .88, letter heat .6, 16 passes, 2 rereads of the 400 least likely cells. Only `dream-nets/beings-test/clean.py` in the private
   repo takes these: `clean.py NET OUT.npz .88 .6 16 2 SEED` makes four dreams. `imagine.py still` and `watch` take one heat; use .88.
+- **Push away from the older net** (found by the settings batch, 30 December): at every step add 1 to 1.5 times the difference between the log-probabilities
+  of `desks/27979` and `bigger/08378`, colours and letters both. Screens fill with titled windows, shadows and wallpaper; twice the work a dream, no teaching. One
+  such dream was remade on a second cloud machine and every cell matched. `beings` pushed away from `bigger` by 1.2 gives tidy windows of whole beings. Both nets
+  also dream at other sizes. Tool, recipes and what failed: private repo, `dream-nets/juice/README.md` (pull request 17 until it is merged).
 - Loss on films it never saw: desks 1.412, bigger 1.521, beings 1.533. Lower is better.
 - **A dream James loves is kept whole:** picture, cells, net, code, every setting and the seed, with a script that makes it again and checks it. Copy
   `dream-nets/keepers/gake-first-desks-dream/` in the private repo; `RECIPE.md` is the pattern. The number dreamt at once changes the dice, so write it down.
