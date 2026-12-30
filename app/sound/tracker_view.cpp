@@ -8,7 +8,7 @@
 #include "ears.h"
 #include "sound_host.h"
 #include "stream.h"
-#include "tr808_audio.h"
+#include "tr808_play.h"
 #include "midi.h"
 #include "voice.h"
 
@@ -146,8 +146,7 @@ void TTrackerView::playRow(int pat, int row, double atMs, double rm) {
         h.startMs = atMs + leadMs() + r.atMs;
         if (r.drum) {
             const std::string id = drumId(r.drum_voice);
-            if (streamRunning() && tr808::audioEnabled())
-                mixer().scheduleSample(drumSample(id), r.gain * 0.7, sampleForClock(atMs) + msToSample(r.atMs));
+            tr808::playDrum(tr808::soundOf(id), {}, r.gain * 0.6, 0, atMs + r.atMs);
             h.source = "tr808";
             h.voice = id;
             h.endMs = h.startMs + drumRingMs(id);

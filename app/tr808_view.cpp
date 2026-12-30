@@ -7,6 +7,7 @@
 #include <tvision/tv.h>
 
 #include "tr808_audio.h"
+#include "tr808_play.h"
 #include "sound/ears.h"
 #include "sound/sound_host.h"
 #include "sound/stream.h"
@@ -17,6 +18,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cctype>
+#include <cmath>
 #include <cstring>
 #include <sstream>
 #include <vector>
@@ -36,29 +38,6 @@ static long long epochMs() {
     return (long long)duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
 }
 
-// ── Glyphs (all one cell wide) ────────────────────────────────────────────
-
-static const char* kGroupOn[4] = {"██", "▓▓", "▓▓", "▒▒"};  // ██ ▓▓ ▓▓ ▒▒
-static const char* kOff = "░░";    // ░░
-static const char* kEditOff = "▒▒";  // ▒▒
-static const char* kAccOn = "▲ ";      // ▲
-static const char* kAccOff = "▽ ";     // ▽
-static const char* kKnob[5] = {"○", "◔", "◑", "◕", "●"};  // ○ ◔ ◑ ◕ ●
-static const char* kBarOn = "▮";   // ▮
-static const char* kBarOff = "▯";  // ▯
-
-static const char* knob(int v, int mx) {
-    int i = (int)((double)v / std::max(1, mx) * 5);
-    return kKnob[std::max(0, std::min(4, i))];
-}
-
-static std::string bar(int v, int mx, int w) {
-    int f = (int)((double)v / std::max(1, mx) * w + 0.5);
-    std::string s;
-    for (int i = 0; i < w; ++i) s += (i < f) ? kBarOn : kBarOff;
-    return s;
-}
-
 // Display columns of a UTF-8 string whose glyphs are all one cell wide.
 static int cols(const std::string& s) {
     int n = 0;
@@ -66,58 +45,14 @@ static int cols(const std::string& s) {
     return n;
 }
 
-// ── Palette ───────────────────────────────────────────────────────────────
-
-struct TTR808View::Pal {
-    TColorAttr base, dim, bright, off, sel, cursor, head, play, mute, solo, grp[4];
-};
-
-TTR808View::Pal TTR808View::palette() const {
-    Pal p;
-    TColorAttr themed;
-    if (ww::contentAttr(this, 15, themed)) {
-        // EGA theme or an explicit window colour: EGA colours on the window background.
-        const TColor bg = themed.getBackground();
-        auto on = [&](int idx) { return TColorAttr(ww::egaRGB(idx), bg); };
-        p.base = themed;
-        p.dim = on(7);
-        p.bright = on(15);
-        p.off = on(9);
-        p.sel = on(11);
-        p.cursor = TColorAttr(ww::egaRGB(0), ww::egaRGB(3));
-        p.head = TColorAttr(ww::egaRGB(0), ww::egaRGB(7));
-        p.play = on(10);
-        p.mute = on(12);
-        p.solo = on(14);
-        p.grp[0] = on(12);
-        p.grp[1] = on(14);
-        p.grp[2] = on(14);
-        p.grp[3] = on(15);
-    } else {
-        // Monochrome: greys on black; the step groups differ by glyph (█ ▓ ▓ ▒).
-        const TColorRGB bk(0, 0, 0);
-        auto g = [&](int v) { return TColorAttr(TColorRGB(v, v, v), bk); };
-        p.base = g(0xAA);
-        p.dim = g(0x77);
-        p.bright = g(0xFF);
-        p.off = g(0x44);
-        p.sel = g(0xFF);
-        p.cursor = TColorAttr(bk, TColorRGB(0xAA, 0xAA, 0xAA));
-        p.head = TColorAttr(bk, TColorRGB(0xFF, 0xFF, 0xFF));
-        p.play = g(0xFF);
-        p.mute = g(0xFF);
-        p.solo = g(0xFF);
-        for (auto& a : p.grp) a = g(0xFF);
-    }
-    return p;
-}
-
 // ── View ──────────────────────────────────────────────────────────────────
 
 TTR808View::TTR808View(const TRect& bounds) : TView(bounds) {
     growMode = gfGrowHiX | gfGrowHiY;
     options |= ofSelectable | ofFirstClick;
-    eventMask |= evBroadcast | evKeyDown;
+    eventMask |= evBroadcast | evKeyDown | evMouseUp | evMouseMove | evMouseWheel;
+    static int machines = 0;
+    machine_ = ++machines;
 }
 
 TTR808View::~TTR808View() {
@@ -140,14 +75,31 @@ std::string TTR808View::transportBody(const char* change) const {
     return o.str();
 }
 
-// On the stream a hit lands on the sample it is due (plus the lead), never late by a timer's wake-up. Without a stream: afplay.
-static void drum(int v, double vol, double atMs) {
-    if (sound::streamRunning()) sound::mixer().scheduleSample(sound::drumSample(voiceDef(v).id), vol * 0.6, sound::sampleForClock(atMs));
-    else playVoice(voiceDef(v).id, vol);
+// A drum's knobs, from what the pattern holds. The panel has tone, tuning, decay and snappy where the machine has them;
+// the other settings (tune on a drum with no tuning knob, decay on one that has none) bend the finished sound.
+static Knobs knobsOf(int v, const Pattern& p) {
+    auto at = [&](const char* id) { const int i = paramIndex(v, id); return i < 0 ? 50 : p.params[(size_t)v][(size_t)i]; };
+    Knobs k;
+    if (v == BD) { k.a = at("tone") + at("attack") - 50; k.b = at("decay"); k.tune = at("tune"); }
+    else if (v == SD) { k.a = at("tone"); k.b = at("snappy"); k.tune = at("tune"); k.length = at("decay"); }
+    else if (v == CY) { k.a = at("tone"); k.b = at("decay"); k.tune = at("tune"); }
+    else if (v == OH) k.a = at("decay");
+    else if (v == CP) k.length = 100 - at("snappy");
+    else { k.a = at("tune"); k.length = at("decay"); }
+    return k;
+}
+
+// The hit lands on the sample it is due (plus the lead), never late by a timer's wake-up. accent: 0, or how high the
+// accent knob stands (0 to 1); at the top a hit is 7 dB louder and struck harder.
+static void drum(int v, const Pattern& p, double accent, int master, double atMs, int machine) {
+    const int level = p.params[(size_t)v][(size_t)paramIndex(v, "level")];
+    playDrum(v, knobsOf(v, p), 0.62 * (level / 80.0) * (master / 100.0) * std::pow(10.0, accent * 7 / 20), accent, atMs, machine);
 }
 
 void TTR808View::fire(const StepEvent& ev) {
     const Pattern& p = eng_.pattern();
+    lit_ = ev.voices;
+    if (ev.accent) lit_.push_back(kAccentSel);
     std::ostringstream voices, levels;
     for (size_t i = 0; i < ev.voices.size(); ++i) {
         const int v = ev.voices[i];
@@ -157,14 +109,12 @@ void TTR808View::fire(const StepEvent& ev) {
         levels << "\"" << voiceDef(v).id << "\":" << lvl;
         double vol = 0.9 * (ev.accent ? 1.0 + eng_.accentLevel() / 240.0 : 1.0)
                    * (lvl / 80.0) * (eng_.master() / 100.0);
-        if (vol > 0.0 && audioEnabled()) {
-            drum(v, vol, ev.atMs);
-        }
+        if (vol > 0.0 && audioEnabled()) drum(v, p, ev.accent ? eng_.accentLevel() / 100.0 : 0, eng_.master(), ev.atMs, machine_);
         if (vol > 0.0) {
             // The ears hear the hit as the engine played it, sound on or off.
             sound::Heard h;
             h.startMs = ev.atMs + sound::leadMs();
-            h.endMs = h.startMs + sound::drumRingMs(voiceDef(v).id);
+            h.endMs = h.startMs + drumMs(v, knobsOf(v, p));
             h.source = "tr808";
             TWindow* win = dynamic_cast<TWindow*>(owner);
             h.window = (win && sound::host().idOf) ? sound::host().idOf(win) : "";
@@ -223,8 +173,18 @@ void TTR808View::schedule() {
 void TTR808View::onTimer() {
     timer_ = nullptr;
     for (const auto& ev : eng_.poll(nowMs())) fire(ev);
+    warm(eng_.step() + 1);
     schedule();
     drawView();
+}
+
+// Make the sounds of a step before it is due: a cymbal takes longer to work out than a late hit can hide.
+void TTR808View::warm(int step) {
+    if (!audioEnabled()) return;
+    const Pattern& p = eng_.pattern();
+    step %= std::max(1, p.lastStep);
+    for (int v = 0; v < kVoices; ++v)
+        if (p.steps[(size_t)v][(size_t)step] && eng_.shouldPlay(v)) warmDrum(v, knobsOf(v, p), p.accent[(size_t)step] ? eng_.accentLevel() / 100.0 : 0);
 }
 
 // A started drum machine is heard: an empty pattern (no step on, no accent) takes this preset first.
@@ -240,12 +200,14 @@ void TTR808View::play(double atMs) {
         eng_.loadPreset(kStartPreset);
         startPreset_ = kStartPreset;
     }
+    warm(0);
     // atMs: start on that time of the clock (a score's bar line), if it has not gone by more than a step.
     const double now = nowMs();
     StepEvent ev = eng_.start(atMs >= 0 && atMs <= now && now - atMs < eng_.baseStepMs() ? atMs : now);
     if (sound::midi::clockOut()) sound::midi::send({0xFA}, ev.atMs, "tr808");
     publish("tr808_transport", transportBody("play"));
     fire(ev);
+    warm(1);
     schedule();
     drawView();
 }
@@ -253,6 +215,7 @@ void TTR808View::play(double atMs) {
 void TTR808View::stop() {
     if (!eng_.playing()) return;
     eng_.stop();
+    lit_.clear();
     if (sound::midi::clockOut()) sound::midi::send({0xFC}, std::max(nowMs(), midiLastMs_), "tr808");
     schedule();
     publish("tr808_transport", transportBody("stop"));
@@ -265,147 +228,457 @@ void TTR808View::setTempo(int bpm) {
     publish("tr808_transport", transportBody("tempo"));
 }
 
-// ── Draw ──────────────────────────────────────────────────────────────────
+// ── The panel ─────────────────────────────────────────────────────────────
+// The machine's own face, in its own colours whatever the desk's theme: twelve columns of knobs over their name plates, a
+// block of dials on the left and the sixteen buttons in red, orange, yellow and white. Wide windows get all of it, narrow
+// ones the columns and the buttons. What the mouse can take hold of is written down as it is drawn (spots_).
+
+namespace {
+
+enum Spot { kKnob, kPlate, kStepButton, kGridStep, kStart, kTap, kMode, kFillDial, kTempo, kVolume, kVariation, kScale, kSwing, kSlot, kSound, kGridName };
+
+const int kColumns = 12;
+const int kColumnVoice[kColumns][2] = {{kAccentSel, -1}, {BD, -1}, {SD, -1}, {LT, LC}, {MT, MC}, {HT, HC}, {RS, CL}, {CP, MA}, {CB, -1}, {CY, -1}, {OH, -1}, {CH, -1}};
+const char* const kFullName[kVoices + 1] = {"BassDrum", "SnareDrum", "Low Tom", "Mid Tom", "Hi Tom", "RimShot", "CowBell", "handClaP", "MAracas",
+                                            "CLaves", "CYmbal", "OpenHihat", "Cls'dHihat", "LowConga", "MidConga", "HiConga", "ACcent"};
+const int kStepInk[4] = {4, 6, 14, 15};          // the buttons, four at a time
+const char* const kPointer[7] = {"↙", "←", "↖", "↑", "↗", "→", "↘"};
+
+TColorAttr on(int ink, int paper) { return ww::egaAttr(ink, paper); }
+
+const char* pointer(double v) { return kPointer[std::max(0, std::min(6, (int)std::lround(v * 6)))]; }
+
+int columnOf(int voice) {
+    for (int c = 0; c < kColumns; ++c)
+        if (kColumnVoice[c][0] == voice || kColumnVoice[c][1] == voice) return c;
+    return 0;
+}
+
+// The knob in a column's row (0 level, 1 tone or tuning, 2 decay or snappy), as the engine names it.
+const char* knobIn(int voice, int row) {
+    if (row == 0) return "level";
+    if (row == 1) return voice == BD || voice == SD || voice == CY ? "tone" : (voice >= LT && voice <= HT) || voice >= LC ? (voice == kAccentSel ? nullptr : "tune") : nullptr;
+    return voice == SD ? "snappy" : voice == BD || voice == CY || voice == OH ? "decay" : nullptr;
+}
+
+const char* knobLabel(const char* id, bool narrow) {
+    switch (id[0]) { case 'l': return "LVL"; case 's': return narrow ? "SNP" : "SNAP"; case 'd': return "DEC"; }
+    return id[1] == 'o' ? (narrow ? "TON" : "TONE") : narrow ? "TUN" : "TUNE";
+}
+
+}  // namespace
+
+int TTR808View::shownVoice(int column) const { return kColumnVoice[column][kColumnVoice[column][1] >= 0 && second_[column] ? 1 : 0]; }
+
+void TTR808View::choose(int voice) {
+    eng_.select(voice);
+    const int c = columnOf(voice);
+    second_[c] = kColumnVoice[c][1] == voice;
+}
+
+int TTR808View::knobValue(int voice, const char* id) const {
+    return voice == kAccentSel ? eng_.accentLevel() : eng_.getParam(voice, id);
+}
 
 void TTR808View::draw() {
-    const Pal P = palette();
     const int W = size.x, H = size.y;
-    const int w = std::max(80, W);
-    const int lblW = 5;
-    const int stepW = kSteps * 3;
-    const int paramW = std::min(45, std::max(16, w - lblW - stepW - 8));
-    const int divX = lblW + 1 + paramW + 1;  // the │ column
-    const int S = divX + 2;                  // first step cell
-    const bool playing = eng_.playing();
-    const int cur = eng_.step();
-    const int sel = eng_.selected();
-
-    std::vector<TDrawBuffer> rows(std::max(0, H));
-    auto put = [&](int y, int x, const std::string& s, TColorAttr a) -> int {
-        if (y < 0 || y >= H || x >= W || x < 0) return x + cols(s);
-        rows[y].moveStr((ushort)x, s, a, (ushort)(W - x));
-        return x + cols(s);
+    std::vector<TDrawBuffer> rows((size_t)std::max(0, H));
+    spots_.clear();
+    auto put = [&](int y, int x, const std::string& s, TColorAttr a) {
+        if (y >= 0 && y < H && x >= 0 && x < W) rows[(size_t)y].moveStr((ushort)x, s, a, (ushort)(W - x));
     };
-    for (auto& b : rows) b.moveChar(0, ' ', P.base, (ushort)W);
+    auto fill = [&](int y, int x, int w, TColorAttr a) {
+        if (y >= 0 && y < H && x < W && w > 0) rows[(size_t)y].moveChar((ushort)std::max(0, x), ' ', a, (ushort)std::min(w, W - std::max(0, x)));
+    };
+    auto spot = [&](int x, int y, int w, int h, int kind, int a = 0, int b = 0) { spots_.push_back({TRect(x, y, x + w, y + h), kind, a, b}); };
 
-    // Title
-    {
-        std::string t = "T R - 8 0 8   R H Y T H M   C O M P O S E R";
-        put(0, std::max(0, (w - cols(t)) / 2), t, P.bright);
+    const TColorAttr body = on(7, 0), dim = on(8, 0), words = on(15, 0), orange = on(6, 0), strip = on(0, 7), cream = on(0, 15);
+    for (int y = 0; y < H; ++y) fill(y, 0, W, body);
+
+    const bool full = W >= 78;
+    const int panelW = full ? 78 : 56, left = std::max(0, (W - panelW) / 2);
+    const int cw = full ? 5 : 4, chans = left + (full ? 17 : 4);
+    const int bw = full ? 4 : 3, steps = left + (full ? 14 : 8);
+    const bool playing = eng_.playing(), grid = grid_;
+    const int stripH = H >= 13 ? 5 : 4, head = H >= 14 && !(grid && H < kVoices + 8) ? 2 : H >= 13 ? 1 : 0;
+    const int room = H - stripH - head;
+    const bool tall = !grid && room >= 14;
+    const int knobH = tall ? 3 : 1, panelH = 3 * (knobH + 1) + 2;
+    const bool both = !grid && room >= panelH + kVoices + 2;
+    const bool help = room >= (grid ? kVoices + 2 : both ? panelH + kVoices + 3 : panelH + 2);
+    const int foot = grid || both ? H - stripH - (help ? 1 : 0) : std::min(H - stripH, head + panelH + (room > panelH ? 1 : 0));
+
+    // Maker's line.
+    if (head) {
+        // The face on the badge is whoever started it, the makers' three eyes otherwise. It keeps time: an eye shuts for
+        // the bass drum, one for the snare or clap, one for the rest but the hat. The hollow eye never shuts.
+        const bool wib = startedBy_ == "wib", wob = startedBy_ == "wob";
+        bool shut[3] = {};
+        for (int v : lit_) if (playing && v < kVoices && v != CH) shut[v == BD ? (wob ? 1 : 0) : v == SD || v == CP ? (wob ? 2 : 1) : 2] = true;
+        std::string face = "༼つ";
+        for (int i = 0; i < 3; ++i) face += std::string(i ? "‿" : "") + ((wib && i == 2) || (wob && i == 0) ? "⚆" : shut[i] ? "-" : "◕");
+        face += "༽つ";
+        if (startedBy_ == "scramble") face = lit_.empty() || !playing ? "/ᐠ｡ﻌ｡ᐟ\\" : "/ᐠ-ﻌ-ᐟ\\";
+        put(0, left + 1, face, words);
+        if (full) put(0, left + 14, "Rhythm Composer", orange);
+        put(0, left + (full ? 31 : 14), "TR-808", on(14, 0));
+        if (full) put(0, left + 39, eng_.pattern().name, words);
+        if (full) put(0, left + 58, "Computer Controlled", body);
+        else {
+            char t[40];
+            std::snprintf(t, sizeof t, "%3d BPM %s %s", eng_.tempo(), eng_.slotLabel().c_str(), mode_ == kPlayMode ? "PLAY" : "WRITE");
+            put(0, left + 35, t, words);
+            spot(left + 35, 0, 7, 1, kTempo);
+            spot(left + 43, 0, 4, 1, kSlot);
+            spot(left + 48, 0, 5, 1, kMode);
+        }
+        if (head > 1) { std::string l; for (int i = 0; i < panelW - 2; ++i) l += "─"; put(1, left + 1, l, dim); }
     }
 
-    // Transport bar
-    {
-        int x = 2;
-        x = put(2, x, playing ? "▶ PLAY" : "■ STOP", playing ? P.play : P.dim);
-        x = put(2, x + 2, std::to_string(eng_.tempo()), P.bright);
-        x = put(2, x + 1, "BPM", P.dim);
-        x = put(2, x + 2, eng_.slotLabel(), P.sel);
-        x = put(2, x + 2, scaleLabel(eng_.scale()), P.dim);
-        if (eng_.swing() != 50) {
-            x = put(2, x + 2, "SWG:", P.base);
-            x = put(2, x, std::to_string(eng_.swing()) + "%", P.bright);
+    // A knob: a cap with a pointer, from seven o'clock round to five.
+    auto knob = [&](int x, int y, double v, int cap, bool held, int w = 3) {
+        const TColorAttr rim = on(held ? 15 : 7, 0), top = on(0, cap);
+        if (knobH == 1) { put(y, x, "(", rim); put(y, x + 1, pointer(v), top); put(y, x + 2, ")", rim); return; }
+        std::string bar;
+        for (int i = 0; i < w - 2; ++i) bar += "─";
+        put(y, x, "╭" + bar + "╮", rim);
+        put(y + 1, x, "│", rim); fill(y + 1, x + 1, w - 2, top);
+        // the mark leans to the side it points at
+        const int turned = (int)std::lround(v * 6);
+        put(y + 1, turned < 3 ? x + 1 : turned > 3 ? x + w - 2 : x + (w - 1) / 2, pointer(v), top); put(y + 1, x + w - 1, "│", rim);
+        put(y + 2, x, "╰" + bar + "╯", rim);
+    };
+
+    if (!grid) {
+        for (int c = 0; c < kColumns; ++c) {
+            const int x = chans + c * cw, v = shownVoice(c), sel = eng_.selected();
+            if (full) for (int y = 0; y < panelH; ++y) put(head + y, x - 1, "│", dim);
+            for (int k = 0; k < 3; ++k) {
+                const char* id = knobIn(v, k);
+                if (!id) continue;
+                const int y = head + k * (knobH + 1);
+                const bool held = held_.on && held_.kind == kKnob && held_.a == v && held_.b == k;
+                put(y, x, held ? std::to_string(knobValue(v, id)) : knobLabel(id, !full), held ? on(14, 0) : body);
+                knob(x, y + 1, knobValue(v, id) / 100.0, k == 0 ? 14 : 15, held, cw - 1);
+                spot(x, y, cw - 1, knobH + 1, kKnob, v, k);
+            }
+            for (int half = 0; half < 2; ++half) {
+                const int name = kColumnVoice[c][1 - half];
+                if (name < 0) continue;
+                const int y = head + panelH - 2 + half;
+                const bool out = name < kVoices && !eng_.shouldPlay(name), hit = playing && std::find(lit_.begin(), lit_.end(), name) != lit_.end();
+                const std::string two = name == kAccentSel ? "AC" : voiceDef(name).shortLabel;
+                const TColorAttr a = hit ? on(15, 4) : name == sel ? on(0, 14) : out ? on(7, 8) : name == v ? cream : on(0, 7);
+                fill(y, x, cw - 1, a);
+                put(y, x + (cw - 1 > 3 ? 1 : 0), two, a);
+                spot(x, y, cw - 1, 1, kPlate, name);
+            }
         }
-        if (eng_.pattern().lastStep != kSteps) {
-            x = put(2, x + 2, "LEN:", P.base);
-            x = put(2, x, std::to_string(eng_.pattern().lastStep), P.bright);
+        if (full) {
+            const int x = left + 1, y = head;
+            const std::string var = eng_.chain() ? "AB" : std::string(1, eng_.variation());
+            const std::string rate = scaleLabel(eng_.scale()), fills = eng_.autoFill() ? "each " + std::to_string(eng_.autoFill()) : "tap";
+            const double tempo = (eng_.tempo() - 35) / 265.0;
+            auto word = [&](int yy, int xx, const std::string& s, TColorAttr a, int kind) { put(yy, xx, s, a); spot(xx, yy, std::max(3, cols(s)), 1, kind); };
+            auto variation = [&](int yy) {
+                put(yy, x, "VAR", body);
+                int at = x + 4;
+                for (const char* o : {"A", "AB", "B"}) { put(yy, at, o, var == o ? on(0, 14) : on(7, 8)); at += (int)std::strlen(o) + 1; }
+                spot(x, yy, 11, 1, kVariation);
+            };
+            if (tall) {
+                put(y, x, "MODE", body); put(y, x + 8, "FILL IN", body);
+                knob(x, y + 1, mode_ == kPlayMode ? 0.67 : 0.33, 7, false, 5); spot(x, y, 6, 5, kMode);
+                knob(x + 8, y + 1, eng_.autoFill() == 0 ? 0 : eng_.autoFill() == 2 ? .17 : eng_.autoFill() == 4 ? .33 : eng_.autoFill() == 8 ? .67 : 1, 7, false, 5);
+                spot(x + 8, y, 7, 5, kFillDial);
+                put(y + 4, x, mode_ == kPlayMode ? "PLAY" : "WRITE", on(14, 0)); put(y + 4, x + 8, fills, on(14, 0));
+                put(y + 5, x, "TEMPO", body); put(y + 5, x + 8, "VOLUME", body);
+                knob(x, y + 6, tempo, 15, held_.on && held_.kind == kTempo, 7); spot(x, y + 5, 7, 5, kTempo);
+                knob(x + 8, y + 6, eng_.master() / 100.0, 7, held_.on && held_.kind == kVolume, 5); spot(x + 8, y + 5, 7, 5, kVolume);
+                put(y + 9, x + 1, std::to_string(eng_.tempo()), on(14, 0)); put(y + 9, x + 8, std::to_string(eng_.master()), on(14, 0));
+                variation(y + 10);
+                put(y + 11, x, "SCALE", body); word(y + 11, x + 6, rate, on(14, 0), kScale);
+                put(y + 12, x, "SWING", body); word(y + 12, x + 6, std::to_string(eng_.swing()), on(14, 0), kSwing);
+                word(y + 13, x, eng_.slotLabel(), words, kSlot); word(y + 13, x + 6, audioEnabled() ? "♫ on" : "♫ off", audioEnabled() ? on(10, 0) : dim, kSound);
+            } else {
+                put(y, x, "MODE", body); word(y, x + 6, mode_ == kPlayMode ? "PLAY" : "WRITE", on(14, 0), kMode);
+                put(y + 1, x, "TEMPO", body); knob(x + 6, y + 1, tempo, 15, false); put(y + 1, x + 10, std::to_string(eng_.tempo()), on(14, 0)); spot(x, y + 1, 14, 1, kTempo);
+                variation(y + 2);
+                put(y + 3, x, "SCALE", body); word(y + 3, x + 6, rate, on(14, 0), kScale);
+                put(y + 4, x, "SWING", body); word(y + 4, x + 6, std::to_string(eng_.swing()), on(14, 0), kSwing);
+                put(y + 5, x, "FILL", body); word(y + 5, x + 6, fills, on(14, 0), kFillDial);
+                put(y + 6, x, "VOL", body); knob(x + 6, y + 6, eng_.master() / 100.0, 7, false); put(y + 6, x + 10, std::to_string(eng_.master()), on(14, 0)); spot(x, y + 6, 14, 1, kVolume);
+                word(y + 7, x, eng_.slotLabel(), words, kSlot); word(y + 7, x + 6, audioEnabled() ? "♫ on" : "♫ off", audioEnabled() ? on(10, 0) : dim, kSound);
+            }
         }
-        x = put(2, x + 2, audioEnabled() ? "♫ ON" : "♫ --", audioEnabled() ? P.play : P.dim);
-        x = put(2, x + 4, "VOL:", P.base);
-        x = put(2, x, bar(eng_.master(), 100, 8), P.base);
-        x = put(2, x + 2, "ACC:", P.base);
-        put(2, x, bar(eng_.accentLevel(), 100, 8), P.base);
     }
 
-    // Step numbers + separator
-    put(4, divX, "│", P.dim);
-    put(5, divX, "│", P.dim);
+    // The whole pattern, each step over its button.
+    if (grid || both) {
+        const int top = grid ? head : head + panelH + 1, rowsIn = std::max(1, foot - top);
+        static const int order[kVoices + 1] = {kAccentSel, BD, SD, LT, LC, MT, MC, HT, HC, RS, CL, CP, MA, CB, CY, OH, CH};
+        int at = 0;
+        for (int i = 0; i <= kVoices; ++i) if (order[i] == eng_.selected()) at = i;
+        const int first = std::max(0, std::min(kVoices + 1 - rowsIn, at - rowsIn / 2));
+        for (int r = 0; r < rowsIn && first + r <= kVoices; ++r) {
+            const int v = order[first + r], y = top + r;
+            const bool sel = v == eng_.selected(), out = v < kVoices && !eng_.shouldPlay(v);
+            const TColorAttr name = sel ? on(0, 14) : out ? dim : body;
+            fill(y, left, steps - left - 1, name);
+            put(y, left + 1, full ? kFullName[v] : v == kAccentSel ? "AC" : voiceDef(v).shortLabel, name);
+            if (v < kVoices && eng_.isSoloed(v)) put(y, steps - 3, "S", name); else if (v < kVoices && eng_.isMuted(v)) put(y, steps - 3, "M", name);
+            spot(left, y, steps - left - 1, 1, kGridName, v);
+            for (int i = 0; i < kSteps; ++i) {
+                const bool set = eng_.getStep(i, v), here = playing && i == eng_.step() && !eng_.filling(), edge = !playing && sel && i == cursor_;
+                const TColorAttr a = on(here ? 15 : set ? kStepInk[i / 4] : edge ? 14 : 8, 0);
+                std::string cell;
+                for (int k = 0; k < bw - 1; ++k) cell += set ? (v == kAccentSel ? "▲" : "█") : here || edge ? "─" : "·";
+                put(y, steps + i * bw, cell, a);
+                spot(steps + i * bw, y, bw - 1, 1, kGridStep, v, i);
+            }
+        }
+    }
+
+    // The buttons.
+    const int y = foot;
+    for (int r = 0; r < stripH; ++r) fill(y + r, left, panelW, strip);
+    const int sw = steps - left - 1;
+    {
+        const TColorAttr a = playing ? on(0, 14) : cream;
+        const int w = full ? 7 : sw - 1;
+        put(y, left + 1, full ? "START" : "START", strip);
+        for (int r = 0; r < 2; ++r) fill(y + 2 + r, left + 1, w, a);
+        put(y + 1, left + 1, full ? "/STOP" : "/STOP", strip);
+        put(y + 2, left + 1 + w / 2, playing ? "■" : "▶", a);
+        spot(left + 1, y, w, 4, kStart);
+        if (full) {
+            const TColorAttr t = eng_.fillWaiting() || eng_.filling() ? on(15, 4) : cream;
+            put(y + 1, left + 9, "TAP", strip);
+            for (int r = 0; r < 2; ++r) fill(y + 2 + r, left + 9, 4, t);
+            spot(left + 9, y + 1, 4, 3, kTap);
+        }
+    }
     for (int i = 0; i < kSteps; ++i) {
-        char num[4];
-        std::snprintf(num, sizeof(num), "%2d", i + 1);
-        put(4, S + i * 3, num, P.grp[i / 4]);
-    }
-    {
-        std::string sep;
-        for (int i = 0; i < stepW; ++i) sep += "─";
-        put(5, S, sep, P.dim);
-    }
-
-    auto stepCell = [&](int y, int i, bool on, const char* onGlyph, const char* offGlyph,
-                        const char* editOffGlyph) {
-        const bool isHead = playing && i == cur;
-        const bool isEdit = !playing && i == cursor_;
-        const int x = S + i * 3;
-        if (isHead) put(y, x, on ? onGlyph : offGlyph, P.head);
-        else if (isEdit && on) put(y, x, onGlyph, P.cursor);
-        else if (isEdit) put(y, x, editOffGlyph, P.sel);
-        else if (on) put(y, x, onGlyph, P.grp[i / 4]);
-        else put(y, x, offGlyph, P.off);
-    };
-
-    // Voice rows
-    for (int v = 0; v < kVoices; ++v) {
-        const int y = 6 + v;
-        const VoiceDef& d = voiceDef(v);
-        const bool isSel = sel == v;
-        if (isSel) put(y, 0, "▶", P.sel);
-        put(y, 1, d.shortLabel, isSel ? P.sel : P.bright);
-        if (eng_.isSoloed(v)) put(y, 3, "S", P.solo);
-        else if (eng_.isMuted(v)) put(y, 3, "M", P.mute);
-        int x = lblW + 1;
-        for (int i = 0; i < d.nParams; ++i) {
-            if (x + 4 > lblW + 1 + paramW) break;
-            x = put(y, x, d.params[i].label, P.dim);
-            x = put(y, x, knob(eng_.pattern().params[v][i], d.params[i].max), P.base);
-            x += 1;
+        const int x = steps + i * bw;
+        const bool here = playing && i == eng_.step(), edge = !playing && mode_ == kWriteMode && i == cursor_;
+        bool lamp;
+        if (mode_ == kWriteMode) lamp = eng_.getStep(i);
+        else {
+            const int rhythm = (eng_.bank() == 'B' ? 8 : 0) + eng_.number() - 1, next = (eng_.cueBank() == 'B' ? 8 : 0) + eng_.cueNumber() - 1;
+            lamp = i < 12 ? i == rhythm || (eng_.cued() && i == next && eng_.step() % 2 == 0) : i - 12 == eng_.fill() - 1 && (!eng_.filling() || eng_.step() % 2 == 0);
         }
-        put(y, divX, "│", P.dim);
-        for (int i = 0; i < kSteps; ++i)
-            stepCell(y, i, eng_.pattern().steps[v][i], kGroupOn[i / 4], kOff, kEditOff);
+        char n[8];
+        std::snprintf(n, sizeof n, "%d", mode_ == kPlayMode && i >= 12 ? i - 11 : i + 1);
+        put(y, x + (bw == 4 ? 1 : 0), n, edge ? on(15, 0) : strip);
+        put(y + 1, x + (bw == 4 ? 1 : 0), "●", here ? on(lamp ? 12 : 15, 0) : on(lamp ? 12 : 8, 7));
+        for (int r = 0; r < 2; ++r) fill(y + 2 + r, x, bw - 1, on(0, kStepInk[i / 4]));
+        if (here) put(y + 3, x, bw == 4 ? "▔▔▔" : "▔▔", on(0, kStepInk[i / 4]));
+        spot(x, y, bw - 1, 4, kStepButton, i);
     }
-
-    // Accent row
-    {
-        const int y = 6 + kVoices;
-        const bool isSel = sel == kAccentSel;
-        if (isSel) put(y, 0, "▶", P.sel);
-        put(y, 1, "AC", isSel ? P.sel : P.bright);
-        int x = put(y, lblW + 1, "LVL", P.dim);
-        x = put(y, x, bar(eng_.accentLevel(), 100, 8), P.base);
-        put(y, x + 1, std::to_string(eng_.accentLevel()) + "%", P.base);
-        put(y, divX, "│", P.dim);
-        for (int i = 0; i < kSteps; ++i)
-            stepCell(y, i, eng_.pattern().accent[i], kAccOn, kAccOff, kAccOff);
+    if (stripH > 4) {
+        put(y + 4, steps, bw == 4 ? "└─────────── BASIC RHYTHM 1 TO 12 ───────────┘" : "└────── BASIC RHYTHM 1 TO 12 ─────┘", strip);
+        put(y + 4, steps + 12 * bw, bw == 4 ? "└ INTRO/FILL IN┘" : "└ FILL IN ─┘", strip);
     }
+    if (help && y + stripH < H)
+        put(y + stripH, left + 1, full ? "space start  t tap  1-0 drum  ←→ Enter step  ,. <> {} knobs  g grid  M mode" : "space t:tap 1-0:drum ←→ Enter:step ,.:level g:grid", dim);
 
-    // Playhead / cursor marker
-    {
-        const int y = 8 + kVoices;
-        if (playing && cur >= 0) put(y, S + cur * 3, "▲▲", P.bright);
-        else if (cursor_ >= 0) put(y, S + cursor_ * 3, "▲▲", P.sel);
-    }
+    for (int r = 0; r < H; ++r) writeLine(0, r, W, 1, rows[(size_t)r]);
+}
 
-    // Group labels: centred under each 4-step group, │ in the gaps between groups
-    {
-        const int y = 9 + kVoices;
-        for (int g = 0; g < 4; ++g) {
-            char lab[8];
-            std::snprintf(lab, sizeof(lab), "%d-%d", g * 4 + 1, g * 4 + 4);
-            const int gx = S + g * 12;
-            put(y, gx + (11 - (int)std::strlen(lab)) / 2, lab, P.grp[g]);
-            if (g > 0) put(y, gx - 1, "│", P.dim);
+// ── Mouse ─────────────────────────────────────────────────────────────────
+
+int TTR808View::spotAt(TPoint p) const {
+    for (size_t i = 0; i < spots_.size(); ++i) if (spots_[i].r.contains(p)) return (int)i;
+    return -1;
+}
+
+// Move what a knob stands at. Every knob, dial and switch of the panel turns through here.
+void TTR808View::turn(int kind, int a, int b, int by) {
+    const int way = by > 0 ? 1 : -1;
+    switch (kind) {
+        case kKnob:
+            if (a == kAccentSel) eng_.setAccentLevel(eng_.accentLevel() + by);
+            else if (const char* id = knobIn(a, b)) eng_.setParam(a, id, eng_.getParam(a, id) + by);
+            tellKnob(a, a == kAccentSel ? "" : knobIn(a, b));
+            break;
+        case kTempo: setTempo(eng_.tempo() + (std::abs(by) >= 5 ? by / 5 * 2 : by)); break;
+        case kVolume: eng_.setMaster(eng_.master() + by); break;
+        case kSwing: eng_.setSwing(eng_.swing() + way); break;
+        case kMode: setMode(mode_ == kPlayMode ? kWriteMode : kPlayMode); break;
+        case kFillDial: {
+            static const int at[] = {0, 2, 4, 8, 16};
+            int i = 0;
+            for (int k = 0; k < 5; ++k) if (at[k] == eng_.autoFill()) i = k;
+            eng_.setAutoFill(at[(i + way + 5) % 5]);
+            break;
+        }
+        case kVariation:
+            if (eng_.chain()) { eng_.setChain(false); eng_.setSlot(0, 0, way > 0 ? 'B' : 'A'); }
+            else if ((eng_.variation() == 'A') == (way > 0)) eng_.setChain(true);
+            else eng_.setSlot(0, 0, eng_.variation() == 'A' ? 'B' : 'A');
+            break;
+        case kScale: eng_.setScale(eng_.scale() == Scale::S16 ? Scale::S32 : eng_.scale() == Scale::S32 ? Scale::T8 : Scale::S16); break;
+        case kSlot: {
+            const int n = ((eng_.bank() == 'B' ? 8 : 0) + eng_.number() - 1 + way + 16) % 16;
+            eng_.cue(n >= 8 ? 'B' : 'A', n % 8 + 1);
+            break;
         }
     }
+}
 
-    // Keyboard help
-    put(11 + kVoices, 2,
-        "SPC:play/stop  ENTER:toggle  ←→:cursor  1-0,-,=,BKSP:inst  `:accent  "
-        "a/z:tempo  v:var  b:bank  p:preset  m:audio", P.dim);
-    put(12 + kVoices, 2,
-        "F1-F4 F7 or !@#$%^&*:pattern  c/C:clear  r:random  s:scale  w:swing  "
-        "x:mute  o:solo  ^C/^V:copy/paste  q:close", P.dim);
+void TTR808View::mouse(TEvent& ev) {
+    const TPoint p = makeLocal(ev.mouse.where);
+    if (ev.what == evMouseUp || (ev.what == evMouseMove && !(ev.mouse.buttons & mbLeftButton))) {
+        // A knob let go is heard, so it can be set by ear with nothing playing.
+        const bool was = held_.on, heard = was && held_.kind == kKnob && held_.moved && held_.a < kVoices;
+        const int v = held_.a;
+        held_.on = false;
+        if (heard && !eng_.playing()) audition(v);
+        if (was) { drawView(); clearEvent(ev); }
+        return;
+    }
+    if (ev.what == evMouseMove) {
+        if (!held_.on) return;
+        if (held_.kind == kStepButton || held_.kind == kGridStep) {      // drag along the row: each step takes what the first one got
+            const int i = spotAt(p);
+            if (i >= 0 && spots_[(size_t)i].kind == held_.kind) {
+                const auto& s = spots_[(size_t)i];
+                if (held_.kind == kGridStep) eng_.setStep(s.b, held_.value, s.a);
+                else eng_.setStep(s.a, held_.value);
+            }
+        } else {
+            const int by = (p.x - held_.at.x) * 3 + (held_.at.y - p.y) * 8;      // right and up are more
+            if (by) { turn(held_.kind, held_.a, held_.b, by); held_.at = p; held_.moved = true; }
+        }
+        drawView();
+        clearEvent(ev);
+        return;
+    }
+    const int i = spotAt(p);
+    if (i < 0) { if (ev.what == evMouseDown) clearEvent(ev); return; }
+    const Place s = spots_[(size_t)i];
+    if (ev.what == evMouseWheel) {
+        const int way = ev.mouse.wheel == mwUp || ev.mouse.wheel == mwRight ? 1 : -1;
+        turn(s.kind, s.a, s.b, s.kind == kKnob || s.kind == kVolume || s.kind == kTempo ? way * 5 : way);
+        if (s.kind == kKnob && s.a < kVoices && !eng_.playing()) audition(s.a);
+    } else {
+        const bool right = (ev.mouse.buttons & mbRightButton) != 0;
+        held_ = {true, s.kind, s.a, s.b, p, false, false};
+        switch (s.kind) {
+            case kKnob:
+                choose(s.a);
+                if (ev.mouse.eventFlags & meDoubleClick) {       // back to where it left the factory
+                    if (s.a == kAccentSel) eng_.setAccentLevel(80);
+                    else if (const char* id = knobIn(s.a, s.b)) eng_.setParam(s.a, id, voiceDef(s.a).params[paramIndex(s.a, id)].def);
+                    tellKnob(s.a, s.a == kAccentSel ? "" : knobIn(s.a, s.b));
+                }
+                break;
+            case kTempo: case kVolume: break;
+            case kPlate: case kGridName:
+                held_.on = false;
+                if (right && s.a < kVoices) eng_.toggleMute(s.a);
+                else { choose(s.a); if (!eng_.playing()) audition(s.a); }
+                break;
+            case kStepButton:
+                cursor_ = s.a;
+                if (mode_ == kPlayMode) { held_.on = false; button(s.a); }
+                else { eng_.toggleStep(s.a); held_.value = eng_.getStep(s.a); }
+                break;
+            case kGridStep:
+                choose(s.a);
+                cursor_ = s.b;
+                eng_.toggleStep(s.b, s.a);
+                held_.value = eng_.getStep(s.b, s.a);
+                break;
+            case kStart: held_.on = false; if (eng_.playing()) stop(); else play(); break;
+            case kTap: held_.on = false; tap(); break;
+            case kSound: held_.on = false; setAudioEnabled(!audioEnabled()); break;
+            default: held_.on = false; turn(s.kind, s.a, s.b, right ? -1 : 1); break;
+        }
+    }
+    drawView();
+    clearEvent(ev);
+}
 
-    for (int y = 0; y < H; ++y) writeLine(0, y, W, 1, rows[y]);
+void TTR808View::setMode(int mode) {
+    // Coming to PLAY for the first time there are rhythms to play: the presets, on the buttons after the first.
+    if (mode == kPlayMode && !stocked_) { stocked_ = true; eng_.factoryRhythms(); }
+    mode_ = mode;
+}
+
+// A step button in PLAY: 1 to 12 choose the rhythm, which starts with the next bar; 13 to 16 the fill-in.
+void TTR808View::button(int i) {
+    if (i >= 12) eng_.setFill(i - 11);
+    else eng_.cue(i >= 8 ? 'B' : 'A', i % 8 + 1);
+}
+
+// TAP: in PLAY a fill-in comes with the next bar. In WRITE the drum sounds under the finger, and with the pattern running
+// the step nearest to it is written.
+void TTR808View::tap() {
+    if (mode_ == kPlayMode && eng_.playing()) { eng_.tapFill(); return; }
+    const int step = eng_.nearestStep(nowMs());
+    if (step >= 0 && !eng_.filling()) eng_.setStep(step, true);
+    if (step < 0 || step == eng_.step()) audition(eng_.selected());
+}
+
+// A knob that moves goes out as a controller, as the TR-08's do.
+void TTR808View::tellKnob(int v, const char* id) {
+    const int cc = id ? ccOf(v, id) : -1;
+    if (cc >= 0) sound::midi::send({0xB9, (uint8_t)cc, (uint8_t)std::lround(knobValue(v, id) * 1.27)}, nowMs(), "tr808");
+}
+
+void TTR808View::load(const std::string& name) {
+    if (const PresetInfo* i = presetInfo(name)) setTempo(i->bpm);
+}
+
+// What came on the machine's MIDI channel. False: not for it.
+bool TTR808View::midiIn(const std::vector<uint8_t>& b) {
+    if (b.size() < 2 || (b[0] & 0x0F) != 9) return false;
+    const int kind = b[0] & 0xF0, n = b[1], val = b.size() > 2 ? b[2] : 0;
+    const int pct = (int)std::lround(val / 1.27);
+    if (kind == 0x90 || kind == 0x80) {
+        const int v = noteVoice(n);
+        if (v < 0) return false;
+        if (kind == 0x80 || !val) return true;
+        // A hit from outside: harder than 100 is an accent. With `record` on it is also written, at the nearest step.
+        const int step = eng_.nearestStep(nowMs());
+        if (record_ && step >= 0 && !eng_.filling()) {
+            eng_.setStep(step, true, v);
+            if (val > 100) eng_.setStep(step, true, kAccentSel);
+        }
+        if (!record_ || step < 0 || step == eng_.step()) audition(v, std::min(1.0, val / 100.0), val > 100);
+        lit_ = {v};
+    } else if (kind == 0xB0) {
+        int v;
+        std::string id;
+        if (n == kCcAccent) eng_.setAccentLevel(pct);
+        else if (n == kCcVolume) eng_.setMaster(pct);
+        else if (n == kCcSwing) eng_.setSwing(pct);
+        else if (n == kCcFill) { if (val >= 64) eng_.tapFill(); }
+        else if (ccMeans(n, v, id)) eng_.setParam(shownVoice(columnOf(v)), id, pct);
+        else return false;
+    } else if (kind == 0xC0) {
+        eng_.cue(n % 16 >= 8 ? 'B' : 'A', n % 8 + 1);
+    } else return false;
+    drawView();
+    return true;
+}
+
+void TTR808View::audition(int v, double hard, bool accent) {
+    if (v < 0 || v >= kVoices) return;
+    const double at = nowMs();
+    drum(v, eng_.pattern(), accent ? eng_.accentLevel() / 100.0 : 0, eng_.master() * hard, at, machine_);
+    sound::Heard h;
+    h.startMs = at + sound::leadMs();
+    h.endMs = h.startMs + drumMs(v, knobsOf(v, eng_.pattern()));
+    h.source = "tr808";
+    TWindow* win = dynamic_cast<TWindow*>(owner);
+    h.window = (win && sound::host().idOf) ? sound::host().idOf(win) : "";
+    h.voice = voiceDef(v).id;
+    h.level = 0.9 * eng_.getParam(v, "level") / 80.0 * eng_.master() / 100.0 * hard;
+    h.accent = accent;
+    h.who = sound::currentActor();
+    if (h.level > 0) sound::ears().hear(h);
 }
 
 // ── Keyboard ──────────────────────────────────────────────────────────────
@@ -436,6 +709,7 @@ void TTR808View::handleEvent(TEvent& ev) {
         }
         return;
     }
+    if (ev.what & (evMouseDown | evMouseUp | evMouseMove | evMouseWheel)) { mouse(ev); return; }
     if (ev.what != evKeyDown) return;
 
     const ushort key = ev.keyDown.keyCode;
@@ -445,10 +719,19 @@ void TTR808View::handleEvent(TEvent& ev) {
     bool handled = true;
 
     switch (key) {
-        case kbEnter: eng_.toggleStep(cursor_); break;
+        case kbEnter: if (mode_ == kPlayMode) button(cursor_); else eng_.toggleStep(cursor_); break;
         case kbLeft: cursor_ = (cursor_ - 1 + kSteps) % kSteps; break;
         case kbRight: cursor_ = (cursor_ + 1) % kSteps; break;
-        case kbBack: eng_.select(CH); break;
+        case kbUp: case kbDown: {
+            // along the panel, both drums of a shared column in turn
+            const int way = key == kbDown ? 1 : -1;
+            int c = columnOf(eng_.selected()), half = second_[c] ? 1 : 0;
+            half += way;
+            if (half < 0 || half > 1 || kColumnVoice[c][half] < 0) { c = (c + way + kColumns) % kColumns; half = way > 0 || kColumnVoice[c][1] < 0 ? 0 : 1; }
+            choose(kColumnVoice[c][half]);
+            break;
+        }
+        case kbBack: choose(CH); break;
         case kbCtrlC: eng_.copyPattern(); break;
         case kbCtrlV: eng_.pastePattern(); break;
         case kbEsc: {
@@ -474,7 +757,7 @@ void TTR808View::handleEvent(TEvent& ev) {
         handled = true;
         int s = keyToSel(ch);
         int pat = shiftDigitToPattern(ch);
-        if (s >= 0) eng_.select(s);
+        if (s >= 0) choose(s);
         else if (pat > 0) eng_.setSlot(0, pat, 0);
         else switch (ch) {
             case ' ': if (eng_.playing()) stop(); else play(); break;
@@ -482,7 +765,18 @@ void TTR808View::handleEvent(TEvent& ev) {
             case 'z': setTempo(eng_.tempo() - 5); break;
             case 'A': setTempo(eng_.tempo() + 1); break;
             case 'Z': setTempo(eng_.tempo() - 1); break;
-            case 'v': eng_.setSlot(0, 0, eng_.variation() == 'A' ? 'B' : 'A'); break;
+            case 'v': eng_.setChain(false); eng_.setSlot(0, 0, eng_.variation() == 'A' ? 'B' : 'A'); break;
+            case 't': tap(); break;
+            case 'g': grid_ = !grid_; break;
+            case 'M': setMode(mode_ == kPlayMode ? kWriteMode : kPlayMode); break;
+            case 'f': turn(kFillDial, 0, 0, 1); break;
+            case ',': case '.': case '<': case '>': case '{': case '}': {
+                const int row = ch == ',' || ch == '.' ? 0 : ch == '<' || ch == '>' ? 1 : 2;
+                if (!knobIn(eng_.selected(), row)) break;
+                turn(kKnob, eng_.selected(), row, ch == '.' || ch == '>' || ch == '}' ? 5 : -5);
+                if (!eng_.playing()) audition(eng_.selected());
+                break;
+            }
             case 'b': eng_.setSlot(eng_.bank() == 'A' ? 'B' : 'A', 0, 0); break;
             case 'c': eng_.clearInstrument(); break;
             case 'C': eng_.clearPattern(); break;
@@ -502,7 +796,9 @@ void TTR808View::handleEvent(TEvent& ev) {
             }
             case 'p': {
                 const auto& names = presetNames();
-                eng_.loadPreset(names[presetIdx_ % names.size()]);
+                const std::string& name = names[presetIdx_ % names.size()];
+                eng_.loadPreset(name);
+                load(name);
                 ++presetIdx_;
                 break;
             }
@@ -559,9 +855,14 @@ std::string TTR808View::stateJson() const {
       << ",\"last_step\":" << eng_.pattern().lastStep
       << ",\"selected\":\"" << (eng_.selected() == kAccentSel ? "accent" : voiceDef(eng_.selected()).id) << "\""
       << ",\"cursor\":" << cursor_
+      << ",\"mode\":\"" << (mode_ == kPlayMode ? "play" : "write") << "\",\"chain\":" << (eng_.chain() ? "true" : "false")
+      << ",\"fill\":" << eng_.fill() << ",\"auto_fill\":" << eng_.autoFill() << ",\"filling\":" << (eng_.filling() ? "true" : "false")
+      << ",\"view\":\"" << (grid_ ? "grid" : "panel") << "\""
+      << ",\"record\":" << (record_ ? "true" : "false")
+      << ",\"rhythm_name\":\"" << eng_.pattern().name << "\""
       << ",\"start_preset\":\"" << startPreset_ << "\""
       << ",\"audio\":" << (audioEnabled() ? "true" : "false")
-      << ",\"audio_available\":" << (audioAvailable() ? "true" : "false")
+      << ",\"audio_available\":" << (playerAvailable() ? "true" : "false")
       << ",\"presets\":[";
     const auto& names = presetNames();
     for (size_t i = 0; i < names.size(); ++i) o << (i ? "," : "") << "\"" << names[i] << "\"";
@@ -599,10 +900,10 @@ std::string tr808Hit(const std::map<std::string, std::string>& kv) {
     }
     const int level = std::max(0, std::min(100, toInt(get(kv, "level"), 80)));
     const double vol = 0.9 * level / 80.0, at = sound::clockMs();
-    if (vol > 0 && audioEnabled()) drum(v, vol, at);
+    if (vol > 0) playDrum(v, {}, 0.62 * level / 80.0, 0, at);
     sound::Heard h;
     h.startMs = at + sound::leadMs();
-    h.endMs = h.startMs + sound::drumRingMs(voiceDef(v).id);
+    h.endMs = h.startMs + drumMs(v, {});
     h.source = "tr808";
     h.voice = voiceDef(v).id;
     h.level = vol;
@@ -637,7 +938,7 @@ std::string TTR808View::apiAction(const std::string& action,
     } else if (action == "select") {
         int s = selArg("instrument", -1, bad);
         if (bad || s < 0) return "err unknown instrument";
-        eng_.select(s);
+        choose(s);
     } else if (action == "toggle_step" || action == "set_step") {
         if (!has(kv, "step")) return "err missing step";
         int step = toInt(get(kv, "step"), -1);
@@ -654,8 +955,35 @@ std::string TTR808View::apiAction(const std::string& action,
         if (bad || s < 0 || s >= kVoices) return "err unknown instrument";
         if (!eng_.setParam(s, get(kv, "param"), toInt(get(kv, "value"), 0)))
             return "err unknown param for that instrument";
+        tellKnob(s, voiceDef(s).params[paramIndex(s, get(kv, "param"))].id);
     } else if (action == "load_preset" || action == "preset") {
-        if (!eng_.loadPreset(get(kv, "preset", get(kv, "name")))) return "err unknown preset";
+        const std::string name = get(kv, "preset", get(kv, "name"));
+        if (!eng_.loadPreset(name)) return "err unknown preset (action=presets lists them)";
+        if (!truthy(get(kv, "keep_tempo"))) load(name);
+    } else if (action == "presets") {
+        std::ostringstream o;
+        o << "{\"ok\":true,\"presets\":[";
+        const auto& names = presetNames();
+        for (size_t i = 0; i < names.size(); ++i) {
+            o << (i ? "," : "") << "{\"name\":\"" << names[i] << "\"";
+            if (const PresetInfo* p = presetInfo(names[i])) o << ",\"style\":\"" << p->style << "\",\"bpm\":" << p->bpm << ",\"from\":\"" << p->about << "\"";
+            o << "}";
+        }
+        return o.str() + "]}";
+    } else if (action == "midi_map") {
+        // every knob's controller number and every drum's note, all on channel 10
+        std::ostringstream o;
+        o << "{\"ok\":true,\"channel\":10,\"notes\":{";
+        for (int v = 0; v < kVoices; ++v) o << (v ? "," : "") << "\"" << voiceDef(v).id << "\":" << sound::midi::gmDrum(v);
+        o << "},\"cc\":{\"accent\":" << kCcAccent << ",\"master\":" << kCcVolume << ",\"swing\":" << kCcSwing << ",\"fill\":" << kCcFill;
+        for (int v = 0; v < kVoices; ++v)
+            for (int i = 0; i < voiceDef(v).nParams; ++i) {
+                const int cc = ccOf(v, voiceDef(v).params[i].id);
+                if (cc >= 0) o << ",\"" << voiceDef(v).id << "." << voiceDef(v).params[i].id << "\":" << cc;
+            }
+        return o.str() + "},\"program_change\":\"0-15: rhythm A1-A8, B1-B8, with the next bar\"}";
+    } else if (action == "record") {
+        record_ = truthy(get(kv, "on", "1"));
     } else if (action == "clear") {
         if (truthy(get(kv, "all"))) eng_.clearPattern();
         else {
@@ -665,7 +993,29 @@ std::string TTR808View::apiAction(const std::string& action,
         }
     } else if (action == "set_pattern") {
         std::string b = get(kv, "bank"), va = get(kv, "variation");
-        eng_.setSlot(b.empty() ? 0 : b[0], toInt(get(kv, "number"), 0), va.empty() ? 0 : va[0]);
+        const bool both = va == "AB" || va == "ab";
+        if (!va.empty()) eng_.setChain(both);
+        eng_.setSlot(b.empty() ? 0 : b[0], toInt(get(kv, "number"), 0), va.empty() || both ? 0 : va[0]);
+    } else if (action == "mode") {
+        const std::string m = get(kv, "value", get(kv, "mode"));
+        if (m != "write" && m != "play") return "err mode is write|play";
+        setMode(m == "play" ? kPlayMode : kWriteMode);
+    } else if (action == "rhythm") {
+        const int n = toInt(get(kv, "value", get(kv, "number")), 0);
+        if (n < 1 || n > 12) return "err rhythm is 1-12";
+        setMode(kPlayMode);
+        button(n - 1);
+    } else if (action == "fill") {
+        // which= the fill-in, every= bars between them (0: only when tapped); neither: one now
+        if (has(kv, "which")) eng_.setFill(toInt(get(kv, "which"), 1));
+        if (has(kv, "every")) eng_.setAutoFill(toInt(get(kv, "every"), 0));
+        if (!has(kv, "which") && !has(kv, "every")) eng_.tapFill();
+    } else if (action == "tap") {
+        tap();
+    } else if (action == "view") {
+        const std::string v = get(kv, "value", get(kv, "view"));
+        if (v != "panel" && v != "grid") return "err view is panel|grid";
+        grid_ = v == "grid";
     } else if (action == "swing") {
         eng_.setSwing(toInt(get(kv, "value", get(kv, "swing")), eng_.swing()));
     } else if (action == "scale") {
@@ -674,6 +1024,7 @@ std::string TTR808View::apiAction(const std::string& action,
         eng_.setScale(sc);
     } else if (action == "accent") {
         eng_.setAccentLevel(toInt(get(kv, "value", get(kv, "level")), eng_.accentLevel()));
+        tellKnob(kAccentSel, "");
     } else if (action == "master") {
         eng_.setMaster(toInt(get(kv, "value", get(kv, "level")), eng_.master()));
     } else if (action == "last_step") {
@@ -700,7 +1051,7 @@ std::string TTR808View::apiAction(const std::string& action,
         err = textCommand(get(kv, "text"));
         if (!err.empty()) return err;
     } else {
-        return "err action is play, stop, toggle, tempo, select, toggle_step, set_step, set_param, load_preset, clear, set_pattern, swing, scale, accent, master, last_step, mute, solo, audio, random, copy, paste, cursor, text or state";
+        return "err action is play, stop, toggle, tempo, select, toggle_step, set_step, set_param, load_preset, clear, set_pattern, swing, scale, accent, master, last_step, mute, solo, audio, random, copy, paste, cursor, presets, midi_map, record, mode, rhythm, fill, tap, view, text or state";
     }
     drawView();
     return stateJson();
@@ -756,6 +1107,9 @@ std::string TTR808View::textCommand(const std::string& line) {
     if (c == "mute" && t.size() == 1) { kv["on"] = "0"; return run("audio"); }
     if (c == "unmute") { kv["on"] = "1"; return run("audio"); }
     if (c == "audio" && t.size() == 2 && t[1] == "toggle") return run("audio");
+    if ((c == "mode" || c == "rhythm" || c == "view") && t.size() == 2) { kv["value"] = t[1]; return run(c.c_str()); }
+    if (c == "tap") return run("tap");
+    if (c == "fill") { if (t.size() == 2) kv["which"] = t[1]; return run("fill"); }
     if (c == "copy" || c == "paste") return run(c.c_str());
     if (c == "random" || c == "randomize") { if (t.size() == 2) kv["density"] = t[1]; return run("random"); }
     return "err unknown text command";
@@ -777,13 +1131,13 @@ TWindow* createTR808Window(const TRect& bounds, const std::map<std::string, std:
     auto* w = new TTR808Window(bounds);
     TTR808View* v = w->view();
     if (has(kv, "audio")) setAudioEnabled(truthy(get(kv, "audio")));
-    if (has(kv, "preset")) v->engine().loadPreset(get(kv, "preset"));
+    if (has(kv, "preset") && v->engine().loadPreset(get(kv, "preset"))) v->load(get(kv, "preset"));
     if (has(kv, "tempo")) v->engine().setTempo(toInt(get(kv, "tempo"), 120), 0);
     return w;
 }
 
 std::string TTR808View::describeState() const {
     return std::string("TR-808 drum machine, ") + (eng_.playing() ? "playing at step " + std::to_string(eng_.step() + 1) : std::string("stopped")) +
-           ", tempo " + std::to_string(eng_.tempo()) + " BPM, preset " + std::to_string(presetIdx_) + ", cursor on step " +
+           ", tempo " + std::to_string(eng_.tempo()) + " BPM, rhythm " + (eng_.pattern().name.empty() ? eng_.slotLabel() : eng_.pattern().name) + ", cursor on step " +
            std::to_string(cursor_ + 1);
 }

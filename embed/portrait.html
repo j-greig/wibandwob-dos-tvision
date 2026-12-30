@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Two desks, one sentence</title>
+<meta name="claude:search" content="Two live WibWob-DOS text-mode desktops, 80 by 25 characters each, stacked in portrait. Type a sentence and a small language model inside the page turns it into a program and the desk does it. Seven buttons show the newer features: apps from a sentence, sending an app to the other desk, finding, tapes, the night shift and a house of twelve rooms. Looks like a 1988 DOS screen.">
+<!-- Serve the repository (python3 -m http.server) and open /embed/portrait.html. The desktop is embed/desk/wwdos-webgl.html.
+     A sentence goes to the desk's own model (docs/ask.md); each button is one entry of SCENES. The font comes from the network, and so does
+     the small voice (docs/voices.md), read from Base unless the page was given it: node embed/one-file.mjs OUT.html --voice FILE.
+     A page with the voice in it is never committed. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=VT323&display=swap">
+<style>
+  :root { color-scheme: dark; --grey: #a8a8a8; --blue: #0000a8; --line: 20px; }
+  * { box-sizing: border-box; min-width: 0; }
+  html { height: 100%; }
+  body { margin: 0; min-height: 100%; background: #000; color: var(--grey); font: 20px/var(--line) VT323, Menlo, Consolas, monospace; overflow-x: clip; }
+  main { display: grid; justify-content: center; grid-template-columns: var(--w); --w: min(100vw, max(320px, (100svh - 248px) * .8)); }
+  h1, p, output { margin: 0; font: inherit; }
+  .name { display: flex; justify-content: space-between; height: 24px; padding: 2px 8px; position: relative; }
+  .name button { all: unset; cursor: pointer; color: var(--grey); padding: 0 4px; margin: -2px 0; line-height: 24px; }
+  .name button[aria-pressed=true] { background: var(--grey); color: #000; }
+  wibwob-desk { width: 100%; }
+  #thing { position: absolute; left: 0; top: 2px; color: #fff; white-space: pre; }
+  #panel { padding: 6px 8px 8px; display: grid; gap: 6px; }
+  #said { min-height: calc(var(--line) * 2); color: #fff; text-wrap: pretty; }
+  #wrote { display: block; min-height: calc(var(--line) * 2); overflow-wrap: anywhere; }
+  form { display: flex; background: var(--blue); color: #fff; height: 44px; }
+  form:focus-within { outline: 2px solid #fff; }
+  #to { all: unset; cursor: pointer; padding: 0 4px 0 8px; line-height: 44px; }
+  #ask { flex: 1; border: 0; outline: 0; background: none; color: #fff; font: inherit; padding: 0 4px; border-radius: 0; caret-color: #fff; }
+  #ask::placeholder { color: var(--grey); }
+  #go, #scenes button { border: 0; border-radius: 0; min-height: 44px; font: inherit; cursor: pointer; background: var(--grey); color: #000; }
+  #go { padding: 0 12px; }
+  #scenes { display: grid; grid-template-columns: repeat(9, auto); gap: 2px; }
+  #scenes button { padding: 0; background: #2a2a2a; color: #fff; }
+  #scenes button[aria-current=true] { background: #fff; color: #000; }
+  #scenes button.next { background: var(--grey); color: #000; }
+  button:focus-visible { outline: 2px solid #5ff !important; outline-offset: -2px; }
+  button:disabled { opacity: .55; cursor: default; }
+  #scenes small { display: none; }
+  @media (min-width: 900px) {
+    main { --w: min(56vw, max(400px, (100svh - 48px) * .8)); grid-template-columns: var(--w) minmax(300px, 420px); column-gap: 24px; }
+    #desks { grid-column: 1; } #panel { grid-column: 2; align-content: start; padding-top: 24px; gap: 16px; }
+    #scenes { grid-template-columns: 1fr; order: 1; }
+    #scenes button { display: flex; gap: 12px; align-items: center; text-align: left; padding: 0 12px; }
+    #scenes b { width: 6ch; } #scenes small { display: inline; font-size: inherit; }
+  }
+  b { font-weight: normal; }
+  dialog { border: 0; padding: 20px 24px; background: var(--grey); color: #000; font: inherit; max-width: min(340px, calc(100vw - 32px)); outline: 1px solid #000; outline-offset: -7px; box-shadow: 16px 16px 0 #000a; }
+  dialog::backdrop { background: #0008; }
+  dialog p { margin: 4px 0 16px; }
+  dialog button { width: 100%; min-height: 44px; margin-top: 8px; border: 0; border-radius: 0; background: var(--blue); color: #fff; font: inherit; cursor: pointer; }
+  dialog button:last-child { background: #000; }
+</style>
+<body>
+<main>
+  <div id="desks">
+    <div class="name"><button type="button" data-desk="wib" aria-pressed="true">Wib's desk</button><button type="button" id="sound" aria-pressed="false">sound off</button></div>
+    <div id="wib"></div>
+    <div class="name"><button type="button" data-desk="wob" aria-pressed="false">Wob's desk</button><span id="thing" hidden>[=]</span></div>
+    <div id="wob"></div>
+  </div>
+  <div id="panel">
+    <h1 hidden>WibWob-DOS</h1>
+    <p id="said" role="status">Two desks are starting.</p>
+    <output id="wrote" for="ask"></output>
+    <form id="form"><button id="to" type="button" aria-label="Which desk: Wib's. Press for the other.">WIB&gt;</button><input id="ask" aria-label="What should the desk do?" placeholder="say what you want" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" maxlength="160"><button id="go" disabled>Do it</button></form>
+    <div id="scenes"></div>
+  </div>
+</main>
+<dialog id="start" aria-labelledby="hello">
+  <p id="hello">WibWob-DOS. Two desks, Wib's above and Wob's below. Type what you want, or press a button.</p>
+  <button type="button" id="loud">Start with voices</button><button type="button" id="quiet">Start silent</button>
+</dialog>
+<script src="wibwob-embed.js" data-max-live="2"></script>
+<script src="../tools/voice/small_voice.js"></script>
+<script type="module">
+import { Gap } from './gap/gap.js';
+import { Follow, chain, node } from './gap/sources.js';
+import * as house from './gap/house.js';
+import { Memory, ideas, newest } from './attract.js';
+
+const $ = s => document.querySelector(s), wait = ms => new Promise(r => setTimeout(r, ms));
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const said = t => { $('#said').textContent = t; }, wrote = t => { $('#wrote').textContent = t; };
+const read = t => { try { return JSON.parse(t); } catch { return { error: String(t).replace(/^err /, '') }; } };
+
+// ---- the two desks ----
+const desks = {};
+for (const name of ['wib', 'wob']) {
+  const d = desks[name] = WibwobEmbed.create({ label: name === 'wib' ? "Wib's desk" : "Wob's desk", cols: 80, rows: 25, fit: 'contain', muted: true, src: 'desk/wwdos-webgl.html' });
+  d.boot = { empty: true, files: window.VOICE64 ? { '/voice/wibwob-voice.bin': 'base64:' + VOICE64 } : {}, commands: [['set_theme_variant', { variant: 'ega' }]] };
+  $('#' + name).append(d);
+  d.play();
+}
+const run = (name, command, args = {}) => desks[name].command(command, args);
+const up = name => new Promise(r => { if (desks[name].state === 'playing') r(); else desks[name].addEventListener('ready', r, { once: true }); });
+
+let to = 'wib';
+function choose(name) {
+  to = name;
+  document.querySelectorAll('[data-desk]').forEach(b => b.setAttribute('aria-pressed', b.dataset.desk === name));
+  $('#to').textContent = name.toUpperCase() + '>';
+  $('#to').setAttribute('aria-label', `Which desk: ${name === 'wib' ? "Wib's" : "Wob's"}. Press for the other.`);
+}
+
+async function clear(...names) {
+  for (const name of names) {
+    await run(name, 'weather', { action: 'clear' });
+    for (const w of read(await run(name, 'get_state')).windows || []) await run(name, 'close_window', { id: w.id });
+  }
+}
+
+// ---- the voices: this page plays them, since a phone lets only the page that was touched make a sound ----
+let audio = null, speaking = null, sound = false, engine = null;
+function setSound(on) {
+  sound = on;
+  if (on) {
+    audio = audio || new AudioContext();
+    audio.resume();
+    engine = engine || (window.VOICE64 ? Promise.resolve(Uint8Array.from(atob(VOICE64), c => c.charCodeAt(0))) : WWSmallVoice.fromChain()).then(WWSmallVoice.start);
+    engine.catch(() => { engine = null; });
+  } else hush();
+  $('#sound').textContent = on ? 'sound on' : 'sound off';
+  $('#sound').setAttribute('aria-pressed', on);
+}
+function hush() { if (speaking) { speaking.onended = null; speaking.stop(); speaking.done(); speaking = null; } }
+// Resolves when it has been said, or, with the sound off, when it could have been read.
+async function speak(who, text) {
+  hush();
+  if (!sound) return wait(600 + text.length * 45);
+  let pcm;
+  try { pcm = (await engine)(who, text.replace(/%/g, ' percent')); } catch (e) { console.warn(`no voice: ${e.message}`); return wait(600 + text.length * 45); }
+  if (!sound || !pcm.length) return;
+  hush();
+  const buffer = audio.createBuffer(1, pcm.length, WWSmallVoice.RATE), out = buffer.getChannelData(0), s = audio.createBufferSource();
+  for (let i = 0; i < pcm.length; i++) out[i] = pcm[i] / 32768;
+  s.buffer = buffer; s.connect(audio.destination); s.start();
+  speaking = s;
+  window.spoken = (window.spoken || 0) + 1;
+  await Promise.race([new Promise(done => { s.done = done; s.onended = done; }), wait(buffer.duration * 1000 + 1500)]);
+  if (speaking === s) speaking = null;
+}
+const tell = (who, text) => { said(text); return speak(who, text); };
+
+// ---- a sentence: what the model makes of it, then the desk does it ----
+const SURE = 0.6;
+let doubt = '';           // a sentence the model was not sure of: sent a second time, it is done
+async function ask(name, text) {
+  const t = performance.now(), plan = read(await run(name, 'ask_plan', { text })), ms = Math.round(performance.now() - t);
+  if (plan.error) { wrote(''); said(`The desk says: ${plan.error}`); return null; }
+  wrote(`The model wrote, in ${ms} ms: ${plan.program}`);
+  if (plan.sure < SURE && doubt !== text) {
+    doubt = text;
+    said(`It is only ${Math.round(plan.sure * 100)}% sure you mean: ${plan.in_words}. Press Do it again if so.`);
+    return null;
+  }
+  doubt = '';
+  await wait(calm ? 0 : 700);
+  const done = read(await run(name, 'ask', { text }));
+  if (done.error) said(`The desk could not: ${done.error}`);
+  return done.error ? null : { ...done, plan };
+}
+
+// The sentence is typed where you would type it.
+async function type(name, text, going = () => true) {
+  choose(name);
+  const box = $('#ask');
+  if (calm) box.value = text;
+  else for (let i = 1; i <= text.length && going(); i++) { box.value = text.slice(0, i); box.scrollLeft = 1e4; await wait(28); }
+  await wait(250);
+}
+
+// ---- what crosses between the desks ----
+const gap = new Gap({ times: { cross: 3500 }, changed: show });
+gap.add('wib', (c, a) => run('wib', c, a)); gap.add('wob', (c, a) => run('wob', c, a));
+// A note goes to the desk on the left or right of this one. Here there is only the other, so one that found nobody that way goes to it.
+async function onward(name) {
+  const other = name === 'wib' ? 'wob' : 'wib';
+  for (let i = 0; i < 25; i++) {
+    await wait(300);
+    const note = (read(await run(name, 'things')).things || []).filter(t => t.kind === 'note' && t.mode === 'lying').at(-1);
+    if (note && (await run(name, 'thing_send', { id: note.id, to: other })).startsWith('{')) return;
+  }
+}
+let flying = null;
+function show(state) { flying = Object.values(state.things).find(t => t.where === 'gap' && t.id !== 'scramble') || null; }
+setInterval(() => {      // off the right edge of one desk, in at the left of the other, as a line of text goes on in the next line
+  const e = $('#thing');
+  e.hidden = !flying;
+  if (!flying) return;
+  const u = Math.max(0, Math.min(1, (Date.now() - flying.since) / 3500)), room = e.parentNode.clientWidth - 40;
+  e.style.left = Math.round(room * (flying.edge === 'left' ? u : 1 - u) / 8) * 8 + 'px';
+}, 80);
+
+// ---- the buttons ----
+const TEA = 'make me a timer for tea';
+let app = '';
+async function tea(name) {
+  const made = await ask(name, TEA);
+  const list = read(await run(name, 'app_list')).apps || [];
+  app = list.length ? list.at(-1).called : '';
+  return made;
+}
+const TALK = [['wib', 'Wob, are you there?'], ['wob', 'Yes. I am on the desk below.'], ['wib', 'It is nice to have a neighbour.'], ['wob', 'It is. Please keep your rain up there.']];
+const SCENES = [
+  ['Ask', 'a sentence moves windows', async () => {
+    await clear('wib');
+    const s = 'open a cube on the left and a torus on the right';
+    await type('wib', s);
+    if (await ask('wib', s)) tell('wib', 'A 608 KB model in this page turned the sentence into a program. The desk did it.');
+  }],
+  ['App', 'a sentence makes an app', async () => {
+    await clear('wib');
+    await type('wib', TEA);
+    if (!await tea('wib')) return;
+    tell('wib', 'One sentence made this app, and it works.');
+    await wait(1500);
+    await run('wib', 'app_press', { what: 'Start' });
+  }],
+  ['Send', 'it crosses to the other desk', async () => {
+    if (!app) { await clear('wib'); await type('wib', TEA); if (!await tea('wib')) return; }
+    await clear('wob');
+    choose('wob');
+    $('#ask').value = '';
+    wrote(`thing_make kind=app called=${app} to=wob`);
+    tell('wib', "The tea timer leaves Wib's desk on a disk and walks to Wob's.");
+    const was = new Set((read(await run('wob', 'things')).things || []).map(t => t.id));
+    await run('wib', 'thing_make', { kind: 'app', called: app, to: 'wob', x: 60, y: 4 });
+    for (const end = Date.now() + 40000; Date.now() < end; await wait(400)) {
+      const got = (read(await run('wob', 'things')).things || []).find(t => t.kind === 'app' && !was.has(t.id) && t.mode === 'lying');
+      if (!got) continue;
+      await wait(800);
+      await run('wob', 'thing_open', { id: got.id });
+      await run('wob', 'thing_drop', { id: got.id });
+      tell('wob', 'It arrived, and Wob opened it. It asks before it makes a sound.');
+      return;
+    }
+    said('It is still on its way.');
+  }],
+  ['Find', 'plain words find anything', async () => {
+    if (!app) { await clear('wib'); await type('wib', TEA); await tea('wib'); }
+    await clear('wib');
+    await type('wib', 'find the tea timer');
+    if (await ask('wib', 'find the tea timer')) tell('wib', 'The timer was put away. Plain words find it again.');
+  }],
+  ['Tape', 'rewind the desk', async () => {
+    await clear('wob');
+    tell('wob', "My desk is being recorded.");
+    await type('wob', 'start recording');
+    if (!await ask('wob', 'start recording')) return;
+    for (const s of ['open the garden on the left and life on the right', 'let it rain']) { await type('wob', s); await ask('wob', s); await wait(1400); }
+    await type('wob', 'stop recording');
+    if (!await ask('wob', 'stop recording')) return;
+    await clear('wob');
+    const w = read(await run('wob', 'open_tape'));
+    if (w.id) await run('wob', 'tape_show', { id: w.id, at: 0, play: 1 });
+    tell('wob', 'The desk plays back what just happened.');
+  }],
+  ['Night', 'work while you sleep', async () => {
+    await clear('wob');
+    choose('wob');
+    $('#ask').value = '';
+    await run('wob', 'night', { action: 'add', at: '03:00', what: 'app help me breathe slowly' });
+    await run('wob', 'open_night');
+    wrote('night action=add at=03:00 what="app help me breathe slowly"');
+    await tell('wob', 'I leave a job for 3 in the morning: help me breathe slowly.');
+    await wait(800);
+    const n = read(await run('wob', 'night', { action: 'now' })), made = (n.done || []).at(-1);
+    tell('wob', 'Morning. The night shift made an app for it.');
+    await wait(2500);
+    const called = /called=(\S+)/.exec(made ? made.show : '');
+    if (called) await run('wob', 'open_app', { called: called[1] });
+  }],
+  ['House', 'twelve rooms, one cat', async () => {
+    await clear('wib', 'wob');
+    $('#ask').value = '';
+    for (const name of ['wib', 'wob']) await run(name, 'house_clock', { at: 1766700000, pace: 1200 });
+    await follow.step();
+    await run('wib', 'open_house');
+    await run('wob', 'open_house_room', { n: 1, x: 8, y: 1, w: 64, h: 21 });
+    wrote('open_house    open_house_room n=1');
+    tell('wib', "Twelve rooms, lit one by one, and one cat. Above is the house, below is room 1.");
+  }],
+  ['Talk', 'Wib and Wob, aloud', async () => {
+    await clear('wib', 'wob');
+    $('#ask').value = '';
+    const lines = { wib: [], wob: [] }, at = {};
+    for (const [who, text] of TALK) {
+      choose(who);
+      lines[who].push(text);
+      const words = `" ${lines[who].join(' / ')} "`, program = at[who] ? `replace [ title " ${who} " ] ${words}` : `open $a text_editor title " ${who} " ; write $a ${words}`;
+      const r = read(await run(who, 'ask_do', { program }));
+      if (r.opened && r.opened[0]) at[who] = r.opened[0];
+      wrote(`say who=${who} text="${text}"`);
+      run(who, 'say', { who, text, id: at[who] }).catch(() => {});       // the desk is silent itself; the window shows its note while it talks
+      await tell(who, text);
+      await wait(250);
+    }
+  }]
+];
+const follow = new Follow({ house: chain({ contract: 'invented', ask: node(house.invented({ start: 1766700000, each: 3600 })), depth: 0, topics: house.topics, means: house.means }) });
+follow.add((c, a) => run('wib', c, a)).add((c, a) => run('wob', c, a));
+
+// ---- by themselves: each sentence comes from what is on the desks and the newest block (attract.js), and the model says how to do it ----
+const IDLE = 20000, memory = new Memory(), sky = { wib: '', wob: '' };
+let auto = false, looping = null, touched = Date.now();
+async function look(name) { return { windows: (read(await run(name, 'get_state')).windows || []).filter(w => /^w\d+$/.test(w.id)), sky: sky[name] }; }
+async function step(me) {
+  const fact = await newest(), desk = { wib: await look('wib'), wob: await look('wob') };
+  for (const idea of ideas({ me, desks: desk, fact, memory })) {
+    const plan = read(await run(me, 'ask_plan', { text: idea.text }));
+    if (!auto) return;
+    if (plan.error || plan.sure < 0.8 || !new RegExp(idea.expect).test(plan.program)) { (window.passed = window.passed || []).push([idea.text, plan.program]); memory.texts.set(idea.text, memory.n); continue; }
+    said(idea.why); wrote('');
+    const spoken = speak(me, idea.why);
+    await type(me, idea.text, () => auto);
+    if (!auto) return;
+    wrote(`${fact.what === 'block' ? `Block ${fact.number}. ` : ''}The model: ${plan.program}`);
+    const done = read(await run(me, 'ask', { text: idea.text }));
+    if (done.error) { memory.texts.set(idea.text, memory.n); await spoken; continue; }     // no such picture, say: the next idea
+    if ('sky' in idea) sky[me] = idea.sky;
+    memory.did(me, idea, done.opened);
+    (window.shown = window.shown || []).push({ me, text: idea.text, kind: idea.kind, why: idea.why, program: plan.program });
+    if (idea.note) {
+      await onward(me);
+      const lying = (read(await run(me === 'wib' ? 'wob' : 'wib', 'things')).things || []).filter(t => t.kind === 'note' && t.mode === 'lying');
+      if (lying.length > 2) await run(me === 'wib' ? 'wob' : 'wib', 'thing_drop', { id: lying[0].id });
+    }
+    await spoken;
+    for (let i = 0; i < 8 && auto; i++) await wait(300);
+    return;
+  }
+}
+function setAuto(on) {
+  auto = on;
+  const b = $('#scene-auto');
+  b.firstChild.textContent = on ? 'Stop' : 'Auto';
+  b.setAttribute('aria-current', on);
+  if (!on) { touched = Date.now(); hush(); return looping || Promise.resolve(); }
+  buttons.forEach(o => { if (o !== b) o.setAttribute('aria-current', false); o.classList.remove('next'); });
+  return looping = looping || (async () => {
+    let me = to, wrong = 0;
+    while (auto) {
+      if (document.hidden) { await wait(500); continue; }
+      try { await step(me); wrong = 0; } catch (e) { if (++wrong > 3) { setAuto(false); said(`They stopped: ${e.message}. Press Auto again.`); break; } await wait(1000); }
+      me = me === 'wib' ? 'wob' : 'wib';
+    }
+    looping = null;
+  })();
+}
+for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { touched = Date.now(); }, true);
+setInterval(() => {      // left alone, they begin
+  if (auto || looping || busy || $('#start').open || document.hidden || document.activeElement === $('#ask') || Date.now() - touched < IDLE || Object.values(desks).some(d => d.entered)) return;
+  setAuto(true);
+}, 1000);
+
+// ---- one thing at a time ----
+let busy = true;
+const buttons = SCENES.map(([name, what], i) => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.id = 'scene-' + name.toLowerCase(); b.innerHTML = '<b></b><small></small>';
+  b.firstChild.textContent = name; b.lastChild.textContent = what; b.setAttribute('aria-label', `${name}: ${what}`);
+  b.onclick = () => act(SCENES[i][2], i);
+  $('#scenes').append(b);
+  return b;
+});
+{
+  const b = buttons[0].cloneNode(true);
+  b.id = 'scene-auto'; b.firstChild.textContent = 'Auto'; b.lastChild.textContent = 'they go on by themselves'; b.setAttribute('aria-label', 'Auto: they go on by themselves, or stop');
+  b.onclick = () => { if (!busy) setAuto(!auto); };
+  $('#scenes').append(b); buttons.push(b);
+}
+async function act(f, i = -1) {
+  if (busy) return;
+  busy = true;
+  if (auto || looping) await setAuto(false);
+  buttons.forEach((b, n) => { b.disabled = true; b.classList.remove('next'); b.setAttribute('aria-current', n === i); });
+  $('#go').disabled = true;
+  try { await f(); } catch (e) { said(`That did not work: ${e.message}. Press it again.`); }
+  busy = false;
+  touched = Date.now();
+  buttons.forEach((b, n) => { b.disabled = false; b.classList.toggle('next', n === i + 1); });
+  $('#go').disabled = false;
+}
+$('#form').addEventListener('submit', e => {
+  e.preventDefault();
+  const text = $('#ask').value.trim();
+  if (!text || busy) return;
+  $('#ask').blur();        // the keyboard of a phone goes away, and the desks are seen
+  act(async () => { const r = await ask(to, text); if (!r) return;
+    const note = /(^|; )send "/.test(r.program);
+    const aloud = /(?:^|; )say " (.*?) "/.exec(r.program);
+    if (aloud) tell(to, aloud[1].replace(/ \/ /g, '. '));
+    else tell(to, note ? `The note walks over to ${to === 'wib' ? "Wob's" : "Wib's"} desk.` : `Done: ${r.in_words}.`);
+    if (note) await onward(to);
+  });
+});
+$('#to').onclick = () => auto || choose(to === 'wib' ? 'wob' : 'wib');
+document.querySelectorAll('[data-desk]').forEach(b => { b.onclick = () => { if (!auto) choose(b.dataset.desk); }; });
+$('#ask').addEventListener('focus', async e => { if (auto) { await setAuto(false); e.target.value = ''; said('They stopped. Type what you want.'); } e.target.select(); });
+buttons.forEach(b => { b.disabled = true; });
+$('#go').disabled = true;
+
+$('#sound').onclick = () => setSound(!sound);
+const begun = new Promise(go => {
+  const end = on => { setSound(on); $('#start').close(); go(); };
+  $('#loud').onclick = () => end(true); $('#quiet').onclick = () => end(false);
+  $('#start').addEventListener('cancel', e => { e.preventDefault(); end(false); });
+});
+$('#start').showModal();
+await Promise.all([begun, up('wib'), up('wob')]);
+setInterval(() => gap.step(), 300);
+busy = false;
+act(SCENES[0][2], 0);
+</script>
+</body>
+</html>

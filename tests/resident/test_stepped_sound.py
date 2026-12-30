@@ -45,7 +45,7 @@ text {rolled}
 
 def samples(path):
     with wave.open(str(path)) as w:
-        assert w.getframerate() == 22050 and w.getnchannels() == 1
+        assert w.getframerate() == 44100 and w.getnchannels() == 1
         return np.frombuffer(w.readframes(w.getnframes()), "<i2")
 
 
@@ -83,7 +83,7 @@ def played(k, folder):
         end = Path(folder) / f"{k}-end.wav"
         d.sound(end, seconds=1)
         all_, last = samples(out), samples(end)
-        assert len(all_) == 4 * 22050 and len(last) == 22050 and (all_[-22050:] == last).all()
+        assert len(all_) == 4 * 44100 and len(last) == 44100 and (all_[-44100:] == last).all()
         return all_, value(d, listener, "heard")
 
 
@@ -154,7 +154,7 @@ def loud(a):
 def bright(a):
     """How much of it is above 1000 Hz, against the whole."""
     f = np.abs(np.fft.rfft(a.astype(float))) ** 2
-    return float(f[int(1000 * len(a) / 22050):].sum() / max(1, f.sum()))
+    return float(f[int(1000 * len(a) / 44100):].sum() / max(1, f.sum()))
 
 
 def weather(folder):
@@ -230,7 +230,7 @@ def main():
         with ThreadPoolExecutor(3) as pool:
             plain, told, wall = pool.map(walled, range(3), [folder] * 3)
         assert (plain == told).all(), "muffle=0 leaves the samples as they are"
-        s = 2 * 22050
+        s = 2 * 44100
         assert (plain[:s] == wall[:s]).all() and (plain[-s // 4:] == wall[-s // 4:]).all(), "before the wall, and when it has gone"
         mid = slice(s + 8000, s + 20000)
         assert loud(wall[mid]) < .7 * loud(plain[mid]) and bright(wall[mid]) < .3 * bright(plain[mid]), "less of it, and duller"

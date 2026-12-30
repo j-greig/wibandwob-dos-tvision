@@ -51,6 +51,8 @@ set(WWDOS_SOURCES
     snake_view.cpp
     tr808_engine.cpp
     tr808_audio.cpp
+    tr808_play.cpp
+    tr808_voice.cpp
     tr808_view.cpp
     sound/synth.cpp
     sound/mixer.cpp
