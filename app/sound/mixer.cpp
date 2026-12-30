@@ -28,7 +28,7 @@ uint64_t Mixer::insert(Pending p) {
 }
 
 uint64_t Mixer::schedule(const Note& n, int64_t at) {
-    Pending p{at, 0, true, n, nullptr, 0};
+    Pending p{at, 0, true, n, nullptr, 0, {}};
     return insert(std::move(p));
 }
 
@@ -57,9 +57,9 @@ void Mixer::drop(const std::vector<uint64_t>& ids) {
     for (uint64_t id : ids) release(id, 0);
 }
 
-void Mixer::scheduleSample(Pcm pcm, double gain, int64_t at) {
+void Mixer::scheduleSample(Pcm pcm, double gain, int64_t at, Join join) {
     if (!pcm || pcm->empty()) return;
-    Pending p{at, 0, false, Note(), std::move(pcm), gain};
+    Pending p{at, 0, false, Note(), std::move(pcm), gain, std::move(join)};
     insert(std::move(p));
 }
 
@@ -73,7 +73,9 @@ void Mixer::activate(const Pending& p, int64_t s) {
     if (!p.isNote) {
         ++hits_;
         if (smp_.size() >= 64) smp_.erase(smp_.begin());   // too many ringing: drop the oldest
-        smp_.push_back({p.pcm, p.gain, s});
+        for (auto& q : smp_)
+            if (q.fade == 0 && q.join.group && (q.join.group == p.join.group || q.join.group == p.join.cuts)) q.fade = 1.0 / (0.004 * kRate);
+        smp_.push_back({p.pcm, p.gain, s, p.join});
         return;
     }
     ++notes_;
@@ -133,14 +135,14 @@ double Mixer::Rain::next(double to) {
     return out;
 }
 
-double Mixer::Wall::through(double mix) {
+double Mixer::Wall::through(double mix, double rate) {
     if (now == 0 && to == 0) { a = b = mix; return mix; }
     if (now != to) {
-        now += step;
+        now += step * kRate / rate;
         if ((step > 0) == (now >= to)) now = to;
     }
     // A wall lets the low through: 8 kHz down to 260 Hz, twice over, and less of it.
-    const double k = 1 - std::exp(-2 * kPi * 8000.0 * std::pow(260.0 / 8000.0, now) / kRate);
+    const double k = 1 - std::exp(-2 * kPi * 8000.0 * std::pow(260.0 / 8000.0, now) / rate);
     a += (mix - a) * k;
     b += (a - b) * k;
     const double wet = std::min(1.0, now * 5);           // so that it leaves and comes back without a click
@@ -149,8 +151,10 @@ double Mixer::Wall::through(double mix) {
 
 void Mixer::setMuffle(double amount, double glideMs) {
     std::lock_guard<std::mutex> lk(mu_);
-    wall_.to = std::max(0.0, std::min(1.0, amount));
-    wall_.step = (wall_.to - wall_.now) / (double)std::max<int64_t>(1, msToSample(std::max(10.0, glideMs)));
+    for (Wall* w : {&wall_, &wideWall_}) {
+        w->to = std::max(0.0, std::min(1.0, amount));
+        w->step = (w->to - w->now) / (double)std::max<int64_t>(1, msToSample(std::max(10.0, glideMs)));
+    }
 }
 
 double Mixer::muffle() const {
@@ -158,7 +162,15 @@ double Mixer::muffle() const {
     return wall_.now;
 }
 
-void Mixer::render(int16_t* out, size_t n) {
+// Drums on top of each other lean on the output as they do on the machine's own, and do not break against it.
+static double lean(double v) {
+    const double a = std::fabs(v);
+    return a <= 0.6 ? v : std::copysign(0.6 + 0.4 * std::tanh((a - 0.6) / 0.4), v);
+}
+
+static int16_t toPcm(double v) { return (int16_t)std::lrint(std::max(-1.0, std::min(1.0, v)) * 32767.0); }
+
+void Mixer::run(int16_t* out, int16_t* wide, size_t n) {
     std::lock_guard<std::mutex> lk(mu_);
     const int64_t base = clock_.load();
     const double bendMul = std::pow(2.0, bend_.load() / 12.0), rainTo = rainTo_.load();
@@ -189,17 +201,39 @@ void Mixer::render(int16_t* out, size_t n) {
             ch.phM = std::fmod(ch.phM + ch.f * bendMul * p.modRatio / kRate, 1.0);
             ch.phC = std::fmod(ch.phC + ch.f * bendMul * p.carRatio / kRate, 1.0);
         }
+        double drums = 0, hi[2] = {0, 0};
         for (size_t k = 0; k < smp_.size();) {
-            const int64_t idx = s - smp_[k].a;
-            if (idx >= (int64_t)smp_[k].pcm->size()) { smp_.erase(smp_.begin() + (long)k); continue; }
-            mix += (*smp_[k].pcm)[(size_t)idx] / 32768.0 * smp_[k].gain;
+            Playing& q = smp_[k];
+            const int64_t idx = s - q.a;
+            if (idx >= (int64_t)q.pcm->size() || q.left <= 0) { smp_.erase(smp_.begin() + (long)k); continue; }
+            const double g = q.gain * q.left, v = (*q.pcm)[(size_t)idx] / 32768.0 * g;
+            if (q.join.group) drums += v; else mix += v;
+            if (wide && q.join.wide)
+                for (size_t h = 0; h < 2; ++h) {
+                    const size_t at = (size_t)idx * 2 + h;
+                    if (at < q.join.wide->size()) hi[h] += (*q.join.wide)[at] / 32768.0 * g;
+                }
+            q.left -= q.fade;
             ++k;
         }
         mix += rain_.next(rainTo);
+        if (wide) {
+            // The rest is made at kRate. The sample halfway between two comes from the eight around it.
+            for (int h = 0; h < 7; ++h) past_[h] = past_[h + 1];
+            past_[7] = mix;
+            const double* p = past_;
+            const double half = 0.6143 * (p[3] + p[4]) - 0.1549 * (p[2] + p[5]) + 0.0526 * (p[1] + p[6]) - 0.0120 * (p[0] + p[7]);
+            const double two[2] = {p[3], half};
+            for (int h = 0; h < 2; ++h) {
+                const int16_t v = toPcm(wideWall_.through(std::max(-1.0, std::min(1.0, two[h] + lean(hi[h]))), 2.0 * kRate));
+                wide[i * 2 + (size_t)h] = muted_.load() ? 0 : v;
+            }
+        }
+        mix += lean(drums);
         if (mix > 1.0) mix = 1.0;
         if (mix < -1.0) mix = -1.0;
         mix = wall_.through(mix);
-        const int16_t v = (int16_t)std::lrint(mix * 32767.0);
+        const int16_t v = toPcm(mix);
         if (out) out[i] = muted_.load() ? 0 : v;
         if (!ring_.empty()) {
             ring_[ringPos_] = v;

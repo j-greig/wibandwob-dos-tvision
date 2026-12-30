@@ -26,22 +26,6 @@ static bool isFile(const std::string& p) {
     return ::stat(p.c_str(), &st) == 0 && S_ISREG(st.st_mode);
 }
 
-std::string samplesDir() {
-    static const std::string dir = [] {
-        std::vector<std::string> cands;
-        if (const char* e = std::getenv("WWDOS_TR808_SAMPLES")) if (*e) cands.push_back(e);
-        if (const char* r = std::getenv("WWDOS_REPO")) if (*r) cands.push_back(std::string(r) + "/modules/tr808/samples");
-        cands.push_back("modules/tr808/samples");
-#ifdef WWDOS_SOURCE_DIR
-        cands.push_back(std::string(WWDOS_SOURCE_DIR) + "/modules/tr808/samples");
-#endif
-        for (const auto& c : cands)
-            if (isFile(c + "/bd.wav")) return c;
-        return cands.empty() ? std::string() : cands.back();
-    }();
-    return dir;
-}
-
 static std::atomic<bool> gEnabled{[] {
     const char* e = std::getenv("WWDOS_TR808_AUDIO");
     return !(e && (e[0] == '0' || e[0] == 'n' || e[0] == 'N' || e[0] == 'f' || e[0] == 'F'));
@@ -51,10 +35,6 @@ bool audioEnabled() { return gEnabled.load(); }
 void setAudioEnabled(bool on) { gEnabled.store(on); }
 
 static const char* kAfplay = "/usr/bin/afplay";
-
-bool audioAvailable() {
-    return ::access(kAfplay, X_OK) == 0 && isFile(samplesDir() + "/bd.wav");
-}
 
 namespace {
 
@@ -144,20 +124,6 @@ bool playerAvailable() { return ::access(kAfplay, X_OK) == 0; }
 
 void playFile(const std::string& path, double volume) {
     if (!isFile(path)) return;
-    player().push({path, volume});
-}
-
-void playVoice(const char* voiceId, double volume) {
-    if (!audioEnabled() || !voiceId) return;
-    std::string path = samplesDir() + "/" + voiceId + ".wav";
-    static std::string lastMissing;
-    if (!isFile(path)) {
-        if (lastMissing != path) {
-            std::fprintf(stderr, "[tr808] missing sample %s\n", path.c_str());
-            lastMissing = path;
-        }
-        return;
-    }
     player().push({path, volume});
 }
 

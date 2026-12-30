@@ -21,9 +21,9 @@ target_link_options(wwdos PRIVATE ${WWDOS_WEB_LINK_FLAGS} -fexceptions
     "SHELL:--embed-file ${APP}/../modules/wibwob-2026/primers@/modules/wibwob-2026/primers"
     # what is behind a door (door_window.cpp)
     "SHELL:--embed-file ${APP}/../places@/places")
-# the TR-808's recordings (13 short WAVs), mixed by the sound stream through WebAudio; a PDF plays no sound
+# a PDF plays no sound
 if(NOT WWDOS_PDF)
-    target_link_options(wwdos PRIVATE "SHELL:--embed-file ${APP}/../modules/tr808/samples@/modules/tr808/samples"
+    target_link_options(wwdos PRIVATE
         # Scramble's theme (app/sound/tune.cpp); without it she arrives in silence
         "SHELL:--embed-file ${APP}/../tracks/scramble-theme.trk@/tracks/scramble-theme.trk"
         # Wib and Wob's voice (app/speak.cpp, docs/voices.md): the code that runs it, not the voice itself

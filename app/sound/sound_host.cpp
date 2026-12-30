@@ -307,6 +307,16 @@ void poll() {
         }
         if (st == 0xFA || st == 0xFB || st == 0xFC) { if (g_follow.on) followTransport(st, m.ms); continue; }
         const int kind = st & 0xF0;
+        if ((st & 0x0F) == 9) {          // channel 10 is the drum machine's while one is open
+            if (auto* d = frontMost<TTR808Window>()) {
+                resident::WhoScope as(resident::personWho());
+                if (d->view()->midiIn(m.bytes)) {
+                    resident::addAct(resident::personWho(), "midi " + midi::describe(m.bytes) + " from " + m.from + " to the TR-808",
+                                     g_host.idOf ? g_host.idOf(d) : "", "");
+                    continue;
+                }
+            }
+        }
         if (kind == 0xB0 && m.bytes.size() >= 3) { controller(m.bytes[1], m.bytes[2], m.from); continue; }
         if (kind == 0xE0 && m.bytes.size() >= 3) {
             const int v = ((m.bytes[2] << 7) | m.bytes[1]) - 8192;

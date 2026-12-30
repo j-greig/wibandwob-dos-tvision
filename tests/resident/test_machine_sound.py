@@ -13,6 +13,7 @@ Groups: synth, ears, score, hands (its own desktop with a stand-in claude CLI), 
 
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -476,6 +477,96 @@ def test_stream(desk):
 
 
 # ---------------------------------------------------------------------------- drums
+
+def test_panel(desk):
+    print("\n[panel] a person plays the drum machine's panel with the mouse")
+    desk.ipc("close_all")
+    time.sleep(0.3)
+    drm = x(desk, "open_tr808", x=0, y=1, w=80, h=25)["id"]
+    state = lambda: x(desk, "tr808", id=drm, action="state")
+    steps = lambda v: next(i for i in state()["instruments"] if i["id"] == v)["steps"]
+    param = lambda v, p: next(i for i in state()["instruments"] if i["id"] == v)["params"][p]
+
+    def find(word, nth=0):
+        rows = desk.screen()
+        spots = [(m.start(), y) for y, row in enumerate(rows) for m in re.finditer(re.escape(word), row)]
+        return spots[nth]
+
+    def click(at, dx=0, dy=0):
+        desk.person_mouse("down", at[0] + dx, at[1] + dy)
+        desk.person_mouse("up", at[0] + dx, at[1] + dy)
+        time.sleep(0.25)
+
+    led = find("● ")                      # the lamp over the first button; the button is under it, the next four cells on
+    click(led, 4, 1)
+    R.check(steps("bd") == ".x..............", f"a step button writes its step ({steps('bd')})")
+    desk.person_mouse("down", led[0] + 16, led[1] + 1)
+    for i in (5, 6, 7):
+        desk.person_mouse("drag", led[0] + i * 4, led[1] + 1)
+    desk.person_mouse("up", led[0] + 28, led[1] + 1)
+    time.sleep(0.25)
+    R.check(steps("bd") == ".x..xxxx........", f"a drag along the buttons writes them all ({steps('bd')})")
+    click(find("SD"))
+    R.check(state()["selected"] == "sd", "a name plate chooses its drum")
+    click(find("LC"))
+    R.check(state()["selected"] == "lc", "the switch over a tom chooses the conga")
+    dec = find("DEC")
+    desk.person_mouse("down", dec[0] + 1, dec[1] + 2)
+    desk.person_mouse("drag", dec[0] + 1, dec[1])
+    desk.person_mouse("up", dec[0] + 1, dec[1])
+    time.sleep(0.25)
+    R.check(param("bd", "decay") == 66, f"a knob dragged up turns up ({param('bd', 'decay')})")
+    click(find("MODE"), 1, 2)
+    click(led, 12, 1)
+    s = state()
+    R.check(s["mode"] == "play" and s["pattern"] == "A4-A", f"in PLAY a button chooses a rhythm ({s['mode']}, {s['pattern']})")
+    click(find("START"), 2, 2)
+    R.check(state()["transport"] == "playing", "START/STOP starts it")
+    click(find("TAP"), 1, 1)
+    ok = any(state()["filling"] or time.sleep(0.1) for _ in range(40))
+    R.check(ok, "TAP brings a fill-in with the next bar")
+    click(find("START"), 2, 2)
+    R.check(state()["transport"] == "stopped", "and START/STOP stops it")
+
+
+def test_drummidi(desk):
+    print("\n[drummidi] the drum machine answers MIDI on channel 10 with the TR-08's numbers, and sends them")
+    desk.ipc("close_all")
+    time.sleep(0.3)
+    drm = x(desk, "open_tr808", x=0, y=1, w=80, h=25)["id"]
+    act = lambda action, **kw: x(desk, "tr808", id=drm, action=action, **kw)
+    midi = lambda data: x(desk, "midi", action="in", data=data)
+    param = lambda v, p: next(i for i in act("state")["instruments"] if i["id"] == v)["params"][p]
+    steps = lambda v: next(i for i in act("state")["instruments"] if i["id"] == v)["steps"]
+    midi("B9 17 7F")
+    midi("B9 2E 00")
+    R.check(param("bd", "decay") == 100 and param("lt", "tune") == 0, "controllers 23 and 46 turn the bass drum's decay and the low tom's tuning")
+    act("select", instrument="lc")
+    midi("B9 2E 7F")
+    R.check(param("lc", "tune") == 100 and param("lt", "tune") == 0, "with the switch on the conga the tom's number is the conga's")
+    time.sleep(1.5)          # past what an earlier group played
+    midi("99 24 70")
+    time.sleep(0.4)
+    heard = x(desk, "hear", seconds=1, of="tr808", window=drm)
+    R.check(heard["counts"].get("tr808", 0) == 1, f"note 36 plays the bass drum ({heard['counts']})")
+    act("set_param", instrument="cb", param="level", value=50)
+    log = x(desk, "midi", action="log", n=20)["log"]
+    R.check(any(m["dir"] == "out" and m["hex"] == "B9 58 40" for m in log), "a knob turned here goes out as its controller (cowbell level: 88)")
+    m = act("midi_map")
+    R.check(m["notes"]["hc"] == 62 and m["cc"]["bd.decay"] == 23 and len(m["cc"]) > 40, f"midi_map lists {len(m['cc'])} controllers")
+    act("load_preset", preset="planet-rock")
+    s = act("state")
+    R.check(s["tempo"] == 127 and s["rhythm_name"] == "planet-rock", f"a rhythm from a record brings its tempo ({s['tempo']})")
+    act("record", on=1)
+    act("clear", all=1)
+    act("set_step", instrument="cy", step=0, active=1)
+    act("play")
+    time.sleep(0.4)
+    midi("99 26 7F")
+    s = act("stop")
+    R.check(steps("sd").count("x") == 1 and s["accent"].count("x") == 1, f"with record on a note is written where it fell ({steps('sd')})")
+    R.check({p.get("style") for p in act("presets")["presets"]} >= {"electro", "hip hop", "house", "breaks"}, "presets lists them by style")
+
 
 def test_drums(desk):
     print("\n[drums] a drum machine started with an empty pattern is heard")
@@ -976,7 +1067,7 @@ def test_jam2(desk):
     x(desk, "jam", action="stop")
 
 
-GROUPS = {"jam2": test_jam2, "midiin": test_midiin, "voice": test_voice, "patterns": test_patterns, "jam": test_jam, "midi": test_midi, "tracker": test_tracker, "drums": test_drums, "synth": test_synth, "ears": test_ears, "score": test_score, "hands": test_hands, "stream": test_stream}
+GROUPS = {"jam2": test_jam2, "midiin": test_midiin, "voice": test_voice, "patterns": test_patterns, "jam": test_jam, "midi": test_midi, "tracker": test_tracker, "drums": test_drums, "panel": test_panel, "drummidi": test_drummidi, "synth": test_synth, "ears": test_ears, "score": test_score, "hands": test_hands, "stream": test_stream}
 
 
 def main():
