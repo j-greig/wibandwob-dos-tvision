@@ -44,7 +44,10 @@ protected:
     void reseed() { seed = rand() % 100000; launch(); }
     void flash(const std::string& s) { flashText = s; flashAt = ww::wallTime(); }   // for three seconds
     void save();
-    void setPaused(bool on) { paused = on && running(); }
+    void setPaused(bool on) {
+        if (paused && !on) due = std::max(due, ww::Clock::now());       // it goes on from here, and does not catch up on the pause
+        paused = on && running();
+    }
     void poll();
     bool frame();                                    // the next one, whatever the clock says; false when that was all
     void show();                                     // what frame() made

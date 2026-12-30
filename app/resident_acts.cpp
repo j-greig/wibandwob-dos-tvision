@@ -817,7 +817,7 @@ void ipcEnd(const std::string& cmd, const KV& kv, const std::string& resp) {
 // ---------------------------------------------------------------- hands: public
 
 bool handReady(const std::string& actor, int x, int y) {
-    if (!g_handOn) return true;
+    if (!g_handOn || !ww::clockRate()) return true;      // a stepped desk is filmed: the act lands at once and no hand is seen
     x = std::max(0, std::min(x, (int)TScreen::screenWidth - 1));
     y = std::max(0, std::min(y, (int)TScreen::screenHeight - 1));
     Hand& h = g_hands[actor];
