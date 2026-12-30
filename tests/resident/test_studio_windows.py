@@ -62,7 +62,27 @@ def main():
         R.check("no-such-primer.txt: No such file" in text, f"a primer that is not there is named: {text[:200]}")
     finally:
         d.stop()
+    held()
     R.finish()
+
+
+def held():
+    """On a stepped desk, as in a film: after a pause the land goes on from where it was, and no hand is left in the picture."""
+    d = Desk(f"held{os.getpid()}", env={"WWDOS_SOUND_OUT": "null", "PATH": "/usr/bin:/bin", "WWDOS_RATE": "0"}).start()
+    try:
+        i = d.j("open_contour_map", terrain="caldera", seed=3, grow=1, x=1, y=1, w=70, h=24)["id"]
+        hills = lambda: int(re.search(r"hills:(\d+)", d.j("describe", id=i)["state"]).group(1))
+        d.ipc("desk_step", ms=400)
+        d.j("resident_key", id=i, keys="Space", wait=1)
+        was = hills()
+        d.ipc("desk_step", ms=5000)
+        R.check(hills() == was, "paused, no hill comes")
+        d.j("resident_key", id=i, keys="Space", wait=1)
+        d.ipc("desk_step", ms=80)
+        R.check(hills() <= was + 1, f"after a pause it does not leap: {was} hills, then {hills()}")
+        R.check(not any(h["visible"] for h in d.j("resident_hand")["hands"]), "no hand is seen on a desk that is stepped")
+    finally:
+        d.stop()
 
 
 if __name__ == "__main__":
