@@ -37,7 +37,7 @@ using ww::Clock;
 
 const double kTurnSeconds = .62;       // one window
 const double kWaveSeconds = .5;        // from the first of them to the last
-const double kStroll = 13;             // columns a walker goes in a second
+const double kStroll = 13;             // columns a walker goes in a second, unless pace= says other
 const double kPi = 3.14159265358979;
 const int kFrameMs = 40;
 
@@ -104,6 +104,7 @@ struct State {
     Clock::time_point since, last, drawn;
     TBack* view = nullptr;
     std::map<std::string, double> lamps;           // window, side and socket: seconds it goes on glowing
+    double pace = kStroll;
     Walker walkers[2] {{"wib", "༼つ◕‿◕‿◕༽つ", "⊂༼◕‿◕‿◕⊂༽"}, {"wob", "つ◕‿◕‿⚆༽つ", "⊂༼⚆‿◕‿◕⊂"}};
 } g;
 TWwdosApp* g_app = nullptr;
@@ -302,7 +303,7 @@ void stroll(Walker& w, int number, double dt) {
     }
     if (w.crossing) {
         if (!socketOf(w.window, w.yarn, w.toB, w.toX, w.toY)) { w.window.clear(); return; }
-        const double far = std::hypot(w.toX - w.x, w.toY - w.y), go = kStroll * dt;
+        const double far = std::hypot(w.toX - w.x, w.toY - w.y), go = g.pace * dt;
         if (std::fabs(w.toX - w.x) > .5) w.away = w.toX < w.x;
         if (far > go) { w.x += (w.toX - w.x) * go / far; w.y += (w.toY - w.y) * go / far; return; }
         w.crossing = false;
@@ -310,7 +311,7 @@ void stroll(Walker& w, int number, double dt) {
     }
     const double total = yarn::total(w.yarn);
     if (total <= 0) { w.window.clear(); return; }
-    w.s += (w.toB ? 1 : -1) * kStroll * dt;
+    w.s += (w.toB ? 1 : -1) * g.pace * dt;
     const double was = w.x;
     yarn::at(w.yarn, std::max(0.0, std::min(total, w.s)), w.x, w.y);
     if (std::fabs(w.x - was) > .02) w.away = w.x < was;
@@ -340,6 +341,11 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
     g_app = &app;
     const Params p(kv);
     if (name == "desk_back") {
+        if (p.has("pace")) {
+            const int pace = p.num("pace", 0);
+            if (pace < 1 || pace > 60) return "err pace= is 1 to 60 columns a second";
+            g.pace = pace;
+        }
         if (p.has("walk")) {
             const std::string who = p.str("walk");
             if (who != "wib" && who != "wob" && who != "both" && who != "off") return "err walk= is wib, wob, both or off";
@@ -349,7 +355,7 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
                 w.here = here;
             }
         }
-        if (p.has("on") || !p.has("walk")) turn(p.has("on") ? p.on("on") : !g.on);
+        if (p.has("on") || !(p.has("walk") || p.has("pace"))) turn(p.has("on") ? p.on("on") : !g.on);
         if (p.on("now")) for (auto& t : g.turned) t.second = g.on;
     }
     std::ostringstream o;
@@ -449,7 +455,7 @@ void redraw() { if (g.view) g.drawn = {}; }
 
 WW_DESK_FEATURE(desk_back) {
     f.commands = {
-        {"desk_back", "Turn the desk round and look at the backs of the windows, where the strings are plugged in (docs/yarn.md), or round again (Alt-O). on=1|0, now=1 at once, walk=wib|wob|both|off: who is walking along the strings there", false},
+        {"desk_back", "Turn the desk round and look at the backs of the windows, where the strings are plugged in (docs/yarn.md), or round again (Alt-O). on=1|0, now=1 at once, walk=wib|wob|both|off: who is walking along the strings there. pace=13: how many columns a second", false},
         {"desk_back_state", "Which way round the desk is, and where Wib and Wob are walking behind it", false},
     };
     f.exec = exec;

@@ -16,7 +16,7 @@ A tight string carries. On a slack one the words slide to the lowest place and h
 
 - Drag from a free `out` socket to another back: a new string. Drag a plug out of an `in` socket and drop it on another back: the same string, with its knots, goes there now. Drop it on nothing: it is gone.
 - A back can be taken anywhere to move it. A string still plucks, reels, cuts and follows as it does in front.
-- Wib and Wob live here: `desk_back walk=wib`, `wob`, `both` or `off`. They go along the strings from window to window, and a string sinks under them.
+- Wib and Wob live here: `desk_back walk=wib`, `wob`, `both` or `off`. They go along the strings from window to window, and a string sinks under them. `pace=6` is a slow walk (13 columns a second is theirs).
 - `desk_back on=1|0`, `now=1` for no turning, `desk_back_state`.
 
 ## Machines
