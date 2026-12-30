@@ -37,19 +37,25 @@ TICK, KEY, CLICK, DRAG, OPEN = range(5)
 SEQ = {"[A": "up", "[B": "down", "[C": "right", "[D": "left", "[17~": "f6", "OA": "up", "OB": "down", "OC": "right", "OD": "left"}
 
 
-def paint(cells, line):
+def paint(cells, line, bar=()):
+    """The screen, then a plain line under it, or `bar`: finished lines that stay in sight on the last rows of a window that is too short."""
     ch, ink, paper = cells
-    out = ["\x1b[H"]
-    for y in range(ch.shape[0]):
+    out, tall = [], os.get_terminal_size(sys.stdout.fileno()).lines
+    show = min(ch.shape[0], tall - len(bar))
+    for y in range(show):
         last = None
+        out.append(f"\x1b[{y + 1};1H")
         for x in range(ch.shape[1]):
             c = (int(ink[y, x]) & 15, int(paper[y, x]) & 15)
             if c != last:
                 out.append("\x1b[38;2;%d;%d;%dm\x1b[48;2;%d;%d;%dm" % (*EGA[c[0]], *EGA[c[1]]))
                 last = c
             out.append(chr(ch[y, x]) if ch[y, x] >= 32 else " ")
-        out.append("\x1b[0m\r\n")
-    out.append("\x1b[0m\x1b[2K" + line[:ch.shape[1]])
+        out.append("\x1b[0m")
+    for i, b in enumerate(bar or [line[:ch.shape[1]]] * (show < tall)):
+        out.append(f"\x1b[{show + i + 1};1H\x1b[0m\x1b[2K{b}\x1b[0m")
+    if show + len(bar) < tall:
+        out.append("\x1b[J" if not bar else f"\x1b[{show + len(bar) + 1};1H\x1b[J")
     sys.stdout.write("".join(out))
     sys.stdout.flush()
 
@@ -106,6 +112,8 @@ def events(fd, wait):
             got.append(("key", "space"))
         elif c.lower() in KEYS:
             got.append(("key", c.lower()))
+        else:
+            got.append(("other", c))
     return got
 
 
