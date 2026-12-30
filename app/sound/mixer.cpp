@@ -69,6 +69,17 @@ void Mixer::dropSample(const Pcm& pcm) {
     smp_.erase(std::remove_if(smp_.begin(), smp_.end(), [&](const Playing& p) { return p.pcm == pcm; }), smp_.end());
 }
 
+void Mixer::addLive(std::shared_ptr<Live> v) {
+    std::lock_guard<std::mutex> lk(mu_);
+    auto it = std::upper_bound(live_.begin(), live_.end(), v, [](const auto& a, const auto& b) { return a->order() < b->order(); });
+    live_.insert(it, std::move(v));
+}
+
+void Mixer::dropLive(const std::shared_ptr<Live>& v) {
+    std::lock_guard<std::mutex> lk(mu_);
+    live_.erase(std::remove(live_.begin(), live_.end(), v), live_.end());
+}
+
 void Mixer::activate(const Pending& p, int64_t s) {
     if (!p.isNote) {
         ++hits_;
@@ -217,6 +228,13 @@ void Mixer::run(int16_t* out, int16_t* wide, size_t n) {
             ++k;
         }
         mix += rain_.next(rainTo);
+        double live[2] = {0, 0};
+        if (!live_.empty())
+            for (int h = 0; h < 2; ++h) {
+                Bus bus;
+                bus.drums = wide ? hi[h] : drums;
+                for (auto& v : live_) live[h] += v->tick(s, h, bus);
+            }
         if (wide) {
             // The rest is made at kRate. The sample halfway between two comes from the eight around it.
             for (int h = 0; h < 7; ++h) past_[h] = past_[h + 1];
@@ -225,11 +243,11 @@ void Mixer::run(int16_t* out, int16_t* wide, size_t n) {
             const double half = 0.6143 * (p[3] + p[4]) - 0.1549 * (p[2] + p[5]) + 0.0526 * (p[1] + p[6]) - 0.0120 * (p[0] + p[7]);
             const double two[2] = {p[3], half};
             for (int h = 0; h < 2; ++h) {
-                const int16_t v = toPcm(wideWall_.through(std::max(-1.0, std::min(1.0, two[h] + lean(hi[h]))), 2.0 * kRate));
+                const int16_t v = toPcm(wideWall_.through(std::max(-1.0, std::min(1.0, two[h] + lean(hi[h] + live[h]))), 2.0 * kRate));
                 wide[i * 2 + (size_t)h] = muted_.load() ? 0 : v;
             }
         }
-        mix += lean(drums);
+        mix += lean(drums + (live[0] + live[1]) / 2);
         if (mix > 1.0) mix = 1.0;
         if (mix < -1.0) mix = -1.0;
         mix = wall_.through(mix);

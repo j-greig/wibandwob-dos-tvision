@@ -106,8 +106,8 @@ audio context (44100 Hz) starts on the first key or click, and blocks rendered b
 (the app's idle, through `sound::poll`) renders 512-sample blocks to stay 2048 samples (93 ms) ahead of steady time
 and hands each to WebAudio, which plays it at its place on the context's clock; a new sound goes 3072 samples (139 ms)
 ahead of the clock, past what is already queued. The TR-808's drums are worked out in the page. The residents'
-voices are the small voice there (`docs/voices.md`). MIDI (`null`), the model calls and the jam's model have no route in the browser; the synth, the TR-808, the
-tracker, scores and the ears work. `sound action=state` reports `out: "webaudio"` and `browser_audio` (the context
+voices are the small voice there (`docs/voices.md`). The model calls and the jam's model have no route in the browser. MIDI is the browser's own (Web MIDI) once the person
+allows it (`midi action=connect`). The synth, the TR-808, the TB-303, the MS-20, the tracker, scores and the ears work. `sound action=state` reports `out: "webaudio"` and `browser_audio` (the context
 running).
 
 `uv run tests/web/sound.py [dist-web/wwdos.html]` (headless Chrome through Playwright): the page makes no audio context
@@ -248,7 +248,8 @@ note off) is printed `--- .. ...` there.
 
 ## MIDI
 
-MIDI in and out through CoreMIDI (`app/sound/midi.cpp`), timestamped on the one clock.
+MIDI in and out through CoreMIDI or the browser's Web MIDI (`app/sound/midi.cpp`), timestamped on the one clock.
+The TB-303 (channel 2), the MS-20 (channel 3) and the clock they share with the TR-808: `docs/band.md`.
 
 - **In.** Every MIDI source (a keyboard plugged in later too) and a virtual destination named `WibWob-DOS` feed
   the front synth window (one opens if none is). A note on starts a held note at the key's velocity; the note off
@@ -277,6 +278,7 @@ MIDI in and out through CoreMIDI (`app/sound/midi.cpp`), timestamped on the one 
 | `off` | nothing in or out |
 
     exec_command name=midi action=state          # device, sources, counts, clock_out, follow, clock_bpm, controls, map
+    exec_command name=midi action=connect outs=0|1    # in a browser: asks the person for their MIDI (docs/band.md)
     exec_command name=midi action=log n=100      # the last messages, in and out: ms, dir, from, hex, text
     exec_command name=midi action=in data="90 3C 64"    # as if it arrived (plays the synth)
     exec_command name=midi action=out data="B0 07 64"   # send bytes

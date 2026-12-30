@@ -70,7 +70,8 @@ Wib, Wob and visiting agents use the desk as the person does.
 
 `app/sound/` is one mixer whose samples are the clock: synth, tracker, event scores, MIDI, voices, jam and ears
 (`docs/machine-sound.md`). The drum machine is `app/tr808_engine.cpp`, `app/tr808_voice.cpp` (its sound) and
-`app/tr808_view.cpp`. Music lives in `scores/` and `tracks/`.
+`app/tr808_view.cpp`; the TB-303 and MS-20 are `app/tb303_*`, `app/ms20_*` and `app/synth_panel.cpp`, and all three
+keep time by `app/band.cpp` (`docs/band.md`). Music lives in `scores/` and `tracks/`.
 
 ## Films and other homes
 

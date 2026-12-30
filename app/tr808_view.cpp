@@ -6,6 +6,7 @@
 #define Uses_TDeskTop
 #include <tvision/tv.h>
 
+#include "band.h"
 #include "tr808_audio.h"
 #include "tr808_play.h"
 #include "sound/ears.h"
@@ -56,6 +57,7 @@ TTR808View::TTR808View(const TRect& bounds) : TView(bounds) {
 }
 
 TTR808View::~TTR808View() {
+    band::drumGone(this);
     if (timer_) killTimer(timer_);
 }
 
@@ -143,6 +145,7 @@ void TTR808View::fire(const StepEvent& ev) {
     }
     // Steps with hits are published as tr808_step. A silent step goes out as tr808_tick for
     // the app alone (the desk mosh keeps time on it; the sink does not pass it to subscribers).
+    band::drumFired(this, ev.step, ev.atMs, ev.gapMs, eng_.tempo(), eng_.scale() == Scale::S16);
     const double heardMs = ev.atMs + sound::leadMs();   // when the step is heard, on the sound clock
     if (ev.voices.empty() && !ev.accent) {
         std::ostringstream t;
@@ -192,6 +195,16 @@ static const char* kStartPreset = "classic-house";
 
 void TTR808View::play(double atMs) {
     if (eng_.playing()) return;
+    band::drumGone(this);
+    if (atMs < 0 && band::drumWaits(this, [this](double bar) { const std::string who = startedBy_; begin(bar); startedBy_ = who; })) {
+        startedBy_ = sound::currentActor();
+        drawView();
+        return;
+    }
+    begin(atMs);
+}
+
+void TTR808View::begin(double atMs) {
     startedBy_ = sound::currentActor();
     bool empty = true;
     for (int v = 0; v < kVoices && empty; ++v) if (eng_.countSteps(v)) empty = false;
@@ -213,8 +226,10 @@ void TTR808View::play(double atMs) {
 }
 
 void TTR808View::stop() {
+    if (band::drumWaiting(this)) { band::drumGone(this); drawView(); }
     if (!eng_.playing()) return;
     eng_.stop();
+    band::drumStopped(this);
     lit_.clear();
     if (sound::midi::clockOut()) sound::midi::send({0xFC}, std::max(nowMs(), midiLastMs_), "tr808");
     schedule();
@@ -224,6 +239,7 @@ void TTR808View::stop() {
 
 void TTR808View::setTempo(int bpm) {
     eng_.setTempo(bpm, nowMs());
+    band::drumTempo(eng_.tempo());
     schedule();
     publish("tr808_transport", transportBody("tempo"));
 }
@@ -444,12 +460,13 @@ void TTR808View::draw() {
     for (int r = 0; r < stripH; ++r) fill(y + r, left, panelW, strip);
     const int sw = steps - left - 1;
     {
-        const TColorAttr a = playing ? on(0, 14) : cream;
+        const bool waits = band::drumWaiting(this);
+        const TColorAttr a = playing ? on(0, 14) : waits ? on(0, 6) : cream;
         const int w = full ? 7 : sw - 1;
         put(y, left + 1, full ? "START" : "START", strip);
         for (int r = 0; r < 2; ++r) fill(y + 2 + r, left + 1, w, a);
         put(y + 1, left + 1, full ? "/STOP" : "/STOP", strip);
-        put(y + 2, left + 1 + w / 2, playing ? "■" : "▶", a);
+        put(y + 2, left + 1 + w / 2, playing ? "■" : waits ? "…" : "▶", a);
         spot(left + 1, y, w, 4, kStart);
         if (full) {
             const TColorAttr t = eng_.fillWaiting() || eng_.filling() ? on(15, 4) : cream;
@@ -590,7 +607,7 @@ void TTR808View::mouse(TEvent& ev) {
                 eng_.toggleStep(s.b, s.a);
                 held_.value = eng_.getStep(s.b, s.a);
                 break;
-            case kStart: held_.on = false; if (eng_.playing()) stop(); else play(); break;
+            case kStart: held_.on = false; if (eng_.playing() || band::drumWaiting(this)) stop(); else play(); break;
             case kTap: held_.on = false; tap(); break;
             case kSound: held_.on = false; setAudioEnabled(!audioEnabled()); break;
             default: held_.on = false; turn(s.kind, s.a, s.b, right ? -1 : 1); break;
@@ -634,6 +651,7 @@ void TTR808View::load(const std::string& name) {
 // What came on the machine's MIDI channel. False: not for it.
 bool TTR808View::midiIn(const std::vector<uint8_t>& b) {
     if (b.size() < 2 || (b[0] & 0x0F) != 9) return false;
+    band::touched("tr808");
     const int kind = b[0] & 0xF0, n = b[1], val = b.size() > 2 ? b[2] : 0;
     const int pct = (int)std::lround(val / 1.27);
     if (kind == 0x90 || kind == 0x80) {
@@ -709,6 +727,7 @@ void TTR808View::handleEvent(TEvent& ev) {
         }
         return;
     }
+    if (ev.what & (evMouseDown | evMouseWheel | evKeyDown)) band::touched("tr808");
     if (ev.what & (evMouseDown | evMouseUp | evMouseMove | evMouseWheel)) { mouse(ev); return; }
     if (ev.what != evKeyDown) return;
 
@@ -760,7 +779,7 @@ void TTR808View::handleEvent(TEvent& ev) {
         if (s >= 0) choose(s);
         else if (pat > 0) eng_.setSlot(0, pat, 0);
         else switch (ch) {
-            case ' ': if (eng_.playing()) stop(); else play(); break;
+            case ' ': if (eng_.playing() || band::drumWaiting(this)) stop(); else play(); break;
             case 'a': setTempo(eng_.tempo() + 5); break;
             case 'z': setTempo(eng_.tempo() - 5); break;
             case 'A': setTempo(eng_.tempo() + 1); break;
@@ -843,7 +862,7 @@ static bool truthy(const std::string& s) {
 std::string TTR808View::stateJson() const {
     std::ostringstream o;
     o << "{\"ok\":true"
-      << ",\"transport\":\"" << (eng_.playing() ? "playing" : "stopped") << "\""
+      << ",\"transport\":\"" << (eng_.playing() ? "playing" : band::drumWaiting(this) ? "waiting for the bar" : "stopped") << "\""
       << ",\"step\":" << eng_.step()
       << ",\"tempo\":" << eng_.tempo()
       << ",\"bank\":\"" << eng_.bank() << "\",\"number\":" << eng_.number()
@@ -922,6 +941,8 @@ std::string TTR808View::apiAction(const std::string& action,
     };
     bool bad = false;
     std::string err;
+    if (!action.empty() && action != "state" && action != "get_state" && action != "open" && action != "presets" && action != "midi_map" && action != "view" && action != "cursor")
+        band::touched("tr808");
 
     if (action.empty() || action == "state" || action == "get_state" || action == "open") {
         // open: the caller already has (or just made) the window
@@ -930,7 +951,7 @@ std::string TTR808View::apiAction(const std::string& action,
     } else if (action == "stop") {
         stop();
     } else if (action == "toggle") {
-        if (eng_.playing()) stop(); else play();
+        if (eng_.playing() || band::drumWaiting(this)) stop(); else play();
     } else if (action == "tempo") {
         const char* key = has(kv, "bpm") ? "bpm" : has(kv, "value") ? "value" : "tempo";
         if (!has(kv, key)) return "err missing bpm";
@@ -1032,7 +1053,8 @@ std::string TTR808View::apiAction(const std::string& action,
     } else if (action == "mute" || action == "solo") {
         int s = selArg("instrument", -1, bad);
         if (bad || s < 0 || s >= kVoices) return "err unknown instrument";
-        if (action == "mute") eng_.toggleMute(s); else eng_.toggleSolo(s);
+        if (action == "mute") { if (!has(kv, "on") || truthy(get(kv, "on")) != eng_.isMuted(s)) eng_.toggleMute(s); }      // on=0|1, or the other way round
+        else eng_.toggleSolo(s);
     } else if (action == "audio") {
         std::string on = get(kv, "on");
         setAudioEnabled(on.empty() ? !audioEnabled() : truthy(on));
@@ -1120,7 +1142,7 @@ std::string TTR808View::textCommand(const std::string& line) {
 TTR808Window::TTR808Window(const TRect& bounds)
     : TWindowInit(&TTR808Window::initFrame),
       TWindow(bounds, "TR-808 Rhythm Composer", wnNoNumber) {
-    options |= ofTileable;
+    options |= ofTileable | ofFirstClick;      // the first click on a knob turns it, whichever window was in front
     TRect c = getExtent();
     c.grow(-1, -1);
     view_ = new TTR808View(c);

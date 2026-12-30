@@ -15,6 +15,61 @@
 #include <mach/mach_time.h>
 #endif
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+// The browser's own MIDI (Web MIDI). The browser asks the person before it lets a page have it, so the desk only asks
+// when somebody clicks for it or says `midi action=connect`; once allowed, later visits connect by themselves.
+// Messages wait in a queue the desk empties each time round, each with how long ago it came.
+EM_JS(int, ww_midi_start, (int ask), {
+    if (typeof navigator === 'undefined' || !navigator.requestMIDIAccess) return 0;
+    var M = Module.wwdosMidi || (Module.wwdosMidi = { state: 'waiting', q: [], sources: 0, outs: false });
+    function listen() {
+        M.sources = 0;
+        M.access.inputs.forEach(function (p) {
+            if (p.state !== 'connected') return;
+            M.sources++;
+            p.onmidimessage = function (e) {
+                if (!e.data || !e.data.length || e.data[0] === 0xF0 || e.data[0] === 0xFE) return;
+                if (M.q.length < 1024) M.q.push([e.timeStamp || performance.now(), Array.from(e.data), p.name || 'keyboard']);
+            };
+        });
+    }
+    function open() {
+        if (M.access || M.state === 'asking') return;
+        M.state = 'asking';
+        navigator.requestMIDIAccess().then(function (a) {
+            M.access = a; M.state = 'on'; listen(); a.onstatechange = listen;
+        }, function () { M.state = 'refused'; });
+    }
+    if (ask) open();
+    else if (navigator.permissions) navigator.permissions.query({ name: 'midi' }).then(
+        function (p) { if (p.state === 'granted') open(); }, function () {});
+    return 1;
+});
+EM_JS(char*, ww_midi_next, (), {
+    var M = Module.wwdosMidi;
+    if (!M || !M.q.length) return 0;
+    var m = M.q.shift(), hex = m[1].map(function (b) { return b.toString(16); }).join(' ');
+    var out = Math.max(0, performance.now() - m[0]).toFixed(3) + '|' + hex + '|' + m[2];
+    var n = lengthBytesUTF8(out) + 1, p = _malloc(n);
+    stringToUTF8(out, p, n);
+    return p;
+});
+EM_JS(int, ww_midi_sources, (), { return Module.wwdosMidi ? Module.wwdosMidi.sources : 0; });
+// 0 the browser has none, 1 not asked yet, 2 asking, 3 on, 4 refused
+EM_JS(int, ww_midi_state, (), {
+    var M = Module.wwdosMidi;
+    return !M ? 0 : ({ waiting: 1, asking: 2, on: 3, refused: 4 })[M.state];
+});
+EM_JS(void, ww_midi_outs, (int on), { if (Module.wwdosMidi) Module.wwdosMidi.outs = !!on; });
+EM_JS(void, ww_midi_send, (const uint8_t* b, int n, double aheadMs), {
+    var M = Module.wwdosMidi;
+    if (!M || !M.access || !M.outs) return;
+    var d = Array.from(HEAPU8.subarray(b, b + n));
+    M.access.outputs.forEach(function (p) { try { p.send(d, performance.now() + aheadMs); } catch (e) {} });
+});
+#endif
+
 namespace sound {
 
 double clockMs();   // sound_host.cpp
@@ -31,8 +86,22 @@ static std::atomic<bool> g_clockOut{true};
 static void (*g_wake)() = nullptr;
 
 void setWake(void (*fn)()) { g_wake = fn; }
+#ifdef __EMSCRIPTEN__
+const char* device() {
+    static const char* names[] = {"none", "web, not asked for yet", "web, waiting for the person to allow it", "web", "web, refused"};
+    return names[ww_midi_state()];
+}
+int sourcesConnected() { return ww_midi_sources(); }
+std::string connect(bool outs) {
+    if (!ww_midi_start(1)) return "err this browser has no MIDI (Chrome, Edge and Firefox have it)";
+    ww_midi_outs(outs);
+    return "";
+}
+#else
 const char* device() { return g_kind == 2 ? "coremidi" : g_kind == 1 ? "null" : "off"; }
 int sourcesConnected() { return g_sources.load(); }
+std::string connect(bool) { start(); return ""; }
+#endif
 bool clockOut() { return g_clockOut.load(); }
 void setClockOut(bool on) { g_clockOut.store(on); }
 long inCount() { std::lock_guard<std::mutex> lk(g_mu); return g_inCount; }
@@ -109,6 +178,15 @@ void injectAt(const std::vector<uint8_t>& bytes, const std::string& from, double
 }
 
 std::vector<Msg> takeIn() {
+#ifdef __EMSCRIPTEN__
+    while (char* p = ww_midi_next()) {
+        const std::string t = p;
+        std::free(p);
+        const size_t a = t.find('|'), b = t.find('|', a + 1);
+        std::vector<uint8_t> bytes;
+        if (b != std::string::npos && parseHex(t.substr(a + 1, b - a - 1), bytes)) injectAt(bytes, t.substr(b + 1), clockMs() - std::atof(t.c_str()));
+    }
+#endif
     std::lock_guard<std::mutex> lk(g_mu);
     std::vector<Msg> out(g_in.begin(), g_in.end());
     g_in.clear();
@@ -201,6 +279,9 @@ void start() {
 #ifdef __APPLE__
         if (want == "coremidi" && startCoreMidi()) { g_kind = 2; return; }
 #endif
+#ifdef __EMSCRIPTEN__
+        ww_midi_start(0);
+#endif
         g_kind = 1;
     });
 }
@@ -228,6 +309,9 @@ void send(const std::vector<uint8_t>& bytes, double atClockMs, const std::string
         pk = MIDIPacketListAdd(list, sizeof(buf), pk, ts, bytes.size(), bytes.data());
         if (pk) MIDIReceived(g_src, list);
     }
+#endif
+#ifdef __EMSCRIPTEN__
+    ww_midi_send(bytes.data(), (int)bytes.size(), std::max(0.0, due - clockMs()));
 #endif
 }
 
