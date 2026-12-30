@@ -43,6 +43,8 @@ Use `save(cells, "out.png")` or `flat(cells, cell)` in `tools/dream/still.py` fo
 | Code (public repo) | `wibandwob-dos-tvision`, `main`, `tools/dream/` |
 | How each part works | `docs/dream-desk/README.md`; ideas and open questions in `IDEAS.md` |
 | Nets and practice screens (private repo) | `wibandwob-wwdos-modules-private`, `main`, `dream-nets/` |
+| How the net came to be, with one dream from thirteen points in its learning (private repo) | `dream-nets/making-of/STORY.md` |
+| Gemini's notes on steering a dream by its colours: Gemini's numbers, not checked by us, about `bigger` and `beings`, not `desks` | private repo `j-greig/dream-desk`, `TRIGGER-MECHANICS.md` |
 | Live on the MacBook Air | `~/Dropbox/wibwob-brain/planning/wwdos-dream-desk/live/`: `dream.command` (dreams alone), `drive.command` (waits for you) |
 | Ideas file with Codex's comments | `~/Dropbox/wibwob-brain/planning/wwdos-dream-desk/IDEAS.md` |
 
