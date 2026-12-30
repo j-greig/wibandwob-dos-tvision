@@ -18,6 +18,7 @@
 #include "voice.h"
 #include "synth_view.h"
 #include "tr808_view.h"
+#include "synth_panel.h"
 #include "tr808_audio.h"
 
 #include <algorithm>
@@ -246,6 +247,7 @@ struct Follow {
 static void followTempo(int bpm) {
     resident::WhoScope as(resident::personWho());   // the clock comes from the person's instruments
     for (auto* t : allOf<TTR808Window>()) t->view()->apiAction("tempo", {{"bpm", std::to_string(std::max(35, std::min(300, bpm)))}});
+    if (!synthPanels("").empty()) band::setTempo(bpm);
     for (auto* t : allOf<TTrackerWindow>()) t->view()->apiAction("tempo", {{"value", std::to_string(std::max(30, std::min(300, bpm)))}});
 }
 
@@ -255,6 +257,7 @@ static void followTransport(uint8_t st, double atMs) {
         if (st == 0xFC) t->view()->stop();
         else t->view()->play(atMs);
     }
+    for (auto* t : synthPanels("")) if (st == 0xFC) t->panel->stop(); else t->panel->play(atMs);
     for (auto* t : allOf<TTrackerWindow>()) {
         if (st == 0xFC) t->view()->stop();
         else if (!t->view()->playing()) t->view()->play(0, 0, false);
@@ -285,6 +288,7 @@ static void controller(int cc, int v, const std::string& from) {
 void poll() {
     webPump();   // the browser build: blocks for WebAudio (stream.cpp); nothing elsewhere
     jamTick();
+    band::jamPoll();
     auto msgs = midi::takeIn();
     if (msgs.empty()) return;
     for (const auto& m : msgs) {
@@ -315,6 +319,13 @@ void poll() {
                                      g_host.idOf ? g_host.idOf(d) : "", "");
                     continue;
                 }
+            }
+        }
+        {                                // the TB-303 and the MS-20 while they are open, each on its own channel
+            resident::WhoScope as(resident::personWho());
+            if (TWindow* w = synthPanelMidi(m.bytes)) {
+                resident::addAct(resident::personWho(), "midi " + midi::describe(m.bytes) + " from " + m.from + " to the " + w->getTitle(80), g_host.idOf ? g_host.idOf(w) : "", "");
+                continue;
             }
         }
         if (kind == 0xB0 && m.bytes.size() >= 3) { controller(m.bytes[1], m.bytes[2], m.from); continue; }
@@ -551,8 +562,11 @@ std::string command(const std::string& name, const KV& kv) {
         } else if (action == "follow") {
             g_follow.on = truthy(kvGet(kv, "on", "1"));
             g_follow.ticks.clear();
+        } else if (action == "connect") {
+            const std::string e = midi::connect(truthy(kvGet(kv, "outs", "0")));
+            if (!e.empty()) return e;
         } else if (action != "state" && action != "log") {
-            return "err action is state|log|in|out|clock|follow";
+            return "err action is state|log|connect|in|out|clock|follow";
         }
         std::ostringstream o;
         o << "{\"ok\":true,\"standing\":\"data\",\"device\":\"" << midi::device() << "\",\"sources\":" << midi::sourcesConnected()

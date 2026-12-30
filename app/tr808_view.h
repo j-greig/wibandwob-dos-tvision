@@ -42,7 +42,9 @@ public:
     std::string apiAction(const std::string& action, const std::map<std::string, std::string>& kv);
     std::string stateJson() const;
 
-    void play(double atMs = -1.0);
+    void play(double atMs = -1.0);               // with the next bar when other instruments play
+    const std::string& startedBy() const { return startedBy_; }
+    void playedBy(const std::string& who) { startedBy_ = who; drawView(); }      // somebody else has it now
     void stop();
     bool midiIn(const std::vector<uint8_t>& bytes);   // channel 10: notes, controllers, program change
     void load(const std::string& preset);             // the tempo a preset brings
@@ -63,6 +65,7 @@ private:
     void audition(int voice, double hard = 1, bool accent = false);
     void tellKnob(int voice, const char* id);
     void warm(int step);
+    void begin(double atMs);
     void schedule();
     void onTimer();
     void fire(const tr808::StepEvent& ev);

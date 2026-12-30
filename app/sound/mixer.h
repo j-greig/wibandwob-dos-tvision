@@ -13,6 +13,7 @@
 #include <mutex>
 #include <vector>
 
+#include "live.h"
 #include "synth.h"
 
 namespace sound {
@@ -46,6 +47,9 @@ public:
     void scheduleSample(Pcm pcm, double gain, int64_t at, Join join = {});
     // Takes a recorded sound out, waiting or sounding.
     void dropSample(const Pcm& pcm);
+    // An instrument that is worked out as it sounds joins the mix, or leaves it.
+    void addLive(std::shared_ptr<Live> v);
+    void dropLive(const std::shared_ptr<Live>& v);
     // Renders the next n samples and advances the clock by n.
     void render(int16_t* out, size_t n) { run(out, nullptr, n); }
     // The same n samples of the clock as 2n samples at 2 x kRate; `narrow`, when given, gets them at kRate too.
@@ -111,6 +115,7 @@ private:
     Speaker spk_;
     Channel ch_[kFmChannels];
     std::vector<Playing> smp_;
+    std::vector<std::shared_ptr<Live>> live_;
     std::atomic<int64_t> clock_{0};
     std::atomic<double> bend_{0.0};
     std::atomic<double> rainTo_{0.0};

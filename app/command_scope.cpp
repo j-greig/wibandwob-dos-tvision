@@ -24,7 +24,7 @@ const Row kRows[] = {
                   "gallery_list figlet_list_fonts desktop_get board_read things warm_spot hear sound voice layout_check came_back person_events "
                   "moans land_words land_check door_list screen_list terminal_status mosh_status ask_plan desk_ahead"},
     {Scope::Note, "board_post guestbook_sign leave moan"},
-    {Scope::Sound, "say tr808 synth tracker event_score open_event_score"},
+    {Scope::Sound, "say tr808 tb303 ms20 band synth tracker event_score open_event_score"},
     {Scope::Desk, "open_* cascade tile close_window move_window resize_window move_many focus_window raise_window lower_window scroll_window "
                   "window_title window_colour window_shadow window_frame create_window new_paint_canvas send_text send_figlet paint_* figlet_set_* "
                   "pattern_mode set_theme_mode set_theme_variant reset_theme desktop_preset desktop_texture desktop_color desktop_gallery "
