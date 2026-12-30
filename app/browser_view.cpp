@@ -7,6 +7,7 @@
 
 #include "browser_view.h"
 #include "core/json_utils.h"
+#include "ui/input_text.h"
 
 #define Uses_TInputLine
 #define Uses_TDialog
@@ -543,7 +544,7 @@ void TBrowserWindow::promptForUrl() {
 
     // Pre-fill with current URL if any
     if (!currentUrl.empty()) {
-        input->setData(const_cast<char*>(currentUrl.c_str()));
+        ww::setInput(input, currentUrl);
     }
 
     ushort result = TProgram::deskTop->execView(dlg);

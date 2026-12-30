@@ -318,20 +318,20 @@ void TScrambleView::draw()
             int bx = kBubbleX;
             if (brow == 0) {
                 // Top border
-                std::string top(1, '\xDA');
-                for (int i = 0; i < bubbleWidth - 2; ++i) top += '\xC4';
-                top += '\xBF';
+                std::string top = "┌";
+                for (int i = 0; i < bubbleWidth - 2; ++i) top += "─";
+                top += "┐";
                 b.moveStr(bx, top.c_str(), bubbleBorderAttr);
             } else if (brow == bubbleHeight - 1) {
                 // Bottom border
-                std::string bot(1, '\xC0');
-                for (int i = 0; i < bubbleWidth - 2; ++i) bot += '\xC4';
-                bot += '\xD9';
+                std::string bot = "└";
+                for (int i = 0; i < bubbleWidth - 2; ++i) bot += "─";
+                bot += "┘";
                 b.moveStr(bx, bot.c_str(), bubbleBorderAttr);
             } else {
                 // Content row
                 int textIdx = brow - 1;
-                std::string content(1, '\xB3');
+                std::string content = " ";
                 content += ' ';
                 if (textIdx < static_cast<int>(bubbleLines.size())) {
                     content += bubbleLines[textIdx];
@@ -340,12 +340,12 @@ void TScrambleView::draw()
                 } else {
                     for (int i = 0; i < bubbleWidth - 2; ++i) content += ' ';
                 }
-                content += '\xB3';
+                content += ' ';
                 b.moveStr(bx, content.c_str(), bubbleTextAttr);
                 // Redraw border chars with border colour
-                b.moveStr(bx, "\xB3", bubbleBorderAttr);
+                b.moveStr(bx, "│", bubbleBorderAttr);
                 if (bx + bubbleWidth - 1 < size.x) {
-                    b.moveStr(bx + bubbleWidth - 1, "\xB3", bubbleBorderAttr);
+                    b.moveStr(bx + bubbleWidth - 1, "│", bubbleBorderAttr);
                 }
             }
         } else if (bubbleVisible && row == tailRow) {
@@ -505,13 +505,15 @@ void TScrambleInputView::draw()
 
     // The typed text, scrolled left when the cursor would leave the row.
     const int room = std::max(0, size.x - 3); // "> " prefix + 1 for cursor
-    const int from = std::max(0, input.cursor - room);
-    b.moveStr(2, input.text.substr(from, room), inputAttr);
+    const TStringView text = input.text;
+    const TStringView before = text.substr(0, input.cursor);
+    const size_t from = TText::scroll(before, std::max(0, strwidth(before) - room), True);
+    b.moveStr(2, text.substr(from), inputAttr, room);
 
     if (cursor.on && (state & sfFocused)) {
-        const int x = 2 + input.cursor - from;
-        const bool atEnd = input.cursor >= static_cast<int>(input.text.size());
-        if (x < size.x) b.moveStr(x, atEnd ? " " : input.text.substr(input.cursor, 1), cursorAttr);
+        const int x = 2 + strwidth(before.substr(from));
+        const TStringView under = text.substr(input.cursor);
+        if (x < size.x) b.moveStr(x, under.empty() ? TStringView(" ") : under.substr(0, TText::next(under)), cursorAttr);
     }
 
     writeLine(0, 1, size.x, 1, b);

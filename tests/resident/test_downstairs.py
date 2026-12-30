@@ -52,10 +52,35 @@ def main():
         R.check(len(were) > 20, f"Wib gets about ({len(were)} places)")
         R.check(inside == 0, "and is never inside a building")
 
+        print("\n[pen] the same street drawn with characters, and nobody on it")
+        d.do("downstairs", walk=0, pen=1, people=0)
+        d.do("downstairs_put", x=80, y=14, face=180)        # in the open; the eyes window below shows Wob whatever happens here
+        run(0.2)
+        ch, ink, paper = d.step()
+        bare = ch[1:7]                                      # above both buildings
+        R.check(any(chr(c) == "╱" for c in ch[1:48].ravel()), "the shade is strokes")
+        R.check(not any(chr(c) in "█▓▒░▀▄" for c in bare.ravel()), "and nothing is a filled block")
+        R.check(not any(chr(c) == "◕" for c in ch[1:29].ravel()), "nobody is down there")
+        d.do("downstairs", pen=0, people=1)
+        run(0.2)
+        R.check(any(chr(c) == "◕" for c in d.step()[0][1:29].ravel()), "and both come back")
+
         print("\n[eyes] what Wib sees is what is there")
         d.do("downstairs", walk=0)
         d.do("downstairs_put", x=80, y=14, face=180)
         run(0.2)
+        grey = d.step()[2]
+        d.do("downstairs_paint", id=left, colour="red")
+        run(0.2)
+        red = d.step()[2]
+        R.check((red == 4).sum() + (red == 12).sum() > (grey == 4).sum() + (grey == 12).sum() + 20, "a building painted red is red")
+        d.do("downstairs_put", x=80, y=14, face=180, wob_x=84.5, wob_y=14)
+        try:
+            d.do("downstairs_put", wob_x=35, wob_y=14)
+            refused = False
+        except RuntimeError:
+            refused = True
+        R.check(refused, "Wob is put on the street and never in a building")
         a = state()["sees"]
         d.do("close_window", id=left)
         run(0.3)

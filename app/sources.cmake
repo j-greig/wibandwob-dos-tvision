@@ -1,7 +1,8 @@
 # The one source list of the desktop (wwdos), read by app/CMakeLists.txt (the terminal build)
-# and app/web/CMakeLists.txt (the browser build). Add a new file once, here, one per line.
-# Link order is the order below. It decides the order of static registrations, so add at the end
-# of a group and do not sort.
+# and app/web/CMakeLists.txt (the browser build). Add a new file once, here, one per line, in WWDOS_BY_NAME at the end:
+# in its place in the alphabet, so two branches that each add one do not change the same line.
+# WWDOS_SOURCES is in link order, which decides the order of static registrations (menus, timers, layers). Do not sort it. A file
+# goes there only when it must register before or after one that is there.
 #
 # A file the browser cannot build (it needs tvterm, a PTY or a system library) is also named in
 # WWDOS_NATIVE_ONLY, and its stand-in under app/web/ goes in WWDOS_WEB_STUBS.
@@ -9,7 +10,6 @@ set(WWDOS_SOURCES
     wwdos_app.cpp
     test_pattern.cpp
     gradient.cpp
-    screen_text.cpp
     api_ipc.cpp
     command_registry.cpp
     desk_feature.cpp
@@ -81,7 +81,6 @@ set(WWDOS_SOURCES
     generative_monster_cam_view.cpp
     text_editor_view.cpp
     browser_view.cpp
-    text_wrap.cpp
     transparent_text_view.cpp
     contour_map_view.cpp
     generative_lab_view.cpp
@@ -117,50 +116,39 @@ set(WWDOS_SOURCES
     game_terminals.cpp
     pan_mode.cpp
     pattern_windows.cpp
-    image_to_text.cpp
-    script_view.cpp
+    studio_view.cpp
+    contour_drawing.cpp
+    growth_drawing.cpp
     paint/paint_panels.cpp
     chat_speech.cpp
     wild.cpp
     sun.cpp
     carry.cpp
-    carry_country.cpp
     dive.cpp
     still.cpp
     downstairs.cpp
     when_place.cpp
     when_window.cpp
     warm_spot.cpp
-    sound/tune.cpp
     desk_weather.cpp
     leave_window.cpp
     notebook_window.cpp
-    desk_arrange.cpp
     desk_undo.cpp
     came_back.cpp
     layout_check.cpp
-    sound/soft.cpp
     speak.cpp
     garden.cpp
     door_window.cpp
     crossing.cpp
     outside.cpp
     ask.cpp
-    nano/grammar.cpp
-    nano/model.cpp
     house.cpp
-    house_life.cpp
     colour_film.cpp
     cells_window.cpp
     board.cpp
     command_scope.cpp
-    shelf.cpp
     tape.cpp
     tape_window.cpp
-    mind.cpp
-    desk_app.cpp
-    desk_app_map.cpp
-    desk_app_make.cpp
     desk_app_window.cpp
     screens/screens.cpp
     tui_window.cpp
@@ -168,9 +156,6 @@ set(WWDOS_SOURCES
     finder_window.cpp
     night_shift.cpp
     removals.cpp
-    removals/house.cpp
-    removals/draw.cpp
-    removals/rooms.cpp
     pour.cpp
     glass.cpp
     yarn.cpp
@@ -178,6 +163,43 @@ set(WWDOS_SOURCES
     desk_glide.cpp
     desk_ahead.cpp
 )
+
+# In the order of the alphabet; linked after the ones above.
+set(WWDOS_BY_NAME
+    carry_country.cpp
+    desk_app.cpp
+    desk_app_make.cpp
+    desk_app_map.cpp
+    desk_arrange.cpp
+    house_life.cpp
+    image_to_text.cpp
+    land/bend.cpp
+    land/camera.cpp
+    land/cards.cpp
+    land/light.cpp
+    land/paint.cpp
+    land/picture.cpp
+    land/pieces.cpp
+    land/ray.cpp
+    land/stuff.cpp
+    land/texts.cpp
+    land/words.cpp
+    land_window.cpp
+    mind.cpp
+    moan.cpp
+    nano/grammar.cpp
+    nano/model.cpp
+    one_cat.cpp
+    removals/draw.cpp
+    removals/house.cpp
+    removals/rooms.cpp
+    screen_text.cpp
+    shelf.cpp
+    sound/soft.cpp
+    sound/tune.cpp
+    text_wrap.cpp
+)
+list(APPEND WWDOS_SOURCES ${WWDOS_BY_NAME})
 
 # Left out of the browser build.
 set(WWDOS_NATIVE_ONLY

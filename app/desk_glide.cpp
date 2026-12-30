@@ -19,6 +19,9 @@
 #include "desk_feature.h"
 #include "desk_sprites.h"
 #include "desk_undo.h"
+#include "desk_windows.h"
+#include "resident_input.h"
+#include "app_api.h"
 #include "core/json_utils.h"
 
 #include <algorithm>
@@ -75,6 +78,10 @@ public:
         TFrame::draw();
         size.y = 1;
     }
+    TColorAttr mapColor(uchar index) noexcept override {      // as the frame it stands in for
+        auto* w = (TWindow*) owner;
+        return w && w->frame && w->frame != this ? w->frame->mapColor(index) : TFrame::mapColor(index);
+    }
 };
 
 bool inDesk(TWindow* w) {
@@ -97,7 +104,24 @@ void unroll(TWindow* w) {
     w->redraw();
 }
 
+// A camera that travels, and windows on their way while it does (or while anybody pans): their way moves with the ground.
+struct Camera { double x0, y0, x1, y1, ms; Clock::time_point start; std::string how; bool on = false; } g_camera;
+TPoint g_panned{0, 0};
+void withPan() {
+    const TPoint now{api_pan_x(), api_pan_y()}, by{now.x - g_panned.x, now.y - g_panned.y};
+    g_panned = now;
+    if (by.x || by.y) for (auto& k : g_ways) { k.second.from.move(-by.x, -by.y); k.second.to.move(-by.x, -by.y); k.second.at[0] -= by.x; k.second.at[1] -= by.y; }
+}
+void ride() {
+    if (!g_camera.on) return;
+    const double t = g_camera.ms <= 0 ? 1 : std::max(0., std::min(1., sinceMs(g_camera.start) / g_camera.ms)), e = ease(g_camera.how, t);
+    if (t >= 1) g_camera.on = false;
+    const int x = (int)std::lround(g_camera.x0 + (g_camera.x1 - g_camera.x0) * e), y = (int)std::lround(g_camera.y0 + (g_camera.y1 - g_camera.y0) * e);
+    if (x != api_pan_x() || y != api_pan_y()) api_pan_to(x, y);
+}
+
 void setOut(TWindow* w, const TRect& to, double ms, double delay, double arc, const std::string& how, bool roll = false) {
+    withPan();
     Way y;
     y.from = w->getBounds();
     y.to = to;
@@ -106,6 +130,7 @@ void setOut(TWindow* w, const TRect& to, double ms, double delay, double arc, co
     y.arc = arc;
     y.how = how;
     y.roll = roll;
+    deskundo::setOff();
     y.at[0] = y.from.a.x; y.at[1] = y.from.a.y; y.at[2] = y.from.b.x - y.from.a.x; y.at[3] = y.from.b.y - y.from.a.y;
     g_ways[w] = y;
 }
@@ -122,8 +147,11 @@ void arrive(TWindow* w, const Way& y) {
     }
 }
 
+bool carried();       // a pointer has hold of a window
+
 void travel() {
-    if (g_ways.empty()) return;
+    withPan();
+    if (g_ways.empty()) { if (!carried()) deskundo::arrived(); return; }     // the last on its way was closed
     forgetClosed();
     std::vector<TWindow*> there;
     for (auto& k : g_ways) {
@@ -137,7 +165,13 @@ void travel() {
         for (int i = 0; i < 4; ++i) y.at[i] = a[i] + (b[i] - a[i]) * e;
         y.at[1] -= y.arc * 4 * t * (1 - t);
         const int x = (int)std::lround(y.at[0]), top = (int)std::lround(y.at[1]);
-        const int wide = std::max(1, (int)std::lround(y.at[2])), high = std::max(1, (int)std::lround(y.at[3]));
+        // The far edge is a place of its own: one that is the same at both ends stands still on the way.
+        auto size = [&](int i, int from) {
+            if (a[i + 2] == b[i + 2]) return (int)b[i + 2];
+            const double far = a[i] + a[i + 2] == b[i] + b[i + 2] && (i == 0 || !y.arc) ? b[i] + b[i + 2] : y.at[i] + y.at[i + 2];
+            return std::max(1, (int)std::lround(far) - from);
+        };
+        const int wide = size(0, x), high = size(1, top);
         arrange::put(w, TRect(x, top, x + wide, top + high));
         if (t >= 1) there.push_back(w);
     }
@@ -146,7 +180,8 @@ void travel() {
         g_ways.erase(w);
         arrive(w, y);
     }
-    if (g_ways.empty()) deskundo::capture();
+    if (g_ways.empty() && !carried()) deskundo::arrived();
+    sprites::layout();                                       // what stands on a window is never a frame behind it
 }
 
 // ---------------------------------------------------------------- pointers
@@ -154,12 +189,21 @@ void travel() {
 struct Pointer {
     double x = 0, y = 0, fromX = 0, fromY = 0, toX = 0, toY = 0, ms = 0;
     Clock::time_point start;
-    bool moving = false, shown = false;
+    Clock::time_point sent;          // when it was last sent on with no ms
+    bool moving = false, shown = false, follows = false;
     std::string then, how, over;     // what it does on arrival, and to which window
     std::string held;                // the window it has by the title bar
     int holdX = 0, holdY = 0;
 };
 std::map<std::string, Pointer> g_pointers;
+bool carried() {
+    for (auto& k : g_pointers) if (!k.second.held.empty()) return true;
+    return false;
+}
+void setDown(Pointer& p) {
+    p.held.clear();
+    if (g_ways.empty() && !carried()) deskundo::arrived();
+}
 const char* const kArrow = "|\\\n|\"\\";
 
 void drawPointer(const std::string& name, Pointer& p, KV more = {}) {
@@ -184,26 +228,31 @@ std::string act(TWwdosApp& app, Pointer& p) {
     p.then.clear();
     const int x = (int)std::lround(p.x), y = (int)std::lround(p.y);
     if (what.empty()) return "ok";
-    if (what == "up") { p.held.clear(); return "ok"; }
+    if (what == "up") { setDown(p); return "ok"; }
     TWindow* w = windowAt(x, y);
     const std::string id = w ? ww::deskIdOf(app, w) : "";
     if (what == "down") {
-        if (!w) return "ok";
+        if (!w) return "err there is no window at " + std::to_string(x) + " " + std::to_string(y) + " to take hold of; to=WINDOW at=title finds one";
         ww::deskRun(app, "focus_window", {{"id", id}});
         g_ways.erase(w);
+        deskundo::capture();
+        deskundo::setOff();
         p.held = id;
         p.holdX = x - w->origin.x;
         p.holdY = y - w->origin.y;
-        return "ok";
+        return "ok it has hold of " + id;
     }
     KV kv = {{"action", what == "double" ? "double" : "click"}, {"x", std::to_string(x)}, {"y", std::to_string(y)}};
     if (what == "right") kv["button"] = "right";
     if (w) { ww::deskRun(app, "focus_window", {{"id", id}}); kv["id"] = id; }
-    return ww::deskRun(app, "resident_mouse", kv);
+    const std::string said = ww::deskRun(app, "resident_mouse", kv);
+    if (!ww::clockRate()) resident::deliverNow();            // a film: the click is on this frame
+    return said;
 }
 
-void point(TWwdosApp& app) {
+void point(TWwdosApp& app, const std::string& one = "", std::string* said = nullptr) {      // all, or one, and what came of it
     for (auto& k : g_pointers) {
+        if (said && k.first != one) continue;
         Pointer& p = k.second;
         if (!p.moving) continue;
         const double t = p.ms <= 0 ? 1 : std::min(1.0, sinceMs(p.start) / p.ms), e = ease(p.how, t);
@@ -213,10 +262,10 @@ void point(TWwdosApp& app) {
         if (!p.held.empty()) {
             TWindow* w = ww::deskFind(app, p.held);
             if (w) { const int x = (int)std::lround(p.x) - p.holdX, y = (int)std::lround(p.y) - p.holdY; arrange::put(w, TRect(x, y, x + w->size.x, y + w->size.y)); }
-            else p.held.clear();
+            else setDown(p);
         }
         drawPointer(k.first, p);
-        if (!p.moving) act(app, p);
+        if (!p.moving) { const std::string r = act(app, p); if (said) *said = r; }
     }
 }
 
@@ -255,11 +304,12 @@ std::string glide(TWwdosApp& app, const KV& kv) {
     if (kv.count("line")) {
         // Let the command do it, see where everybody went, put them back, and send them.
         std::map<TWindow*, TRect> before;
+        std::map<TWindow*, Way> under;                       // a window the command leaves alone goes on with its own way
         for (TWindow* w : arrange::windows()) {
             if (g_rolled.count(w)) continue;
             auto y = g_ways.find(w);
             before[w] = w->getBounds();
-            if (y != g_ways.end()) g_ways.erase(y);
+            if (y != g_ways.end()) { under[w] = y->second; g_ways.erase(y); }
         }
         TProgram::deskTop->lock();
         std::string name;
@@ -272,10 +322,19 @@ std::string glide(TWwdosApp& app, const KV& kv) {
             for (TWindow* w : wins) {
                 auto b = before.find(w);
                 if (b == before.end() || b->second == w->getBounds()) continue;
-                const TRect to = w->getBounds();
+                TRect to = w->getBounds();
+                if (auto y = under.find(w); y != under.end() && !y->second.roll) {      // on its way: what the command left alone still gets there
+                    const TPoint size = to.b - to.a, had = b->second.b - b->second.a;
+                    if (to.a == b->second.a) to.a = y->second.to.a;
+                    to.b = to.a + (size == had ? y->second.to.b - y->second.to.a : size);
+                }
                 arrange::put(w, b->second);
                 setOut(w, to, ms, delay + stagger * n++, arc, how);
             }
+        }
+        for (TWindow* w : arrange::windows()) {              // also when the command was refused
+            auto y = under.find(w);
+            if (y != under.end() && !g_ways.count(w) && w->getBounds() == before[w]) g_ways[w] = y->second;
         }
         TProgram::deskTop->unlock();
         if (said.compare(0, 3, "err") == 0) return said;
@@ -293,6 +352,14 @@ std::string glide(TWwdosApp& app, const KV& kv) {
     if (!err.empty()) return err;
     travel();
     return "{\"ok\":true,\"moving\":" + std::to_string(n) + "}";
+}
+
+std::string camera(const KV& kv, double x, double y) {      // pan, pan_to, pan_home with ms=
+    double ms, arc, delay;
+    std::string how, err;
+    if (!timing(Params(kv), ms, arc, delay, how, err)) return err;
+    g_camera = {(double)api_pan_x(), (double)api_pan_y(), x, y, ms, ww::handsNow() + std::chrono::milliseconds((int)delay), how, true};
+    return "ok";
 }
 
 std::string state(TWwdosApp& app) {
@@ -388,14 +455,19 @@ std::string pointer(TWwdosApp& app, const KV& kv) {
     }
     Pointer& q = g_pointers[name];
     if (fresh) { q.x = x; q.y = y; ms = 0; }
+    const bool sent = q.sent != Clock::time_point() && !p.has("ms") && (q.moving || q.follows) && sinceMs(q.sent) > 0 && sinceMs(q.sent) < 90;     // told where to be frame by frame: it is there
+    q.sent = p.has("ms") ? Clock::time_point() : ww::handsNow();
+    q.follows = sent;
+    if (sent || (!p.has("ms") && x == q.x && y == q.y)) ms = 0;          // it is there already: what it does is done now
     q.fromX = q.x; q.fromY = q.y; q.toX = x; q.toY = y;
     q.ms = ms; q.start = ww::handsNow() + std::chrono::milliseconds((int)delay);
     q.moving = true; q.how = how; q.then = what;
     KV look;
     for (const char* k : {"text", "fg", "bg"}) if (kv.count(k)) look[k] = kv.at(k);
     drawPointer(name, q, look);
-    if (ms <= 0 && delay <= 0) point(app);
-    return "ok";
+    std::string said = "ok";
+    if (ms <= 0 && delay <= 0) point(app, name, &said);
+    return what == "down" ? said : "ok";
 }
 
 std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* handled) {
@@ -412,7 +484,7 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
     return "";
 }
 
-void tick(TWwdosApp& app) { point(app); travel(); }
+void tick(TWwdosApp& app) { ride(); point(app); travel(); }
 
 // The wheel on a title bar rolls the window up, and down again.
 void afterEvent(TWwdosApp&, TEvent& e) {
@@ -427,13 +499,47 @@ void afterEvent(TWwdosApp&, TEvent& e) {
 
 }  // namespace
 
+std::string ww::panTo(const KV& kv, int x, int y) {
+    const bool goes = kv.count("ms") || kv.count("ease") || kv.count("delay");
+    if (const std::string said = goes ? camera(kv, x, y) : "ok"; said != "ok") return said;
+    if (goes) return api_pan_state();
+    g_camera.on = false;
+    return api_pan_to(x, y);
+}
+
+void ww::stopGlide(TWindow* w) {
+    auto on = g_ways.find(w);
+    if (on == g_ways.end()) return;
+    const Way y = on->second;
+    g_ways.erase(on);
+    if (y.roll) { arrange::put(w, y.to); arrive(w, y); }     // half rolled up is no state to be left in
+    if (g_ways.empty() && !carried()) deskundo::arrived();   // what moves it next is a step of its own
+}
+
+bool ww::betweenCells(TWindow* w, double& x, double& y) {
+    double px = 0, py = 0;
+    auto on = g_ways.find(w);
+    if (on != g_ways.end()) { px = on->second.at[0]; py = on->second.at[1]; }
+    else {
+        const Pointer* hand = nullptr;                       // or a pointer carries it
+        if (TProgram::application) for (auto& k : g_pointers) if (k.second.moving && !k.second.held.empty() && arrange::find(k.second.held) == w) hand = &k.second;
+        if (!hand) return false;
+        px = hand->x - hand->holdX;
+        py = hand->y - hand->holdY;
+    }
+    if (std::lround(px) != w->origin.x || std::lround(py) != w->origin.y) return false;     // something else has moved it since
+    x = px;
+    y = py;
+    return true;
+}
+
 WW_DESK_FEATURE(desk_glide) {
     f.commands = {
         {"glide", "Windows travel instead of jumping: id=<w1,w2|all> to x= y= w= h= (or by_x= by_y=), or line=<any command that moves windows, such as cascade or tile>; ms= (450) ease=both|linear|in|out|over|drop arc=rows delay= stagger=", false},
         {"glide_state", "What is on its way, with places between cells, which windows are rolled up, and where the pointers are", false},
         {"roll", "Roll a window up to its title bar, or down again: id=<w1,w2|all> on=1|0 ms= stagger=", false},
         {"roll_front", "Roll the front window up or down", false},
-        {"pointer", "A pointer that travels and clicks for real: x= y=, or to=<window> at=middle|title|close|zoom|corner; ms= do=click|double|right|down|up (down takes hold of a window, up lets go); name= for more than one, text= fg= its look, show=0 puts it away", false},
+        {"pointer", "A pointer that travels and clicks for real: x= y=, ms= how long it takes (450; 0 is at once), or to=<window> at=middle|title|close|zoom|corner; do=click|double|right|down|up (down takes hold of the window there and says which, up lets go); name= for more than one, text= fg= its look, show=0 puts it away", false},
     };
     f.exec = exec;
     f.tick = tick;

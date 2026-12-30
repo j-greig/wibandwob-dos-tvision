@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Desk apps (docs/desk-apps.md): the language, an app from a sentence, what an app may do, and what it keeps.
 
-    WWDOS_BIN=build/app/wwdos python3 tests/resident/test_desk_app.py [language window screens sentences may mind]
+    WWDOS_BIN=build/app/wwdos python3 tests/resident/test_desk_app.py [language window screens sentences may mind desk]
 
 Starts its own desktops (tmux -L deskapptest, or DESKAPP_TEST_NAME). About 35 s, no model.
 """
@@ -49,16 +49,23 @@ def language(d):
     for expr, want in (("1 + 2 * 3", "7"), ("(1 + 2) * 3", "9"), ("7 / 2", "3.5"), ("1 / 0", "0"), ("-x + 10", "3"), ("-7 % 3", "2"), ("s + x", "tea7"),
                        ("\"2\" + 2", "4"), ("x > 3 and not (x == 8)", "1"), ("if(x > 9, \"big\", \"small\")", "small"), ("count(l)", "3"), ("item(l, 2)", "a"),
                        ("item(l, 9)", ""), ("last(l)", "3"), ("sum(l)", "3"), ("mmss(3725)", "1:02:05"), ("mmss(65)", "1:05"), ("money(2 / 3)", "0.67"),
-                       ("upper(s)", "TEA"), ("has(s, \"EA\")", "1"), ("repeat(\"*\", 3)", "***"), ("round(2.345, 1)", "2.3"), ("random(4, 4)", "4"), ("l", "3"),
+                       ("upper(s)", "TEA"), ("fold(\"one two three\", 7, 2)", "three"), ("fold(\"one\", 7, 2)", ""), ("has(s, \"EA\")", "1"), ("repeat(\"*\", 3)", "***"), ("round(2.345, 1)", "2.3"), ("random(4, 4)", "4"), ("l", "3"),
                        ("replace(\"the goat, goat\", \"goat\", \"cow\")", "the cow, cow"), ("join(l)", "b a 3"), ("join(l, \"+\")", "b+a+3"), ("mmss(65, 2)", "01:05")):
         got = value(expr)
         R.check(got == want, f"{expr} is {want}" + ("" if got == want else f", not {got!r}"))
     for body, words in (("", "nothing in the window"), ("fly me", "line 2: an app has no \"fly\""), ("text {nobody}", "nothing is called nobody"), ("text {1 +}", "missing at the end"),
                         ("text {(1}", "bracket is not closed"), ("text hi\nbutton Go : nobody = 1", "line 3: nothing is called nobody"), ("button Go", "what it does"),
                         ("let x = 1\nlet x = 2\ntext hi", "there already"), ("show nobody", "no list nobody"), ("art\n  o", "says end"), ("text {fly(1)}", "no fly()"),
-                        ("text " + "{" + "(" * 60 + "1" + ")" * 60 + "}", "too many brackets"), ("text hi\nevery 1 if nobody : ring", "line 3"), ("text x\n" * 500, "400 lines")):
+                        ("text " + "{" + "(" * 60 + "1" + ")" * 60 + "}", "too many brackets"), ("text hi\nevery 1 if nobody : ring", "line 3"), ("text x\n" * 900, "800 lines"), ("text hi\nevery 0.01 : ring", "0.04 is the fastest"),
+                        ("text hi\nevery 1 : run app_set id=w1 what=n to=1", "line 3: run app_set needs a line of its own: can desk"), ("can desk\nbutton Go : ring; run synth note=C-4", "can sound")):
         r = put(d, body, "bad")
         R.check(r.startswith("err") and words in r, f"a mistake is told: {words}" + ("" if words in r else f" / {r}"))
+    for body, seen in (('text {if(1, "/| |\\", "x")}', "/| |\\"), ('text {if(1, "/| |\\\\", "\\\\")}', "/| |\\"), ('text {if(1, "a \\"b\\"", "x")}', 'a "b"')):
+        r = put(d, body, "marks")
+        i = "" if r.startswith("err") else d.j("open_app", called="marks")["id"]
+        time.sleep(0.12)
+        R.check(i and d.text(i)[0].replace("\x01", '"') == seen, f"words may end in a backslash: {body}" + (r if not i else f" / {d.text(i)[0]!r}"))
+    R.check(put(d, "ground green", "bare").startswith("{"), "a ground is enough for a window")
     # Two lines that set each other off end by themselves.
     put(d, "let a = 0\nlet b = 0\ntext {a} {b}\nbutton Go : a = a + 1\nwhen a > b : b = b + 1; a = a + 1\nwhen b > a : a = a + 2", "loop")
     w = d.j("open_app", called="loop")["id"]
@@ -68,6 +75,19 @@ def language(d):
 
 
 def window(d):
+    d.ipc("app_write", called="floor", text="app {if(up, \"upstairs\", \"down\")}\nsize 30 6\nlet up = 0\nlet n = 5\ntext {n}\nat {n - 9} 2\nart\nabcdefgh\nend\n")
+    w = d.j("open_app", called="floor", up=1)["id"]
+    title = lambda: d.windows()[w]["title"]  # noqa: E731
+    R.check(title() == "upstairs", f"a title is worked out, with the values it is opened with: {title()}")
+    d.ipc("app_set", id=w, what="up", to=0)
+    R.check(wait(lambda: title() == "down", 2), "and follows them")
+    R.check(d.j("app_set", id=w, what="n", by=-1)["values"]["n"] == "4", "by=-1 is one less")
+    R.check(wait(lambda: any("efgh" in r and "defgh" not in r for r in d.screen()), 2), "what an expression puts left of the window is cut by its edge")
+    d.ipc("close_window", id=w)
+    put(d, "size 150 70\nat 0 0\nart\n" + "x" * 155 + "\nend", "wall")
+    r = d.j("open_app", called="wall")
+    R.check("155 wide has" in r["cut"] and "larger than the desk" in r["smaller"], f"what does not fit is said when it opens: {r}")
+    d.ipc("close_window", id=r["id"])
     put(d, "keep n = 1\nlist jobs\ncheck loud Loud\nfield what New : add jobs what; what = \"\"\nshow jobs 4 : n = at(jobs)\nbutton More : n = n + 1\ntext n is {n}\nkey z : n = 0", "all")
     w = d.j("open_app", called="all")["id"]
     st = lambda: d.j("app_state", id=w)  # noqa: E731
@@ -137,6 +157,16 @@ def screens(d):
     d.ipc("focus_window", id=w)
     d.person_keys("Right")
     R.check(wait(lambda: "2 3" in "\n".join(d.text(w)), 2), "an arrow with something written for it does that and does not walk")
+    put(d, "let home = 0\nmap park\n#########\n#w,,,,,D#\n#.......#\n#########\nend\ntile , green slow 9 any\ntile . brown any : leave \"=\"\ntile = grey\n"
+           "tile w yellow seek \"D\" 0.05\ntile D brown solid : home = by\ntext {home} worn {left(park, \"=\")} grass {left(park, \",\")}\nbutton Dig : swap park \",\" \".\" 2", "park")
+    w = d.j("open_app", called="park")["id"]
+    R.check(wait(lambda: "w worn 5 grass 6" in " ".join(d.text(w)), 4), f"one that seeks goes round what is hard, leaves its marks and arrives: {d.text(w)[-4:]}")
+    d.ipc("app_press", id=w, what="Dig")
+    R.check(wait(lambda: "grass 4" in " ".join(d.text(w)), 2), "swap with a number swaps that many")
+    put(d, "let row = \"ab\"\nwhen row == \"CAT 9\" and flipping() == 0 : row2 = \"there\"\nlet row2 = \"\"\ntext {row} {row2}\nbutton Turn : flip row = \"cat 9\"", "board")
+    w = d.j("open_app", called="board")["id"]
+    d.ipc("app_press", id=w, what="Turn")
+    R.check(wait(lambda: "CAT 9 there" in " ".join(d.text(w)), 5), f"flip turns the letters over until they are right: {d.text(w)[-3:]}")
     put(d, "let list l = \"1\", \"2\"\nlimit l 2\nlet open2 = 0\npart door n what\nbutton Door $n : open$n = 1\nif open$n\ntext $what\nend\nend\nrow\nuse door 2 \"a hat\"\nend\n"
            "button Add : add l 3\ntext {join(l, \"+\")}", "parts")
     w = d.j("open_app", called="parts")["id"]
@@ -209,7 +239,7 @@ def sentences(d):
 
 
 def may(d):
-    body = "can sound note desk out\nlet n = 0\nbutton Talk : run say text=hello\nbutton Post : run board_post text=\"from an app\"\nbutton Open : run open_quadra\nbutton Shell : run open_terminal exec=\"touch /tmp/no\"\nbutton File : run open_text_view path=/etc/passwd\nbutton Shut : run close_window id=self\nbutton Many : run get_state; run get_state; run get_state; run get_state; run get_state; run get_state; run get_state; run get_state; run get_state\ntext {n}"
+    body = "can sound note desk out\nlet n = 0\nbutton Talk : run say text=hello\nbutton Post : run board_post text=\"from an app\"\nbutton Open : run open_quadra\nbutton Shell : run open_terminal exec=\"touch /tmp/no\"\nbutton File : run open_text_view path=/etc/passwd\nbutton Shut : run close_window id=self\nbutton Many : run window_title id=self title=x; run window_title id=self title=x; run window_title id=self title=x; run window_title id=self title=x; run window_title id=self title=x; run window_title id=self title=x; run window_title id=self title=x; run window_title id=self title=x; run window_title id=self title=x\ntext {n}"
     put(d, body, "guest", actor="mallory")
     w = d.j("open_app", called="guest")["id"]
     s = d.j("app_state", id=w)
@@ -265,5 +295,69 @@ def mind():
         d.stop()
 
 
+DESK_APP = """app a
+can desk
+can sound
+let n = 0
+let on = 0
+let far = 0
+let hit = ""
+let gone = 0
+let odd = 0
+touch : hit = "{touchx} {touchy}"
+when not touching : gone = 1 if hit != ""
+every 0.1 if on : n = n + 1; run pan_to x={if(n % 2, 3, 0)}; on = 0 if n == 20
+every 0.5 : far = window("{to}", "x") - window("self", "x")
+every 0.5 if odd : run pan_state; far = field(said, "shore")
+dye "/" green
+art
+/a/
+end
+dye
+art
+/b/
+end
+text {neighbours()}|{neighbours("right")}|{neighbours("down")}|{window("b", "w")}
+"""
+
+
+def onDesk():
+    """An app that asks about the desk round it. On a stopped clock."""
+    sys.path.insert(0, f"{os.path.dirname(os.path.abspath(__file__))}/../../tools")
+    from deskstep import SteppedDesk
+    with SteppedDesk("deskapp", cols=80, rows=50) as d:
+        at = lambda i: next(w for w in d.do("get_state")["windows"] if w["id"] == i)
+        app = lambda: d.do("app_state", called="a")
+        d.do("app_write", called="b", text="app b\nlet v = 1\ntext {v}")
+        d.do("app_write", called="a", text=DESK_APP.replace("{to}", "w2"))
+        a = d.do("open_app", called="a", x=4, y=4)["id"]
+        w = at(a)
+        b = d.do("open_app", called="b", x=w["x"] + w["w"], y=6)["id"]
+        c = d.do("open_app", called="b", x=10, y=w["y"] + w["h"], another=1)["id"]
+        for _ in range(20):
+            d.step(look=False)
+        R.check(app()["can"] == "look desk" and app()["asks"], "can lines add up: the desk is given, sound is asked for")
+        R.check(app()["values"]["far"] == str(w["w"]) and b == "w2", f"window() measures: {app()['values']}")
+        line = next(l for l in d.do("window_text", id=a)["lines"] if "|" in l)
+        R.check(line.split("|")[1:3] == [b, c] and sorted(line.split("|")[0].split()) == [b, c], f"neighbours: {line}")
+        d.do("app_touch", id=a, x=3, y=2, held=1)
+        R.check(app()["values"]["hit"] == "3 2" and app()["values"]["gone"] == "0", f"a touch says where: {app()['values']}")
+        d.do("app_touch", id=a, held=0)
+        R.check(app()["values"]["gone"] == "1", "and when it is over")
+        d.do("app_set", called="a", what="on", to=1)
+        for _ in range(100):
+            d.step(look=False)
+        R.check(app()["values"]["n"] == "20" and d.do("pan_state")["x"] == 0, "the last run of many is not lost")
+        d.do("app_set", called="a", what="odd", to=1)
+        for _ in range(20):
+            d.step(look=False)
+        R.check("no shore in the answer" in app().get("not_found", "") and not app()["trouble"], f"a word that is not in an answer is told, not drawn over the window: {app()}")
+        d.do("window_title", id=b, title="ours")
+        d.do("app_write", called="b", text="app b\nlet v = 1\ntext {v} more")
+        for _ in range(5):
+            d.step(look=False)
+        R.check(at(b)["title"] == "ours", "a title that was given stays")
+
+
 if __name__ == "__main__":
-    run_suite(R, {"language": with_desk(language), "window": with_desk(window), "screens": with_desk(screens), "sentences": with_desk(sentences), "may": with_desk(may), "mind": mind})
+    run_suite(R, {"language": with_desk(language), "window": with_desk(window), "screens": with_desk(screens), "sentences": with_desk(sentences), "may": with_desk(may), "mind": mind, "desk": onDesk})

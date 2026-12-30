@@ -8,6 +8,7 @@
 
 #include "../figlet_utils.h"
 #include "../ui/ui_helpers.h"
+#include "../ui/input_text.h"
 
 #include <algorithm>
 
@@ -40,7 +41,7 @@ TFigletStampDialog::TFigletStampDialog(const std::string& initialText, const std
 
     insert(input = new TInputLine(TRect(8, 1, w - 2, 2), 255));
     insert(new TLabel(TRect(2, 1, 7, 2), "~T~ext", input));
-    if (!initialText.empty()) input->setData((void*)shownText.c_str());
+    if (!initialText.empty()) ww::setInput(input, shownText);
 
     auto* bar = new TScrollBar(TRect(23, top, 24, bottom));
     insert(bar);

@@ -280,7 +280,7 @@ class ClaudeSDKBridge {
                 console.error(`[BRIDGE] Auto-derived ${mcpTools.length} MCP tool names from server`);
             }
             // The desktop's own tools are always allowed (confine.js also allows them by server name).
-            const deskTools = ['mcp__tui-control__tui_list_commands', 'mcp__tui-control__tui_menu_command'];
+            const deskTools = ['mcp__tui-control__tui_list_commands', 'mcp__tui-control__tui_menu_command', 'mcp__tui-control__wibwob_lately'];
             const toolList = [...new Set([...baseTools, ...mcpTools, ...deskTools])];
             // WWDOS_CHAT_MODEL overrides the configured model (the residents' self-test uses haiku).
             const modelId = this.normalizeModelId(process.env.WWDOS_CHAT_MODEL || this.sessionConfig.model);

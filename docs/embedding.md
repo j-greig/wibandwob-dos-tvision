@@ -46,6 +46,8 @@ Get a poster by running the film once and saving `await desk.text()`. The stage 
 | `fit` | `crisp`: whole device pixels, the rest is letterbox; `contain`: fill the box | `crisp` |
 | `letterbox` | colour round the screen | black |
 | `bars` | `off` hides the menu bar and status line | on |
+| `press` | present: the click that enters a running desk also presses what is under it; without it that click only enters | off |
+| `keep` | present: the desk runs while it is out of sight, for a page that sends it commands | off |
 | `autoplay` | start when in view | wait for a click, Enter or Space |
 | `loop` | from the end, start over | hold the last frame |
 | `muted` | no sound | sound from the first click |
@@ -138,6 +140,17 @@ with a place in cells of 8 x 16, and `lines: [one, other, side]`.
 - **Hands.** Drag or one finger moves, wheel or two fingers zoom, arrows, `+`, `-`, `0`, Tab and Enter do the same. Below the map: from
   which desk, to which, and what. With reduced motion things do not walk, and nobody sends by rule (`?lives=1` lets them).
 - `mapText()` is the whole map as text. Tests: `node tests/gap/map.mjs`, `node tests/gap/page.mjs`.
+
+## Two desks in portrait: `embed/portrait.html`
+
+Two desks of 80 x 25 above each other, for a phone; beside a list on a wide screen. A sentence goes to the desk's own model (`docs/ask.md`) and the page
+shows the program it wrote. Eight buttons show ask, apps, sending, find, tapes, the night shift, the house and the voices. The page speaks the lines itself (`docs/voices.md`). A sentence the model is less than
+60% sure of is done only when it is sent a second time. To add a button, add an entry to `SCENES`.
+The ninth button, Auto, lets the desks go on by themselves, and they begin after 20 seconds with nobody touching the page. `embed/attract.js` makes the next
+sentence from what is on that desk, what the other desk has and did, and how full the newest Ethereum block is (the clock when no node answers); nothing is
+random. The model is asked for its program first, and a sentence it is unsure of, or gets wrong, is passed over. A new kind of sentence is one `add(...)` there,
+with the program it must give.
+`node embed/one-file.mjs OUT.html` makes it one file of 4 MB that opens without a server; `--voice FILE` puts the small voice in, and such a file is never committed.
 
 ## Limits by origin
 

@@ -94,7 +94,7 @@ def main():
 
     def ask(cmd, **kv):
         answer = d.ipc(cmd, **kv)
-        say(f"{cmd} {json.dumps(kv)}\n{re.sub('w[0-9]+', 'w#', answer)}")
+        say(f"{cmd} {json.dumps(kv)}\n{re.sub(r'\bw[0-9]+\b', 'w#', answer)}")
         return answer
 
     def window(kind, x=3, y=2, w=70, h=22, **kv):

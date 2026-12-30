@@ -1,0 +1,23 @@
+# Files what people left in the moan box, once they agreed and it passed the check, as issues here (docs/moan-box.md).
+name: moan-box
+on:
+  schedule: [{ cron: '11,41 * * * *' }]
+  push: { branches: [main] }      # GitHub starts schedules late or not at all; main moves many times a day
+  issues: { types: [closed, reopened] }
+  workflow_dispatch:
+concurrency: { group: moan-box, cancel-in-progress: false }
+permissions: {}
+jobs:
+  file:
+    if: github.event_name != 'issues' || contains(github.event.issue.labels.*.name, 'moan box')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      id-token: write      # how the box knows it is us; there is no password
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: tools/moanbox, persist-credentials: false }
+      - run: python3 tools/moanbox/file_issues.py
+        env: { GITHUB_TOKEN: '${{ github.token }}' }

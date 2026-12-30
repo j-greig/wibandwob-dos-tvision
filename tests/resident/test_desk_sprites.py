@@ -78,10 +78,35 @@ def test_sprites(desk):
     R.check(any("ABCDEFGH" in r for r in s2) and s2 != s, "sprite followed the pan")
     desk.ipc("pan_home")
 
+    print("\n[on] a sprite sits on another, on its ground, and goes where it goes")
+    desk.ipc("sprite", name="hand", text="======", win="", air=2, fg=0, bg=6, x=60, y=20)
+    st = json.loads(desk.ipc("sprite", name="ant", text="m", on="hand", x=2, y=0, fg=15))
+    R.check([x["on"] for x in st["sprites"] if x["name"] == "ant"] == ["hand"], f"it says what it is on: {st['sprites'][-1]}")
+    R.check(any("==m===" in r for r in rows(desk)), "it is on the hand")
+    desk.ipc("sprite", name="hand", x=50, y=22)
+    s = rows(desk)
+    R.check("==m===" in s[23], f"it went with the hand: {s[23]!r}")
+    R.check(desk.ipc("sprite", name="flea", text="i", on="nobody").startswith("err no sprite nobody"), "nobody to sit on is said")
+    desk.ipc("sprite_clear", name="hand")
+    R.check(not any("m" in r[45:60] for r in rows(desk)[21:25]), "no hand, no ant")
+
     print("\n[clear]")
     desk.ipc("sprite_clear")
     s = rows(desk)
     R.check(not any("ABCDEFGH" in r or "WXYZ" in r for r in s), "no sprite cells after sprite_clear")
+    st = desk.j("sprite", name="legs", text="ab\ncd", x=50, y=2, tall=6, wide=4)["sprites"][0]
+    time.sleep(0.3)
+    got = [i for i, r in enumerate(rows(desk)) if "aabb" in r], [i for i, r in enumerate(rows(desk)) if "ccdd" in r]
+    R.check([st["w"], st["h"]] == [4, 6] and [len(g) for g in got] == [3, 3], f"stretched to 4 by 6: {got}")
+    desk.ipc("sprite_clear")
+    desk.ipc("sprite", name="corner", text="▛▘", x=50, y=2, tall=2, wide=4)     # a corner twice as large is a corner, not its mark four times
+    time.sleep(0.3)
+    got = [r[50:54] for r in rows(desk)[3:5]]
+    R.check(got[0][:3] == "███" and got[1][0] == "█" and not set(got[1][1:]) & set("▛▘█▀▌"), f"blocks keep their shape: {got}")
+    desk.ipc("sprite_clear")
+    st = desk.j("sprite", name="legs", text="UP", font="letters", tall=0, wide=0)["sprites"][0]
+    R.check(st["h"] > 1 and st["w"] > 4, f"font= writes big letters: {st}")
+    desk.ipc("sprite_clear")
 
 
 if __name__ == "__main__":

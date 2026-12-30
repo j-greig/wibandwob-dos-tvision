@@ -1,0 +1,6 @@
+node_modules/
+public/
+.wrangler/
+site/runtime/
+site/desk/
+bench-out/

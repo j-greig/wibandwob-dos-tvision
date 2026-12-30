@@ -1,0 +1,63 @@
+# There is no bridge. Wob says one, and it holds as long as nobody doubts a word of it.
+size 140 64 50
+sky west=330 clouds=.2
+hour 16 at=0
+hour 19.2 at=30
+hour 21 at=52
+mode vga
+
+grow flat -46 0 36 26 y=30 thick=14 rough=0
+grow flat 46 0 36 26 y=30 thick=14 rough=0
+grow path -64 -10 -28 -10 wide=3
+grow path 28 -10 64 -10 wide=3
+put wibhouse -47 5
+put tree -36 2
+put pine -57 5
+put flower -32 -5
+put bush -41 -3
+put wobhouse 44 4
+put lamp 31 -4
+put pine 35 6
+put flower 36 -4
+birds 0 46 14 many=5 wide=10
+
+being wib -44 -11.5
+being wob -40 -11.5
+being scramble 39 -9
+walk wib -34 -11.5 at=.3 over=3.4
+walk wob -30 -11.5 at=.3 over=3.2
+say wob "there is no bridge." at=3.07 over=1.3
+sing wib "then say one" at=6.14 over=3.07
+say wob "it" at=9.55 over=.7
+say wob "will" at=10.91 over=.7
+say wob "hold" at=12.27 over=.7
+say wob "us" at=13.64 over=.7
+say wob "both" at=15 over=.8
+span "it" -28 -11 -22 -11 y=30 tall=7 by=wob at=9.55
+span "will" -22 -11 -8 -11 y=30 tall=7 by=wob at=10.91
+span "hold" -8 -11 6 -11 y=30 tall=7 by=wob at=12.27
+span "us" 6 -11 14 -11 y=30 tall=7 by=wob at=13.64
+span "both" 14 -11 28 -11 y=30 tall=7 by=wob at=15 until=29.66
+walk wob 11 -11.5 at=17.7 over=10.6
+walk wib 7 -11.5 at=17.8 over=10.7
+sing wib "it will hold us, it will hold us" at=19.09 over=5.8
+sing wib "both?" at=28.64 over=1.02
+say wob "both!" at=32.39 over=.8
+span "both" 14 -11 28 -11 y=30 tall=7 by=wob at=32.39
+walk wob 32 -11.5 at=33.8 over=8.6
+walk wib 28.5 -11.5 at=33.9 over=8.7
+sing wib "both of us, both of us" at=35.11 over=6.14
+say wob "now nobody say anything." at=46.36 over=2.1
+
+camera -37 36 -46 look=-35,29,-11 drift=.05
+camera -25 35 -48 look=-23,28,-11 at=7
+camera -21 34 -50 look=-20,27,-11 at=9.4
+camera -14 34 -57 look=-14,27,-11 at=12.3
+camera -4 35 -70 look=-4,27,-11 at=15.2
+camera -18 34 -45 look=-18,28,-11 at=20.5
+camera 10 33 -43 look=11,28,-11 at=28.4
+camera 14 33 -43 look=14,28,-11 at=33
+camera 26 34 -46 look=25,28,-11 at=41
+camera 3.5 35 -70 look=3.5,27,-11 at=46
+camera 3.5 36 -72 look=3.5,27,-11 at=52
+length 52

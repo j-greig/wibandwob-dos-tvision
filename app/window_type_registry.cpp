@@ -53,7 +53,16 @@ using KV = std::map<std::string, std::string>;
 // ── How a type with parameters of its own opens ───────────────────────────────
 // Each returns nullptr, or its error.
 
-static const TRect* opt_bounds(const KV& kv, TRect& buf) { return Params(kv).bounds(buf); }
+// Where it was asked for; a size with no place is in the middle of the desk.
+static const TRect* opt_bounds(const KV& kv, TRect& buf) {
+    const Params p(kv);
+    if (const TRect* box = p.bounds(buf)) return box;
+    if (p.wide() <= 0 || p.high() <= 0) return nullptr;
+    const TPoint desk = TProgram::deskTop->size;
+    const int x = p.num("x", std::max(0, (desk.x - p.wide()) / 2)), y = p.num("y", std::max(0, (desk.y - p.high()) / 2));
+    buf = TRect(x, y, x + p.wide(), y + p.high());
+    return &buf;
+}
 
 // A window that reads only x, y, w and h.
 template <void (*F)(TWwdosApp&, const TRect*)>
@@ -86,6 +95,8 @@ static const char* spawn_when(TWwdosApp& app, const KV& kv) {
     const std::string age = Params(kv).str("age");
     if (!age.empty() && !when::isAge(age)) return when::kNoAge;
     TWindow* w = api_open_window_type(app, *find_window_type_by_name("when"), opt_bounds(kv, r));
+    const Params p(kv);
+    when::lookAt(w, p.num("place_x", 0), p.num("place_y", 0));
     return age.empty() ? nullptr : when::setAge(w, age);
 }
 
@@ -94,6 +105,51 @@ static const char* spawn_hill(TWwdosApp& app, const KV& kv) {
     const std::string path = Params(kv).str("path");
     TWindow* w = api_open_window_type(app, *find_window_type_by_name("hill"), opt_bounds(kv, r));
     return path.empty() ? nullptr : setHillText(w, path);
+}
+
+static ContourStart g_contour;                         // of the map that is opening; the menu opens a plain meadow
+static const char* spawn_contour_map(TWwdosApp& app, const KV& kv) {
+    const Params p(kv);
+    TRect r;
+    g_contour = {p.str("terrain"), p.str("mode"), (int)p.num("seed", 0), (int)p.num("levels", 5), p.on("grow"), p.on("triptych")};
+    const char* err = contourRefusal(g_contour);
+    if (!err) api_open_window_type(app, *find_window_type_by_name("contour_map"), opt_bounds(kv, r));
+    g_contour = {};
+    return err;
+}
+
+// Where a window goes when only some of x y w h are given: the rest are its own size, in the middle. Null for no wish at all.
+static const TRect* boundsFor(const WindowTypeSpec& type, const KV& kv, TRect& r) {
+    const Params p(kv);
+    if (const TRect* box = p.bounds(r)) return box;
+    if (type.width <= 0 || !(p.sized() || p.has("x") || p.has("y"))) return nullptr;
+    const TPoint desk = TProgram::deskTop->size;
+    const int wide = p.wide(type.width), high = p.high(type.height);
+    const int x = p.num("x", std::max(0, (desk.x - wide) / 2)), y = p.num("y", std::max(0, (desk.y - high) / 2));
+    r = TRect(x, y, x + wide, y + high);
+    return &r;
+}
+
+// A picture that has a second way to look (TArtView::otherwise): word=1 asks for it.
+static void openPicture(TWwdosApp& app, const KV& kv, const char* type, const char* word) {
+    TRect r;
+    const bool other = Params(kv).on(word);
+    const WindowTypeSpec& spec = *find_window_type_by_name(type);
+    TWindow* w = api_open_window_type(app, spec, boundsFor(spec, kv, r));
+    if (w && other) artOtherwise(w);
+}
+static const char* spawn_blocks(TWwdosApp& app, const KV& kv) { openPicture(app, kv, "blocks", "calm"); return nullptr; }
+static const char* spawn_torus(TWwdosApp& app, const KV& kv) { openPicture(app, kv, "torus", "whole"); return nullptr; }
+static const char* spawn_cube(TWwdosApp& app, const KV& kv) { openPicture(app, kv, "cube", "whole"); return nullptr; }
+
+static const char* spawn_generative_lab(TWwdosApp& app, const KV& kv) {
+    const Params p(kv);
+    TRect r;
+    const std::string preset = p.str("preset");
+    if (!TGenerativeLabView::isPreset(preset)) return TGenerativeLabView::kNoPreset;
+    auto* w = dynamic_cast<TGenerativeLabWindow*>(api_open_window_type(app, *find_window_type_by_name("generative_lab"), opt_bounds(kv, r)));
+    w->getView()->start(preset, p.num("seed", -1));
+    return nullptr;
 }
 
 static const char* spawn_text_view(TWwdosApp& app, const KV& kv) {
@@ -190,17 +246,17 @@ static const WindowTypeSpec k_specs[] = {
     { "verse", nullptr, nullptr, createGenerativeVerseWindow, 96, 30 },
     { "mycelium", nullptr, nullptr, createGenerativeMyceliumWindow, 96, 30 },
     { "orbit", nullptr, nullptr, createGenerativeOrbitWindow, 96, 30 },
-    { "torus", nullptr, nullptr, createGenerativeTorusWindow, 90, 28 },
-    { "cube", nullptr, nullptr, createGenerativeCubeWindow, 90, 28 },
+    { "torus", spawn_torus, nullptr, createGenerativeTorusWindow, 90, 28 },
+    { "cube", spawn_cube, nullptr, createGenerativeCubeWindow, 90, 28 },
     { "life", nullptr, holds<TGameOfLifeView>, createGameOfLifeWindow, 90, 28 },
-    { "blocks", nullptr, nullptr, createAnimatedBlocksWindow, 84, 24 },
+    { "blocks", spawn_blocks, nullptr, createAnimatedBlocksWindow, 84, 24 },
     { "score", nullptr, holds<TAnimatedScoreView>, createAnimatedScoreWindow, 108, 34 },
     { "ascii", nullptr, nullptr, createAnimatedAsciiWindow, 96, 30 },
     { "animated_gradient", nullptr, nullptr, createAnimatedGradientWindow, 84, 24 },
     { "monster_cam", nullptr, nullptr, createGenerativeMonsterCamWindow, 96, 30 },
     { "monster_verse", nullptr, nullptr, createGenerativeMonsterVerseWindow, 96, 30 },
-    { "contour_map", nullptr, holds<TContourMapView>, [](const TRect& r) { return createContourMapWindow(r, 0, 5, 5, false, false); }, 96, 30 },
-    { "generative_lab", nullptr, holds<TGenerativeLabView>, createGenerativeLabWindow, 96, 30 },
+    { "contour_map", spawn_contour_map, holds<TContourMapView>, [](const TRect& r) { return createContourMapWindow(r, g_contour); }, 96, 30 },
+    { "generative_lab", spawn_generative_lab, holds<TGenerativeLabView>, createGenerativeLabWindow, 96, 30 },
     { "monster_portal", nullptr, nullptr, createGenerativeMonsterPortalWindow, 96, 30 },
     { "hill", spawn_hill, nullptr, createHillWindow, 80, 48 },
     { "when", spawn_when, nullptr, createWhenWindow, 44, 26 },
@@ -240,7 +296,7 @@ bool WindowTypeSpec::is(TWindow* w) const {
 const char* WindowTypeSpec::open(TWwdosApp& app, const std::map<std::string, std::string>& kv) const {
     if (spawn) return spawn(app, kv);
     TRect r;
-    api_open_window_type(app, *this, opt_bounds(kv, r));
+    api_open_window_type(app, *this, boundsFor(*this, kv, r));
     return nullptr;
 }
 

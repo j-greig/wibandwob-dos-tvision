@@ -49,12 +49,13 @@ struct Box {
     bool resting {false};
     bool shadow {false};                        // it had one, and gets it back
 };
-struct Being { double lift {0}, want {0}, foot {0}; std::string says; };
+struct Being { double lift {0}, want {0}, foot {0}; std::string says, mouth = "◡"; };
 
 struct State {
-    bool on {false}, there {false}, sees {false}, asleep {true}, self {true}, down {false};
+    bool on {false}, there {false}, sees {false}, asleep {true}, self {true}, down {false}, level {false};
     double at {0}, pace {8}, cam {0};
     int place {-1}, roof {0}, beat {0};
+    bool bright {false};        // heads filled with their own colour, for a film
     Being wib, wob;
     double catX {0}, catY {0}, catV {0};
     std::string catSays;
@@ -266,6 +267,10 @@ void advance() {
     if (!g.there) g.at += g.pace * kStep;
     if (g.at >= most()) { g.at = most(); if (!g.there) { g.there = true; tell("there"); } }
     feet();
+    if (g.level) {                                  // whoever stands lower holds their end higher, as fast as the ground asks
+        const double high = std::min(g.wib.foot, g.wob.foot);
+        for (Being* b : {&g.wib, &g.wob}) b->lift = b->want = std::min<double>(kReach, b->foot - high);
+    }
     for (Being* b : {&g.wib, &g.wob}) { const double m = 16 * kStep, d = b->want - b->lift; b->lift += std::max(-m, std::min(m, d)); }
     count();
     std::vector<Box*> order, done;
@@ -334,7 +339,7 @@ struct Picture {
     void body(const Being& b, double at, int ink, int side) {
         const int x = (int) std::lround(at), y = (int) std::lround(b.foot), h = (int) std::lround(hold(b));
         const bool stepping = !g.there && past() == 0 && g.pace > 0 && ((int) (g.at / 3) + (side > 0)) % 2;
-        for (int r = 0; r < 4; ++r) glyphs(r == 1 && (g.beat + side * 30) % 110 < 4 ? "│-└─┘-│" : kHead[r], [&](int i, const std::string& ch) { put(x - 3 + i, y - 6 + r, ch, ink, 0); });
+        for (int r = 0; r < 4; ++r) glyphs(r == 1 && (g.beat + side * 30) % 110 < 4 ? "│-└─┘-│" : kHead[r], [&](int i, const std::string& ch) { put(x - 3 + i, y - 6 + r, ch == "◡" ? b.mouth : ch, g.bright ? 0 : ink, g.bright && (r > 0 || i != 3) ? ink : g.bright ? -1 : 0); });
         for (int r = 0; r < 3; ++r) glyphs(kLegs[stepping][r], [&](int i, const std::string& ch) { if (ch != " ") put(x - 3 + i, y - 2 + r, ch, ink, 0); });
         for (int r = std::min(h, y - 2); r <= y - 2; ++r) put(x + side * 4, r, "│", ink, 0);
     }
@@ -360,8 +365,8 @@ void show() {
     const int cx = (int) std::lround(g.catX), cy = (int) std::lround(g.catY);
     const std::string x = std::to_string(cx - 4 + api_pan_x());
     sprites::command("sprite", {{"name", "carry_cat"}, {"text", std::string(" /") + (g.asleep ? "ᐠ-ﻌ-ᐟ" : "ᐠ｡ﻌ｡ᐟ") + "\\\n\n \\_____/"}, {"x", x}, {"y", std::to_string(cy - 3 + api_pan_y())},
-                                {"air", "2"}, {"fg", "15"}, {"bg", "0"}});
-    sprites::command("sprite", {{"name", "carry_coat"}, {"text", "(       )"}, {"x", x}, {"y", std::to_string(cy - 2 + api_pan_y())}, {"solid", "1"}, {"air", "2"}, {"fg", "15"}, {"bg", "0"}});
+                                {"air", "2"}, {"fg", g.bright ? "0" : "15"}, {"bg", g.bright ? "15" : "0"}});
+    sprites::command("sprite", {{"name", "carry_coat"}, {"text", "(       )"}, {"x", x}, {"y", std::to_string(cy - 2 + api_pan_y())}, {"solid", "1"}, {"air", "2"}, {"fg", g.bright ? "0" : "15"}, {"bg", g.bright ? "15" : "0"}});
     say("carry_wib", g.wib.says, left(), g.wib.foot - 8, 13, 0);
     say("carry_wob", g.wob.says, right(), g.wob.foot - 8, 14, 0);
     say("carry_says", g.catSays, g.catX, g.catY - 5, 15, 0);
@@ -372,7 +377,7 @@ void turn(bool to) {
     g.on = to;
     if (to) {
         g.boxes.clear();
-        g.there = g.sees = g.down = false;
+        g.there = g.sees = g.down = g.level = false;
         g.place = -1; g.roof = country::houseTop(); g.due = 0; g.beat = 0;
         g.wib = g.wob = Being();
         g.catSays.clear();
@@ -458,8 +463,10 @@ std::string command(const std::string& name, const std::map<std::string, std::st
         if (to) {
             g.wib.want = lift("wib", g.wib.want);
             g.wob.want = lift("wob", g.wob.want);
+            g.level = num("level", g.level && !has("wib") && !has("wob")) != 0;      // to say how high is to hold it oneself again
             g.down = num("down", g.down) != 0;
             g.asleep = num("asleep", g.asleep) != 0;
+            g.bright = num("bright", g.bright) != 0;
         }
     } else if (name == "carry_step") {
         if (!g.on) return "err nobody is carrying";
@@ -471,6 +478,12 @@ std::string command(const std::string& name, const std::map<std::string, std::st
         return "err no such window on the plank";
     } else if (name == "carry_say") {
         const std::string who = has("who") ? kv.at("who") : "", what = kv.count("says") ? kv.at("says") : "";
+        if (has("mouth")) {                                     // alone it leaves the words as they are
+            if (who != "wib" && who != "wob") return "err mouth= is for wib or wob";
+            if (length(kv.at("mouth")) != 1) return "err mouth is one character";
+            (who == "wib" ? g.wib : g.wob).mouth = kv.at("mouth");
+            if (!kv.count("says")) { if (g.on) show(); return stateJson(); }
+        }
         if (who == "wib") g.wib.says = what; else if (who == "wob") g.wob.says = what; else if (who == "cat") g.catSays = what;
         else return "err who is wib, wob or cat";
         if (g.on) show();

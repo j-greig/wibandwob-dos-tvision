@@ -37,7 +37,7 @@ def parse_line(line):
 class OpsFakeApp(FakeApp):
     def __call__(self, cmd, kv=None):
         kv = {k: str(v) for k, v in (kv or {}).items()}
-        if cmd == "exec_command" and kv.get("name") == "open_primer" and kv.get("want_id") == "1":
+        if cmd == "exec_command" and kv.get("name") == "open_primer":
             r = super().__call__(cmd, kv)
             return json.dumps({"ok": True, "id": f"w{self.n}"}) if r == "ok" else r
         if cmd == "focus_window":

@@ -1,0 +1,20 @@
+{
+  // The moan box: docs/moan-box.md. `npm run deploy` puts it live; secrets are MAIL_TO and ADMIN_TOKEN.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "wibwob-moan-box",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "routes": [{ "pattern": "moans.wibandwob.com", "custom_domain": true }],
+  "observability": { "enabled": true },
+  "durable_objects": { "bindings": [{ "name": "BOX", "class_name": "MoanBox" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MoanBox"] }],
+  "ai": { "binding": "AI" },
+  "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["castle@wibandwob.com"] }],
+  "vars": {
+    "SITE": "https://moans.wibandwob.com",
+    "REPO": "j-greig/wibandwob-dos-tvision",
+    "JUDGE_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+  }
+}

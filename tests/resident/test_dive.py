@@ -50,6 +50,19 @@ def main():
         R.check(state()["depth"] == 0 and area() > 5 * top, "the room is bigger than the desk")
         R.check(len(state()["wib"].split()) == 12, "and every word is back")
 
+        print("\n[big] letters of 3 by 5 cells, one of them speaking at a time")
+        desk.ipc("dive", at=0, air=1.2, big=1, light=15)
+        desk.ipc("dive_step", n=400)
+        desk.ipc("dive_say", who="wib", says="i love you but you left the oven on", keep="you love i oven left the")
+        R.check(len(state()["wib"].split()) == 9 and not state()["wob"], "all nine words at the top, and Wob is quiet")
+        desk.ipc("dive", at=45)
+        R.check(state()["wib"] == "love you", f"two at 45 metres: {state()['wib']}")
+        desk.ipc("dive", at=62)
+        R.check(state()["wib"] == "you", "one at 62")
+        desk.ipc("dive_say", who="wib", mouth="O")
+        R.check(state()["wib"] == "you", "a mouth moves and the words stay")
+        R.check(desk.ipc("dive_say", who="wib", mouth="OO").startswith("err"), "a mouth is one character")
+
         print("\n[stop] everything goes back")
         desk.ipc("dive", on=0)
         now = desk.j("get_state")["windows"]

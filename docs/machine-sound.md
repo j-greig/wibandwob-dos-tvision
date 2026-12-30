@@ -49,25 +49,25 @@ sounding keys lit, the last notes with who played each, and its voice, patch, oc
     exec_command name=open_synth [voice=pcspk|fm] [patch=bass] [octave=4] [gate=250] [audio=0|1] [x y w h]
     -> {"ok":true,"id":"w3"}
 
-    exec_command name=synth action=note note=C-4 [vel=100] [dur=250] [voice=] [patch=] [id=]
-    exec_command name=synth action=notes notes="C-3 G-3 C-4 . G-3" step=125 [dur=] [vel=] [voice=] [patch=]
+    exec_command name=synth action=note note=C-4 [vel=100] [dur=250, or ms=] [voice=] [patch=] [id=] [window=1|0]   # no synth window opens unless window=1; window=0 plays past an open one; a click or a rattle for something else on the desk
+    exec_command name=synth action=notes notes="C-3 G-3 C-4 . G-3" step=125 [dur=] [vel=] [voice=] [patch=] [over=1]   # over: in the place of the notes before, not on top of them
     exec_command name=synth action=voice value=pcspk
     exec_command name=synth action=patch value=bell
     exec_command name=synth action=octave value=3
     exec_command name=synth action=gate value=500
     exec_command name=synth action=audio on=0
     exec_command name=synth action=state
-    exec_command name=synth action=render notes="A-4" voice=pcspk dur=1000 ms=1000 [from_ms= to_ms=]
+    exec_command name=synth action=render notes="A-4" voice=pcspk dur=1000 ms=1000 [from_ms= to_ms=] [file=out.wav]
 
-`note`, `notes` and `open` open a window when there is none; the others need one. Every action but `render`
-answers with the window's state:
+Sounds need no window: `open` opens one, and so does any of them with `window=1`. When one is open it plays there. One drum is
+`tr808 action=hit instrument=rs level=60`, also with no window. Every action but `render` answers with the state:
 
     {"id":"w3","ok":true,"voice":"fm","patch":"bass","octave":4,"gate_ms":250,"audio":true,
      "audio_available":true,"played":3,"sent":3,"silenced":0,"patches":["bass",...],
      "recent":[{"note":"G-4","midi":67,"voice":"fm","patch":"bass","vel":100,"dur_ms":112,"ago_ms":40,"who":"wib"},...]}
 
 `render` plays nothing. It renders the notes to a buffer and answers with numbers about it, the same for the same
-notes every time:
+notes every time (`file=` keeps the sound as a WAV, for a film):
 
     {"ok":true,"rate":22050,"samples":22050,"ms":1000,"fnv":"1587c6fa70f41e7c","peak":9010,"rms":0.275,
      "up_crossings":439,"notes":1}
@@ -93,6 +93,7 @@ on one clock and cannot drift apart.
 | `coreaudio` (default on macOS) | the stream plays on the Mac's audio out; if the AudioQueue cannot open, it runs `null` and `sound action=state` says why |
 | `null` | the stream runs at real time and plays nowhere (tests): the clock, mixing and capture all work |
 | `off` | no stream: the clock is steady time, the synth plays one WAV per phrase through `afplay` and the TR-808 its samples through `afplay`, as before |
+| `step` | no thread and no time of its own: `desk_step` renders exactly the sound of the time it moves, so a filmed desk keeps its own sound and two runs give the same samples (`tests/resident/test_stepped_sound.py`) |
 | (browser build) | `webaudio`: the same mixer, pumped from the main loop |
 
 ### In the browser
@@ -126,6 +127,14 @@ it either way, at the same times.
 `capture` reads the last ms of the mix (the stream keeps 10 s) and finds onsets (a 64-sample frame whose level
 jumps above four times the frames before), as times on the clock: the same times the ears give in `at_ms`.
 Neither changes anything or is logged.
+
+`sound muffle=0..1 [ms=]` is the whole mix as through a wall: duller and quieter, gliding there over `ms`. `0` is off and leaves the
+samples exactly as they are. `sound` shows where it is, and how hard it rains (`rain`, `docs/desk-weather.md`).
+
+`sound action=save path=OUT.wav [ms=]` writes what was heard as a WAV: all of it on a stepped desk (up to an hour), the last 10 s on any other.
+It takes a path, so no app, pass or visitor may use it.
+
+`hear last=1 [of=voice] [who=] [window=]` is only the newest sound: `{"word":"soup","note":"D-3","who":"wob","ago_ms":40,...}`, or `{}`.
 
 ### A started drum machine is heard
 
@@ -271,9 +280,9 @@ word is resampled by the ratio to the note's pitch; it is cut to the gate with a
 its time on the one clock. Resampling moves the timing with the pitch: a word sung higher is shorter. Measured with the
 real voices: Sandy's "hello" on A-3 comes out at 215 Hz (220 wanted), Grandpa's on A-2 at 104 Hz (110).
 
-    exec_command name=synth action=sing words="ma ri a" notes="C-4 E-4 G-4" step=300 [dur=] who=wib|wob
+    exec_command name=synth action=sing words="ma ri a" notes="C-4 E-4 G-4" step=300 [dur=] [vel=1-127] who=wib|wob   # dur: how long each word is held, by its vowel (stretch=0: only cut to it); without it a word is as long as it is said
     exec_command name=voice action=state      # who sings as which voice, fallback, the say program, renders
-    exec_command name=voice action=render who=wob word=hello note=A-2 [dur=]   # renders, plays nothing: samples, Hz
+    exec_command name=voice action=render who=wob word=hello note=A-2 [dur=] [stretch=1]   # renders, plays nothing: samples, Hz
 
 Plain speech from any window is `say`, and what speaks where there is no macOS `say` is in `docs/voices.md`.
 

@@ -10,7 +10,7 @@ Nothing on the floor of the desk moves while it can be seen. What a window has c
 
 ## Commands
 
-- `still on= picture= auto=`: `picture` starts at one of the ten; `auto=0` keeps the bus away.
+- `still on= picture= auto= folk= words=`: `picture` starts at one of the ten; `auto=0` keeps the bus away. `folk=0` leaves Wib, Wob and the cat out of the pictures and `words=0` their lines, for a film that brings its own. Off and on again puts them back.
 - `still_state`: the picture, its two lines, `changed` (how much of what can be seen is the next picture), `hidden` (how much of the desk is covered).
 - `still_pass w= way= rate=`: sends the bus. `way=-1` is from the right; `rate` is columns a second.
 - `still_blink`: eyelids shut over the floor for a moment. Everything is covered at once, so one blink is one picture.

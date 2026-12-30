@@ -7,6 +7,8 @@
 #define Uses_TWindow
 #include <tvision/tv.h>
 
+#include <map>
+#include <string>
 #include <vector>
 
 namespace ww {
@@ -19,6 +21,21 @@ inline std::vector<TWindow*> deskWindows()
         if (auto* w = dynamic_cast<TWindow*>(v)) out.push_back(w);
     return out;
 }
+
+// Closes a window, whatever is going on. While a dialog or a menu is open, code of the window may be waiting for its answer:
+// then the window leaves the desk at once and is taken apart when the dialog has gone (api_windows.cpp). final: also one
+// that says it is not ready to close.
+void closeWindow(TWindow* w, bool final = false);
+void takeApartClosed();   // from idle()
+
+// Where a window on its way stands between the cells (desk_glide.cpp): its x and y with their fractions. False for one at rest.
+bool betweenCells(TWindow* w, double& x, double& y);
+
+// A command puts the window somewhere else: it is not on its way any more (desk_glide.cpp).
+void stopGlide(TWindow* w);
+
+// The camera goes to x, y: at once, or in ms= with ease= and delay= as a glide (desk_glide.cpp). Answers pan_state.
+std::string panTo(const std::map<std::string, std::string>& kv, int x, int y);
 
 // The front-most window of a class, or nullptr.
 template <class T> T* frontWindow()

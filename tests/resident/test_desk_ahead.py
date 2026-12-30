@@ -51,6 +51,14 @@ def stepped():
     try:
         for i, t in enumerate(["orbit", "life", "snake", "mycelium"]):
             assert "err" not in d.ipc("create_window", type=t, x=i % 2 * 60, y=i // 2 * 19, w=56, h=18)
+        # ink: the future in one colour
+        grey = dict(x=70, y=22, w=30, h=12)
+        dim = d.j("open_ahead", s=1, ink=8, hold=800, **grey)["id"]
+        for _ in range(3):
+            d.ipc("desk_step", ms=40)
+        assert len({c[4:] for row in patch(frame(d), **grey) for c in row}) == 1, "ink=8 is one colour"
+        d.ipc("close_window", id=dim)
+
         d.ipc("weather", action="snow")
         d.ipc("sprite", name="walker", text="o/", x=2, y=3, to_x=110, to_y=30, ms=5000, air=2, win="")
         d.ipc("later", ms="2500", line="move_window id=w1 x=20 y=9")
@@ -70,6 +78,16 @@ def stepped():
         pane = d.j("open_ahead", s=2, **at)["id"]
         d.ipc("desk_step", ms=40)
         assert d.j("ahead_state")["copies"] == [{"s": 2, "ahead_ms": 2000, "shown": True}], "not two seconds ahead"
+        # what was planned was known, so the copy lives on when it is done; what nobody planned ends it
+        for i in range(700):
+            d.ipc("later", ms=400 + i // 100 * 40, line="sprite name=planned text=o x=3 y=3")
+        d.ipc("desk_step", ms=40)
+        first = children(d)
+        d.ipc("desk_step", ms=800)
+        assert children(d) == first, "a planned command threw the copy away"
+        d.ipc("sprite", name="planned", text="x", x=4, y=3)
+        d.ipc("desk_step", ms=40)
+        assert children(d) != first, "a command that nobody planned must be seen"
         for _ in range(10):
             d.ipc("desk_step", ms=40)
         told = patch(frame(d), **at)
@@ -111,6 +129,13 @@ def tried():
         assert len(d.windows()) == 1
         assert sorted((str(p), p.stat().st_size) for p in home.rglob("*") if p.is_file()) == before, "a copy wrote a file"
         assert len(children(d)) == 1
+        d.ipc("later", ms=1500, line="window_title id=w1 title=turned")
+        a = d.j("desk_ahead", ask="get_state", until="turned", ms=4000)
+        assert a["changes"] and 1300 <= a["ms"] <= 1700 and "turned" in a["then"] and "turned" not in a["now"], a
+        a = d.j("desk_ahead", ask="get_state", until="never", ms=300)
+        assert not a["changes"] and a["ms"] == 300, a
+        assert "err may" in d.ipc("desk_ahead", ask="cascade", may="look", actor="guest")
+        d.ipc("later", clear=1)
         for bad in (dict(ms=-1), dict(ms=999999)):
             assert d.ipc("desk_ahead", **bad).startswith("err")
         assert d.ipc("later", ms=5).startswith("err") and d.ipc("open_ahead", s=0).startswith("err")
@@ -147,14 +172,29 @@ def live():
     assert not children_named(d), "a copy outlived its desk"
 
 
+def refused():
+    """A planned command that is wrong says so somewhere."""
+    d = desk("no", WWDOS_SEED="7", WWDOS_RATE="0")
+    try:
+        d.ipc("later", ms=100, line="move_window id=nobody x=1 y=1")
+        d.ipc("later", ms=100, line="get_state")
+        d.ipc("desk_step", ms=300)
+        said = d.j("ahead_state")["refused"]
+        assert len(said) == 1 and "nobody" in said[0]["line"] and "not found" in said[0]["said"], said
+        d.ipc("later", clear=1)
+        assert not d.j("ahead_state")["refused"]
+    finally:
+        d.stop()
+
+
 def children_named(d):
     out = subprocess.run(["pgrep", "-af", f"WIBWOB_INSTANCE={d.name}"], capture_output=True, text=True).stdout
     return [r for r in out.splitlines() if "pgrep" not in r]
 
 
 def main():
-    with ThreadPoolExecutor(3) as pool:
-        for r in [pool.submit(f) for f in (stepped, tried, live)]:
+    with ThreadPoolExecutor(4) as pool:
+        for r in [pool.submit(f) for f in (stepped, tried, live, refused)]:
             r.result()
     print("ok: the future comes true to the cell, a plan changes it, a try leaves no trace, and it keeps up live")
 

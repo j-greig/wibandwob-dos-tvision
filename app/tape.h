@@ -26,8 +26,9 @@ struct Act {
     std::string by, source, name, id;
     bool ok;
     std::map<std::string, std::string> kv;
+    size_t n = 0;                          // its place in the file: with the clock stopped, many things happen in one moment
 };
-struct Moment { double t; std::string text; };
+struct Moment { double t; std::string text; size_t n = 0; };
 struct Input { double t; std::string text; };
 
 class Tape {

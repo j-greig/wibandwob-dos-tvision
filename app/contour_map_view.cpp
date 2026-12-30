@@ -1,30 +1,37 @@
 #include "contour_map_view.h"
 
 namespace {
-// The names contour_stream.py knows, in its order.
+// In the order of ww::ContourPlan.
 const char* const kTerrains[] = {"archipelago", "saddle pass", "ridge valley", "caldera", "lone peak", "meadow", "twin peaks"};
 const int kTerrainCount = 7;
+const char* const kModeNames[] = {"chaos", "order", "order-spread", "hybrid"};
+
+int terrainOf(std::string s) {                       // -1: no such land
+    if (s.empty()) return 5;
+    if (s.size() == 1 && s[0] >= '1' && s[0] <= '7') return s[0] - '1';
+    for (char& c : s) c = c == '_' || c == '-' ? ' ' : (char)tolower((unsigned char)c);
+    for (int i = 0; i < kTerrainCount; ++i) if (s == kTerrains[i]) return i;
+    return -1;
+}
+int modeOf(const std::string& s) {
+    for (int i = 0; i < 4; ++i) if (s == kModeNames[i]) return i;
+    return s.empty() ? 0 : -1;
+}
 }
 
-TContourMapView::TContourMapView(const TRect& bounds, TScrollBar* bar, int seed, int terrain, int levels, bool grow, bool triptych)
-    : TScriptView(bounds, bar, "contour", "contour_stream.py"), terrain(terrain), levels(levels), grow(grow), triptych(triptych) {
+TContourMapView::TContourMapView(const TRect& bounds, TScrollBar* bar, int seed, int terrain, int levels, bool grow, bool triptych, int mode)
+    : TStudioView(bounds, bar, "contour"), terrain(terrain), levels(levels), grow(grow), triptych(triptych), mode(mode) {
     this->seed = seed;
 }
 
-std::string TContourMapView::arguments() const {
-    std::string s = std::string(" --terrain \"") + kTerrains[terrain] + "\" --levels " + std::to_string(levels);
-    if (grow) s += " --grow";
-    if (triptych) s += " --triptych";
-    if (mode == 1) s += " --mode order";
-    if (mode == 2) s += " --mode order-spread";
-    if (mode == 3) s += " --mode hybrid --order-ratio " + std::to_string(orderRatio);
-    return s;
+std::unique_ptr<ww::Drawing> TContourMapView::drawing(int width, int height) const {
+    return ww::contourMap({width, height, seed, terrain, levels, grow, triptych, mode, orderRatio});
 }
 
 std::string TContourMapView::preset() const { return kTerrains[terrain]; }
 void TContourMapView::nextPreset() { terrain = (terrain + 1) % kTerrainCount; }
 
-std::vector<TScriptView::Button> TContourMapView::buttons() const {
+std::vector<TStudioView::Button> TContourMapView::buttons() const {
     static const char* const modes[] = {"[O:Chaos] ", "[O:Order:Pop] ", "[O:Order:Spread] ", "[O:Hybrid] "};
     std::vector<Button> b;
     for (int i = 0; i < kTerrainCount; ++i)
@@ -75,9 +82,9 @@ bool TContourMapView::key(char ch) {
 
 // The first buttons take the mouse: a terrain, grow, the triptych.
 void TContourMapView::handleEvent(TEvent& ev) {
-    if (ev.what != evMouseDown) return TScriptView::handleEvent(ev);
+    if (ev.what != evMouseDown) return TStudioView::handleEvent(ev);
     const TPoint at = makeLocal(ev.mouse.where);
-    if (at.y != size.y - 2) return TScriptView::handleEvent(ev);
+    if (at.y != size.y - 2) return TStudioView::handleEvent(ev);
     if (at.x >= 1 && at.x <= 21) { terrain = (at.x - 1) / 3; reseed(); }
     else if (at.x >= 22 && at.x <= 30) { grow = !grow; launch(); }
     else if (at.x >= 31 && at.x <= 38) { triptych = !triptych; launch(); }
@@ -96,15 +103,18 @@ std::string TContourMapView::describeState() const {
 namespace {
 class TContourMapWindow : public TTileWindow {
 public:
-    TContourMapWindow(const TRect& bounds, int seed, int terrain, int levels, bool grow, bool triptych)
+    TContourMapWindow(const TRect& bounds, const ContourStart& s)
         : TWindowInit(&TWindow::initFrame), TTileWindow(bounds, "Contour Studio") {
         TRect r = inside();
         TScrollBar* bar = sideBar(r);
-        insert(new TContourMapView(r, bar, seed, terrain, levels, grow, triptych));
+        insert(new TContourMapView(r, bar, s.seed, terrainOf(s.terrain), std::min(12, std::max(2, s.levels)), s.grow, s.triptych, modeOf(s.mode)));
     }
 };
 }
 
-TWindow* createContourMapWindow(const TRect& bounds, int seed, int terrainIdx, int levels, bool grow, bool triptych) {
-    return new TContourMapWindow(bounds, seed, terrainIdx, levels, grow, triptych);
+TWindow* createContourMapWindow(const TRect& bounds, const ContourStart& start) { return new TContourMapWindow(bounds, start); }
+
+const char* contourRefusal(const ContourStart& s) {
+    if (terrainOf(s.terrain) < 0) return "err terrain is archipelago, saddle pass, ridge valley, caldera, lone peak, meadow or twin peaks";
+    return modeOf(s.mode) < 0 ? "err mode is chaos, order, order-spread or hybrid" : nullptr;
 }

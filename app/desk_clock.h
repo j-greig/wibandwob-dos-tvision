@@ -8,6 +8,7 @@
 
 #include <chrono>
 #include <map>
+#include <random>
 #include <string>
 #include <ctime>
 
@@ -34,6 +35,15 @@ bool clockStepping();
 void clockStepping(bool on);        // true inside desk_step: the event loop is not running
 bool clockSeeded();
 unsigned dice();             // a seed for a generator: from chance, or the next of a row that a seed fixed
+unsigned diceRow();          // goes up each time somebody sets a seed
+// A generator that lives as long as the desk, and begins again when the desk is given a seed.
+class Dice {
+public:
+    std::mt19937& operator()() { if (const unsigned r = diceRow() + 1; r != row) { row = r; rng.seed(dice()); } return rng; }
+private:
+    std::mt19937 rng;
+    unsigned row = 0;
+};
 
 void clockRun(TWwdosApp& app, double ms, bool hands = false);   // what desk_step does: the desk lives through ms at once
 void clockStop();            // rate 0 from here on

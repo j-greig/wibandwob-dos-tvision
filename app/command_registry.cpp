@@ -9,6 +9,7 @@
 #include "command_registry.h"
 
 #include "app_api.h"
+#include "desk_windows.h"
 #include "backrooms_tv_view.h"
 #include "command_params.h"
 #include "command_scope.h"
@@ -73,7 +74,7 @@ template <std::string (*F)(TWwdosApp&)>
 std::string says(Call& c) { return F(c.app); }
 
 template <void (*F)(TWwdosApp&, const TRect*)>
-std::string opens(Call& c) { F(c.app, nullptr); return "ok"; }
+std::string opens(Call& c) { TRect box; F(c.app, c.bounds(box)); return "ok"; }
 
 template <std::string (*F)(TWwdosApp&, const std::string& id)>
 std::string withId(Call& c) { return F(c.app, c.str("id")); }
@@ -96,21 +97,22 @@ const auto kTerminal = kSound;
 // ── The rest ─────────────────────────────────────────────────────────────────
 
 std::string openWorkspace(Call& c) {
-    return api_open_workspace_path(c.app, c.str("path")) ? "ok" : "err open workspace failed";
+    const std::string why = api_open_workspace_path(c.app, c.str("path"));
+    return why.empty() ? "ok" : "err " + why;
 }
 
 std::string patternMode(Call& c) {
-    std::string mode = c.str("mode");
-    api_set_pattern_mode(c.app, mode.empty() ? "continuous" : mode);
+    const std::string mode = c.str("mode", "continuous");
+    if (mode != "continuous" && mode != "tiled") return "err mode is continuous or tiled";
+    api_set_pattern_mode(c.app, mode);
     return "ok";
 }
 
 // open_<type> for every window that needs only its bounds (window_type_registry.cpp), named in the table or not.
-// A type with arguments of its own gets them; the rest open at their own size.
 std::string openTypeNamed(TWwdosApp& app, const std::string& type, const std::map<std::string, std::string>& kv) {
     const WindowTypeSpec* spec = find_window_type_by_name(type);
     if (!spec || !spec->spawnable()) return "err unknown command";
-    const char* err = spec->open(app, spec->spawn ? kv : std::map<std::string, std::string>{});
+    const char* err = spec->open(app, kv);
     return err ? err : "ok";
 }
 std::string openType(Call& c) { return openTypeNamed(c.app, c.name.substr(5), c.kv); }
@@ -134,13 +136,15 @@ std::string openTr808(Call& c) {
 }
 
 std::string openGradient(Call& c) {
-    api_spawn_gradient(c.app, c.str("kind"), nullptr);
+    TRect box;
+    api_spawn_gradient(c.app, c.str("kind", c.str("gradient").c_str()), c.bounds(box));
     return "ok";
 }
 
 std::string openBackroomsTv(Call& c) {
+    TRect box;
     if (!c.has("theme")) {   // the dialog the menu shows
-        api_spawn_backrooms_tv(c.app, nullptr);
+        api_spawn_backrooms_tv(c.app, c.bounds(box));
         return "ok";
     }
     BackroomsChannel ch;
@@ -148,23 +152,15 @@ std::string openBackroomsTv(Call& c) {
     ch.turns = std::max(1, c.num("turns", ch.turns));
     if (c.has("primers")) ch.primers = c.str("primers");
     if (c.has("model")) ch.model = c.str("model");
-    api_spawn_backrooms_tv(c.app, nullptr, &ch);
+    api_spawn_backrooms_tv(c.app, c.bounds(box), &ch);
     return "ok";
 }
 
 std::string openFigletText(Call& c) {
-    std::string text = c.str("text", "Hello"), font = c.str("font", "standard");
-    bool shadowless = c.str("shadow") == "false";
-    if (c.has("x") && c.has("y"))
-        api_spawn_figlet_text_at(c.app, text, font, c.num("x"), c.num("y"), false, shadowless);
-    else
-        api_spawn_figlet_text(c.app, nullptr, text, font, false, shadowless);
-    return "ok";
-}
-
-std::string openTextEditor(Call& c) {
-    api_spawn_text_editor(c.app, nullptr, c.str("title", "Untitled"));
-    return "ok";
+    KV kv = c.kv;
+    kv.emplace("text", "Hello");
+    if (c.str("shadow") == "false") kv["shadowless"] = "1";
+    return openTypeNamed(c.app, "figlet_text", kv);
 }
 
 std::string openPrimer(Call& c) {
@@ -182,8 +178,7 @@ std::string openPrimer(Call& c) {
         std::string r = api_window_colour(c.app, id, colour, ink);
         if (r.rfind("err", 0) == 0) return r;
     }
-    // Unlike the others it gives the new window's id only when asked (batch callers name windows by it).
-    return c.str("want_id") == "1" ? "{\"ok\":true,\"id\":\"" + id + "\"}" : "ok";
+    return id.empty() ? "ok" : "{\"ok\":true,\"id\":\"" + id + "\"}";
 }
 
 std::string openTerminal(Call& c) {
@@ -211,8 +206,8 @@ std::string openRex(Call& c) {
 }
 
 std::string openPaintFile(Call& c) {
-    api_spawn_paint_with_file(c.app, c.str("path"));
-    return "ok";
+    TRect box;
+    return api_spawn_paint_with_file(c.app, c.str("path"), c.bounds(box));
 }
 
 std::string paintGrid(Call& c) {
@@ -263,9 +258,9 @@ const Command kCommands[] = {
     {"cascade", "", does<api_cascade>, false, "Cascade all windows on desktop"},
     {"tile", "", does<api_tile>, false, "Tile all windows on desktop"},
     {"close_all", "", does<api_close_all>, false, "Close all windows"},
-    {"save_workspace", "", does<api_save_workspace>, false, "Save current workspace"},
+    {"save_workspace", "", [](Call& c) { return api_save_workspace(c.app, c.str("path")); }, false, "Save current workspace in workspaces/, or in the file path=; answers with the file"},
     {"open_workspace", "path!", openWorkspace, true, "Open workspace from a path"},
-    {"screenshot", "", does<api_screenshot>, false, "Capture screen to a text snapshot"},
+    {"screenshot", "", [](Call& c) { return api_screenshot(c.app, c.str("path")); }, false, "The screen as text in logs/screenshots/, plain (.txt) and with its colours (.ans), or one file path= (with colours when it ends in .ans); answers with the files. desk_frame file= writes its cells where you say"},
     {"pattern_mode", "", patternMode, false, "Set pattern mode: continuous or tiled"},
     {"set_theme_mode", "mode!", [](Call& c) { return api_set_theme_mode(c.app, c.str("mode")); }, true,
         "Set theme mode: light or dark"},
@@ -287,28 +282,30 @@ const Command kCommands[] = {
     {"open_verse", "", openType, false, "Open Verse Field generative poetry window"},
     {"open_mycelium", "", openType, false, "Open Mycelium organic growth simulation"},
     {"open_orbit", "", openType, false, "Open Orbit hypnotic geometry window"},
-    {"open_torus", "", openType, false, "Open Torus spinning 3D shape"},
-    {"open_cube", "", openType, false, "Open Cube rotating 3D wireframe"},
+    {"open_torus", "", openType, false, "Open Torus, a spinning ring: x y w h, whole=1 fits all of it in the window, in its true shape"},
+    {"open_cube", "", openType, false, "Open Cube, turning, drawn in lines: x y w h, whole=1 fits all of it in the window, in its true shape"},
     {"open_life", "", openType, false, "Open Conway's Game of Life simulation"},
-    {"open_blocks", "", openType, false, "Open Blocks abstract pattern generator"},
+    {"open_blocks", "", openType, false, "Open Blocks, bars of colour sliding against each other: x y w h, calm=1 four colours of one brightness, for a film"},
     {"open_score", "", openType, false, "Open Score musical notation display"},
     {"open_ascii", "", openType, false, "Open ASCII art display window"},
     {"open_animated_gradient", "", openType, false, "Open animated colour gradient"},
-    {"open_gradient", "", openGradient, false, "Open static gradient window"},
+    {"open_gradient", "", openGradient, false, "Open a gradient: kind=horizontal|vertical|radial|diagonal, x y w h"},
     {"open_monster_cam", "", openType, false, "Open Monster Camera window"},
     {"open_backrooms_tv", "", openBackroomsTv, false, "Open Backrooms TV — live streaming ASCII art generator (optional params: theme, turns, primers, model; omit theme to show config dialog)"},
     {"open_monster_verse", "", openType, false, "Open Monster Verse eldritch poetry"},
+    {"open_contour_map", "", openType, false, "Contour Studio, a map of made-up land: terrain=archipelago|saddle pass|ridge valley|caldera|lone peak|meadow|twin peaks, seed= levels=2..12, mode=chaos|order|order-spread|hybrid, grow=1 draws it hill by hill, triptych=1"},
+    {"open_generative_lab", "", openType, false, "Generative Lab, rules that grow a picture: preset=game-of-life|corners-bleed|eno-bloom|coral-reef|mycelium|crystal|tidal|erosion|aurora|spiral-life|random, seed="},
     {"open_hill", "", openHill, false, "Open the Hill: a sentence Wib&Wob climb by taking words out of it (path=FILE climbs your own text, [brackets] marking what can go)"},
     {"open_monster_portal", "", openType, false, "Open Monster Portal dimensional rift"},
-    {"open_when", "", openType, false, "Open a window onto one place at another time (docs/when.md): age= one of when_state's ages; moving the window looks along the place"},
+    {"open_when", "", openType, false, "Open a window onto one place at another time (docs/when.md): age= one of when_state's ages; moving the window looks along the place; place_x= place_y= looks that many cells further along, and down"},
     {"when_state", "", named<when::command>, false, "The windows onto the place, the words left there and who is waiting, and the names of the ages"},
     {"when_turn", "", named<when::command>, false, "Turn a window (id=, or the one in front) to another age=, or by=N ages"},
     {"when_leave", "", named<when::command>, false, "Leave a word= of up to 10 letters at an age= (x= along the place): every later age has always known it"},
     {"when_put", "", named<when::command>, false, "Put who=wib|wob at an age= and x=, with says= and walking=1; gone=1 takes them away"},
     {"when_clear", "", named<when::command>, false, "Nobody is waiting and no word was ever left"},
     {"open_browser", "", opens<api_spawn_browser>, false, "Open the in-terminal web browser"},
-    {"open_figlet_text", "", openFigletText, false, "Open a FIGlet text window (optional text, font params; defaults to 'Hello' in 'standard')"},
-    {"open_text_editor", "", openTextEditor, false, "Open a text editor window (optional title param)"},
+    {"open_figlet_text", "", openFigletText, false, "Open a window of big letters: text= (Hello), font= (standard; letters and letters-big are built in and need no figlet), x= y=, w= h= (the words wrap to it; its own size without), frameless=1, shadowless=1. window_colour sets its paper and ink"},
+    {"open_text_editor", "", openType, false, "Open a text editor window (optional title, x, y, w, h)"},
     {"open_wibwob", "", opens<api_spawn_wibwob>, false, "Open the Wib&Wob chat window"},
     // ── Games ────────────────────────────────────────────────────────
     {"open_micropolis_ascii", "", openType, false, "Open Micropolis ASCII MVP window"},
@@ -318,15 +315,15 @@ const Command kCommands[] = {
     {"open_feed", "", openFeed, false, "Open the Feed: the act log live, one line per act with a tag for who acted (PER WIB WOB SCR VIS GST API SYS); by=person|wib|wob|scramble|visitor|system filters; x y w h"},
     {"open_tr808", "", openTr808, false, "Open the TR-808 drum machine (optional preset, play=1, audio=0|1, tempo, x, y, w, h)"},
     {"tr808", "", [](Call& c) { return api_tr808_action(c.app, c.kv); }, false,
-        "Drive the TR-808 (action=play|stop|toggle|tempo bpm|select instrument|toggle_step step instrument?|set_step instrument step active|set_param instrument param value|load_preset preset|clear all?|instrument?|set_pattern bank number variation|swing value|scale value|accent value|master value|last_step value|mute instrument|solo instrument|audio on|random density|copy|paste|cursor step|text text|state; optional id). Steps are 0-15. Publishes tr808_step events on steps with hits"},
+        "One drum with no window: action=hit instrument=bd|sd|rs|cp|ma|cb|ch|oh... level=0..100. Or drive the TR-808 (action=play|stop|toggle|tempo bpm|select instrument|toggle_step step instrument?|set_step instrument step active|set_param instrument param value|load_preset preset|clear all?|instrument?|set_pattern bank number variation|swing value|scale value|accent value|master value|last_step value|mute instrument|solo instrument|audio on|random density|copy|paste|cursor step|text text|state; optional id). Steps are 0-15. Publishes tr808_step events on steps with hits"},
     {"open_synth", "", kSound, false, "Open the synth: a PC speaker square voice and an FM voice (optional voice=pcspk|fm, patch, octave, gate, audio=0|1, x, y, w, h)"},
-    {"synth", "", kSound, false, "Play the synth (action=note note=C-4 vel dur|notes notes='C-4 E-4 . G-4' step=ms dur|sing words='ma ri a' notes='C-4 E-4 G-4' who=wib|wob step dur|voice value|patch value|octave value|gate value|audio on|render notes ...|state; optional id, voice, patch). Opens a window for note, notes and open"},
-    {"hear", "", kSound, false, "The ears: what the synth and the TR-808 sound now and sounded in the last seconds= (default 4): voices, notes, steps, levels, who, a meter and tracker rows; of=all|synth|tr808, row_ms=, window=. Changes nothing"},
-    {"sound", "", kSound, false, "The sound stream: action=state (output coreaudio|null|off, rate, lead_ms, the clock, notes, hits, late, FM channels busy) or action=capture ms= (the last ms of the mix: level and onset times on the clock). Changes nothing"},
+    {"synth", "", kSound, false, "Play the synth (action=note note=C-4 vel dur (or ms: how long it is held) delay_ms|notes notes='C-4 E-4 . G-4' step=ms dur|sing words='ma ri a' notes='C-4 E-4 G-4' who=wib|wob step dur vel|voice value|patch value|octave value|gate value|audio on|render notes ...|state; optional id, voice, patch). With no synth on the desk it plays unseen; window=1, or action=open, opens one to look at. window=0 or unseen=1 plays past one that is open. sing: dur is how long a word is held"},
+    {"hear", "", kSound, false, "The ears: what the synth and the TR-808 sound now and sounded in the last seconds= (default 4): loud (all levels added up, a mean over that time), voices, notes, steps, levels, who, a meter and tracker rows; of=all|synth|tr808|voice|rain, row_ms=, window=, but= a window or a name to leave out. last=1: only the newest sound, as {word, note, who, ago_ms ...}, also who=. Changes nothing"},
+    {"sound", "", kSound, false, "The sound stream: action=state (output coreaudio|null|step|off, rate, lead_ms, the clock, notes, hits, late, FM channels busy) or action=capture ms= (the last ms of the mix: level and onset times on the clock) or action=save path=x.wav ms= (what the desk sounded like, as a file: all of it on a stepped desk, the last ten seconds on another; ms= only the end). muffle=0..1 ms=: the whole mix as through a wall, gliding there over ms; 0 is off"},
     {"open_tracker", "", kSound, false, "Open the tracker (rows down, channels across): track=<n> reads tracks/<n>.trk, text= a song, or a new one with channels='fm:bass fm:lead speaker drums', rows=, tempo=; play=1; optional x, y, w, h"},
-    {"tracker", "", kSound, false, "Write and play the tracker (action=set row ch cell='C-4 01 A37'|write ch row notes='C-2 . E-2 ===' step instr fx|clear row ch|all=1|play row|stop|loop on|tempo value|rows value|cursor row ch field octave|text|load track=|text=|save track=|state; optional id). Effects: Axy arpeggio, Vxx velocity, Gxx gate in sixteenths of a row"},
+    {"tracker", "", kSound, false, "Write and play the tracker (pat= the pattern, chs= rows= how much copy takes, bpm=; action=set row ch cell='C-4 01 A37'|write ch row notes='C-2 . E-2 ===' step instr fx|clear row ch|all=1|play row|stop|loop on|tempo value|rows value|cursor row ch field octave|text|load track=|text=|save track=|state; optional id). Effects: Axy arpeggio, Vxx velocity, Gxx gate in sixteenths of a row"},
     {"open_midi", "", kSound, false, "Open the MIDI window: what arrives and what leaves (optional x, y, w, h)"},
-    {"midi", "", kSound, false, "MIDI (action=state|log n=|in data='90 3C 64' (as if it arrived: plays the synth)|out data=|clock on=0|1). The TR-808 and the tracker send clock and notes out; input plays the synth with real key releases"},
+    {"midi", "", kSound, false, "MIDI (action=state|log n=|in data='90 3C 64' (as if it arrived: plays the synth; count= times, every_ms=)|out data=|clock on=0|1). The TR-808 and the tracker send clock and notes out; input plays the synth with real key releases"},
     {"jam", "", kSound, false, "Residents jam: action=start as=wib|wob|scramble mode=answer|echo|invert wait_ms= model=auto|off: the resident answers the person's last synth phrase when they stop for wait_ms (by rule, or a confined model call chooses the notes when one is present); stop; state lists the answers"},
     {"voice", "", kSound, false, "The residents' voices: action=state (which macOS voice sings for wib and wob, and whether it is a stand-in) or action=render who= word= note= dur= (renders without sounding: samples, the pitch it speaks at and is sung at). Sing with synth action=sing or a tracker voice channel"},
     {"open_event_score", "", kSound, false, "Open an event score: score=<n> reads scores/<n>.score, or text= (the score itself), neither: scores/call-and-answer.score; start=1 starts it; optional x, y, w, h"},
@@ -340,8 +337,8 @@ const Command kCommands[] = {
     {"open_primer", "path!", openPrimer, true, "Open a primer file by name in a viewer window (requires path param, e.g. 'wibwob-faces.txt'; optional x, y, w, h, title, frameless, shadowless, colour, ink)"},
     {"open_ascii_image", "path!", [](Call& c) { const char* err = find_window_type_by_name("ascii_image")->open(c.app, c.kv); return std::string(err ? err : "ok"); }, true,
         "Open a picture (PNG or JPEG) drawn in cells (requires path param; optional x, y, w, h, title)"},
-    {"window_colour", "id!", [](Call& c) { return api_window_colour(c.app, c.str("id"), c.str("colour"), c.str("ink")); }, true,
-        "Colour a window: id, colour (blue|cyan|grey|black|magenta|red|green|brown|default), ink (0-15)"},
+    {"window_colour", "id!", [](Call& c) { return api_window_colour(c.app, c.str("id"), c.str("colour", c.str("bg").c_str()), c.str("ink", c.str("fg").c_str())); }, true,
+        "Colour a window: id, colour (blue|cyan|grey|black|magenta|red|green|brown, or a bright one: pink|yellow|white|dark grey|light blue|light green|light cyan|light red, or default), ink (0-15). A window that draws its own picture takes it on its frame"},
     {"open_terminal", "", openTerminal, false, "Open a terminal emulator window (optional x, y, w, h, title; exec=<command> runs it instead of a shell, no prompt or echo; hold=1 keeps the last screen after it exits)"},
     {"terminal_write", "text!", [](Call& c) { return api_terminal_write(c.app, c.str("text"), c.str("window_id")); }, true,
         "Send text input to the terminal emulator (requires text param; optional window_id)"},
@@ -376,49 +373,50 @@ const Command kCommands[] = {
     {"paint_line", "id/x0/y0/x1/y1", paintShape<api_paint_line>, true,
         "Draw a line on a paint canvas (id, x0, y0, x1, y1, erase params)"},
     {"window_text", "id", withId<api_window_text>, false, "Text held by a window (text editor windows): id param; returns its lines"},
-    {"resident_key", "", reads<resident::cmdKey>, true, "Resident input: keys (keys='Ctrl+S Enter F2' and/or text=...) to window id= without moving the person's focus; no id: the focused window, as the person's keys go. Queued, in order; result names the seq range"},
-    {"resident_mouse", "", reads<resident::cmdMouse>, true, "Resident input: action=click|double|down|up|move|drag|scroll at desktop cells x,y (drag: x2,y2; scroll: dir, count; button, mods); id= delivers to that window without raising or focusing it"},
-    {"resident_status", "", reads<resident::cmdStatus>, false, "Resident input queue, delivery log since=seq, the person's state and the windows the resident owns"},
+    {"resident_key", "", reads<resident::cmdKey>, true, "Resident input: keys (keys='Ctrl+S Enter F2' and/or text=...) to window id= without moving the person's focus; no id: the focused window, as the person's keys go. Queued, in order; result names the seq range. wait=1 (all resident_ input): the answer comes when it was delivered or refused, and says which"},
+    {"resident_mouse", "", reads<resident::cmdMouse>, true, "Resident input: action=click|double|down|up|move|drag|scroll at desktop cells x,y (drag: x2,y2; scroll: dir, count; button, mods, steps); id= delivers to that window without raising or focusing it"},
+    {"resident_status", "", reads<resident::cmdStatus>, false, "Resident input queue, delivery log since=seq (limit=), the person's state and the windows the resident owns"},
     {"resident_manners", "", reads<resident::cmdManners>, true, "Resident manners: share_ms (how long a window stays the person's after their last input), wait_on_button, clear=1 drops the queue"},
     {"resident_front", "", reads<resident::cmdFront>, false, "What is in front: the modal dialog or open menu, its controls with labels and kinds, and how to accept or cancel; the focused window; other dialogs"},
     {"resident_press", "", reads<resident::cmdPress>, true, "Press a dialog control by its label (label=, item= for a list or cluster entry, value= for an input line; id= or the dialog in front)"},
     {"resident_menu", "", reads<resident::cmdMenu>, true, "List the menu bar as names, or choose=File>Open a menu item by name (id= sends the command to that window first)"},
-    {"pan", "", [](Call& c) { return api_pan(c.num("dx"), c.num("dy")); }, true,
-        "Pan the camera by dx=, dy= cells (world is unbounded; windows move by -dx,-dy on screen); returns pan_state"},
-    {"pan_to", "", [](Call& c) { return api_pan_to(c.num("x"), c.num("y")); }, true,
-        "Set the camera's world offset to x=, y= (0,0 is home); returns pan_state"},
-    {"pan_home", "", [](Call&) { return api_pan_to(0, 0); }, true,
-        "Return the camera to world offset 0,0; returns pan_state"},
-    {"sprite", "", named<api_sprite_command>, true, "Put or change a desk sprite (docs/desk-sprites.md): name=, text= rows (primer form: optional FPS=n line, frames split by a ---- line), win= window id (x,y are then cells inside its frame) or none (world cells), x= y=, to_x= to_y= ms= arc= to move, fg= bg=, air=0|1|2, loop=, show=, front=1, solid=1 (spaces are drawn too); returns sprite_state"},
+    {"pan", "", [](Call& c) { return ww::panTo(c.kv, api_pan_x() + c.num("dx"), api_pan_y() + c.num("dy")); }, true,
+        "Pan the camera by dx=, dy= cells (world is unbounded; windows move by -dx,-dy on screen), at once, or travelling in ms= with ease= as glide has them; returns pan_state"},
+    {"pan_to", "", [](Call& c) { return ww::panTo(c.kv, c.num("x"), c.num("y")); }, true,
+        "Set the camera's world offset to x=, y= (0,0 is home), at once, or travelling in ms= with ease= as glide has them; returns pan_state"},
+    {"pan_home", "", [](Call& c) { return ww::panTo(c.kv, 0, 0); }, true,
+        "Return the camera to world offset 0,0 (ms= ease=); returns pan_state"},
+    {"sprite", "", named<api_sprite_command>, true, "Put or change a desk sprite (docs/desk-sprites.md): name=, text= rows (primer form: optional FPS=n line, frames split by a ---- line), win= window id (x,y are then cells inside its frame) or none (world cells), on= another sprite, or a pointer by its name, that it sits on and goes with (x,y are cells of that one), x= y=, to_x= to_y= ms= arc= to move, fg= (0,14: 14 where 0 cannot be read; auto: black or white) bg=, air= where it is seen: 0 inside windows only (inside its own with win=), 1 on the bare desk too, 2 over frames and all, -1 on the bare desk only (without air=: 1 with no window, 0 with one), loop=, show=, front=1, clip=1 (cut at the frame of its window), solid=1 (spaces are drawn too), tall= wide= (stretched to that many cells: letters and blocks keep their shape, other marks are repeated, so a line drawing is not for this), font= (text in big letters: letters, letters-big or a figlet font); gone=1 takes it away (sprite_clear); returns sprite_state"},
     {"sprite_clear", "", named<api_sprite_command>, false, "Remove the desk sprite name=, or every sprite"},
     {"sprite_state", "", named<api_sprite_command>, false, "Every desk sprite: name, win, x, y, w, h, frames, moving, air"},
-    {"sun", "", named<sun::command>, false, "The sun (docs/sun.md): every window casts a shadow that swings and stretches with the hour. on=1|0, hour=0..24, rate=hours a second, walk=1 (the snowman goes home by himself), home_x= home_y=, label=0 hides the time; returns sun_state"},
+    {"sun", "", named<sun::command>, false, "The sun (docs/sun.md): every window casts a shadow that swings and stretches with the hour. on=1|0, hour=0..24, rate=hours a second, walk=1 (the snowman goes home by himself), home_x= home_y=, label=0 hides the time, words=0 what is said in the shade; returns sun_state"},
     {"sun_state", "", named<sun::command>, false, "The hour, how far shadows reach, the snowman's water, the flowers, and who is where and how much of them is in the shade"},
     {"sun_put", "", named<sun::command>, false, "Put who=snowman|wib|wob|cat on the floor at x= y=, says=; gone=1 takes them away; water=0..100 (with drip=1 what he loses comes up as flowers); walking=1; asleep=1 for the cat"},
     {"sun_clear", "", named<sun::command>, false, "Nobody on the floor and no flowers"},
-    {"carry", "", named<carry::command>, false, "Moving house (docs/carry.md): Wib and Wob carry every window on a plank between them. on=1|0 (0 puts every window back where it was), wib= wob= how far each lifts their end (0..14), pace=cells a second, at=how far along, auto=0 waits for carry_step, down=1 puts the plank down, asleep=0|1 the cat; returns carry_state"},
+    {"carry", "", named<carry::command>, false, "Moving house (docs/carry.md): Wib and Wob carry every window on a plank between them. on=1|0 (0 puts every window back where it was), wib= wob= how far each lifts their end (0..14), level=1 holds it flat over the hills, pace=cells a second, at=how far along, auto=0 waits for carry_step, down=1 puts the plank down, asleep=0|1 the cat, bright=1 fills their heads with their own colours; returns carry_state"},
     {"carry_state", "", named<carry::command>, false, "How far they are, the slope, whether they can see each other, and where each window is: carried, falling, behind or ahead"},
     {"carry_step", "", named<carry::command>, false, "Move everything on by n= steps of a 25th of a second"},
     {"carry_push", "", named<carry::command>, false, "Push a window on the plank: id=, vx= vy= cells a second; drop=1 lets it fall off the front"},
-    {"carry_say", "", named<carry::command>, false, "who=wib|wob|cat says="},
-    {"dive", "", named<dive::command>, false, "Breathe in (docs/dive.md): the sea, and a window of air going down in it that gets smaller by Boyle's law. on=1|0, to= metres to go to, rate= metres a second, stay=1 stops about here, at= be there now, air=how many roomfuls, eye=0..1 the enormous one's eye, inside=1 it is in the room, breath=1 it breathes out, asleep=0|1 the cat, auto=0 waits for dive_step; returns dive_state"},
+    {"carry_say", "", named<carry::command>, false, "who=wib|wob|cat says=, or mouth= one character for wib or wob"},
+    {"dive", "", named<dive::command>, false, "Breathe in (docs/dive.md): the sea, and a window of air going down in it that gets smaller by Boyle's law. on=1|0, to= metres to go to, rate= metres a second, stay=1 stops about here, at= be there now, air=how many roomfuls, eye=0..1 the enormous one's eye, inside=1 it is in the room, breath=1 it breathes out, asleep=0|1 the cat, big=1 large letters (one of them speaks at a time), light=0..15 the paper of the room, auto=0 waits for dive_step; returns dive_state"},
     {"dive_state", "", named<dive::command>, false, "How deep, how much air, the room's place and size, and the words of each that still fit"},
     {"dive_step", "", named<dive::command>, false, "Move everything on by n= steps of a 25th of a second"},
-    {"still", "", named<still::command>, false, "Stand still very fast (docs/still.md): the floor is a picture that only changes where a window has covered it. on=1|0, picture= start at this one, auto=0 keeps the bus away"},
+    {"still", "", named<still::command>, false, "Stand still very fast (docs/still.md): the floor is a picture that only changes where a window has covered it. on=1|0, picture= start at this one, auto=0 keeps the bus away, folk=0 leaves the two and the cat out, words=0 what they say"},
     {"still_state", "", named<still::command>, false, "Which picture they are in, what they say, and how much of the desk is the next one already"},
     {"still_pass", "", named<still::command>, false, "Send the number 9 bus past: w= columns, way=1 to the right or -1, rate= columns a second"},
     {"still_blink", "", named<still::command>, false, "Shut the eyes of whoever is looking, for a moment: everything is covered at once"},
-    {"dive_say", "", named<dive::command>, false, "who=wib|wob|cat|sea says= ; keep= for wib and wob, the words that go last, the very last first"},
-    {"wild", "", named<wild::command>, false, "The wild (docs/wild.md): a desktop left alone goes back to nature. on=1|0; speed=N (days pass N times faster), skip=DAYS, date=YYYY-MM-DD (the season), sky=clear|rain|snow|wind|auto, still=SECONDS of nobody before words come loose, seed=N; returns wild_state"},
+    {"dive_say", "", named<dive::command>, false, "who=wib|wob|cat|sea says= ; keep= for wib and wob, the words that go last, the very last first; mouth= one character, alone it changes nothing else"},
+    {"wild", "", named<wild::command>, false, "The wild (docs/wild.md): a desktop left alone goes back to nature. on=1|0; speed=N (it grows N times faster), skip=DAYS, date=YYYY-MM-DD (the season), sky=clear|rain|snow|wind|auto, still=SECONDS of nobody before words come loose, seed=N; returns wild_state"},
     {"wild_state", "", named<wild::command>, false, "What is growing: days alone, date, sky, every plant with its word, kind, source window, place and share grown, and the creatures"},
+    {"wild_cross", "", named<wild::command>, false, "Two words that are out make a third, the front of one and the back of the other: word= with= [now=1 with no flight]"},
     {"wild_loose", "", named<wild::command>, false, "Let one word go from a window's text (word=, id= window, row= col= in it, now=1 with no flight, to= window id or floor, at= column there, as=grass|mushroom|flower|fern|vine|tree|pine)"},
     {"wild_home", "", named<wild::command>, false, "Send words home, their plants gone: word=, id= the window they left, row= col= where they were in it (wild_state gives them); all of them with nothing named"},
     {"wild_visit", "", named<wild::command>, false, "Send a creature: who=bird|bee|snail|deer"},
-    {"wild_harvest", "", named<wild::command>, false, "Write what has flowered, and the words crossed from two, to HERBARIUM.TXT and open it"},
-    {"wild_clear", "", named<wild::command>, false, "Every word goes home and nothing is growing"},
+    {"wild_harvest", "", named<wild::command>, false, "Write what has flowered, and the words crossed from two, to HERBARIUM.TXT and open it (open=0: not), and answer with them: flowers=[{word, parents, from, date}]"},
+    {"wild_clear", "", named<wild::command>, false, "Every word goes home and nothing is growing, and the calendar goes back to where date= last put it"},
     {"pan_state", "", [](Call&) { return api_pan_state(); }, false,
         "Camera offset {x,y}, the viewport rect and the world bounding box of all windows (world = screen + offset)"},
-    {"look_glance", "", reads<resident::cmdGlance>, false, "Every window, one line each: id, type, title, rect, z, owner, whether the person can see it (seen all|part|none), one sentence of state; reader= adds what changed since that reader last looked. Changes nothing"},
+    {"look_glance", "", reads<resident::cmdGlance>, false, "Every window, one line each: id, type, title, rect, z, owner, whether the person can see it (seen all|part|none), one sentence of state; shards=1 the mosh's too; reader= adds what changed since that reader last looked. Changes nothing"},
     {"look_read", "", reads<resident::cmdRead>, false, "One window's text (id=): the model's text for editor, terminal, chat and paint windows, else its cells as drawn; from=, limit= page the lines. Marks the window's frame for the person (reader=). Changes nothing else"},
     {"look_study", "", reads<resident::cmdStudy>, false, "A rectangle of cells (x, y, w, h in desktop cells; screen=1 for screen rows; id= for a window's own picture) with text, colour runs [x,n,fg,bg] and a ruler of column numbers. Changes nothing"},
     {"mosh", "", named<deskmosh::command>, false, "Desk mosh in words (args=): on [way], off, panic, way wrap|tear|mosh|bleed|raw|all, amount 0-100, tempo BPM (0 = manual), seed N, count N, scope desktop|window ID, step HITS, score PATH, screen on|off; no args = status"},
@@ -426,13 +424,14 @@ const Command kCommands[] = {
     {"mosh_off", "", named<deskmosh::command>, false, "Desk mosh off: every shard closes and the desktop is as it was"},
     {"mosh_panic", "", named<deskmosh::command>, false, "Desk mosh off at once"},
     {"mosh_way", "", named<deskmosh::command>, false, "Desk mosh way: wrap, tear, mosh, bleed, raw, timelag (the desktop as it was, lagging by band, ring or column), all (two bars each) or sound (bass notes wrap, other notes tear, drums mosh, quiet bleeds) (way=)"},
-    {"mosh_amount", "", named<deskmosh::command>, false, "Desk mosh amount 0-100 (value=)"},
-    {"mosh_tempo", "", named<deskmosh::command>, false, "Desk mosh internal tempo in BPM, 0 = steps only from the TR-808 or mosh_step (bpm=)"},
-    {"mosh_seed", "", named<deskmosh::command>, false, "Desk mosh seed (n=): same seed and steps give the same frames"},
-    {"mosh_count", "", named<deskmosh::command>, false, "Desk mosh: most shard windows at once (value=, default 240)"},
-    {"mosh_scope", "", named<deskmosh::command>, false, "Desk mosh scope: desktop, or window with id= (one window moshes, the rest stay clean)"},
+    {"mosh_amount", "", named<deskmosh::command>, false, "Desk mosh amount 0-100 (value= or amount=)"},
+    {"mosh_tempo", "", named<deskmosh::command>, false, "Desk mosh internal tempo in BPM, 0 = steps only from the TR-808 or mosh_step (bpm=, value= or tempo=)"},
+    {"mosh_seed", "", named<deskmosh::command>, false, "Desk mosh seed (n=, value= or seed=): same seed and steps give the same frames"},
+    {"mosh_count", "", named<deskmosh::command>, false, "Desk mosh: most shard windows at once (value=, n= or count=, default 240)"},
+    {"mosh_scope", "", named<deskmosh::command>, false, "Desk mosh scope= desktop, or window with id= (one window moshes, the rest stay clean); value= is read as scope="},
     {"mosh_step", "", named<deskmosh::command>, false, "Desk mosh: run steps now (hits=kick,snare,tick,rat,metal,accent; n=)"},
     {"mosh_hit", "", named<deskmosh::command>, false, "Desk mosh: play a hit by hand now (hits=kick,snare,tick,rat,metal,accent), as Shift+F1..F5 and a MIDI keyboard's drum notes do"},
+    {"mosh_spare", "", named<deskmosh::command>, false, "Desk mosh: windows that stay whole, with the sprites and bubbles in them: id=w1 or id=w1,w3 (four at most), id=none for none. Parts of them still turn up elsewhere"},
     {"mosh_freeze", "", named<deskmosh::command>, false, "Desk mosh: freeze the shards where they are and take no steps, or release (value=on|off|toggle)"},
     {"mosh_record", "", named<deskmosh::command>, false, "Desk mosh: record a performance as steps to a text file (value=on path=FILE [cast=FILE.cast for an asciinema cast of the shown frames]; value=off saves); it starts a fresh mosh"},
     {"mosh_play", "", named<deskmosh::command>, false, "Desk mosh: play a recording back step for step (path=FILE; fast=1 runs every step at once)"},
@@ -442,7 +441,7 @@ const Command kCommands[] = {
     {"look_changes", "", reads<resident::cmdChanges>, false, "What changed since reader= last looked: windows opened, closed, moved, retitled, restacked, content changed, focus"},
     {"describe", "", reads<resident::cmdDescribe>, false, "What a window is: id= gives one window's sentence of state and its text from its own model (text_from model, cells or controls; limit= lines, text=0 for none); no id lists every window (text=1 adds text). Read-only"},
     {"person_events", "", reads<resident::cmdPersonEvents>, false,
-        "The person's gestures since=G (typed, key, click, double-click, drag, scroll, command, menu, menu closed, opened, moved, resized, retitled, closed), in order; kinds= a comma list; never a resident's own acts. Read-only"},
+        "The person's gestures since=G (typed, key, click, double-click, drag, scroll, command, menu, menu closed, opened, moved, resized, retitled, closed), in order; kinds= a comma list; never a resident's own acts; limit= at most. Read-only"},
     {"person_wait", "", reads<resident::cmdPersonEvents>, false, "Like person_events, but the socket holds the reply until a gesture after since=G arrives or ms= (default 10000, at most 60000) pass; then timeout is true"},
     {"resident_reflexes", "", reads<resident::cmdReflexes>, false,
         "Residents inside the app: the reflex script that answers the person's gestures, what it bound and its last results; load=<file> and clear=1 are rules (the console with the key turned; WWDOS_RESIDENTS=<file> at start)"},
@@ -472,7 +471,7 @@ const Command kCommands[] = {
     {"get_guestbook", "", named<life::command>, false, "GUESTS.TXT as notes (when, name, source, lines), marked as data; limit="},
     {"guestbook_open", "", named<life::command>, false, "Open GUESTS.TXT in a text editor window"},
     {"get_life", "", named<life::command>, false, "Whether the residents are awake or asleep, how long the person has been away, the dream and what was tidied, the kaomoji and status line shown"},
-    {"residents_sleep", "", named<life::command>, true, "Put the residents to sleep now (they also sleep after WWDOS_SLEEP_MS without the person's input)"},
+    {"residents_sleep", "", named<life::command>, true, "Put the residents to sleep now (they also sleep after WWDOS_SLEEP_MS without the person's input); after=<minutes> changes when they do so by themselves, 0 never"},
     {"residents_wake", "", named<life::command>, true, "Wake the residents (the person's first key or click at the console also wakes them)"},
     {"door_enter", "", named<life::command>, true, "A visiting agent comes in by the door: name=; returns the house rules, its budget (acts, minutes), a token and its desk window"},
     {"door_act", "", named<life::command>, true, "A visitor acts: token=, do= send_text|move_window|resize_window|raise_window|paint_*|look_*, id= its desk or a window it was invited to, and that command's arguments"},
@@ -482,7 +481,7 @@ const Command kCommands[] = {
     {"door_show", "", named<life::command>, true, "Show a visitor the door: name= (the person or a resident)"},
     {"door_invite", "", named<life::command>, true, "Invite a visitor into another window: name=, id= (the person or a resident)"},
     {"panel", "", named<life::command>, false, "The operator's panel: no args reports (paused, muted, mosh, safe mode, house desk, house rules, visitors); its switches are worked at the console only (Tools > Residents > Operator's panel, Alt+Q)"},
-    {"film_open", "", named<life::command>, false, "Play a waking back from ACTS.TXT as a film of the desktop inside a window of its own (it opens no windows and sends no commands): waking= (default the last), speed="},
+    {"film_open", "", named<life::command>, false, "Play a waking back from ACTS.TXT as a film of the desktop inside a window of its own (it opens no windows and sends no commands): waking= (default the last), speed=, x y w h"},
     {"film_seek", "", named<life::command>, false, "Scrub a film window: id=, ms= the film time, play=0|1, speed="},
     {"film_frame", "", named<life::command>, false, "A film's picture at ms= (waking=, w= h=), as film_export draws it, and the times of its acts"},
     {"film_export", "", named<life::command>, false, "Write a waking's film as an asciinema v2 cast, FILMS/WAKING-N.cast: waking=, w= h= its size in characters (100x32)"},
@@ -502,20 +501,22 @@ const Command kCommands[] = {
         "Save paint canvas to .wwp file (id, path params)"},
     {"paint_load", "id, path", [](Call& c) { return api_paint_load(c.app, c.str("id"), c.str("path")); }, true,
         "Load paint canvas from .wwp file (id, path params)"},
-    {"open_paint_file", "path", openPaintFile, true, "Open a new paint window with a .wwp file loaded (path param)"},
+    {"open_paint_file", "path", openPaintFile, true, "Open a new paint window with a .wwp file loaded: path= [x= y= w= h=]"},
     {"paint_stamp_figlet", "id, text", stampFiglet, true, "Stamp FIGlet text onto canvas (id,text,font,x,y,fg,bg)"},
     {"list_figlet_fonts", "", [](Call&) { return api_list_figlet_fonts(); }, false,
         "List all available FIGlet font names (JSON array)"},
     {"preview_figlet", "text", previewFiglet, false, "Render FIGlet text (text,font,width params) — returns rendered text"},
     {"inject_command", "cmd_id", injectCommand, true, "Inject a raw IPC command string for internal testing"},
+    {"window_frame", "id!", [](Call& c) { return api_window_frame(c.app, c); }, true,
+        "How a window's frame looks, whether it is in front or not: id= lines=double|single|none|auto (none: no line and no title, only the paper) ink=0-15|auto (8 is dark grey) title_ink=0-15|auto icons=1|0; what is not named stays"},
     {"window_shadow", "id or on", [](Call& c) { return api_window_shadow(c.app, c.str("id"), c.on("on")); }, true,
-        "Toggle window shadow (id, on params)"},
+        "A window's shadow: id= on=0|1. id=all is the whole desk, the windows that open later too"},
     {"window_title", "id", [](Call& c) { return api_window_title(c.app, c.str("id"), c.str("title")); }, true,
         "Set window title (id, title params — empty string removes title)"},
     {"paint_bare", "id", [](Call& c) { return api_paint_bare(c.app, c.str("id"), c.on("on", true)); }, true,
         "Paint window as canvas only, no tool panel/palette/menu/status (id, on params; clears the canvas)"},
-    {"chrome_set", "part", [](Call& c) { return api_chrome_set(c.app, c.str("part"), c.str("text")); }, true,
-        "Write the chrome: part=menu|status|kaomoji|reset, text (empty restores the original)"},
+    {"chrome_set", "part", [](Call& c) { return api_chrome_set(c.app, c); }, true,
+        "Write the chrome: part=menu|status|kaomoji|front|reset, text (empty restores the original); part=front show=0: the front window has the frame of the others, so none looks chosen; show=0 takes the menu bar or the status line away and gives its row to the desktop, show=1 brings it back"},
     {"desktop_preset", "preset", [](Call& c) { return api_desktop_preset(c.app, c.str("preset")); }, true,
         "Set desktop to a named preset (preset param)"},
     {"desktop_texture", "char", [](Call& c) { return api_desktop_texture(c.app, c.str("char")); }, true,
@@ -534,12 +535,12 @@ const Command kCommands[] = {
     {"figlet_list_fonts", "", [](Call&) { return api_figlet_list_fonts(); }, false,
         "List available figlet font names"},
     // ── Window management ────────────────────────────────────────────
-    {"move_window", "id, x or y", [](Call& c) { return api_move_window(c.app, c.str("id"), c.num("x"), c.num("y")); }, true,
-        "Move a window (id, x, y params)"},
-    {"resize_window", "id, w or h", [](Call& c) { return api_resize_window(c.app, c.str("id"), c.num("w"), c.num("h")); }, true,
-        "Resize a window (id, w, h params)"},
+    {"move_window", "id, x or y", [](Call& c) { return api_move_window(c.app, c); }, true,
+        "Move a window (id, x, y params; w and h, or width and height, change its size too)"},
+    {"resize_window", "id", [](Call& c) { return c.sized() ? api_resize_window(c.app, c) : "err missing w or h"; }, true,
+        "Resize a window (id, w, h params, or width and height; one alone leaves the other)"},
     {"scroll_window", "id!", [](Call& c) { return api_scroll_window(c.app, c.str("id"), c.str("to"), c.str("by")); }, true,
-        "Scroll a window that has a vertical scroll bar (id): to=<line, from 1> or by=<lines>, neither to read; answers line and last"},
+        "Scroll a window that has a vertical scroll bar (id): to=<line, from 1, or start or end> or by=<lines>, neither to read; answers line and last"},
     {"focus_window", "id", withId<api_focus_window>, true, "Bring window to front and focus (id param)"},
     {"raise_window", "id", withId<api_raise_window>, true, "Bring window to front of z-order and focus it (id param)"},
     {"lower_window", "id", withId<api_lower_window>, true, "Send window to back of z-order (id param)"},
@@ -600,13 +601,36 @@ std::string get_command_capabilities_json() {
 
 // Every command that opens a window answers with the window's id, so the caller (a resident, a
 // model's tool call) can act on the window it opened instead of guessing.
+// A window opened with only some of x y w h: the ones that were given count, the rest are as the command chose them.
+static void placeAsAsked(TWwdosApp& app, const std::string& id, const KV& kv) {
+    const Params p(kv);
+    TWindow* w = ww::deskFind(app, id);
+    TRect box;
+    if (!w || p.bounds(box) || !(p.has("x") || p.has("y") || p.sized())) return;
+    const TRect is = w->getBounds();
+    const TRect to = p.within(is);
+    if (to.b - to.a != is.b - is.a) api_resize_window(app, id, to.b.x - to.a.x, to.b.y - to.a.y);
+    if (to.a != is.a) api_move_window(app, id, to.a.x, to.a.y);
+}
+
 std::string exec_registry_command(TWwdosApp& app, const std::string& name, const KV& kv) {
     (void)api_take_last_registered_window_id(app);   // forget a window registered before this command
     std::string r = runCommand(app, name, kv);
     if (r == "err unknown command") return resident::unknownCommand(name);
     if (r == "ok") {
         std::string id = api_take_last_registered_window_id(app);
-        if (!id.empty()) return "{\"ok\":true,\"id\":\"" + id + "\"}";
+        if (!id.empty() && kv.count("title") && !Params::wasRead("title")) api_window_title(app, id, Params(kv).str("title"));     // a type that takes no title of its own
+        if (!id.empty()) {
+            placeAsAsked(app, id, kv);
+            return "{\"ok\":true,\"id\":\"" + id + "\"}";
+        }
+    }
+    if (r.compare(0, 10, "{\"ok\":true") == 0 && r.back() == '}' && r.find("\"id\":") == std::string::npos) {      // it opened one, and says something else
+        const std::string id = api_take_last_registered_window_id(app);
+        if (!id.empty()) {
+            placeAsAsked(app, id, kv);
+            return r.insert(r.size() - 1, ",\"id\":\"" + id + "\"");
+        }
     }
     return r;
 }

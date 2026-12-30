@@ -4,6 +4,7 @@
 #include "api_ipc.h"
 #include "app_api.h"
 #include "command_params.h"
+#include "moan.h"
 #include "command_registry.h"
 #include "command_scope.h"
 #include "core/base64_util.h"
@@ -13,6 +14,7 @@
 #include "resident_room.h"
 #include "resident_senses.h"
 #include "desk_feature.h"
+#include "desk_windows.h"
 #include "resident_teach.h"
 #include "room_chat_view.h"
 #include "window_type_registry.h"
@@ -373,6 +375,19 @@ bool ApiIpcServer::pollOne() {
     std::string cmd;
     std::string resp = run_command_line(*app_, line, cmd);
 
+    if (cmd.compare(0, 9, "resident_") == 0) {
+        // wait=1: the answer comes when everything this command queued has been delivered or refused.
+        const KV kv = parse_line(line, cmd);
+        const Params given(kv);
+        Waiter wt;
+        if (given.on("wait") && resident::queuedRange(resp, wt.since, wt.upTo)) {
+            wt.fd = fd;
+            wt.deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(std::max(0, std::min(given.num("ms", 10000), 60000)));
+            waiters_.push_back(wt);
+            return true;
+        }
+    }
+
     if ((cmd == "person_wait" || cmd == "room_wait") && resp.find("\"count\":0,") != std::string::npos) {
         // Nothing yet: hold the connection; poll() answers when a gesture arrives or the time is up.
         Waiter wt;
@@ -433,7 +448,7 @@ bool ApiIpcServer::pollOne() {
 
 // ── The socket's own verbs ───────────────────────────────────────────────────
 // Those the registry does not have, and those that answer differently here than by exec_command: other parameter
-// names, "ok" instead of a new window's id, or paint cells taken as they are. Every other registry command is
+// names, or "ok" instead of a new window's id. Every other registry command is
 // reached by its own name through the registry.
 
 namespace {
@@ -470,18 +485,22 @@ std::string createWindow(Call& c) {
     if (const char* err = spec->open(c.app, c.kv)) return err;
     std::string id = api_take_last_registered_window_id(c.app);
     if (id.empty()) return "{\"success\":true}";
+    if (c.kv.count("title") && !Params::wasRead("title")) api_window_title(c.app, id, c.str("title"));      // a type that takes no title of its own
+    if (c.has("x") && c.has("y") && !c.sized()) api_move_window(c.app, id, c.num("x"), c.num("y"));      // a type that only takes a place with a size
     std::string painted = colour.empty() && ink.empty() ? "" : api_window_colour(c.app, id, colour, ink);
     return "{\"success\":true,\"id\":\"" + id + "\"" +
            (painted.rfind("err", 0) == 0 ? ",\"colour_error\":\"" + painted + "\"" : "") + "}";
 }
 
 std::string patternMode(Call& c) {   // continuous|tiled
+    if (c.str("mode") != "continuous" && c.str("mode") != "tiled") return "err mode is continuous or tiled";
     api_set_pattern_mode(c.app, c.str("mode"));
     return "ok";
 }
 
-std::string openWorkspace(Call& c) {
-    return api_open_workspace_path(c.app, c.str("path")) ? "ok" : "err open workspace failed";
+std::string openWorkspace(Call& c) {   // answers "ok", where the registry's gives the id of a window
+    const std::string why = api_open_workspace_path(c.app, c.str("path"));
+    return why.empty() ? "ok" : "err " + why;
 }
 
 // moves = "id,x,y[,w,h];id,x,y;..." applied in one IPC round trip (glide, fall).
@@ -519,7 +538,7 @@ std::string importState(Call& c) {
     std::string content = buffer.str();
     if (content.find("\"version\"") == std::string::npos || content.find("\"windows\"") == std::string::npos)
         return "err invalid snapshot";
-    if (api_open_workspace_path(c.app, path)) return "ok";
+    if (api_open_workspace_path(c.app, path).empty()) return "ok";
     // A state snapshot has "rect" where a workspace has "bounds": try it again under that name.
     if (content.find("\"bounds\"") == std::string::npos)
         for (size_t pos = 0; (pos = content.find("\"rect\"", pos)) != std::string::npos; pos += 8)
@@ -529,9 +548,9 @@ std::string importState(Call& c) {
     if (!out.is_open()) return "err cannot write import temp";
     out << content;
     out.close();
-    bool ok = api_open_workspace_path(c.app, tmp);
+    const std::string why = api_open_workspace_path(c.app, tmp);
     ::unlink(tmp.c_str());
-    return ok ? "ok" : "err import apply failed";
+    return why.empty() ? "ok" : "err " + why;
 }
 
 template <typename Draw>
@@ -540,19 +559,6 @@ std::string onCanvas(Call& c, Draw draw) {
     if (!canvas) return "err paint window not found";
     draw(*canvas);
     return "ok";
-}
-
-std::string paintCell(Call& c) {
-    return onCanvas(c, [&](TPaintCanvasView& v) { v.putCell(c.num("x"), c.num("y"), c.num("fg", 15), c.num("bg")); });
-}
-std::string paintText(Call& c) {
-    return onCanvas(c, [&](TPaintCanvasView& v) { v.putText(c.num("x"), c.num("y"), c.str("text"), c.num("fg", 15), c.num("bg")); });
-}
-template <void (TPaintCanvasView::*Shape)(int, int, int, int, bool)>
-std::string paintShape(Call& c) {
-    return onCanvas(c, [&](TPaintCanvasView& v) {
-        (v.*Shape)(c.num("x0"), c.num("y0"), c.num("x1"), c.num("y1"), c.str("erase") == "1");
-    });
 }
 
 std::string paintExport(Call& c) {   // into path=, or in the answer
@@ -578,12 +584,12 @@ const Verb kVerbs[] = {
     {"get_canvas_size", "", says<api_get_canvas_size>},
     {"exec_command", "name!", execCommand},
     {"create_window", "", createWindow},
-    {"move_window", "id/x/y", [](Call& c) { return api_move_window(c.app, c.str("id"), c.num("x"), c.num("y")); }},
-    {"resize_window", "id/width/height",
-        [](Call& c) { return api_resize_window(c.app, c.str("id"), c.num("width"), c.num("height")); }},
+    {"move_window", "id/x/y", [](Call& c) { return api_move_window(c.app, c); }},
+    {"resize_window", "", [](Call& c) {
+        return c.has("id") && c.sized() ? api_resize_window(c.app, c) : "err missing id/width/height"; }},
     {"move_many", "moves", moveMany},
-    {"pattern_mode", "", patternMode},
     {"open_workspace", "path!", openWorkspace},
+    {"pattern_mode", "", patternMode},
     {"export_state", "", exportState},
     {"import_state", "path!", importState},
     {"send_text", "id or content", [](Call& c) {
@@ -595,10 +601,6 @@ const Verb kVerbs[] = {
     {"room_chat_pending", "", says<api_get_room_chat_pending>},
     {"room_chat_display_name", "", says<api_get_room_chat_display_name>},
     {"browser_fetch", "url", [](Call& c) { return api_browser_fetch(c.app, c.str("url")); }},
-    {"paint_cell", "id/x/y", paintCell},
-    {"paint_text", "id/x/y/text", paintText},
-    {"paint_line", "id/x0/y0/x1/y1", paintShape<&TPaintCanvasView::putLine>},
-    {"paint_rect", "id/x0/y0/x1/y1", paintShape<&TPaintCanvasView::putRect>},
     {"paint_export", "id", paintExport},
     {"gen_lab", "id or action", genLab},
 };
@@ -648,10 +650,27 @@ static std::string notTheirs(TWwdosApp& app, const std::string& cmd, const KV& k
     return "";
 }
 
+// id=Bank is the window called Bank, when one window and no id is called that.
+static void idsOfNames(TWwdosApp& app, KV& kv) {
+    auto lower = [](std::string s) { for (char& c : s) c = (char)tolower((unsigned char)c); return s; };
+    for (const char* k : {"id", "win", "window_id"}) {
+        auto it = kv.find(k);
+        if (it == kv.end() || it->second.empty() || ww::deskFind(app, it->second)) continue;
+        const std::string wanted = lower(it->second);
+        TWindow* found = nullptr;
+        int n = 0;
+        for (TWindow* w : ww::deskWindows()) if (const char* t = w->getTitle(200)) if (lower(t) == wanted) { found = w; ++n; }
+        if (n == 1) it->second = ww::deskIdOf(app, found);
+    }
+}
+
 std::string run_command_line(TWwdosApp& app, const std::string& line, std::string& cmd) {
     KV kv = parse_line(line, cmd);
+    idsOfNames(app, kv);
     resident::ipcBegin(cmd, kv);
     const bool pass = kv.count("may");
+    std::set<std::string> outer;                    // one command can run another: each has its own list of what it read
+    outer.swap(Params::read());
     std::string resp = ww::refusal(cmd, kv);
     if (pass && resp.empty()) resp = notTheirs(app, cmd, kv);
     if (!resp.empty()) {
@@ -668,6 +687,13 @@ std::string run_command_line(TWwdosApp& app, const std::string& line, std::strin
             resp = runVerb(app, cmd, kv);
         }
     }
+    if (cmd != "batch") {
+        const std::string unread = ww::moanAbout(cmd == "exec_command" ? kv["name"] : cmd, kv, resp);
+        if (!unread.empty() && resp.compare(0, 2, "{\"") == 0 && resp.back() == '}')      // so they hear of it now
+            resp.insert(resp.size() - 1, ",\"not_read\":\"" + unread + "\"");
+        else if (!unread.empty() && resp == "ok") resp += " (not read: " + unread + ")";
+    }
+    outer.swap(Params::read());
     resp += "\n";
     resident::ipcEnd(cmd, kv, resp);
     return resp;
@@ -697,6 +723,16 @@ void ApiIpcServer::serveGestures() {
     if (waiters_.empty()) return;
     auto now = std::chrono::steady_clock::now();
     for (auto it = waiters_.begin(); it != waiters_.end();) {
+        if (it->upTo) {
+            bool done = false;
+            const std::string resp = resident::resultsOf(it->since, it->upTo, done) + "\n";
+            if (!done && now < it->deadline) { ++it; continue; }
+            (void)safe_write(it->fd, resp.c_str(), resp.size());
+            ::shutdown(it->fd, SHUT_WR);
+            ::close(it->fd);
+            it = waiters_.erase(it);
+            continue;
+        }
         int count = 0;
         bool room = !it->room.empty();
         std::string list = room ? resident::roomSince(it->since, it->room, count)

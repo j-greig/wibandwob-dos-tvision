@@ -26,6 +26,9 @@
 #include "desk_sprites.h"
 #include "ega_theme.h"
 #include "screen_text.h"
+#include "sound/ears.h"
+#include "sound/sound_host.h"
+#include "sound/stream.h"
 #include "wibwob_background.h"
 
 #include <algorithm>
@@ -75,6 +78,7 @@ struct Wet {                                             // what the weather has
 struct Front { Kind kind = Clear; bool west = true; double done = 0; int steps = 0; };   // done: steps so far
 
 struct Weather {
+    bool heard = true;                                   // sound=0 rains without a sound
     bool on = false, clock = true, own = false;          // own: the desk makes its own weather, front after front
     Kind steady = Clear;                                 // falls everywhere, until told otherwise
     Front front;
@@ -188,6 +192,18 @@ double falling(double x, int cols) {
     double u = (lead - (g.front.west ? x : cols - 1 - x)) / band;
     if (u < 0 || u > 1) return 0;
     return u < 0.08 ? u / 0.08 * 1.3 : 1.3 * (1 - u) + 0.25 * u;
+}
+
+// Rain is heard as hard as it falls over the whole desk; snow is silent.
+void sounds() {
+    double hard = 0;
+    TDeskTop* desk = TProgram::deskTop;
+    if (g.on && g.heard && desk && (sky() == Rain || sky() == Drizzle)) {
+        for (int i = 0; i < 16; ++i) hard += falling((i + 0.5) * desk->size.x / 16, desk->size.x) / 16;
+        hard = std::min(1.0, std::sqrt(rateNow() * hard / 120.0));
+    }
+    sound::mixer().setRain(sound::synthAudioEnabled() ? hard : 0);
+    sound::ears().rain(hard, sound::clockMs());
 }
 
 void startFront(Kind kind, bool west, int ms) {
@@ -435,6 +451,16 @@ void show() {
             c.character.initWithChar(back ? back->getPattern() : desk->background->pattern);
             bare = ww::cellText(c);
         }
+        // A floor that a feature paints (the sun, downstairs) is bare desk all the same; a sprite on it is not.
+        std::vector<std::vector<TScreenCell>> floors((size_t)s.h);
+        auto floorAt = [&](int x, int y) -> const TScreenCell* {
+            auto& row = floors[(size_t)y];
+            if (row.empty()) {
+                row.resize((size_t)s.w + 1);
+                if (!TWibWobBackground::floor || !TWibWobBackground::floor(y, row.data(), s.w)) row.resize(1);
+            }
+            return row.size() > 1 ? &row[(size_t)x] : nullptr;
+        };
         for (const Mark& m : marks(s)) {
             int x = desk->origin.x + m.x, y = desk->origin.y + m.y;
             if (m.x < 0 || m.y < 0 || m.x >= s.w || m.y >= s.h || x >= W || y >= H) continue;
@@ -444,8 +470,9 @@ void show() {
             std::string text = ww::cellText(now);
             if (m.frameOf == kBare) {
                 // The desk's own pattern in its own colours, or in a window's shadow: anything else was put there.
-                if (text != bare) continue;
-                if (back && now.attribute != back->baseAttr() && !(now.attribute.getStyle() & slWindowShadow)) continue;
+                const TScreenCell* floor = floorAt(m.x, m.y);
+                if (text != (floor ? ww::cellText(*floor) : bare)) continue;
+                if (floor ? now.attribute != floor->attribute && !(now.attribute.getStyle() & slWindowShadow) : back && now.attribute != back->baseAttr() && !(now.attribute.getStyle() & slWindowShadow)) continue;
             } else if (!s.wins[(size_t)m.frameOf]->frame || (text != "═" && text != "─" && text != "║" && text != "│")) continue;
             Shown u{at, now, now};
             paint(u.drawn, m);
@@ -563,6 +590,7 @@ std::string exec(TWwdosApp&, const std::string& name, const KV& kv, bool* handle
         g.drops.clear();
         g.wet.clear();
         g.clock = true;
+        sounds();
         show();                                          // hands the true cells back to the terminal
         return state();
     }
@@ -570,12 +598,14 @@ std::string exec(TWwdosApp&, const std::string& name, const KV& kv, bool* handle
         if (!g.on) return "err the weather is off";
         int n = std::max(1, std::min(20000, std::atoi(str("n", "1").c_str())));
         for (int i = 0; i < n && g.on; ++i) advance();
+        sounds();
         return state();
     }
     if (action == "clear") {                             // the sky stops; what lies on the desk drains away
         g.own = false;
         g.steady = Clear;
         g.front = Front();
+        sounds();
         return state();
     }
     begin();
@@ -590,6 +620,8 @@ std::string exec(TWwdosApp&, const std::string& name, const KV& kv, bool* handle
     if (g.own) g.calm = 1;                               // the first front sets out at once, so asking shows something
     else if (action == "front") startFront((Kind)kind, from == "west", ms);
     else g.steady = (Kind)kind;
+    g.heard = str("sound", "1") != "0";
+    sounds();
     return state();
 }
 
@@ -600,6 +632,7 @@ void tick(TWwdosApp&) {
     for (int n = 0; n < 4 && now - g.last >= std::chrono::milliseconds(kStepMs); ++n) {
         g.last += std::chrono::milliseconds(kStepMs);
         advance();
+        sounds();
     }
     if (now - g.last >= std::chrono::milliseconds(kStepMs)) g.last = now;
 }
@@ -608,7 +641,7 @@ void tick(TWwdosApp&) {
 
 WW_DESK_FEATURE(weather) {
     f.commands = {
-        {"weather", "Weather over the whole desk (docs/desk-weather.md): action=rain|drizzle|snow falls everywhere until told otherwise, front crosses once (kind=rain|drizzle|snow from=west|east ms=), own makes its own weather, front after front, clear stops the sky and lets the desk dry, off takes it all away now, toggle, state; rate=1..200 wind=-1..1 seed=; clock=0 holds time and step n= moves it. Answers with get_weather's state", false},
+        {"weather", "Weather over the whole desk (docs/desk-weather.md): action=rain|drizzle|snow falls everywhere until told otherwise, front crosses once (kind=rain|drizzle|snow from=west|east ms=), own makes its own weather, front after front, clear stops the sky and lets the desk dry, off takes it all away now, toggle, state; rain is heard, as hard as it falls (sound=0: not), snow is silent; rate=1..200 wind=-1..1 seed=; clock=0 holds time and step n= moves it. Answers with get_weather's state", false},
         {"get_weather", "What is falling, where the front is, and which windows it falls on with the water and snow lying on each; says= is one sentence. Changes nothing", false},
     };
     f.exec = exec;

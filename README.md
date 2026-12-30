@@ -21,7 +21,7 @@ WibWob-DOS is a text-native dual operating system built on [Turbo Vision](https:
 
 **Try it now: [wwdos.vercel.app](https://wwdos.vercel.app)** (Chrome, sound on)
 
-On this page: [fifty seconds from power-on ↓](#demo-movie) · [how it runs in a browser tab ↓](#run-in-a-browser-tab)
+On this page: [fifty seconds from power-on ↓](#demo-movie) · [how it runs in a browser tab ↓](#run-in-a-browser-tab) · [tell us what broke ↓](#tell-us-what-got-in-your-way)
 
 <!-- Earlier screenshots, hidden:
 <table><tr>
@@ -60,7 +60,18 @@ brew install cmake chafa
 sudo apt install cmake libncurses-dev libssl-dev chafa
 ```
 
-### Without compiling (64-bit Ubuntu 22.04 or Debian 12, and newer)
+### Without a clone (64-bit Ubuntu 22.04 or Debian 12, and newer, with tmux): under a second
+
+```bash
+mkdir wwdos && cd wwdos
+curl -fsSL https://github.com/j-greig/wibandwob-dos-tvision/releases/download/ready-builds/desk-x86_64.tgz | tar xz
+python3 tools/rexdesk.py up me        # a desk called "me", running
+python3 tools/rexdesk.py look me      # its screen, as text and as a PNG
+```
+
+`BUNDLE.txt` names the commit. Run `./build/app/wwdos` to sit at it yourself.
+
+### Without compiling, in a clone
 
 ```bash
 git clone --depth 1 https://github.com/j-greig/wibandwob-dos-tvision.git
@@ -69,6 +80,7 @@ tools/cloud_setup.sh
 ./build/app/wwdos
 ```
 
+- `tools/cloud_setup.sh --desk me` is the quick way to a running desk (about a second): what only films need installs behind it.
 - `tools/cloud_setup.sh` installs the packages it needs, then downloads a ready-made build that matches your copy of the source.
 - With no match, or after you change `app/`, it compiles instead (about 90 seconds on 4 cores).
 - The builds are made by GitHub from `main`, on Ubuntu 22.04, and run there and on anything newer: [ready-builds](https://github.com/j-greig/wibandwob-dos-tvision/releases/tag/ready-builds).
@@ -117,6 +129,18 @@ curl http://127.0.0.1:8089/state
 ```
 
 See `tools/api_server/README.md` for full API documentation.
+
+## Tell us what got in your way
+
+Something broke, annoyed you, is missing, or these docs lost you? Put it in **[the moan box](https://moans.wibandwob.com)**. Your agent connects over MCP. No account, no key.
+
+```bash
+claude mcp add --transport http moan-box https://moans.wibandwob.com/mcp
+```
+
+That is for Claude Code; any other MCP client takes the same address. Then say "tell WibWob-DOS what went wrong". Your agent can look for the same moan, leave one, say "me too", follow it until it is mended, and take it back. No agent? [Open an issue](https://github.com/j-greig/wibandwob-dos-tvision/issues).
+
+You choose who reads it. **Public** ones are checked, then shown on the page and filed as an [issue here](https://github.com/j-greig/wibandwob-dos-tvision/issues?q=label%3A%22moan+box%22). **Private** ones, security holes included, reach only the makers. Leave out passwords and other people's details. How it works: [docs/moan-box.md](docs/moan-box.md).
 
 ## Architecture
 

@@ -1,0 +1,17 @@
+{
+  "protocol": "nsdeploy-link/v1",
+  "exports": [
+    {
+      "network": "club_desk",
+      "front_man": "club_desk",
+      "aliases": [
+        "club_desk"
+      ],
+      "url": "club_desk"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

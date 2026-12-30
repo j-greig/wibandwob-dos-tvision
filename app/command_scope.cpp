@@ -22,14 +22,14 @@ const Row kRows[] = {
                  "get_chat_history person_events get_note open_notebook open_find open_text_view open_frame_player open_ascii_image open_colour_film open_apps open_midi"},
     {Scope::Look, "get_* look_* list_* *_state describe help acts acts_history standing residents_about window_text window_types preview_figlet "
                   "gallery_list figlet_list_fonts desktop_get board_read things warm_spot hear sound voice layout_check came_back person_events "
-                  "door_list screen_list terminal_status mosh_status ask_plan desk_ahead"},
-    {Scope::Note, "board_post guestbook_sign leave"},
+                  "moans land_words land_check door_list screen_list terminal_status mosh_status ask_plan desk_ahead"},
+    {Scope::Note, "board_post guestbook_sign leave moan"},
     {Scope::Sound, "say tr808 synth tracker event_score open_event_score"},
     {Scope::Desk, "open_* cascade tile close_window move_window resize_window move_many focus_window raise_window lower_window scroll_window "
-                  "window_title window_colour window_shadow create_window new_paint_canvas send_text send_figlet paint_* figlet_set_* "
+                  "window_title window_colour window_shadow window_frame create_window new_paint_canvas send_text send_figlet paint_* figlet_set_* "
                   "pattern_mode set_theme_mode set_theme_variant reset_theme desktop_preset desktop_texture desktop_color desktop_gallery "
                   "pan pan_to pan_home sprite sprite_clear sun sun_* carry carry_* dive dive_* still still_* downstairs downstairs_* removals removals_* wild wild_* when_* weather garden "
-                  "desk_undo desk_redo roll roll_front glide glass pour_more pour_edit thing_make thing_open thing_mend thing_drop film_play scramble_pet scramble_call scramble_home new_app app_*"},
+                  "desk_undo desk_redo roll roll_front glide glass land_* pour_more pour_edit thing_make thing_open thing_mend thing_drop film_play warm_window scramble_pet scramble_call scramble_home new_app app_*"},
 };
 // What the rows above would let through and should not: a file by its path, or everybody's windows at once.
 const char* const kNotSo = "paint_save paint_load paint_export wild_harvest app_send app_import app_export close_all";
@@ -61,6 +61,11 @@ Scope scopeOf(const std::string& command, const std::map<std::string, std::strin
         const auto words = ww::commandWords(kv.at("line"), name);
         return name == "glide" ? Scope::Out : scopeOf(name, words);
     }
+    if (command == "desk_ahead" && kv.count("ask")) {            // it asks that again and again: only what looks and changes nothing
+        std::string name;
+        const auto words = ww::commandWords(kv.at("ask"), name);
+        if (name == "desk_ahead" || scopeOf(name, words) != Scope::Look) return Scope::Out;
+    }
     if ((command == "later" || command == "desk_ahead") && kv.count("line")) {   // the same, some time later or on a copy
         std::string name;
         const auto words = ww::commandWords(kv.at("line"), name);
@@ -69,6 +74,7 @@ Scope scopeOf(const std::string& command, const std::map<std::string, std::strin
     }
     if (command == "find") return str("where") == "open" ? Scope::Look : Scope::Out;   // the rest of it is the person's own papers
     if (command == "create_window") return str("type").empty() ? Scope::Desk : scopeOf("open_" + str("type"), kv);
+    if (command == "sound" && str("action") == "save") return Scope::Out;
     if (fits(kNotSo, command)) return Scope::Out;
     // A file is named by its path in many commands; one that is only a name stays in the desk's own shelves.
     for (const char* k : {"path", "file"}) if (str(k).find('/') != std::string::npos || str(k).find("..") != std::string::npos) return Scope::Out;

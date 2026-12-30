@@ -51,7 +51,7 @@ def main():
         desk.ipc("wild", skip=1, date="2026-06-15")
         plants = desk.j("wild_state")["plants"]
         k = [p for p in plants if p["word"] == "kettle"]
-        R.check(k and k[0]["grown"] == 1 and k[0]["flower"] and k[0]["on"].startswith("NOTE.TXT"), f"it is in flower on the window: {k}")
+        R.check(k and k[0]["grown"] == 1 and k[0]["flower"] and k[0]["on"] == "note", f"it is in flower on the window: {k}")
         rows = picture(desk).split("\n")
         col = "".join(rows[y][k[0]["x"]] for y in range(k[0]["y"], k[0]["y"] - 3, -1))
         R.check(col == "ket", f"and is spelled upward from the frame: {col!r}")
@@ -70,10 +70,14 @@ def main():
         R.check({"tree", "vine"} <= kinds or {"pine", "vine"} <= kinds, f"trees and climbers: {sorted(kinds)}")
         R.check(took < 2, f"worked out in {took:.2f} s")
         R.check(st["gone_home"] > 0 and st["crossed"] > 0, f"words went home ({st['gone_home']}) and crossed ({st['crossed']})")
+        windows = len(desk.j("get_state")["windows"])
+        flowers = desk.j("wild_harvest", open=0)["flowers"]
+        R.check(flowers and all(f["word"] and f["date"] for f in flowers) and len(desk.j("get_state")["windows"]) == windows, f"what has flowered, as data and with no window: {flowers[:1]}")
         R.check("\"path\"" in desk.ipc("wild_harvest") and "in flower" in open(os.path.join(home, "HERBARIUM.TXT")).read(), "the herbarium names what flowered")
 
         print("\n[home] a word can be sent home")
         desk.ipc("wild_clear")
+        R.check(desk.j("wild_state")["date"].startswith("2026-06-15"), "wild_clear goes back to the day it was given")
         desk.ipc("wild_loose", word="kettle", id=wid, now=1)
         R.check("the        is on" in picture(desk), "it is out")
         desk.ipc("wild_home", word="kettle", id=wid)
@@ -81,6 +85,11 @@ def main():
         R.check(desk.ipc("wild_home", word="kettle").startswith("err"), "a word that is not out cannot be sent home")
 
         print("\n[closed] it goes on while the program is shut")
+        R.check(desk.ipc("wild_cross", word="kettle", **{"with": "birds"}).startswith("err kettle is not out"), "a word at home crosses with nothing")
+        desk.ipc("focus_window", id=wid)
+        for w in ("kettle", "birds"):
+            desk.ipc("wild_loose", word=w, id=wid, now=1, **{"as": "flower"})
+        R.check(any(p.get("parents") == "kettle + birds" and p["word"] == "ketrds" for p in desk.j("wild_cross", word="kettle", now=1, **{"with": "birds"})["plants"]), "two words that are out make a third when asked")
         desk.ipc("wild_clear")
         desk.ipc("wild_loose", word="birds", to=wid, at=5, **{"as": "grass"})
         time.sleep(6)

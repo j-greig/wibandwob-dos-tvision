@@ -476,7 +476,7 @@ class Director:
         kv = {"name": "open_primer", "actor": "show", "path": str(path), "x": x, "y": y, "w": w, "h": h,
               "title": op.get("title", ""), "colour": op.get("colour"), "ink": op.get("ink"),
               "frameless": 1 if op.get("frameless") else None,
-              "shadowless": 1 if op.get("shadowless") else None, "want_id": 1}
+              "shadowless": 1 if op.get("shadowless") else None}
         await self._open(op, c, rect, wire("exec_command", kv), "open",
                          {"op": "primer", "name": op.get("as"), "slug": path.stem},
                          {"type": "frame_player", "path": str(path), "colour": op.get("colour"), "ink": op.get("ink")},

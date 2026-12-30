@@ -9,6 +9,8 @@ keyboard and mouse reach the app; the resident's goes through the socket.
 import json
 import os
 import shlex
+import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -81,7 +83,7 @@ class Desk:
         # from walking over the screens the suites read (and her tune out of what they hear).
         self.home = f"/tmp/wibwob_{name}.home"
         self.env = {"WWDOS_HOME": self.home, "WWDOS_BOOT": "0", "WWDOS_SLEEP_MS": "0",
-                    "WWDOS_RESTORE": "0", "WWDOS_MIDI": "off", "WWDOS_WARM": "0", **(env or {})}
+                    "WWDOS_RESTORE": "0", "WWDOS_MIDI": "off", "WWDOS_WARM": "0", "WWDOS_TR808_AUDIO": "0", **(env or {})}
         self.binary = binary or os.environ.get("WWDOS_BIN", DEFAULT_BIN)
         self.cols, self.rows = cols, rows
         self.sock = f"/tmp/wibwob_{name}.sock"
@@ -89,9 +91,13 @@ class Desk:
 
     # ---------------------------------------------------------------- life
     def start(self, timeout=10.0):
+        if not (os.path.isfile(self.binary) and os.access(self.binary, os.X_OK)):
+            raise SystemExit(f"no desktop to test at {self.binary}. Build one with tools/cloud_setup.sh, or name yours: WWDOS_BIN=<path to wwdos>")
+        if not shutil.which("tmux"):
+            raise SystemExit("the tests run the desktop in tmux, which is not installed (tools/cloud_setup.sh does it)")
         self.stop()
         extra = "".join(f"{k}={shlex.quote(v)} " for k, v in self.env.items())
-        cmd = (f"cd {REPO} && {extra}WIBWOB_INSTANCE={self.name} WWDOS_TR808_AUDIO=0 "
+        cmd = (f"cd {REPO} && {extra}WIBWOB_INSTANCE={self.name} "
                f"{self.binary} 2>{self.log}")
         subprocess.run(["tmux", "-L", self.name, "new-session", "-d", "-s", self.name,
                         "-x", str(self.cols), "-y", str(self.rows), cmd], check=True)
@@ -101,9 +107,13 @@ class Desk:
                 return self.ipc("get_canvas_size")
             except OSError:
                 return None
-        if wait(answers, timeout):
+        if wait(lambda: answers() or not self.alive(), timeout, 0.02) and self.alive():
             return self
-        raise RuntimeError(f"desktop {self.name} did not start ({self.binary})")
+        try:
+            said = open(self.log, errors="replace").read()[-600:].strip()
+        except OSError:
+            said = ""
+        raise RuntimeError(f"desktop {self.name} did not start ({self.binary})" + (f"\n{said}" if said else ""))
 
     def quit(self, timeout=10.0):
         """The person chooses Exit (Alt+X); returns True when the app has ended."""
@@ -111,9 +121,20 @@ class Desk:
         return bool(wait(lambda: not self.alive(), timeout))
 
     def stop(self):
-        subprocess.run(["tmux", "-L", self.name, "kill-server"],
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        time.sleep(0.2)
+        r = subprocess.run(["tmux", "-L", self.name, "kill-server"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if r.returncode == 0:   # there was one: give its app the time to let go of the socket
+            time.sleep(0.2)
+            wait(lambda: not self.answered(), 6, 0.05)
+
+    def answered(self):
+        """Somebody still listens on the socket: a desk that is closing may take longer than its terminal."""
+        with socket.socket(socket.AF_UNIX) as s:
+            try:
+                s.connect(self.sock)
+            except OSError:
+                return False
+        return True
 
     def alive(self):
         r = subprocess.run(["tmux", "-L", self.name, "has-session", "-t", self.name],

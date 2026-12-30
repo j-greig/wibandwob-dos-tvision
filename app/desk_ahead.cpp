@@ -5,6 +5,7 @@
 //   ahead_state                           the panes, the copies that run for them, and what is planned
 //   desk_ahead [ms= line= file=]          the whole desk ms from now, as text or cells; line= first runs a command there,
 //                                         which is a way to try a command and leave no trace of it
+//   desk_ahead ask= [until= ms= every=]    when the answer to a command will be another one, or have a word in it
 //   later ms= line=                       runs a command when the desk's clock gets there; later clear=1 forgets them all
 //
 // The process forks. The copy has every window, sprite, timer and die that the desk has; its clock is stopped and then
@@ -25,12 +26,15 @@
 #include "desk_feature.h"
 #include "desk_sprites.h"
 #include "ega_theme.h"
+#include "resident_teach.h"
 #include "screen_text.h"
 
+#include <algorithm>
 #include <chrono>
 #include <csignal>
 #include <cstring>
 #include <memory>
+#include <set>
 #include <sstream>
 #include <type_traits>
 
@@ -57,6 +61,7 @@ const int kAgainMs = 200;           // a desk where much is done does not make a
 const int kFreshMs = 10000;         // terminals and other desks go their own way, so a copy is not kept for ever
 
 bool g_copy = false;                // this process is a copy
+void answer(TWwdosApp& app);        // in a copy: what it has to say each time it stops
 double nowMs() { return std::chrono::duration<double, std::milli>(ww::Clock::now().time_since_epoch()).count(); }
 double realMs() { return std::chrono::duration<double, std::milli>(Real::now().time_since_epoch()).count(); }
 
@@ -64,6 +69,12 @@ double realMs() { return std::chrono::duration<double, std::milli>(Real::now().t
 
 struct Plan { double at; std::string line; resident::Who who; };
 std::vector<Plan> g_plans;
+const size_t kMostPlans = 20000;    // a film plans each move of a mouth
+bool g_planned = false;             // the command that runs now was planned: every copy knew of it, so its future still holds
+
+struct Refusal { double at; std::string line, said; };
+std::vector<Refusal> g_refused;     // nobody reads the answer to a planned command when it is given, so the last few are kept
+const size_t kKept = 8;
 
 void runPlans(TWwdosApp& app) {
     for (size_t i = 0; i < g_plans.size();) {
@@ -72,7 +83,13 @@ void runPlans(TWwdosApp& app) {
         g_plans.erase(g_plans.begin() + (long)i);
         std::string name;
         const KV words = ww::commandWords(p.line, name);
-        ww::deskRunAs(app, name, words, p.who);
+        g_planned = true;
+        const std::string said = ww::deskRunAs(app, name, words, p.who);
+        g_planned = false;
+        if (said.compare(0, 3, "err") == 0 || said.compare(0, 8, "{\"error\"") == 0) {
+            if (g_refused.size() == kKept) g_refused.erase(g_refused.begin());
+            g_refused.push_back({nowMs(), p.line, said});
+        }
         i = 0;                                  // it may have planned more
     }
 }
@@ -172,6 +189,7 @@ private:
         first(app);
         for (Ask a; read(mine, &a, sizeof a) == (ssize_t)sizeof a;) {
             if (a.ms > 0) ww::clockRun(app, a.ms);
+            answer(app);
             ww::featuresScreenShow();
             const bool same = fits();
             if (same) std::memcpy((void*)cells, (const void*)TScreen::screenBuffer, bytes);
@@ -190,7 +208,8 @@ private:
 };
 
 std::map<int, std::unique_ptr<Copy>> g_copies;      // by how many seconds ahead
-bool g_changed = false;                             // somebody did something since the copies were made
+std::set<int> g_stale;                              // of those: somebody did something since the copy was made
+bool g_changed = false;                             // the same, not yet told to each
 
 // ---------------------------------------------------------------- the panes
 
@@ -220,6 +239,7 @@ public:
                 const bool on = seen && gx >= 0 && gy >= 0 && gx < c->second->w && gy < c->second->h;
                 row[x] = on ? c->second->cells[(size_t)gy * c->second->w + gx] : none;
                 // half of a wide letter at an edge of the pane is no letter
+                if (on && ink >= 0) row[x].attribute = TColorAttr(TColorBIOS(ink & 15), TColorBIOS(0));
                 if ((x == 0 && row[x].character.isWideCharTrail()) || (x == size.x - 1 && row[x].character.isWide())) { blank.attribute = row[x].attribute; row[x] = blank; }
             }
             writeBuf(0, y, size.x, 1, row.data());
@@ -240,6 +260,8 @@ public:
     std::string describeState() const override { return "this patch of the desk as it will be " + seconds(ahead); }
 
     int ahead;
+    int ink = -1;                   // the future in one colour on black; -1: as it will be
+    int hold = 0;                   // ms that one future is shown at least, before another takes its place
 };
 
 class TAheadWindow : public TTileWindow, public ww::AnyColour {
@@ -269,10 +291,15 @@ void follow(TWwdosApp& app, bool stepped) {
     for (auto* v : g_panes) if (std::find(want.begin(), want.end(), v->ahead) == want.end() && (int)want.size() < kMostCopies) want.push_back(v->ahead);
     for (auto i = g_copies.begin(); i != g_copies.end();) i = std::find(want.begin(), want.end(), i->first) == want.end() ? g_copies.erase(i) : std::next(i);
     static std::map<int, std::unique_ptr<Copy>> next;       // on a live desk the old picture stays up until the new one is there
+    static std::map<int, double> since;                     // when each distance got the future it shows
     static double last = 0;
-    const bool anew = g_changed && (stepped || realMs() - last > kAgainMs);
-    if (anew) { g_changed = false; last = realMs(); }
+    const bool due = stepped || realMs() - last > kAgainMs;
+    if (g_changed && due) { g_changed = false; last = realMs(); for (int s : want) g_stale.insert(s); }
     for (int s : want) {
+        int hold = 0;
+        for (auto* v : g_panes) if (v->ahead == s) hold = std::max(hold, v->hold);
+        const bool anew = g_stale.count(s) && (!hold || nowMs() - since[s] >= hold);
+        if (anew || !g_copies.count(s)) { g_stale.erase(s); since[s] = nowMs(); }
         auto& c = g_copies[s];
         auto& n = next[s];
         const bool old = c && ((!stepped && c->age() > kFreshMs) || !c->fits() || !c->good());
@@ -299,13 +326,24 @@ void follow(TWwdosApp& app, bool stepped) {
 
 // ---------------------------------------------------------------- commands
 
+const char* dress(TAheadView* v, const Params& p) {
+    const int ink = p.num("ink", v->ink), hold = p.num("hold", v->hold);
+    if (ink < -1 || ink > 15) return "err ink is a colour from 0 to 15, or -1 for the colours it will have";
+    if (hold < 0 || hold > 60000) return "err hold goes from 0 to 60000 ms";
+    v->ink = ink;
+    v->hold = hold;
+    return nullptr;
+}
+
 const char* spawn(TWwdosApp& app, const KV& kv) {
     const Params p(kv);
     const int s = p.num("s", 10);
     if (s < 1 || s > kMostS) return "err s goes from 1 to 120 seconds";
     TRect r;
     if (!p.bounds(r)) { const TPoint d = TProgram::deskTop->size; r = TRect(d.x / 2 - 24, d.y / 2 - 9, d.x / 2 + 24, d.y / 2 + 9); }
-    ww::deskInsert(app, new TAheadWindow(r, s));
+    auto* w = new TAheadWindow(r, s);
+    if (const char* err = dress(w->view, p)) { TObject::destroy(w); return err; }
+    ww::deskInsert(app, w);
     return nullptr;
 }
 
@@ -317,6 +355,7 @@ std::string turn(TWwdosApp& app, const KV& kv) {
     if (!w) return "err no pane that looks ahead";
     const int s = p.num("s", w->view->ahead) + p.num("by", 0);
     if (s < 1 || s > kMostS) return "err s goes from 1 to 120 seconds";
+    if (const char* err = dress(w->view, p)) return err;
     w->view->turn(s);
     return "ok";
 }
@@ -332,6 +371,9 @@ std::string state(TWwdosApp& app) {
     comma = "";
     o << "],\"planned\":[";
     for (auto& p : g_plans) { o << comma << "{\"ms\":" << (long)(p.at - nowMs() + 0.5) << ",\"line\":" << json_quote(p.line) << ",\"by\":" << json_quote(p.who.actor) << "}"; comma = ","; }
+    comma = "";
+    o << "],\"refused\":[";
+    for (auto& r : g_refused) { o << comma << "{\"ago_ms\":" << (long)(nowMs() - r.at + 0.5) << ",\"line\":" << json_quote(r.line) << ",\"said\":" << json_quote(r.said) << "}"; comma = ","; }
     o << "]}";
     return o.str();
 }
@@ -341,11 +383,37 @@ resident::Who g_tryAs;
 char* g_said = nullptr;                 // what the desk answered there; shared
 const size_t kSaid = 4096;
 
-void tryLine(TWwdosApp& app) {
-    if (g_try.empty()) return;
+std::string g_ask;                      // the line it runs again each time it stops
+
+void runThere(TWwdosApp& app, const std::string& line) {
+    if (line.empty()) return;
     std::string name;
-    const KV words = ww::commandWords(g_try, name);
+    const KV words = ww::commandWords(line, name);
     std::snprintf(g_said, kSaid, "%s", ww::deskRunAs(app, name, words, g_tryAs).c_str());
+}
+void tryLine(TWwdosApp& app) { runThere(app, g_try); }
+void answer(TWwdosApp& app) { runThere(app, g_ask); }
+
+// When will the answer to ask= be another one, or have until= in it? Looks every so many ms, as far as ms.
+std::string whenChanged(TWwdosApp& app, const std::string& until, int ms, int every) {
+    for (int i = 0; i < kTries; ++i) {
+        Copy copy(app, tryLine);
+        const double start = nowMs();
+        std::string first;
+        for (int at = 0;; at = std::min(ms, at + every)) {
+            copy.go(start + at);
+            if (!copy.look(true)) break;
+            const std::string said = g_said;
+            if (at == 0) first = said;
+            const bool there = until.empty() ? said != first : said.find(until) != std::string::npos;
+            if (there || at == ms) {
+                std::ostringstream o;
+                o << "{\"ok\":true,\"changes\":" << (there ? "true" : "false") << ",\"ms\":" << at << ",\"now\":" << json_quote(first) << ",\"then\":" << json_quote(said) << "}";
+                return o.str();
+            }
+        }
+    }
+    return "err the copy did not get there";
 }
 
 std::string ahead(TWwdosApp& app, const KV& kv) {
@@ -354,11 +422,20 @@ std::string ahead(TWwdosApp& app, const KV& kv) {
     if (g_copy) return "err this is already a copy of the desk";
     if (ms < 0 || ms > kMostS * 1000) return "err ms goes from 0 to 120000";
     g_try = p.str("line");
+    g_ask.clear();
     g_tryAs = resident::currentWho();
     if (!g_said) {
         void* m = mmap(nullptr, kSaid, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
         if (m == MAP_FAILED) return "err no memory for a copy";
         g_said = (char*)m;
+    }
+    if (p.has("ask")) {
+        const int every = p.num("every", 100);
+        if (every < 20) return "err every is 20 ms or more";
+        g_ask = p.str("ask");
+        const std::string said = g_ask.empty() ? "err ask is a command, such as get_state" : whenChanged(app, p.str("until"), p.has("ms") ? ms : 30000, every);
+        g_ask.clear();
+        return said;
     }
     std::unique_ptr<Copy> made;
     for (int i = 0; i < kTries && !(made && made->shown); ++i) {
@@ -396,12 +473,16 @@ std::string ahead(TWwdosApp& app, const KV& kv) {
 
 std::string later(const KV& kv) {
     const Params p(kv);
-    if (p.num("clear", 0)) { g_plans.clear(); return "ok"; }
+    if (p.num("clear", 0)) { g_plans.clear(); g_refused.clear(); return "ok"; }
     const std::string line = p.str("line");
     const int ms = p.num("ms", -1);
     if (line.empty()) return "err missing line";
     if (ms < 0 || ms > 86400000) return "err ms goes from 0 to 86400000 (a day)";
-    if (g_plans.size() >= 500) return "err 500 things are planned already";
+    std::string name;
+    ww::commandWords(line, name);
+    const auto known = resident::allCommandNames();
+    if (std::find(known.begin(), known.end(), name) == known.end()) return resident::unknownCommand(name);
+    if (g_plans.size() >= kMostPlans) return "err " + std::to_string(kMostPlans) + " things are planned already";
     g_plans.push_back({nowMs() + ms, line, resident::currentWho()});
     return "ok";
 }
@@ -418,7 +499,7 @@ std::string exec(TWwdosApp& app, const std::string& name, const KV& kv, bool* ha
 }
 
 void commandRan(const std::string& name, const KV&, const resident::Who&, const std::string&) {
-    if (name != "desk_step" && name != "desk_ahead") g_changed = true;
+    if (name != "desk_step" && name != "desk_ahead" && !g_planned) g_changed = true;
 }
 
 void tick(TWwdosApp& app) {
@@ -429,16 +510,16 @@ void tick(TWwdosApp& app) {
 // A key or a click may change what is to come. A mouse that only passes does not.
 void afterEvent(TWwdosApp&, TEvent& e) { if (e.what & (evKeyDown | evMouseDown | evMouseUp | evMouseWheel)) g_changed = true; }
 
-KV keep(TWindow* w) { return pane(w) ? KV{{"s", std::to_string(pane(w)->view->ahead)}} : KV{}; }
+KV keep(TWindow* w) { return pane(w) ? KV{{"s", std::to_string(pane(w)->view->ahead)}, {"ink", std::to_string(pane(w)->view->ink)}, {"hold", std::to_string(pane(w)->view->hold)}} : KV{}; }
 
 }  // namespace
 
 WW_DESK_FEATURE(desk_ahead) {
     f.commands = {
-        {"open_ahead", "A pane that shows its own patch of the desk as it will be s= seconds from now (10; 1 to 120), worked out by a copy of the desk that runs ahead: [x= y= w= h=]", false},
-        {"ahead_turn", "How far a pane looks ahead: id= (the newest) s= or by=", false},
-        {"ahead_state", "The panes that look ahead, the copies that run for them, and the commands planned with later", false},
-        {"desk_ahead", "The whole desk as it will be ms= (1000) from now, as rows of text, or as cells in file=; line=<any command> runs that on the copy first, so a command can be tried without doing it", false},
+        {"open_ahead", "A pane that shows its own patch of the desk as it will be s= seconds from now (10; 1 to 120), worked out by a copy of the desk that runs ahead: [x= y= w= h=] ink=8 (the future in one colour on black, so it is not taken for now) hold=800 (one future stays at least so many ms before another replaces it)", false},
+        {"ahead_turn", "How far a pane looks ahead: id= (the newest) s= or by=, also ink= hold=", false},
+        {"ahead_state", "The panes that look ahead, the copies that run for them, the commands planned with later, and the last eight of those that were refused, with the answer", false},
+        {"desk_ahead", "The whole desk as it will be ms= (1000) from now, as rows of text, or as cells in file=; line=<any command> runs that on the copy first, so a command can be tried without doing it; ask=<any command> [until=TEXT every=100] says in how many ms its answer will be another one, or have TEXT in it", false},
         {"later", "Run line=<any command> when the desk's clock is ms= further on; clear=1 forgets all that is planned", false},
     };
     f.exec = exec;

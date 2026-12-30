@@ -31,8 +31,11 @@
 
 #include "resident_input.h"
 #include "resident_senses.h"
+#include "resident_teach.h"
+#include "desk_app.h"
 #include "core/words.h"
 #include "core/json_utils.h"
+#include "ui/input_text.h"
 
 #include <algorithm>
 #include <chrono>
@@ -319,9 +322,7 @@ std::string pressControl(Item& it) {
     }
     if (auto* in = dynamic_cast<TInputLine*>(c)) {
         if (it.hasValue) {
-            std::vector<char> buf(in->dataSize() + 1, '\0');
-            std::strncpy(buf.data(), it.value.c_str(), buf.size() - 1);
-            in->setData(buf.data());
+            ww::setInput(in, it.value);
             in->drawView();
             return "set";
         }
@@ -388,6 +389,7 @@ void deliverAddressed(Item& it) {
         }
         if (e.what & evMouse) g_resLastWhere = e.mouse.where;
         t->handleEvent(e);
+        if (it.target && (it.ev.what & (evMouseMove | evMouseUp))) deskapp::handMoves(it.ev);
         if (it.kind == Kind::Command && it.target && e.what == evCommand) {
             // Not handled by the window: offer it to the application's own commands.
             TProgram::application->handleEvent(e);
@@ -541,6 +543,19 @@ std::string ownerOf(TView* v) {
     return g_owned.count(v) ? "resident" : "person";
 }
 
+void deliverNow() {
+    for (int n = 0; n < 200 && !g_queue.empty() && !residentLoop(); ++n) {
+        TEvent ev = {};
+        if (g_resDown) takeEvent(ev);                          // what comes between a down and its up
+        else {
+            Item item = g_queue.front();
+            g_queue.pop_front();
+            if (item.kind == Kind::Event && !item.target) deliverRaw(item, ev); else deliverAddressed(item);
+        }
+        if (ev.what != evNothing) TProgram::application->handleEvent(ev);
+    }
+}
+
 bool takeEvent(TEvent& ev) {
     // 1. Between the resident's mouse down and up, its own pointer events come first.
     if (g_resDown) {
@@ -569,6 +584,7 @@ bool takeEvent(TEvent& ev) {
             setEventWho(whoOf(item));
             if (item.ev.what & evMouseUp) g_resDown = false;
             g_resLastWhere = item.ev.mouse.where;
+            deskapp::handMoves(item.ev);                       // the loop passes it to a view, and no feature hears of it
             noteDelivered(item, "delivered");
             return true;
         }
@@ -873,6 +889,32 @@ std::string sharingError(TView* w) {
 
 }  // namespace
 
+bool queuedRange(const std::string& answer, uint64_t& first, uint64_t& last) {
+    unsigned long long a = 0, b = 0;
+    if (std::sscanf(answer.c_str(), "{\"ok\":true,\"first\":%llu,\"last\":%llu", &a, &b) != 2) return false;
+    first = a;
+    last = b;
+    return true;
+}
+
+std::string resultsOf(uint64_t first, uint64_t last, bool& done) {
+    size_t delivered = 0, refused = 0;
+    std::string why;
+    for (const auto& e : g_log) {
+        if (e.seq < first || e.seq > last) continue;
+        if (e.result.rfind("refused", 0) != 0) { ++delivered; continue; }
+        ++refused;
+        if (why.empty()) why = e.what + ": " + e.result;
+    }
+    const size_t count = (size_t) (last - first + 1);
+    done = delivered + refused >= count;
+    std::ostringstream os;
+    os << "{\"ok\":" << (done && !refused ? "true" : "false") << ",\"first\":" << first << ",\"last\":" << last << ",\"count\":" << count
+       << ",\"delivered\":" << delivered << ",\"refused\":" << refused << ",\"why\":" << json_quote(why)
+       << ",\"timeout\":" << (done ? "false" : "true") << "}";
+    return os.str();
+}
+
 std::string cmdKey(const KV& kv) {
     std::string err;
     TView* target = resolveTarget(kv, err);
@@ -989,6 +1031,12 @@ std::string cmdMouse(const KV& kv) {
         for (int i = 0; i < count; ++i) add(evMouseWheel, p0, 0, 0, wheel, "scroll " + dir);
     } else {
         return "err unknown action: " + action;
+    }
+    if (action == "drag") {                             // asked at once, get_state still has the window where it was
+        std::string out = enqueueAll(items);
+        if (out[0] != '{') return out;
+        out.pop_back();
+        return out + ",\"note\":\"not done yet: resident_status since= says when it is delivered. move_window is done when it answers\"}";
     }
     return enqueueAll(items);
 }
@@ -1267,6 +1315,36 @@ TMenuItem* searchMenu(TMenu* menu, const std::string& name, int& count, int dept
     return found;
 }
 
+// Every item that can be chosen: its own label and the path to it.
+void menuPaths(TMenu* menu, const std::string& above, std::vector<std::pair<std::string, std::string>>& out) {
+    for (TMenuItem* it = menu ? menu->items : nullptr; it; it = it->next) {
+        if (!it->name) continue;
+        const std::string label = plainLabel(it->name), path = above.empty() ? label : above + ">" + label;
+        if (it->command != 0) out.push_back({matchKey(label), path});
+        else if (it->subMenu) menuPaths(it->subMenu, path, out);
+    }
+}
+
+std::string noMenuItem(TMenu* menu, const std::string& path, const std::string& wanted) {
+    // The menu is right and the item is not: what that menu holds.
+    const size_t cut = path.find_first_of(">/");
+    for (TMenuItem* it = menu && cut != std::string::npos ? menu->items : nullptr; it; it = it->next) {
+        if (!it->name || it->command != 0 || !it->subMenu || matchKey(it->name) != matchKey(path.substr(0, cut))) continue;
+        std::string holds;
+        for (TMenuItem* in = it->subMenu->items; in; in = in->next)
+            if (in->name) holds += (holds.empty() ? "" : ", ") + plainLabel(in->name);
+        return "err no menu item '" + path + "'; " + plainLabel(it->name) + " has: " + holds;
+    }
+    std::vector<std::pair<std::string, std::string>> all;
+    menuPaths(menu, "", all);
+    std::vector<std::string> labels;
+    for (const auto& a : all) labels.push_back(a.first);
+    std::string near;
+    for (const auto& l : didYouMean(matchKey(wanted), labels))
+        for (const auto& a : all) if (a.first == l) { near += (near.empty() ? "" : ", ") + a.second; break; }
+    return "err no menu item '" + path + "'" + (near.empty() ? " (resident_menu lists them)" : "; did you mean: " + near + "?");
+}
+
 }  // namespace
 
 std::string cmdFront(const KV&) {
@@ -1344,7 +1422,7 @@ std::string cmdMenu(const KV& kv) {
         item = searchMenu(menu, parts[0], count, 0);
         if (count > 1) return "err menu item '" + path + "' is ambiguous; give the path, e.g. File>Open";
     }
-    if (!item || item->command == 0) return "err no menu item '" + path + "'";
+    if (!item || item->command == 0) return noMenuItem(menu, path, parts.back());
     if (item->disabled || !TView::commandEnabled(item->command)) return "err menu item disabled: " + path;
     std::string err;
     TView* t = resolveTarget(kv, err);

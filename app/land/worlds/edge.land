@@ -1,0 +1,46 @@
+# The ground breaks up as they walk north, until a raft is all that is left. Snow, falling pieces, a bridge that builds itself.
+sky west=0 clouds=.12
+hour 16.8 at=0
+hour 20.1 at=26
+hour 21.8 at=36
+fog 130
+weather snow at=16 many=.8
+
+grow flat 0 -6 44 70 y=14 thick=5 rough=1
+grow path 0 -38 0 26 wide=2 stuff=sand
+grow wood 0 -24 20 many=16 piece=autumn,pine,rock clear=4
+grow edge -6 26
+block grass 0 13 20
+put lamp 3 -20
+put arch 12 -13
+put house -9 -20 turn=3
+put stack 4 -3 at=8 fall=20
+grow bridge 0 14 -4 0 14 22 at=7.5 over=8
+raft bun basket 0 13 25 bob=.3
+eyes 2 13 -12
+sign "no more ground" -4 -2
+take -9 -20 9 at=22 over=6
+
+being wib 0 -34
+being wob 0 -37
+walk wib 0 -8 at=0 over=10
+walk wob 0 -11 at=0 over=10.4
+walk wib 0 21 at=12 over=8
+walk wob 0 18 at=12.6 over=8
+ride wib bun -1 0 at=22
+ride wob bun 1 0 at=23
+move bun 0 24 70 at=25 over=11
+lamp on=wob colour=#FFC060 reach=10
+
+sing wib "walk to the end with me?" at=3 over=3
+say wob "the end of what?" at=6.4 over=1.8
+sing wib "you'll know. it stops." at=16.5 over=3
+say wob "i brought a lamp. in case it is also dark." at=26 over=3.4
+sing wib "it's lovely and dark" at=30 over=3
+
+camera 26 40 -70 look=0,14,-20
+camera follow=wib away=15 up=5 around=-30 at=7
+camera follow=wib away=13 up=6 around=20 at=17
+camera follow=wib away=14 up=1 around=-16 at=26
+camera follow=bun away=36 up=3 around=-8 at=36
+length 36

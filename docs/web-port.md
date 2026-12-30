@@ -37,6 +37,9 @@ open dist-web/wwdos.html       # or wwdos-webgl.html, hello.html, hello-webgl.ht
 configures `kernel/` with `emcmake` into `build-web/`, builds, and runs `kernel/tools/bundle.py`
 to write `dist-web/<target>.html` (xterm.js page) and `dist-web/<target>-webgl.html` (WebGL page).
 
+GitHub builds the pages for every change to `app/` or `kernel/` and opens each one (`.github/workflows/web-build.yml`, emsdk 6.0.13);
+the pages are kept a week with the run.
+
 Targets:
 
 | target | what | option |
@@ -71,8 +74,9 @@ not modified. The patches:
 ### Glyph atlas
 
 `kernel/pages/atlas.js` is the default atlas: CP437 plus every non-ASCII character in the
-primer library and the app's sources (423 characters, 454 glyph cells, 14.3 KB, 4.8 KB gzip).
-A character outside the atlas draws as `?`. To rebuild it after adding primers or menu text,
+primer library and the app's sources (441 characters, 472 glyph cells, 14.5 KB, 5.1 KB gzip).
+A character outside the atlas draws as `?`. `python3 kernel/tools/make_atlas.py --missing` lists what the sources can draw and the
+atlas lacks, with the file it is in. To rebuild it after adding primers or menu text,
 get GNU Unifont (https://unifoundry.com/unifont/, the `.otf` in `font/precompiled/` of the
 release archive; the font is not in this repository) and run:
 
@@ -89,6 +93,7 @@ set: the film desktop's interface characters, the primers and the film sources; 
 uv run tests/web/smoke.py                   # every dist-web/*.html
 uv run tests/web/smoke.py dist-web/wwdos-webgl.html
 python3 tests/stage/test_commands_def.py    # the stage driver's command lists against app/stage/commands.def
+node tests/web/studios.mjs                  # Generative Lab and Contour Studio draw what the terminal build draws
 ```
 
 Headless Chrome through Playwright (the installed Google Chrome; `SMOKE_CHANNEL=` uses
@@ -123,7 +128,7 @@ re-checks the menu bar, a menu, a dialog, the start screen and opening a window.
 | Browser window | fetches fail | network and a helper process |
 | Monster cam view | compiled; no face data arrives | reads from a Python/OpenCV worker process |
 | TR-808 sound | compiled; no audio plays | plays samples through `afplay` child processes |
-| FIGlet text | no output | calls the host's `figlet` program |
+| FIGlet text | in the built-in `letters`, whatever the font | the other fonts come from the host's `figlet` program |
 | Clipboard | not wired | browsers allow clipboard reads only on a user gesture |
 | Workspaces | saved to the in-memory file system, lost on reload | no persistent storage wired |
 

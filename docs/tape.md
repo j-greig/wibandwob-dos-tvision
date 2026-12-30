@@ -16,9 +16,9 @@ A red dot at the end of the menu bar says a tape is running.
 | command | what |
 |---|---|
 | `tape action=start\|stop\|toggle\|mark\|state [called= fps= text=]` | record |
-| `tape_state` | is one running, and which there are; `played` after a playback |
+| `tape_state` | is one running, how many seconds it has or the last one had, and which there are; `played` after a playback |
 | `tape_read [called= at=]` | its commands, marks and the screen at a moment, as text |
-| `open_tape`, `tape_show id= at= play=` | the window |
+| `open_tape`, `tape_show id= at= play= line=` | the window. Under the picture is what was done; `line=marks` shows only the words of `action=mark` |
 | `tape_fork called= at=` | make the desk what it was then |
 | `tape_export called= as=film\|text [from= to= fps=]` | a colour text film (`open_colour_film` plays it), or a list |
 
@@ -52,6 +52,10 @@ game's board, a mould's growth) starts afresh unless its feature keeps it (`Desk
 starts a clean desk of the tape's size, plays the keys and the commands into it in their order, and compares the last
 screen. That is a bug report anybody can run, and a test nobody had to write. Art that is random or tells the time will
 differ; the answer says which rows. `tools/tape.py` also lists tapes and makes an mp4.
+
+    python3 tools/tape.py once out.png 'open_cube x=2 y=1 w=40 h=16'
+
+runs lines on a desk that needs no socket and no tmux, for sandboxes that refuse both: the lines go in as a tape, and the last screen comes out.
 
 `WWDOS_TAPE=1` (or a name) records from the first moment. `WWDOS_TAPE_PLAY=NAME`, `WWDOS_TAPE_SPEED` play one; commands
 that reach past the desk are left out unless `WWDOS_TAPE_ALLOW=out`.

@@ -1,0 +1,45 @@
+# A small world. tools/land.py words lists everything a line can say.
+sky west=300 clouds=.2
+hour 15 at=0
+hour 19.7 at=30
+hour 21.4 at=44
+sea 8
+
+grow island 0 0 26 y=10 high=3
+grow hill 4 9 15 high=12
+grow path -14 -14 -4 -5 wide=2 bend=2
+grow steps -4 -5 3 9 wide=2 bend=-4
+grow wood 2 -2 23 many=14 piece=tree,pine,blossom clear=12
+put house -12 -4 turn=1
+put lamp -5 -10
+put lamp 0 -2
+put lamp 7 5
+birds 4 34 4 many=5
+
+being wib -13 -13
+being wob -15 -14
+being scramble 6 9
+walk wib -4 -6 at=1 over=8
+walk wob -6 -6 at=1.4 over=8.2
+walk wib 0 2 over=6
+walk wob -2 0 over=6
+walk wib 3 9 over=5
+walk wob 1 8 over=5.4
+walk wib 2 11 over=1.5
+walk wob 0 7 over=1.5
+sit wib at=25
+sit wob at=26
+
+sing wib "is it far?" at=5 over=2.6
+say wob "it is 31 steps. i counted yesterday." at=8.2 over=3
+sing wib "then why are we going slowly?" at=19 over=3.6
+say wob "because it is only 31." at=28.5 over=3
+sing wib "...count them again tomorrow?" at=33 over=3.6
+
+camera 50 44 -80 look=0,14,0
+camera follow=wib away=26 up=10 around=20 at=9
+camera follow=wib away=14 up=6 around=20 at=18
+camera follow=wib away=11 up=4 around=-50 at=26
+camera follow=wib away=14 up=3 around=-65 at=34
+camera follow=wib away=30 up=9 around=-60 at=44
+length 44

@@ -36,13 +36,15 @@ Mixer& mixer() {
     return *m;
 }
 
-static std::atomic<int> g_kind{0};       // 0 off, 1 null, 2 coreaudio, 3 webaudio
+static std::atomic<int> g_kind{0};       // 0 off, 1 null, 2 coreaudio, 3 webaudio, 4 step
 static std::string g_note;               // why coreaudio was not used
 static double g_offsetMs = 0;            // clockMs() when the stream started
 static std::atomic<int64_t> g_blockEnd{0};
 static std::atomic<double> g_blockSteady{0};
 static std::atomic<double> g_lastMs{0};
 static int64_t g_queued = 0;             // samples rendered ahead of what is heard
+static std::vector<int16_t> g_kept;      // step: all of it, from the start; only the main thread touches it
+static const size_t kMostKept = (size_t)kRate * 60 * 60;
 
 static double steadyMs() {
     using namespace std::chrono;
@@ -54,11 +56,25 @@ static void rendered() {
     g_blockSteady.store(steadyMs());
 }
 
-const char* streamOut() { return g_kind == 3 ? "webaudio" : g_kind == 2 ? "coreaudio" : g_kind == 1 ? "null" : "off"; }
+const char* streamOut() { return g_kind == 4 ? "step" : g_kind == 3 ? "webaudio" : g_kind == 2 ? "coreaudio" : g_kind == 1 ? "null" : "off"; }
 bool streamRunning() { return g_kind != 0; }
+bool streamSteps() { return g_kind == 4; }
+
+void streamStep(double clockMsNow) {
+    if (g_kind != 4) return;
+    int16_t buf[kBlock];
+    for (int64_t left = msToSample(clockMsNow - g_offsetMs) - mixer().clock(); left > 0;) {
+        const size_t n = (size_t)std::min<int64_t>(left, kBlock);
+        mixer().render(buf, n);
+        if (g_kept.size() < kMostKept) g_kept.insert(g_kept.end(), buf, buf + n);
+        left -= (int64_t)n;
+    }
+    rendered();
+}
 double leadMs() { return streamRunning() ? sampleToMs(kLead) : 0.0; }
 
 double streamMs() {
+    if (g_kind == 4) return sampleToMs(mixer().clock());
     const int64_t end = g_blockEnd.load();
     double ms = sampleToMs(end - g_queued) + (steadyMs() - g_blockSteady.load());
     ms = std::min(ms, sampleToMs(end + kBlock));          // never ahead of what is about to be rendered
@@ -211,6 +227,7 @@ void startStream() {
         if (want == "off") return;
         g_offsetMs = clockMs();
         rendered();
+        if (want == "step") { kLead = 0; g_kind = 4; return; }      // a sound asked for now begins now: nobody has to be on time
 #ifdef __APPLE__
         if (want == "coreaudio") {
             g_queued = (int64_t)kBlock * kBuffers;
@@ -270,7 +287,24 @@ Pcm drumSample(const std::string& id) {
 
 // ── Commands ─────────────────────────────────────────────────────────────────
 
-std::string streamCommand(const std::string& action, double captureMs) {
+static std::string save(double ms, const std::string& path) {
+    if (path.empty()) return "err save needs path=x.wav";
+    int64_t end = 0;
+    const std::vector<int16_t> all = g_kind == 4 ? g_kept : mixer().capture((size_t)kRate * 10, end);
+    const size_t n = ms > 0 ? (size_t)std::max<int64_t>(1, msToSample(ms)) : all.size();
+    const size_t have = std::min(n, all.size());
+    const std::vector<int16_t> s(all.end() - (long)have, all.end());
+    if (!writeWav(path, s)) return "err cannot write " + path;
+    std::ostringstream o;
+    o << "{\"ok\":true,\"path\":\"" << jsonEscape(path) << "\",\"ms\":" << sampleToMs((int64_t)have) << ",\"peak\":" << (s.empty() ? 0 : peak(s));
+    if (have < n) o << ",\"note\":\"there is no more than this" << (g_kind == 4 ? "" : ": a desk that is not stepped keeps ten seconds (WWDOS_SOUND_OUT=step keeps all)") << "\"";
+    o << "}";
+    return o.str();
+}
+
+std::string streamCommand(const std::string& action, double ms, const std::string& path) {
+    if (action == "save") return save(ms, path);
+    const double captureMs = ms > 0 ? ms : 1000;
     std::ostringstream o;
     const Mixer::Stats st = mixer().stats();
     if (action.empty() || action == "state") {
@@ -279,6 +313,7 @@ std::string streamCommand(const std::string& action, double captureMs) {
           << ",\"lead_ms\":" << leadMs() << ",\"clock_ms\":" << (long long)clockMs()
           << ",\"samples\":" << st.clock << ",\"notes\":" << st.notes << ",\"hits\":" << st.hits << ",\"late\":" << st.late
           << ",\"fm_busy\":" << st.fmBusy << ",\"speaker\":" << (st.speaker ? "true" : "false") << ",\"ringing\":" << st.samples
+          << ",\"rain\":" << mixer().rain() << ",\"muffle\":" << mixer().muffle()
           << ",\"browser_audio\":" << (webAudioRunning() ? "true" : "false")
           << ",\"note\":\"" << jsonEscape(g_note) << "\"}";
         return o.str();
@@ -320,7 +355,7 @@ std::string streamCommand(const std::string& action, double captureMs) {
         o << "]}";
         return o.str();
     }
-    return "err action is state|capture";
+    return "err action is state|capture|save";
 }
 
 }  // namespace sound

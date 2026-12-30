@@ -8,19 +8,17 @@
 #include "generative_lab_view.h"
 
 #include "core/files.h"
-#include "llm/base/command_pipe.h"
 #include "ui/ui_helpers.h"
+#include "ui/input_text.h"
 
 #include <fstream>
 #include <set>
-
-#include <unistd.h>
 
 extern std::string findPrimerDir();   // wwdos_app.cpp
 
 namespace {
 
-// The names generative_stream.py knows, in its order. Dots: its grid is half the screen each way.
+// The names of growth_drawing.cpp, in its order. Dots: its grid is half the screen each way.
 struct Preset { const char* name; const char* label; bool dots; };
 const Preset kPresets[] = {
     {"game-of-life", "Life", true},   {"corners-bleed", "Corners", false}, {"eno-bloom", "Bloom", true},
@@ -161,8 +159,7 @@ public:
         auto number = [&](int row, const char* label) {
             insert(new TLabel(TRect(W - 13, row, W - 11, row + 1), label, nullptr));
             auto* input = new TInputLine(TRect(W - 11, row, W - 5, row + 1), 6);
-            char zero[] = "0";
-            input->setData(zero);
+            ww::setInput(input, "0");
             insert(input);
             return input;
         };
@@ -259,19 +256,30 @@ private:
 // ── The lab ─────────────────────────────────────────────────────────────────
 
 TGenerativeLabView::TGenerativeLabView(const TRect& bounds, TScrollBar* bar)
-    : TScriptView(bounds, bar, "generative", "generative_stream.py") {}
+    : TStudioView(bounds, bar, "generative") {}
+
+const char* const TGenerativeLabView::kNoPreset =
+    "err preset is game-of-life, corners-bleed, eno-bloom, coral-reef, mycelium, crystal, tidal, erosion, aurora, spiral-life or random";
+bool TGenerativeLabView::isPreset(const std::string& name) {
+    if (name.empty() || name == "random") return true;
+    for (const Preset& p : kPresets) if (name == p.name) return true;
+    return false;
+}
+void TGenerativeLabView::start(const std::string& name, int with) {
+    if (name == "random") presetIndex = kRandom;
+    for (int i = 0; i < kRandom; ++i) if (name == kPresets[i].name) presetIndex = i;
+    if (with >= 0) seed = with;
+    if (!name.empty() || with >= 0) launch();
+}
 
 std::string TGenerativeLabView::preset() const { return presetIndex < kRandom ? kPresets[presetIndex].name : "random"; }
 void TGenerativeLabView::nextPreset() { presetIndex = (presetIndex + 1) % (kRandom + 1); }
 
-std::string TGenerativeLabView::arguments() const {
-    std::string s = " --preset " + preset() + " --max-ticks " + std::to_string(maxTicks) + " --snapshot " + shell_quote(fileName(".yml"));
-    for (const GenStamp& st : stamps)
-        s += " --stamp " + shell_quote(st.path + ":" + std::to_string(st.x) + ":" + std::to_string(st.y) + (st.locked ? ":locked" : ":seeded"));
-    return canvasMode ? s + " --canvas" : s;
+std::unique_ptr<ww::Drawing> TGenerativeLabView::drawing(int width, int height) const {
+    return ww::growth({width, height, seed, preset(), maxTicks, stamps, canvasMode, fileName(".yml")});
 }
 
-std::vector<TScriptView::Button> TGenerativeLabView::buttons() const {
+std::vector<TStudioView::Button> TGenerativeLabView::buttons() const {
     std::vector<Button> b;
     for (int i = 0; i < kRandom; ++i)
         b.push_back({"[" + std::to_string((i + 1) % 10) + ":" + kPresets[i].label + "] ", i == presetIndex});
@@ -324,13 +332,9 @@ void TGenerativeLabView::mutate() {
     launch();
 }
 
-// Lets the script go for as long as one tick takes.
 void TGenerativeLabView::stepOnce() {
-    setPaused(false);
-    usleep(50000);
-    setPaused(true);
-    poll();
-    drawView();
+    frame();
+    show();
 }
 
 void TGenerativeLabView::setSpeed(int ms) {
@@ -418,6 +422,7 @@ std::string TGenerativeLabView::handleApiAction(const std::string& action, const
     if (action == "set_preset") {
         const std::string wanted = text("name");
         const int index = number("index", -1);
+        if (!isPreset(wanted)) return no(kNoPreset + 4);
         if (wanted == "random") presetIndex = kRandom;
         else if (!wanted.empty()) { for (int i = 0; i < kRandom; ++i) if (wanted == kPresets[i].name) presetIndex = i; }
         else if (index >= 0 && index <= kRandom) presetIndex = index;

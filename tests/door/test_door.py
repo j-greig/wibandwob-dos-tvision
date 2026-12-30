@@ -3,7 +3,7 @@
 the MCP server over stdio and the live desk.
 
     python3 tests/door/test_door.py                 # about 10 s; the live-desk and sandbox-story tests need a desk
-    WWDOS_BIN=build-door/app/wwdos python3 tests/door/test_door.py
+    WWDOS_BIN=build/app/wwdos python3 tests/door/test_door.py
 
 The MCP test needs the `mcp` package (2.x); it is skipped without it. Desk tests run their own tmux servers
 (DOOR_TEST_NAME, default doortest) and are skipped when WWDOS_BIN is not a built binary.
@@ -30,9 +30,11 @@ from wwdoor.sandbox import Queue, check_story, flags_in  # noqa: E402
 from wwdoor.vt import Film, Screen, clean  # noqa: E402
 
 HOUSE = REPO / "tools" / "door" / "disks"
-BIN = os.environ.get("WWDOS_BIN", str(REPO / "build-door" / "app" / "wwdos"))
+BIN = os.environ.get("WWDOS_BIN", str(REPO / "build" / "app" / "wwdos"))
 NAME = os.environ.get("DOOR_TEST_NAME", "doortest")
 HAVE_DESK = Path(BIN).is_file() and shutil.which("tmux") is not None
+if not HAVE_DESK:
+    print(f"The tests with a real desk are left out: they need tmux and a built desk at {BIN} (tools/cloud_setup.sh, or WWDOS_BIN=<path>)", file=sys.stderr)
 
 
 class Clock:

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """The tape (docs/tape.md): record a desk, read it, scrub it, go back to a moment of it, play it into a clean desk.
 
-    WWDOS_BIN=build/app/wwdos python3 tests/resident/test_tape.py [record replay]
+    WWDOS_BIN=build/app/wwdos python3 tests/resident/test_tape.py [record replay once]
 
 Starts its own desktops (tmux -L tapetest, or TAPE_TEST_NAME). About 25 s.
 """
 import json
 import os
 import shutil
+import subprocess
 import sys
 import time
 
@@ -48,7 +49,7 @@ def record():
         R.check(not d.j("tape_state")["recording"], "no tape runs until somebody asks")
         e, middle = film(d)
         s = d.j("tape_state")
-        R.check(not s["recording"] and s["acts"] == 4 and s["inputs"] == 10 and s["frames"] > 5, f"four commands and ten keys: {s}")
+        R.check(not s["recording"] and s["acts"] == 4 and s["inputs"] == 10 and s["frames"] > 5 and s["seconds"] > middle, f"four commands and ten keys: {s}")
         t = d.j("tape_read", called="one", at=99)
         R.check((t["width"], t["height"]) == (120, 36) and t["seconds"] > middle, "the tape has the desk's size and length")
         R.check([a["what"].split()[1] for a in t["acts"]] == ["create_window", "move_window", "create_window", "close_window"], "the commands in order")
@@ -78,6 +79,12 @@ def window(d, middle):
     d.ipc("tape_show", id=w, at=middle)
     R.check(wait(lambda: any("hello tape" in r for r in d.screen())), "the window shows the desk as it was")
     R.check(wait(lambda: any("the middle" in r for r in d.screen())), "with the mark's words under it")
+    d.ipc("tape_show", id=w, at=99)
+    R.check(wait(lambda: any("close_window" in r for r in d.screen())), "at the end, the last command")
+    d.j("tape_show", id=w, line="marks")
+    R.check(wait(lambda: any("the middle" in r for r in d.screen()) and not any("close_window" in r for r in d.screen())), "line=marks: only the words somebody wrote")
+    R.check(d.ipc("tape_show", id=w, line="both").startswith("err"), "no other line")
+    d.j("tape_show", id=w, line="acts", at=middle)
     d.person_keys("Home")
     R.check(wait(lambda: not any("hello tape" in r for r in d.screen()), 3), "Home goes to the start")
     d.person_keys("Down", "Down", "Down")
@@ -136,5 +143,14 @@ def replay():
         c.stop()
 
 
+def once():
+    """Lines on a desk with no socket: what an agent does where a sandbox refuses Unix sockets."""
+    out = f"/tmp/{NAME}-once.png"
+    r = subprocess.run([sys.executable, f"{REPO}/tools/tape.py", "once", out, "create_window type=text_editor x=2 y=1 w=40 h=10",
+                        'send_text id=w1 content="hello once"', "no_such_command"], capture_output=True, text=True)
+    R.check("hello once" in r.stdout and os.path.getsize(out) > 0, f"lines without a socket: the screen as text and a picture: {r.stderr[-300:]}")
+    R.check(r.returncode == 1 and r.stdout.count("refused:") == 1 and "refused: no_such_command" in r.stdout, "and the line that was refused")
+
+
 if __name__ == "__main__":
-    run_suite(R, {"record": record, "replay": replay})
+    run_suite(R, {"record": record, "replay": replay, "once": once})

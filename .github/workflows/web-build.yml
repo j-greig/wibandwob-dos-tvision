@@ -1,0 +1,43 @@
+# Builds the browser version when a change to it is proposed or merged, opens each page, and keeps the pages for a week.
+name: web-build
+on:
+  pull_request:
+    paths: ['app/**', 'kernel/**', 'vendor/tvision', 'tfilm/**', '.github/workflows/web-build.yml']
+  push:
+    branches: [main]
+    paths: ['app/**', 'kernel/**', 'vendor/tvision', 'tfilm/**', '.github/workflows/web-build.yml']
+  workflow_dispatch:
+concurrency:
+  group: web-build-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  EMSDK_VERSION: 6.0.13      # docs/web-port.md
+jobs:
+  pages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: git submodule update --init --depth 1 vendor/tvision vendor/MicropolisCore
+      - uses: actions/cache@v4
+        with:
+          path: ~/emsdk
+          key: emsdk-${{ env.EMSDK_VERSION }}
+      - run: |
+          [ -d ~/emsdk/upstream ] || { rm -rf ~/emsdk; git clone -q --depth 1 https://github.com/emscripten-core/emsdk ~/emsdk; }
+          cd ~/emsdk && ./emsdk install $EMSDK_VERSION && ./emsdk activate $EMSDK_VERSION
+      - run: kernel/build-web.sh
+      - run: python3 -m pip install -q --break-system-packages playwright==1.49.1
+      - name: Every page starts, opens a menu and a window
+        run: python3 tests/web/smoke.py
+      - name: The committed film page is the one this source builds (says so when not, and does not stop)
+        continue-on-error: true
+        run: tfilm/scripts/check-base.sh --no-build
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pages
+          path: dist-web/*.html
+          retention-days: 7

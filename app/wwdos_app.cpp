@@ -223,7 +223,14 @@ TDeskTop* TWwdosApp::initDeskTop(TRect r)
 // The app palette comes from the theme (app/ega_theme.cpp): the black-and-white palette
 // by default, Turbo Vision's Borland colours in exact 24-bit EGA when the theme is ega.
 // Both carry the eight window-colour families at indices 136..199.
-TPalette& TWwdosApp::getPalette() const { return ww::appPalette(); }
+TPalette& TWwdosApp::getPalette() const
+{
+    TPalette& p = ww::appPalette();
+    // The frame and title of a brown window that is not in front: black, since grey on brown cannot be read. The films
+    // keep the grey (app/readable.h), so this is not in ega_theme.cpp. 192 is the first of the brown window's eight.
+    p[192] = ww::egaAttr(0, 6);
+    return p;
+}
 
 void TWwdosApp::run()
 {
@@ -296,6 +303,7 @@ void TWwdosApp::idle()
 {
     ww::featuresScreenLift();   // idle work reads and draws the true screen
     TApplication::idle();
+    ww::takeApartClosed();
     stepSweep();
 #ifdef __EMSCRIPTEN__
     page::poll([this](const std::string& name, const std::map<std::string, std::string>& kv) -> std::string {
@@ -507,18 +515,6 @@ bool TWwdosApp::runCommand(ushort cmd, const TEvent& event)
         case cmFeed: api_spawn_feed(*this, nullptr, ""); break;
         case cmWibWobChat: newWibWobWindow(); break;
         case cmRoomChat: newRoomChatWindow(); break;
-        case cmRoomPresence: {   // these two carry what the socket was given (api_content.cpp)
-            std::unique_ptr<std::vector<RoomParticipant>> people(static_cast<std::vector<RoomParticipant>*>(event.message.infoPtr));
-            TRoomChatWindow* room = getRoomChatWindow();
-            if (people && room) room->updatePresence(*people);
-            break;
-        }
-        case cmRoomChatReceive: {
-            std::unique_ptr<RoomChatMessage> msg(static_cast<RoomChatMessage*>(event.message.infoPtr));
-            TRoomChatWindow* room = getRoomChatWindow();
-            if (msg && room) room->receiveMessage(*msg);
-            break;
-        }
         case cmRepaint: deskTop->drawView(); break;
         case cmQuantumPrinter:
             messageBox("🚀 QUANTUM PRINTER ACTIVATED! 🚀\n\nPrinting reality at 42Hz...", mfInformation | mfOKButton);
@@ -553,6 +549,7 @@ TRect TWwdosApp::nextCascade(int width, int height)
 std::string TWwdosApp::openOnDesk(TWindow* w)
 {
     if (!w) return "";
+    if (w->title && !*w->title) { delete[] (char*) w->title; w->title = nullptr; }      // an empty one leaves a hole in the frame's line
     deskTop->insert(w);
     return registerWindow(w);
 }
@@ -661,7 +658,7 @@ void TWwdosApp::openMonodrawFile(const std::string& fileName)
 void TWwdosApp::closeAll()
 {
     for (TWindow* w : ww::deskWindows())
-        if (w->flags & wfClose) w->close();
+        if (w->flags & wfClose) ww::closeWindow(w);
 }
 
 void TWwdosApp::setPatternMode(bool continuous)
@@ -709,7 +706,7 @@ void TWwdosApp::showApiKeyDialog()
 }
 
 // The screen as Turbo Vision holds it, as plain text and with its colours, in logs/screenshots/.
-void TWwdosApp::takeScreenshot(bool showDialog)
+std::string TWwdosApp::takeScreenshot(bool showDialog)
 {
     mkdir("logs", 0755);
     mkdir("logs/screenshots", 0755);
@@ -725,12 +722,21 @@ void TWwdosApp::takeScreenshot(bool showDialog)
     };
     write(base + ".txt", ww::screenText());
     write(base + ".ans", ww::screenAnsi());
-    if (!showDialog) return;
+    if (!showDialog) return saved;
     if (saved.empty()) messageBox("Capture failed (screen buffer paths failed).", mfError | mfOKButton);
     else messageBox(("Saved capture:" + saved).c_str(), mfInformation | mfOKButton);
+    return saved;
 }
 
-std::string api_sprite_command(const std::string& name, const std::map<std::string, std::string>& kv) { return sprites::command(name, kv); }
+extern std::string api_preview_figlet(const std::string& text, const std::string& font, int width);
+std::string api_sprite_command(const std::string& name, const std::map<std::string, std::string>& kv) {
+    auto font = kv.find("font"), text = kv.find("text");
+    if (font == kv.end() || text == kv.end()) return sprites::command(name, kv);
+    auto big = kv;                                            // font=: the words in big letters
+    big["text"] = api_preview_figlet(text->second, font->second, 1000);
+    if (big["text"].rfind("err ", 0) == 0) return big["text"];
+    return sprites::command(name, big);
+}
 
 // --- What a desk feature needs from the app (desk_feature.h) ---
 namespace ww {

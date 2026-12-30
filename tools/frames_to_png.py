@@ -6,22 +6,19 @@
 """Render a capture run (POST /capture/start ... /capture/stop) to PNGs, a contact sheet and an mp4.
 
 A run dir holds numbered screen frames (00001-open-wib.txt ...), frames.jsonl (time and beat
-of each frame) and events.jsonl. Rendering uses the heartbeat renderer (Unifont, mono,
-fixed advance and line pitch), every frame padded to the same grid so the video never jumps.
+of each frame) and events.jsonl. Rendering uses tools/ansi_to_png.py (one 8x16 cell
+per column), every frame padded to the same grid so the video never jumps.
 
     uv run tools/frames_to_png.py <run_dir> --out <dir> [--all] [--beats] [--contact] [--mp4 NAME]
       --beats    one PNG per beat: the last frame before the next POST /events/mark
       --all      a PNG for every frame
       --contact  contact sheet of the beat PNGs (or 12 evenly spaced frames when there are no marks)
       --mp4      real-time mp4 from frames.jsonl timings (holds capped at --max-hold seconds)
-Env RENDER_ASCII overrides the renderer path.
 """
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -29,19 +26,9 @@ import tempfile
 import unicodedata
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageOps
 
-RENDERER = Path(os.environ.get(
-    "RENDER_ASCII",
-    Path.home() / "Repos/wibandwob-heartbeat/.claude/skills/tweet/scripts/render_ascii.py"))
-
-
-def load_renderer():
-    spec = importlib.util.spec_from_file_location("render_ascii", RENDERER)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
+import ansi_to_png
 
 def cells(s: str) -> int:
     return sum(2 if unicodedata.east_asian_width(c) in ("W", "F") else 1 for c in s)
@@ -85,13 +72,16 @@ def main() -> int:
     texts = {m["frame"]: (run / m["frame"]).read_text(encoding="utf-8") for m in meta}
     cols = max(cells(l) for t in texts.values() for l in t.split("\n"))
     rows = max(len(t.split("\n")) for t in texts.values())
-    ra = load_renderer()
     a.out.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp(prefix="wwdos-frames-"))
 
     def render(name: str, dest: Path) -> Path:
-        ra.render_to_png(normalise(texts[name], cols, rows), dest, font_size=a.font_size,
-                         padding=a.font_size, scale=1)
+        # --font-size is the cell height; 16 is the font's own size, so other sizes are scaled from it.
+        ansi_to_png.render(ansi_to_png.parse(normalise(texts[name], cols, rows)), dest)
+        img = Image.open(dest)
+        k = a.font_size / 16
+        img = img.resize((round(img.width * k), round(img.height * k)), Image.NEAREST)
+        ImageOps.expand(img, a.font_size, ansi_to_png.DEF_BG).save(dest)
         return dest
 
     written = []

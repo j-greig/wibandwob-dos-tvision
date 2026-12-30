@@ -13,10 +13,12 @@
 #include "desk_undo.h"
 
 #include "desk_arrange.h"
+#include "desk_clock.h"
 #include "desk_feature.h"
 #include "desk_mosh.h"
 
 #include <algorithm>
+#include <chrono>
 #include <deque>
 #include <sstream>
 
@@ -51,6 +53,14 @@ std::vector<std::string> g_order;
 struct Raw { TWindow* w; TRect r; bool operator==(const Raw& o) const { return w == o.w && r == o.r; } };
 std::vector<Raw> g_raw;
 bool g_started = false;
+bool g_away = false;             // windows are on their way: nothing is filed until arrived()
+resident::Who g_sender{"app", resident::Source::App};
+bool g_alone = false;            // what is filed now joins no step before it
+
+// The desk's own clock, which a film or a test steps.
+long long clockMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(ww::Clock::now().time_since_epoch()).count();
+}
 
 bool sameWho(const resident::Who& a, const resident::Who& b) { return a.actor == b.actor && a.source == b.source; }
 
@@ -89,8 +99,8 @@ std::string wordsOf(const Step& s) {
 }
 
 void file(Step s) {
-    s.ms = resident::actsClockMs();
-    if (!g_steps.empty() && g_undone.empty() && sameWho(g_steps.back().who, s.who)) {
+    s.ms = clockMs();
+    if (!g_alone && !g_steps.empty() && g_undone.empty() && sameWho(g_steps.back().who, s.who)) {
         Step& top = g_steps.back();
         bool stackOnly = top.changes.empty() && s.changes.empty();
         bool run = s.ms - top.ms <= kRunMs;
@@ -182,6 +192,7 @@ std::string turn(bool redo, const std::string& by) {
     const char* verb = redo ? "redo" : "undo";
     if (busy()) return std::string("err a dialog or menu is open: close it before desk_") + verb;
     if (deskmosh::on()) return std::string("err the desk mosh is on: mosh_off before desk_") + verb;
+    if (g_away) arrived();   // what is halfway counts as gone
     capture();
     std::vector<std::string> passed;
     while (true) {
@@ -251,7 +262,7 @@ std::string stepJson(Step& s) {
     if (ids.empty() && !s.orderAfter.empty()) ids.push_back(s.orderAfter.front());
     return "{\"step\":" + std::to_string(s.n) + ",\"by\":" + json_quote(s.who.actor) + ",\"source\":" + json_quote(resident::sourceName(s.who.source)) +
            ",\"what\":" + json_quote(wordsOf(s)) + ",\"windows\":" + list(ids, true) +
-           ",\"ago_ms\":" + std::to_string(resident::actsClockMs() - s.ms) + "}";
+           ",\"ago_ms\":" + std::to_string(clockMs() - s.ms) + "}";
 }
 
 std::string stateJson() {
@@ -295,7 +306,7 @@ void afterEvent(TWwdosApp& app, TEvent& ev) {
 }  // namespace
 
 void capture() {
-    if (!g_started || deskmosh::on()) return;   // the mosh throws windows about and puts them back itself
+    if (!g_started || g_away || deskmosh::on()) return;   // the mosh throws windows about and puts them back itself
     auto wins = arrange::windows();
     for (TWindow* w : wins) if (w->state & sfDragging) return;   // a drag is one step, filed when it is let go
     std::vector<Raw> raw = rawNow();
@@ -314,7 +325,7 @@ void capture() {
     for (auto& kv : places) {
         auto had = g_places.find(kv.first);
         if (had == g_places.end() || had->second == kv.second) continue;
-        stepBy(arrange::changerOf(kv.first, {"moved ", "resized "})).changes.push_back(Change{had->second, kv.second});
+        stepBy(g_alone ? g_sender : arrange::changerOf(kv.first, {"moved ", "resized "})).changes.push_back(Change{had->second, kv.second});
     }
     std::vector<std::string> was = only(g_order, order), is = only(order, g_order);
     if (was != is) {
@@ -333,13 +344,27 @@ void capture() {
     }
     for (auto& kv : g_places) {
         if (places.count(kv.first)) continue;
-        g_closed.push_back(Closed{kv.first, kv.second.title, arrange::changerOf(kv.first, {"closed "}), resident::actsClockMs()});
+        g_closed.push_back(Closed{kv.first, kv.second.title, arrange::changerOf(kv.first, {"closed "}), clockMs()});
         if (g_closed.size() > kStepsMax) g_closed.pop_front();
     }
     g_places.swap(places);
     g_order.swap(order);
     g_raw.swap(raw);
     for (auto& s : found) file(std::move(s));
+}
+
+void setOff() {
+    if (g_away) return;
+    g_sender = resident::currentWho();
+    g_away = true;
+}
+
+void arrived() {
+    if (!g_away) return;
+    g_away = false;
+    g_alone = true;
+    capture();
+    g_alone = false;
 }
 
 }  // namespace deskundo

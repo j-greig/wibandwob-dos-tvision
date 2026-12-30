@@ -716,7 +716,7 @@ bool readOnly(const std::string& name, const KV& kv) {
     // Rule commands (look_mark, resident_hand, window_owner, resident_manners) log
     // themselves through ruleGate; only resident_manners clear=1 is an ordinary act.
     if (name.rfind("look_", 0) == 0 || name == "resident_hand" || name == "window_owner") return true;
-    if (name == "hear" || name == "sound" || name == "warm_spot" || name == "desk_step" || name == "desk_frame") return true;   // the ears, the stream's state and the warm spot change nothing
+    if (name == "hear" || (name == "sound" && str(kv, "muffle").empty()) || name == "warm_spot" || name == "desk_step" || name == "desk_frame") return true;   // the ears, the stream's state and the warm spot change nothing
     // The terminal transport logs its own acts with what changed (terminal_transport.cpp).
     if (name == "terminal_pause" || name == "terminal_resume" || name == "terminal_toggle" || name == "terminal_release") return true;
     if (name == "terminal_status" || (name == "desk_status" && str(kv, "state").empty())) return true;   // OSC 7501 reads
@@ -817,7 +817,7 @@ void ipcEnd(const std::string& cmd, const KV& kv, const std::string& resp) {
 // ---------------------------------------------------------------- hands: public
 
 bool handReady(const std::string& actor, int x, int y) {
-    if (!g_handOn) return true;
+    if (!g_handOn || !ww::clockRate()) return true;      // a stepped desk is filmed: the act lands at once and no hand is seen
     x = std::max(0, std::min(x, (int)TScreen::screenWidth - 1));
     y = std::max(0, std::min(y, (int)TScreen::screenHeight - 1));
     Hand& h = g_hands[actor];
@@ -854,7 +854,7 @@ bool handReady(const std::string& actor, int x, int y) {
 }
 
 void handFollow(const std::string& actor, int x, int y) {
-    if (!g_handOn) return;
+    if (!g_handOn || !ww::clockRate()) return;
     Hand& h = g_hands[actor];
     h.last = Clock::now();
     h.moving = false;

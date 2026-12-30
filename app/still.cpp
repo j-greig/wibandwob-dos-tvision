@@ -35,6 +35,7 @@ const double kWait = 9;                         // seconds with nothing going pa
 struct Cover { TWindow* w; TRect r; };
 struct State {
     bool on {false}, self {true};
+    bool folk = true, words = true;                 // whether the two and the cat are in the pictures, and what they say
     int W {0}, H {0}, next {1}, blink {-1};
     std::vector<int> cell;                      // the picture each cell shows
     std::vector<unsigned char> hid, was;        // covered now, and at the last look
@@ -178,9 +179,10 @@ const Canvas& picture(int n) {
         const int feet = g.H - std::max(3, g.H / 9), horizon = std::max(12, feet - 13), cx = g.W / 2;
         scenery(*p, s.at, horizon, feet);
         tree(*p, cx + (s.tree == 3 ? 17 : 22), feet - 2, s.tree);
-        being(*p, cx + s.wib, feet, 13, s.wear);
-        being(*p, cx + s.wob, feet, 14, s.wear);
-        lines(*p, cx + s.cat - 4, feet + 1, {" /ᐠ｡ﻌ｡ᐟ\\", "(```````)"}, 15, 0);
+        if (g.folk) being(*p, cx + s.wib, feet, 13, s.wear);
+        if (g.folk) being(*p, cx + s.wob, feet, 14, s.wear);
+        if (g.folk) lines(*p, cx + s.cat - 4, feet + 1, {" /ᐠ｡ﻌ｡ᐟ\\", "(```````)"}, 15, 0);
+        if (!g.words) return *p;
         const int up = s.wear == 'h' ? 2 : 0;
         say(*p, cx + s.wib + 1, feet - 15 - up, s.wibSays, 13);
         say(*p, cx + s.wob + 6, feet - 11 - up, s.wobSays, 14);
@@ -351,6 +353,7 @@ void turn(bool to) {
     if (to) { g.next = 1; g.blink = -1; g.idle = 0; g.last = Clock::now(); begin(); look(); g.changed = g.changedAt = 0; show(); return; }
     if (g.bus) { TWindow* gone = g.bus; g.bus = nullptr; gone->close(); }
     g.pictures.clear();
+    g.folk = g.words = true;
     if (TProgram::deskTop->background) TProgram::deskTop->background->drawView();
 }
 
@@ -358,7 +361,7 @@ std::string stateJson() {
     std::ostringstream o;
     const int n = (g.next + kCount - 1) % kCount;
     o << "{\"on\":" << (g.on ? "true" : "false") << ",\"picture\":" << n << ",\"name\":\"" << kLands[kPictures[n].at].name << "\",\"of\":" << kCount
-      << ",\"changed\":" << (g.on ? there() : 0) << ",\"hidden\":" << (g.hid.empty() || !g.on ? 0 : std::count(g.hid.begin(), g.hid.end(), 1) / (double) g.hid.size()) << ",\"bus\":" << (g.bus ? "true" : "false") << ",\"blinking\":" << (g.blink >= 0 ? "true" : "false")
+      << ",\"changed\":" << (g.on ? there() : 0) << ",\"hidden\":" << (g.hid.empty() || !g.on ? 0 : std::count(g.hid.begin(), g.hid.end(), 1) / (double) g.hid.size()) << ",\"bus\":" << (g.bus ? "true" : "false") << ",\"blinking\":" << (g.blink >= 0 ? "true" : "false") << ",\"folk\":" << (g.folk ? "true" : "false") << ",\"words\":" << (g.words ? "true" : "false")
       << ",\"wib\":\"" << kPictures[n].wibSays << "\",\"wob\":\"" << kPictures[n].wobSays << "\"}";
     return o.str();
 }
@@ -403,6 +406,14 @@ std::string command(const std::string& name, const std::map<std::string, std::st
     if (name == "still") {
         g.self = num("auto", g.self) != 0;
         turn(num("on", 1) != 0);
+        const bool folk = num("folk", g.folk) != 0, words = num("words", g.words) != 0;
+        if (g.on && (folk != g.folk || words != g.words)) {
+            g.folk = folk;
+            g.words = words;
+            for (auto& p : g.pictures) p.reset();
+            g.dirty = true;
+            show();
+        }
         if (g.on && kv.count("picture")) { g.next = ((int) num("picture", 0) % kCount + kCount + 1) % kCount; begin(); look(); g.changed = g.changedAt = 0; show(); }
     } else if (name != "still_state") {
         if (!g.on) return "err still is off";

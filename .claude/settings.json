@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "for d in \"$CLAUDE_PROJECT_DIR\" \"$CLAUDE_PROJECT_DIR\"/*/; do [ -x \"$d/tools/hooks/pre-push\" ] && git -C \"$d\" config core.hooksPath tools/hooks; done; true",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -10,7 +10,7 @@
 //   - air=2 shows the cell whatever is under it, for a bound sprite too;
 //   - air=-1 (ground) shows the cell only on the bare desk: every window hides it, frame included.
 // The cells that show are drawn by one-row views in the application group, in front of the desk.
-// A cell takes the background colour of what is under it unless bg= is given; over a shade glyph (░ ▒ ▓ █) it takes
+// A cell takes the background colour of what is under it, another sprite's too, unless bg= is given; over a shade glyph (░ ▒ ▓ █) it takes
 // the mix the terminal shows there.
 #define Uses_TApplication
 #define Uses_TProgram
@@ -26,6 +26,7 @@
 #include "desk_clock.h"
 #include "desk_sprites.h"
 #include "ega_theme.h"
+#include "readable.h"
 #include "screen_text.h"
 
 #include <algorithm>
@@ -85,6 +86,7 @@ public:
 
 struct Sprite {
     std::string name, winId;
+    std::string on;                      // another sprite it sits on: x y are cells of that one, and it goes where that goes
     TWindow* win = nullptr;
     double x = 0, y = 0;                 // resting position
     double fx = 0, fy = 0, tx = 0, ty = 0, arc = 0;
@@ -95,10 +97,14 @@ struct Sprite {
     int fps = 0;
     bool loop = false;                   // cycle frames when still too
     int fg = 7, bg = -1, air = 0;
+    int other = -1;                      // the ink where fg cannot be read
     bool front = false;
+    bool clip = false;                   // cut at the frame of its window
     std::vector<std::string> ink, paper; // a hex digit for each cell, over fg and bg; any other character is none
     bool shown = true;
     bool solid = false;                  // spaces are drawn, not see-through
+    int tall = 0, wide = 0;              // stretched to this many rows and columns; 0 is its own size
+    bool blocks = false;                 // drawn in blocks and half blocks only: its shape is stretched, not its marks
 };
 
 std::vector<Sprite> g_sprites;           // draw order: later sprites are in front
@@ -106,6 +112,7 @@ std::vector<TRun*> g_pool;
 std::vector<LayerCell> g_layer;
 std::vector<TScreenCell> g_under;
 std::string g_sig;
+std::vector<Bound> g_bound;             // the cells on the screen that belong to a window's sprites
 long g_layouts = 0, g_ticks = 0;
 
 std::vector<std::string> splitCells(const std::string& s) {
@@ -118,6 +125,10 @@ std::vector<std::string> splitCells(const std::string& s) {
     }
     return out;
 }
+
+// Blocks by their quarters: 1 upper left, 2 upper right, 4 lower left, 8 lower right.
+const std::string kQuarters[16] = {" ", "\u2598", "\u259d", "\u2580", "\u2596", "\u258c", "\u259e", "\u259b", "\u2597", "\u259a", "\u2590", "\u259c", "\u2584", "\u2599", "\u259f", "\u2588"};
+int quarters(const std::string& ch) { return int(std::find(kQuarters, kQuarters + 16, ch) - kQuarters); }      // 16: another mark
 
 // Text in the primer-file form: optional first line FPS=n, frames separated by a line ----.
 std::vector<std::string> lines(const std::string& text) {
@@ -145,6 +156,8 @@ void parseText(Sprite& s, const std::string& text) {
         cur.push_back(splitCells(line));
     }
     if (!cur.empty() || s.frames.empty()) s.frames.push_back(cur);
+    s.blocks = true;
+    for (const auto& f : s.frames) for (const auto& r : f) for (const auto& c : r) s.blocks = s.blocks && quarters(c) < 16;
 }
 
 void position(const Sprite& s, Clock::time_point now, double& px, double& py, bool& done) {
@@ -156,13 +169,24 @@ void position(const Sprite& s, Clock::time_point now, double& px, double& py, bo
     py = s.fy + (s.ty - s.fy) * u - s.arc * 4.0 * u * (1.0 - u);
 }
 
+Sprite* find(const std::string& name) {
+    for (auto& s : g_sprites) if (s.name == name) return &s;
+    return nullptr;
+}
+
 const Frame& frameOf(const Sprite& s, Clock::time_point now) {
     if (s.frames.size() < 2 || s.fps <= 0 || !(s.moving || s.loop)) return s.frames[0];
     double secs = std::chrono::duration<double>(now - s.born).count();
     return s.frames[(size_t)(secs * s.fps) % s.frames.size()];
 }
 
-struct Cell { int x, y; const std::string* ch; int fg, bg; const std::string* expect = nullptr; };
+size_t widthOf(const Frame& f) {
+    size_t w = 0;
+    for (auto& r : f) w = std::max(w, r.size());
+    return w;
+}
+
+struct Cell { int x, y; const std::string* ch; int fg, bg; const std::string* expect = nullptr; int other = -1; TWindow* win = nullptr; };
 
 // The colour a cell shows when its glyph is a shade or a full block: the terminal draws ░ ▒ ▓ █ as the foreground
 // laid over the background at 25, 50, 75 and 100 percent. A sprite cell over one takes that mix as its background,
@@ -206,11 +230,12 @@ void readTermPalette() {
     tcsetattr(fd, TCSANOW, &raw);
     std::string q;
     for (int i = 0; i < 16; ++i) q += "\x1b]4;" + std::to_string(i) + ";?\x1b\\";
+    q += "\x1b[c";   // every terminal answers this one, in order: after its answer no colour is still to come
     (void) !::write(fd, q.data(), q.size());
     std::string buf, got[16];
     int n = 0;
     auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
-    while (n < 16 && std::chrono::steady_clock::now() < end) {
+    while (std::chrono::steady_clock::now() < end) {
         fd_set rs; FD_ZERO(&rs); FD_SET(fd, &rs);
         timeval tv{0, 50000};
         if (select(fd + 1, &rs, nullptr, nullptr, &tv) <= 0) continue;
@@ -240,6 +265,9 @@ void readTermPalette() {
             if (hex.size() == 6) got[idx] = hex;
         }
         for (auto& g : got) if (!g.empty()) ++n;
+        // ESC [ ? ... c is the last answer. Read up to it even when all 16 are here, or it stays behind as input.
+        const size_t last = buf.find("\x1b[?");
+        if (last != std::string::npos && buf.find('c', last) != std::string::npos) break;
     }
     tcsetattr(fd, TCSANOW, &old);
     ::close(fd);
@@ -307,16 +335,38 @@ std::vector<Cell> wanted(Clock::time_point now) {
         double px, py; bool done;
         position(s, now, px, py, done);
         int bx = (int)std::lround(px), by = (int)std::lround(py);
-        if (s.win) { bx += s.win->origin.x + 1; by += s.win->origin.y + 1; }
+        TWindow* win = s.win;
+        if (!s.on.empty()) {
+            const Sprite* p = find(s.on);
+            if (!p || !p->shown) continue;
+            position(*p, now, px, py, done);
+            bx += (int)std::lround(px); by += (int)std::lround(py);
+            win = p->win;
+            if (win && std::find(wins.begin(), wins.end(), win) == wins.end()) continue;
+        }
+        if (win) { bx += win->origin.x + 1; by += win->origin.y + 1; }
         else { bx -= api_pan_x(); by -= api_pan_y(); }
         const Frame& f = frameOf(s, now);
-        for (size_t r = 0; r < f.size(); ++r)
-            for (size_t c = 0; c < f[r].size(); ++c) {
+        const size_t h = f.size(), w = widthOf(f), tall = s.tall > 0 && h ? s.tall : h, wide = s.wide > 0 && w ? s.wide : w;
+        const bool shape = s.blocks && (tall != h || wide != w);
+        auto stretched = [&](size_t row, size_t col) -> const std::string& {      // a dot is a quarter of a cell
+            int q = 0;
+            for (size_t k = 0; k < 4; ++k) {
+                const size_t y = (2 * row + k / 2) * h / tall, x = (2 * col + k % 2) * w / wide;
+                if (x / 2 < f[y / 2].size() && quarters(f[y / 2][x / 2]) >> (y % 2 * 2 + x % 2) & 1) q |= 1 << k;
+            }
+            return kQuarters[q];
+        };
+        for (size_t row = 0; row < tall; ++row)
+            for (size_t col = 0; col < wide; ++col) {
+                const size_t r = row * h / tall, c = col * w / wide;      // the cell of the text that stands here
+                if (c >= f[r].size()) continue;
                 const int bg = digit(s.paper, r, c, s.bg);
-                if (f[r][c] == " " && !s.solid && (s.paper.empty() || bg < 0)) continue;
-                TPoint p; p.x = bx + (int)c; p.y = by + (int)r;
+                const std::string& ch = shape ? stretched(row, col) : f[r][c];
+                if (ch == " " && !s.solid && (s.paper.empty() || bg < 0)) continue;
+                TPoint p; p.x = bx + (int)col; p.y = by + (int)row;
                 if (p.x < 0 || p.y < 0 || p.x >= desk->size.x || p.y >= desk->size.y) continue;
-                bool show = s.air >= 2 || (!s.win && s.air >= 1);
+                bool show = s.air >= 2 || (!win && s.air >= 1);
                 if (!show) {
                     TWindow* top = nullptr;
                     for (auto* w : wins) if (w->getBounds().contains(p)) { top = w; break; }
@@ -324,21 +374,33 @@ std::vector<Cell> wanted(Clock::time_point now) {
                     else if (s.air < 0) show = false;
                     else {
                         TRect in = top->getBounds(); in.grow(-1, -1);
-                        show = in.contains(p) && (!s.win || s.win == top);
+                        show = in.contains(p) && (!win || win == top);
                     }
                 }
+                if (s.clip && win) { TRect in = win->getBounds(); in.grow(-1, -1); show = show && in.contains(p); }
                 if (show && anyCovers && !s.front) for (auto* w : wins) if (w->getBounds().contains(p)) { show = !covers(w); break; }
-                if (show) out.push_back({p.x, p.y, &f[r][c], digit(s.ink, r, c, s.fg), bg});
+                if (show) out.push_back({p.x, p.y, &ch, digit(s.ink, r, c, s.fg), bg, nullptr, s.other, win});
             }
     }
-    // A later sprite covers an earlier one on the same cell.
+    // A later sprite covers an earlier one on the same cell, and stands on its paper when it has none of its own.
     std::stable_sort(out.begin(), out.end(), [](const Cell& a, const Cell& b) { return a.y != b.y ? a.y < b.y : a.x < b.x; });
     std::vector<Cell> uniq;
     for (auto& c : out) {
-        if (!uniq.empty() && uniq.back().x == c.x && uniq.back().y == c.y) uniq.back() = c;
-        else uniq.push_back(c);
+        if (!uniq.empty() && uniq.back().x == c.x && uniq.back().y == c.y) {
+            const Cell& below = uniq.back();
+            if (c.bg < 0) c.bg = *below.ch == "█" ? below.fg : below.bg;
+            uniq.back() = c;
+        } else uniq.push_back(c);
     }
     return uniq;
+}
+
+// The colour a cell without one of its own takes from what is under it: when a window changes its colour, a figure on it does.
+std::string groundOf(TDeskTop* desk, int x, int y) {
+    if (!desk->buffer) return "";
+    const TScreenCell& under = desk->buffer[(size_t)y * desk->size.x + x];
+    TColorRGB c;
+    return backgroundUnder(under, c) ? std::to_string((uint32_t)c) : "";
 }
 
 void place(bool force) {
@@ -353,10 +415,12 @@ void place(bool force) {
     }
     auto cells = wanted(now);
     std::string sig;
-    for (auto& c : cells) { sig += std::to_string(c.x) + "," + std::to_string(c.y) + "," + *c.ch + (c.expect ? "?" : ",") + std::to_string(c.fg) + "," + std::to_string(c.bg) + ";"; }
+    for (auto& c : cells) { sig += std::to_string(c.x) + "," + std::to_string(c.y) + "," + *c.ch + (c.expect ? "?" : ",") + std::to_string(c.fg) + "," + std::to_string(c.bg) + ";"; if (c.bg < 0) sig += groundOf(desk, c.x, c.y); }
     if (!force && sig == g_sig) return;
     g_sig = sig;
     ++g_layouts;
+    g_bound.clear();
+    for (auto& c : cells) if (c.win) g_bound.push_back({c.x + desk->origin.x, c.y + desk->origin.y, c.win});
 
     // Take every run down (hide redraws what was under it): the screen buffer then holds the cells
     // underneath, which give each sprite cell its background colour.
@@ -390,7 +454,7 @@ void place(bool force) {
                     continue;
                 }
             }
-            if (c.bg >= 0) a = TColorAttr(TColorBIOS(c.fg & 15), TColorBIOS(c.bg & 15));
+            if (c.bg >= 0) a = TColorAttr(TColorBIOS(c.fg < 0 ? ww::plainInk(c.bg & 15) : c.fg & 15), TColorBIOS(c.bg & 15));
             else {
                 const TScreenCell& under = TScreen::screenBuffer[sy * TScreen::screenWidth + sx];
                 a = under.attribute;
@@ -405,6 +469,7 @@ void place(bool force) {
                     a.setForeground(lum >= 128 ? TColorRGB(0, 0, 0) : TColorRGB(255, 255, 255));
                 } else a.setForeground(TColorBIOS(15));
             }
+            if (c.other >= 0 && c.fg >= 0 && ww::contrast(c.fg, ww::ega(a.getBackground(), false)) < 3) a.setForeground(TColorBIOS(c.other & 15));
             v->cells.push_back(*c.ch);
             v->attrs.push_back(a);
         }
@@ -419,11 +484,6 @@ void place(bool force) {
     }
 }
 
-Sprite* find(const std::string& name) {
-    for (auto& s : g_sprites) if (s.name == name) return &s;
-    return nullptr;
-}
-
 std::string stateJson() {
     auto now = Clock::now();
     std::ostringstream o;
@@ -434,8 +494,8 @@ std::string stateJson() {
         double px, py; bool done;
         position(s, now, px, py, done);
         int w = 0, h = 0;
-        if (!s.frames.empty()) { h = (int)s.frames[0].size(); for (auto& r : s.frames[0]) w = std::max(w, (int)r.size()); }
-        o << (first ? "" : ",") << "{\"name\":\"" << s.name << "\",\"win\":\"" << s.winId << "\",\"x\":" << std::lround(px)
+        if (!s.frames.empty()) { h = s.tall > 0 ? s.tall : (int)s.frames[0].size(); w = s.wide > 0 ? s.wide : (int)widthOf(s.frames[0]); }
+        o << (first ? "" : ",") << "{\"name\":\"" << s.name << "\",\"win\":\"" << s.winId << (s.on.empty() ? "" : "\",\"on\":\"" + s.on) << "\",\"x\":" << std::lround(px)
           << ",\"y\":" << std::lround(py) << ",\"w\":" << w << ",\"h\":" << h << ",\"frames\":" << s.frames.size()
           << ",\"moving\":" << ((s.moving && !done) ? "true" : "false") << ",\"air\":" << s.air << "}";
         first = false;
@@ -466,6 +526,8 @@ const std::vector<TScreenCell>& underneath() {
     return g_under;
 }
 
+const std::vector<Bound>& bound() { return g_bound; }
+
 void layout() { if (!g_sprites.empty() || !g_sig.empty() || layer) place(false); }
 
 void again() { if (!g_sig.empty()) place(true); }
@@ -477,7 +539,7 @@ std::string command(const std::string& name, const std::map<std::string, std::st
     auto str = [&](const char* k) { auto it = kv.find(k); return it == kv.end() ? std::string() : it->second; };
     auto num = [&](const char* k, double def) { auto it = kv.find(k); return it == kv.end() ? def : std::atof(it->second.c_str()); };
     if (name == "sprite_state") return stateJson();
-    if (name == "sprite_clear") {
+    if (name == "sprite_clear" || (name == "sprite" && has("name") && num("gone", 0) != 0)) {
         if (has("name")) {
             std::string n = str("name");
             g_sprites.erase(std::remove_if(g_sprites.begin(), g_sprites.end(), [&](const Sprite& s) { return s.name == n; }), g_sprites.end());
@@ -488,11 +550,26 @@ std::string command(const std::string& name, const std::map<std::string, std::st
     if (name != "sprite") return "err unknown sprite command";
     if (!has("name")) return "err missing name";
     Sprite* s = find(str("name"));
+    const bool isNew = !s;
     if (!s) {
         if (!has("text")) return "err a new sprite needs text";
         g_sprites.emplace_back();
         s = &g_sprites.back();
         s->name = str("name");
+    }
+    if (has("on")) {
+        const Sprite* p = str("on").empty() ? nullptr : find(str("on"));
+        std::string wrong;
+        if (!str("on").empty() && !p) wrong = "err no sprite " + str("on");
+        else if (p && (p == s || !p->on.empty())) wrong = "err a sprite cannot sit on itself, or on one that sits on another";
+        if (!wrong.empty()) { if (isNew) g_sprites.pop_back(); return wrong; }
+        s->on = str("on");
+        s->win = nullptr; s->winId.clear();
+        if (p) { s->air = p->air; s->front = p->front; }
+        const Sprite copy = *s;                               // drawn after the one it sits on
+        g_sprites.erase(g_sprites.begin() + (s - g_sprites.data()));
+        g_sprites.push_back(copy);
+        s = &g_sprites.back();
     }
     auto now = Clock::now();
     // Where it is now is where a new move starts from.
@@ -502,11 +579,16 @@ std::string command(const std::string& name, const std::map<std::string, std::st
     if (has("fps")) s->fps = (int)num("fps", 0);
     if (has("loop")) s->loop = num("loop", 0) != 0;
     if (has("fg")) s->fg = str("fg") == "auto" ? -1 : (int)num("fg", 7);
+    if (has("fg")) { const std::string f = str("fg"); const size_t c = f.find(','); s->other = c == std::string::npos ? -1 : std::atoi(f.c_str() + c + 1); }     // fg=0,14: 14 where 0 cannot be read
     if (has("ink")) s->ink = lines(str("ink"));
     if (has("paper")) s->paper = lines(str("paper"));
     if (has("bg")) s->bg = (int)num("bg", -1);
     if (has("air")) s->air = (int)num("air", 0);
+    else if (isNew && str("win").empty() && str("on").empty()) s->air = 1;      // one that belongs to no window is seen wherever it is put
+    if (has("clip")) s->clip = num("clip", 0) != 0;
     if (has("solid")) s->solid = num("solid", 0) != 0;
+    if (has("tall")) s->tall = std::min(1000, (int)num("tall", 0));
+    if (has("wide")) s->wide = std::min(1000, (int)num("wide", 0));
     if (has("show")) s->shown = num("show", 1) != 0;
     bool rebound = false;
     if (has("win")) {
@@ -515,6 +597,7 @@ std::string command(const std::string& name, const std::map<std::string, std::st
         if (!id.empty() && !w) return "err no window " + id;
         rebound = w != s->win;
         s->win = w; s->winId = id;
+        if (w) s->on.clear();
     }
     if (has("x") || has("y") || rebound) {
         s->moving = false;
@@ -536,7 +619,10 @@ std::string command(const std::string& name, const std::map<std::string, std::st
         g_sprites.push_back(copy);
     }
     place(true);
-    return stateJson();
+    std::string now1 = stateJson();
+    if (has("air") && !s->win && !s->air && now1.back() == '}')      // asked for, and on the bare desk it is not there
+        now1.insert(now1.size() - 1, ",\"note\":\"air=0 is seen inside windows only; air=1 on the bare desk too\"");
+    return now1;
 }
 
 }  // namespace sprites
