@@ -18,6 +18,7 @@ the same script give the same desk. A part first runs its desk up to where it st
 import collections
 import importlib.util
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -128,6 +129,12 @@ class SteppedDesk:
 
     def __exit__(self, *_):
         self.close()
+
+
+def between(layers):
+    """[(left, top, right, foot)]: the cells touched by windows that stand between the cells, shadow and all. Empty when all are at rest."""
+    return [(math.floor(a.x), math.floor(a.y), math.ceil(a.x + a.ch.shape[1]) + 2 * a.shadow, math.ceil(a.y + a.ch.shape[0]) + a.shadow)
+            for a in layers if a.x % 1 or a.y % 1]
 
 
 class Covered:

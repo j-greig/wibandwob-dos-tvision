@@ -128,9 +128,10 @@ def _alphabet(cell):
     return m
 
 
-def off_grid(path, cols=80, rows=50, every=0.25):
+def off_grid(path, cols=80, rows=50, every=0.25, gliding=None):
     """[(first second, last second, the most cells that hold no whole character, where they are)]: the stretches where something is off the
-    grid. Where: (column, row) of each at the worst moment."""
+    grid. Where: (column, row) of each at the worst moment.
+    gliding: {frame: [(left, top, right, foot)]}, the cells under windows that are on their way there (deskstep.between): those are not looked at."""
     w, h, fps = shape(path)
     if w % cols or h % rows or h // rows != 2 * (w // cols):
         return [(0.0, 0.0, cols * rows, [])]
@@ -149,6 +150,8 @@ def off_grid(path, cols=80, rows=50, every=0.25):
         like = np.abs(a @ known.T).max(1) if len(a) else np.zeros(0)
         left = np.sqrt(np.maximum(0, 1 - like ** 2)) * size[:, 0] / np.sqrt(a.shape[1])
         where = [(int(i % cols), int(i // cols)) for i in loud[(like < LIKE) & (left > LEFT)]]
+        under = (gliding or {}).get(n * step, ())
+        where = [(x, y) for x, y in where if not any(l <= x < r and t <= y < b for l, t, r, b in under)]
         stray = len(where)
         t = n * step / fps
         if stray > STRAY:
@@ -162,9 +165,9 @@ def off_grid(path, cols=80, rows=50, every=0.25):
     return bad
 
 
-def on_grid(path, cols=80, rows=50, name=None):
+def on_grid(path, cols=80, rows=50, name=None, gliding=None):
     """Says where the film leaves the grid. -> True when it never does"""
-    bad = off_grid(path, cols, rows)
+    bad = off_grid(path, cols, rows, gliding=gliding)
     for a, b, k, where in bad:
         print(f"{name or path}: {a:.2f} to {b:.2f} s: up to {k} cells hold something that is not a character in its cell. Every letter goes in the {cols} x {rows} grid. "
               f"At column, row: {'  '.join(f'{x},{y}' for x, y in where[:8])}{' ...' if k > 8 else ''}", file=sys.stderr)
@@ -197,15 +200,14 @@ def calm(path):
     return not bad
 
 
-def main(paths, grid=GRID):
-    """grid: columns and rows, or None for a film whose windows glide between the cells"""
+def main(paths, grid=GRID, gliding=None):
+    """grid: columns and rows. gliding: see off_grid"""
     wrong = 0
     for p in paths:
-        if grid:
-            fine = on_grid(p, *grid)
-            wrong += not fine
-            if fine:
-                print(f"{p}: every character is in the {grid[0]} x {grid[1]} grid")
+        fine = on_grid(p, *grid, gliding=gliding)
+        wrong += not fine
+        if fine:
+            print(f"{p}: every character is in the {grid[0]} x {grid[1]} grid" + (", but for windows on their way" if gliding else ""))
         wrong += not calm(p)
     return 1 if wrong else 0
 
