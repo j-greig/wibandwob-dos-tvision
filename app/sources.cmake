@@ -173,6 +173,7 @@ set(WWDOS_BY_NAME
     desk_app_make.cpp
     desk_app_map.cpp
     desk_arrange.cpp
+    dream.cpp
     house_life.cpp
     image_to_text.cpp
     land/bend.cpp

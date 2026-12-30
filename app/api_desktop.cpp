@@ -4,6 +4,7 @@
 #define Uses_TText
 #define Uses_TGroup
 #include "desk_clock.h"
+#include "dream.h"
 #include "wwdos_app.h"
 
 #include "core/json_utils.h"
@@ -25,8 +26,10 @@ std::string api_set_theme_mode(TWwdosApp&, const std::string& mode) {
 // had before EGA on the way out). dark_pastel keeps the mono palette.
 std::string api_set_theme_variant_sweep(TWwdosApp& app, const std::string& variant, int sweepMs) {
     ww::Theme t;
-    if (!ww::parseTheme(variant, t))
-        return "err invalid theme variant (monochrome|dark_pastel|ega)";
+    const bool dreamt = variant == "dream";     // the EGA colours with the dream layer over them (dream.h)
+    if (!ww::parseTheme(dreamt ? "ega" : variant, t))
+        return "err invalid theme variant (monochrome|dark_pastel|ega|dream)";
+    dream::turn(dreamt);
     static std::string preEgaPreset = "default";
     bool wasEga = ww::isEga();
     ww::setTheme(t);

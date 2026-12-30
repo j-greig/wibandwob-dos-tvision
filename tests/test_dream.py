@@ -1,0 +1,87 @@
+"""Dream colours (docs/dream.md): the words stay, they can be read, only the sixteen colours show, and off puts the desk back.
+
+    python3 tests/test_dream.py        # a few seconds; needs build/app/wwdos and tmux
+"""
+import os
+import re
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+from rexdesk import Desk  # noqa: E402
+
+# The sixteen as tmux hands them back, each the nearest of its 256.
+NEAREST = (16, 19, 34, 37, 124, 127, 130, 248, 240, 63, 83, 87, 203, 207, 227, 231)
+WORDS = "the harbour is the wrong way round today"
+
+
+def rgb(n):
+    if n >= 232:
+        return (8 + 10 * (n - 232),) * 3
+    n -= 16
+    return tuple(0 if v == 0 else 55 + 40 * v for v in (n // 36, n // 6 % 6, n % 6))
+
+
+def light(n):
+    c = rgb(n)
+    return sum(k * ((v / 255) ** 2.2) for k, v in zip((.2126, .7152, .0722), c)) + .05
+
+
+def cells(vt):
+    """(letter, ink, paper) for every letter, row by row."""
+    out, ink, paper = [], None, None
+    for row in vt.split("\n"):
+        line = []
+        for codes, letter in re.findall(r"\x1b\[([\d;]*)m|([^\x1b])", row):
+            if letter:
+                line.append((letter, ink, paper))
+            for which, n in re.findall(r"([34]8);5;(\d+)", codes):
+                ink, paper = (int(n), paper) if which == "38" else (ink, int(n))
+        out.append(line)
+    return out
+
+
+def desk_rows(text):        # without the menu bar, whose face blinks
+    return text.split("\n")[1:]
+
+
+def main():
+    bad = []
+    with Desk(f"dreamtest{os.getpid()}", cols=100, rows=40, backend="tmux") as d:
+        for i, (x, y) in enumerate(((3, 2), (40, 12), (12, 22))):
+            d.ipc("create_window", type="text_editor", x=x, y=y, w=48, h=14)
+            d.ipc("send_text", id=f"w{i + 1}", content="\n".join([WORDS] * 6))
+        time.sleep(.5)
+        before, read = d.capture("vt"), 0
+        for night in "pamp gake tripod ribs pudding wobble kettle orchard".split():
+            for seed in (1, 2, 3):
+                d.ipc("dream", action="on", night=night, seed=seed, drift=0, loose=100)
+                time.sleep(.25)
+                seen = cells(d.capture("vt"))
+                text = "\n".join("".join(c[0] for c in row) for row in seen)
+                if text.count(WORDS) < 6:
+                    bad.append(f"{night} {seed}: words are gone")
+                for row in seen[1:39]:                 # not the menu bar or the status line
+                    for letter, ink, paper in row:
+                        if ink not in NEAREST or paper not in NEAREST:
+                            bad.append(f"{night} {seed}: a colour outside the sixteen {ink} {paper}")
+                        if letter.isalpha():
+                            read += 1
+                            a, b = sorted((light(ink), light(paper)))
+                            if b / a < 2.2:
+                                bad.append(f"{night} {seed}: {letter!r} cannot be read, {ink} on {paper}")
+        if read < 10000:
+            bad.append(f"only {read} letters were looked at")
+        d.ipc("dream", action="off")
+        time.sleep(.5)
+        if desk_rows(d.capture("vt")) != desk_rows(before):
+            bad.append("off does not put the desk back")
+    for line in sorted(set(bad))[:20]:
+        print("FAIL", line)
+    print("ok" if not bad else f"{len(set(bad))} faults")
+    return bool(bad)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
