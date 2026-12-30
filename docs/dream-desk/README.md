@@ -34,7 +34,7 @@ no desk code run under it. Why: [IDEAS.md](IDEAS.md). Carrying on: [AGENTS.md](A
 | `trials.py` | Codex's three trials: a covered word, two editors, carried letters |
 | `desks.py` | a real desk and a dream that take the same actions |
 | `show.py` | films and stills of the two side by side |
-| `still.py` | one dream screen as a picture: 16 x 32 pixels a cell, no labels |
+| `still.py` | one dream screen as a picture, in the terminal films' letters: 16 x 32 pixels a cell, no labels (rules in `AGENTS.md`) |
 | `blue.py` | the first net, stopped after a few hundred steps: the jaggy blue ones James likes. Heat 0; heat above 0 is only noise |
 | `stages.sh` | keeps a copy of a net every 200 steps |
 | `play.py` | the dream in your terminal |

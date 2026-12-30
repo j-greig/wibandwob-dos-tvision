@@ -111,16 +111,17 @@ def stills(got, folder):
 
 
 def film(got, out, cell=16, fps=12, hold=3, beside=False):
-    from cells_paint import Painter
+    from still import EGA, flat
     board = globals()["board"] if beside else lambda real, dream, line: dream
-    P = Painter()
-    first = P.rgb(*board(*got[0]), cell=cell)
+    ega = np.array(EGA, "u1")
+    paint = lambda cells: ega[flat(cells, cell)]                                 # the terminal films' letters, as the stills have
+    first = paint(board(*got[0]))
     h, w = first.shape[:2]
     w2, h2 = w - w % 2, h - h % 2
     ff = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w2}x{h2}", "-r", str(fps), "-i", "-",
                            "-pix_fmt", "yuv420p", "-crf", "20", str(out)], stdin=subprocess.PIPE)
     for g in got:
-        pic = P.rgb(*board(*g), cell=cell)[:h2, :w2]
+        pic = paint(board(*g))[:h2, :w2]
         for _ in range(hold):
             ff.stdin.write(pic.tobytes())
     ff.stdin.close()

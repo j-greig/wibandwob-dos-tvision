@@ -1,6 +1,6 @@
 """Dream screens as pictures: the screen alone, no labels, 16 x 32 pixels a cell (James, 30 Dec: 2x, and never a label).
 
-    save(cells, "out.png")                     cells: (characters, ink, paper), 25 x 80; also keeps out.npz, so it can be drawn again
+    save(cells, "out.png")                     cells: (characters, ink, paper), 25 or 50 x 80; also keeps out.npz, so it can be drawn again
     python3 tools/dream/still.py SHEET.png OUT_FOLDER     the dream screens out of an old labelled sheet, read back to cells
 """
 import base64
@@ -17,6 +17,7 @@ _P = []
 
 
 def picture(cells, cell=CELL):
+    """DejaVu letters, smoothed, as films of the desk have. Not for dreams: use flat() or save()."""
     from cells_paint import Painter
     if not _P:
         _P.append(Painter())
