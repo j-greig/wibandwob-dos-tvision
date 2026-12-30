@@ -21,6 +21,7 @@
 #include "dream.h"
 #include "ega_theme.h"
 #include "readable.h"
+#include "resident_life.h"
 #include "screen_text.h"
 #include "wibwob_background.h"
 
@@ -28,6 +29,7 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
+#include <fstream>
 #include <map>
 #include <vector>
 
@@ -39,7 +41,9 @@ using KV = std::map<std::string, std::string>;
 
 // The colours of eight dreams. ground: the bare desk, the first the most; pieces: what lies on it and on the windows;
 // bars: thin and bright, beside a frame. Counted from the net's own screens.
-struct Night { const char* name; std::vector<int> ground, pieces, bars; };
+// The last four are sober: greys, black, blue and brown as on any desk of 1987, then one slab and one small patch in a
+// colour nobody would have put there. In those `bars` is the bright colours and `loud` how many pieces in a hundred get one.
+struct Night { const char* name; std::vector<int> ground, pieces, bars; int loud = 0; };
 const std::vector<Night> kNights = {
     {"pamp",   {8, 0, 15, 8},  {13, 8, 0, 15, 3, 7, 4, 13, 5},   {12, 10, 11, 14, 2, 1}},
     {"gake",   {12, 0, 6},     {0, 6, 15, 12, 7, 9, 0, 6},       {14, 10, 3, 4, 9}},
@@ -49,6 +53,10 @@ const std::vector<Night> kNights = {
     {"wobble", {4, 0, 4, 12},  {0, 5, 7, 11, 15, 12, 3},         {13, 14, 9, 11}},
     {"kettle", {0, 8, 1, 4},   {8, 1, 15, 11, 4, 7, 8},          {12, 10, 13, 9}},
     {"orchard",{0, 2, 0, 4},   {7, 2, 14, 4, 12, 0, 7},          {13, 9, 5, 10}},
+    {"clerk",  {0, 8, 1},     {7, 8, 1, 0, 6},                 {13, 14, 12}, 10},
+    {"lagoon", {1, 0, 1},     {0, 7, 1, 0, 8},                 {12, 11}, 8},
+    {"ledger", {8, 6, 0},     {0, 7, 6, 8, 1},                 {13, 9, 3}, 15},
+    {"office", {8, 0, 7},     {0, 15, 7, 8, 0},                {13, 10, 12}, 20},
 };
 
 // Inks on each paper, the first the usual one. Words take the first three, which can all be read; lines and dots the rest.
@@ -124,6 +132,10 @@ uint8_t other(const std::vector<int>& from, Chance& by, std::initializer_list<in
     return (uint8_t)from[at % from.size()];
 }
 
+uint8_t shade(const Night& night, Chance& by, std::initializer_list<int> notThese) {
+    return other(night.loud && by.in(1, 100) <= night.loud ? night.bars : night.pieces, by, notThese);
+}
+
 struct Win { TWindow* w; TRect r; unsigned who; bool dialog; };
 
 TWwdosApp* g_app = nullptr;
@@ -166,7 +178,7 @@ void groundPieces(Field& paper, Field& dots, const Night& night, int beat) {
     for (int i = 0; i < count; ++i) {
         const int w = by.in(W / 7, W / 2), h = by.in(H / 6, H * 2 / 3);
         const int x = by.in(-w / 3, W - w * 2 / 3) + sway(by.who + (unsigned)i, beat), y = by.in(-h / 3, H - h * 2 / 3);
-        const uint8_t c = i % 3 == 2 ? other(night.pieces, by, {base}) : other(night.ground, by, {i ? -1 : base});
+        const uint8_t c = night.loud && i == 1 ? other(night.bars, by, {base}) : i % 3 == 2 ? shade(night, by, {base}) : other(night.ground, by, {i ? -1 : base});
         paper.stepped(TRect(x, y, x + w, y + h), c, by);
     }
     // Where there are dots has nothing to do with where the colours are.
@@ -184,7 +196,7 @@ void windowPieces(Field& paper, const Win& win, const Night& night, int beat) {
     const int far = win.dialog ? 0 : g.loose;
     auto slip = [&](int most) { const int m = (most * far + 50) / 100; return by.in(-m, m); };
     const int under = night.ground[0];       // not what is under it now, or a window would change colour as it is dragged
-    const uint8_t main = win.dialog ? 7 : other(night.pieces, by, {under});
+    const uint8_t main = win.dialog ? 7 : shade(night, by, {under});
     if (!far) {
         paper.piece(r, main);
     } else {
@@ -197,7 +209,7 @@ void windowPieces(Field& paper, const Win& win, const Night& night, int beat) {
     const int rooms = W * H < 200 ? 1 : W * H < 900 ? 2 : 3;
     uint8_t last = main;
     for (int i = 0; i < rooms; ++i) {
-        const uint8_t c = other(night.pieces, by, {main, last, under});
+        const uint8_t c = shade(night, by, {main, last, under});
         const int lean = slip(std::max(4, W / 6)), up = slip(std::max(1, H / 7)), move = far ? sway(win.who + 3u * (unsigned)i + 5u, beat) : 0;
         TRect q;
         if (i == 0) {
@@ -214,12 +226,20 @@ void windowPieces(Field& paper, const Win& win, const Night& night, int beat) {
         last = c;
     }
     // Thin bright bars that keep to a stretch of the frame.
-    for (int i = 0, n = W * H < 300 ? 1 : 2; i < n; ++i) {
+    for (int i = 0, n = night.loud ? by.one(2) : W * H < 300 ? 1 : 2; i < n; ++i) {
         const uint8_t c = other(night.bars, by, {main, last});
         const int side = by.in(0, 3), from = by.in(0, 40), to = by.in(60, far ? 110 : 100);
         if (side < 2) paper.piece(TRect(side ? r.b.x - 1 : r.a.x, r.a.y + H * from / 100, side ? r.b.x : r.a.x + 1, r.a.y + H * to / 100), c);
         else paper.piece(TRect(r.a.x + W * from / 100, side == 2 ? r.a.y : r.b.y - 1, r.a.x + W * to / 100, side == 2 ? r.a.y + 1 : r.b.y), c);
     }
+}
+
+// In a sober dream one small bright patch lies over everything and belongs to nothing.
+void patch(Field& paper, const Night& night, int beat) {
+    if (!night.loud || g.loose < 40 || paper.w < 40 || paper.h < 16) return;
+    Chance by{hash(3, 9)};
+    const int w = by.in(7, 14), h = by.in(3, 5), x = by.in(4, paper.w - w - 4) + sway(by.who, beat), y = by.in(3, paper.h - h - 3);
+    paper.piece(TRect(x, y, x + w, y + h), other(night.bars, by, {paper.at(x + w / 2, y + h / 2)}));
 }
 
 // What a letter is, for its ink.
@@ -272,12 +292,15 @@ void show() {
     auto wins = windows(desk);
     if (wins.size() > 250) wins.erase(wins.begin(), wins.end() - 250);
     groundPieces(paper, dots, night, beat);
+    bool patched = false;
     for (size_t i = 0; i < wins.size(); ++i) {
         TRect r = wins[i].r;
         r.intersect(d);
         owner.piece(r, (uint8_t)(i + 1));
+        if (wins[i].dialog && !patched) { patch(paper, night, beat); patched = true; }     // a dialog lies on top of it
         windowPieces(paper, wins[i], night, beat);
     }
+    if (!patched) patch(paper, night, beat);
     if (TProgram::application)
         if (TView* first = TProgram::application->first()) {
             TView* v = first;
@@ -351,6 +374,23 @@ void show() {
     g_us = g_us == 0 ? us : g_us * .98 + us * .02;
 }
 
+// A desk somebody starts for themselves starts in a dream, a different one each time, until they turn it off; the file
+// DREAM in the desk's own folder remembers. A desk with a folder given to it (tests, films, a tool's desk) starts as it
+// always did unless that file says on, and WWDOS_THEME decides over both.
+bool g_ready = false;
+std::string noted() { return life::home() + "/DREAM"; }
+bool startsDreaming() {
+    if (std::getenv("WWDOS_THEME")) return false;
+#ifdef __EMSCRIPTEN__
+    return false;
+#else
+    std::string word;
+    if (std::ifstream(noted()) >> word) return word == "on";
+    const char* given = std::getenv("WWDOS_HOME");
+    return !given || !*given;
+#endif
+}
+
 std::string state() {
     return std::string("{\"on\":") + (g.on ? "true" : "false") + ",\"night\":\"" + kNights[(size_t)g.night].name + "\",\"loose\":" + std::to_string(g.loose) +
            ",\"seed\":" + std::to_string(g.seed) + ",\"drift\":" + (g.drift ? "true" : "false") + ",\"show_us\":" + std::to_string((int)g_us) + "}";
@@ -401,19 +441,27 @@ void turn(bool wanted) {
     g.on = wanted;
     g.since = ww::Clock::now();
     if (!wanted && TScreen::screenBuffer) send();
+    if (g_ready) std::ofstream(noted()) << (wanted ? "on" : "off") << "\n";
 }
 
 }  // namespace dream
 
 WW_DESK_FEATURE(dream) {
     f.commands = {
-        {"dream", "The dream colours (docs/dream.md), where colour comes loose from the windows and the words stay put: action=on|off|toggle|another|state (toggle brings a different dream each time); night=pamp|gake|tripod|ribs|pudding|wobble|kettle|orchard which colours, loose=0..100 how far they leave their windows, seed=, drift=0 holds them still. set_theme_variant variant=dream turns it on too", false},
+        {"dream", "The dream colours (docs/dream.md), where colour comes loose from the windows and the words stay put: action=on|off|toggle|another|state (toggle brings a different dream each time); night=pamp|gake|tripod|ribs|pudding|wobble|kettle|orchard|clerk|lagoon|ledger|office which colours (the last four are sober), loose=0..100 how far they leave their windows, seed=, drift=0 holds them still. set_theme_variant variant=dream turns it on too", false},
     };
     f.exec = exec;
     f.start = [](TWwdosApp& app) {
         g_app = &app;
         const char* asked = std::getenv("WWDOS_THEME");
         if (asked && std::string(asked) == "dream") api_set_theme_variant(app, "dream");
+        else if (startsDreaming()) {
+            g_slept = true;
+            g.night = (int)(ww::dice() % kNights.size());
+            g.seed = ww::dice() % 100000u + 1;
+            api_set_theme_variant(app, "dream");
+        }
+        g_ready = true;
     };
     f.menu = {{"Dream colo~u~rs on/off", "dream action=toggle"}};     // this fills the last of the features' forty places
     f.screenShow = show;
