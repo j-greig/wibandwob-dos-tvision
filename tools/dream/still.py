@@ -3,7 +3,9 @@
     save(cells, "out.png")                     cells: (characters, ink, paper), 25 x 80; also keeps out.npz, so it can be drawn again
     python3 tools/dream/still.py SHEET.png OUT_FOLDER     the dream screens out of an old labelled sheet, read back to cells
 """
+import base64
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -22,34 +24,47 @@ def picture(cells, cell=CELL):
 
 
 _MASKS = {}
+_FILM = {}
+ATLAS = Path(__file__).resolve().parents[2] / "kernel/pages/atlas-film.js"
+
+
+def _film():
+    """The letters the terminal films are drawn with (kernel/tools/make_atlas.py): {code: its halves, 16 x 8 dots each}."""
+    if not _FILM:
+        js = ATLAS.read_text()
+        cps, idx, wide = (json.loads(re.search(k + r":(\[[^\]]*\])", js)[1]) for k in ("cps", "idx", "wide"))
+        bits = np.frombuffer(base64.b64decode(re.search(r'bits:"([^"]*)"', js)[1]), "u1").reshape(-1, 16)
+        for c, i, w in zip(cps, idx, wide):
+            _FILM[c] = [np.unpackbits(bits[i + k]).reshape(16, 8).astype(bool) for k in range(w + 1)]
+    return _FILM
+
+
+def _unifont(c):
+    """A letter the film set has not got, from the font that set was made from, by the same rule: dot by dot, a wide one squeezed."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    import cells_paint
+    for f in [f for f in cells_paint.FONTS if "unifont" in f]:
+        font = ImageFont.truetype(f, 16)
+        w = int(font.getlength(c))
+        if w in (8, 16):
+            im = Image.new("1", (w, 16))
+            ImageDraw.Draw(im).text((0, 0), c, font=font, fill=1)
+            m = np.asarray(im)
+            return m if w == 8 else m[:, ::2] | m[:, 1::2]
+    return None
 
 
 def _mask(code):
-    """A character as DOS drew it: 8 x 16 dots, each on or off. Shades repeat every 4 dots, so they run on from cell to cell."""
-    if code not in _MASKS:
-        from PIL import Image, ImageDraw, ImageFont
-
-        import cells_paint
-        c = chr(code) if code >= 32 else " "
-        y, x = np.mgrid[:16, :8]
-        if c in "░▒▓":
-            thin = (x + 2 * (y % 2)) % 4 == 0
-            m = thin if c == "░" else (x + y) % 2 == 0 if c == "▒" else ~thin
-        else:
-            m = cells_paint._special(c, 8, 16)
-            m = None if m is None else m > 127
-        if m is None:                                                 # Unifont is drawn dot by dot at this size
-            for f in [f for f in cells_paint.FONTS if "unifont" in f]:
-                font = ImageFont.truetype(f, 16)
-                if font.getlength(c) == 8:
-                    im = Image.new("1", (8, 16))
-                    ImageDraw.Draw(im).text((0, 0), c, font=font, fill=1)
-                    m = np.asarray(im)
-                    break
+    """A character as the terminal films draw it: 8 x 16 dots, each on or off."""
+    asked, code = code, max(code, 32)
+    if asked not in _MASKS:
+        halves = _film().get(code)
+        m = halves[0] if halves and len(halves) == 1 else _unifont(chr(code))
         if m is None:
             m = picture((np.array([[code]]), np.array([[15]]), np.array([[0]])), 8)[..., 0] > 127
-        _MASKS[code] = m
-    return _MASKS[code]
+        _MASKS[asked] = m
+    return _MASKS[asked]
 
 
 def flat(cells, cell=CELL):
@@ -59,6 +74,12 @@ def flat(cells, cell=CELL):
     ch, ink, paper = cells
     seen, at = np.unique(ch, return_inverse=True)
     dots = np.stack([_mask(int(c)) for c in seen])[at.reshape(ch.shape)]          # rows, cols, 16, 8
+    for c in seen:
+        halves = _film().get(int(c), [])
+        if len(halves) == 2:                                          # a wide letter takes the empty cell after it, as in the films
+            for r, k in zip(*np.nonzero(ch == c)):
+                if k + 1 < ch.shape[1] and ch[r, k + 1] in (0, 32):
+                    dots[r, k], dots[r, k + 1] = halves
     px = np.where(dots, ink[..., None, None], paper[..., None, None]).astype(np.uint8)
     px = px.transpose(0, 2, 1, 3).reshape(ch.shape[0] * 16, ch.shape[1] * 8)
     return px.repeat(cell // 8, 0).repeat(cell // 8, 1)
