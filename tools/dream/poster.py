@@ -19,7 +19,7 @@ import torch
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from imagine import COLS, ROWS, cells, dreams, fill, load, richness  # noqa: E402
+from imagine import COLS, cells, dreams, fill, load, richness  # noqa: E402
 from still import EGA, flat, write  # noqa: E402
 
 INKS = {"black": (17, 17, 17), "blue": (25, 40, 175), "teal": (0, 160, 160), "red": (215, 40, 45), "yellow": (250, 205, 40), "grey": (168, 168, 168)}
@@ -30,17 +30,17 @@ def join(net, ch, col, heat, gen, passes=14):
     """Forget the seams between screens and dream across them: upright seams, level ones, then where they cross."""
     R, C = ch.shape
     for kind in ("upright", "level", "cross"):
-        spots = [(y, x) for y in (range(0, R, ROWS) if kind == "upright" else range(ROWS // 2 + 1, R - ROWS, ROWS))
+        spots = [(y, x) for y in (range(0, R, net.rows) if kind == "upright" else range(net.rows // 2 + 1, R - net.rows, net.rows))
                  for x in (range(0, C, COLS) if kind == "level" else range(COLS // 2, C - COLS, COLS))]
-        a, b = (torch.stack([v[y:y + ROWS, x:x + COLS] for y, x in spots]) for v in (ch, col))
-        yy, xx = torch.meshgrid(torch.arange(ROWS), torch.arange(COLS), indexing="ij")
-        ragged = torch.rand(len(spots), ROWS, COLS, generator=gen)
-        near_x, near_y = (xx - COLS / 2).abs() < 11 + 10 * ragged, (yy - ROWS / 2).abs() < 4 + 4 * ragged
+        a, b = (torch.stack([v[y:y + net.rows, x:x + COLS] for y, x in spots]) for v in (ch, col))
+        yy, xx = torch.meshgrid(torch.arange(net.rows), torch.arange(COLS), indexing="ij")
+        ragged = torch.rand(len(spots), net.rows, COLS, generator=gen)
+        near_x, near_y = (xx - COLS / 2).abs() < 11 + 10 * ragged, (yy - net.rows / 2).abs() < 4 + 4 * ragged
         hidden = near_x if kind == "upright" else near_y if kind == "level" else near_x & near_y
         for a, b, _ in fill(net, a, b, hidden, heat, passes, gen):
             pass
         for (y, x), p, q in zip(spots, a, b):
-            ch[y:y + ROWS, x:x + COLS], col[y:y + ROWS, x:x + COLS] = p, q
+            ch[y:y + net.rows, x:x + COLS], col[y:y + net.rows, x:x + COLS] = p, q
     return ch, col
 
 
@@ -48,6 +48,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("net"), ap.add_argument("out")
     ap.add_argument("--again", help="a poster.npz: draw those cells again, dream nothing")
+    ap.add_argument("--rows", type=int, default=25, help="with --again: rows in each screen")
     ap.add_argument("--across", type=int, default=3), ap.add_argument("--down", type=int, default=6)
     ap.add_argument("--seed", type=int, default=1), ap.add_argument("--heat", type=float, default=.88), ap.add_argument("--pool", type=int, default=48)
     ap.add_argument("--cell", type=int, default=32), ap.add_argument("--dpi", type=int, default=300)
@@ -57,9 +58,10 @@ def main():
     if a.again:
         z = np.load(a.again)
         tiles, grown = tuple(z["grid"]), tuple(z["one"])
-        a.down, a.across = tiles[0].shape[0] // ROWS, tiles[0].shape[1] // COLS
+        a.down, a.across = tiles[0].shape[0] // a.rows, tiles[0].shape[1] // COLS
     else:
         net, chars = load(a.net)
+        a.rows = net.rows
         got = [dreams(net, 12, a.heat, 16, a.seed * 1000 + i) for i in range(-(-max(a.pool, n) // 12))]
         ch, col = torch.cat([g[0] for g in got]), torch.cat([g[1] for g in got])
         best = sorted(range(len(ch)), key=lambda i: -richness(col[i].numpy()))[:n]
@@ -68,7 +70,7 @@ def main():
         tiles = cells(chars, *whole)
         grown = cells(chars, *join(net, whole[0].clone(), whole[1].clone(), a.heat, torch.Generator().manual_seed(a.seed)))
     np.savez_compressed(out / "poster.npz", grid=np.stack([v.astype("u4") for v in tiles]), one=np.stack([v.astype("u4") for v in grown]))
-    w, h, gap = COLS * a.cell, ROWS * a.cell * 2, a.cell * 2
+    w, h, gap = COLS * a.cell, a.rows * a.cell * 2, a.cell * 2
     px = flat(tiles, a.cell)
     grid = np.full((a.down * (h + gap) + 3 * gap, a.across * (w + gap) + 3 * gap), 15, np.uint8)
     for r in range(a.down):
