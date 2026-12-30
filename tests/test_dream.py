@@ -2,9 +2,11 @@
 
     python3 tests/test_dream.py        # a few seconds; needs build/app/wwdos and tmux
 """
+import json
 import os
 import re
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -46,6 +48,21 @@ def desk_rows(text):        # without the menu bar, whose face blinks
     return text.split("\n")[1:]
 
 
+def starts():
+    """A person's own desk starts in a dream and remembers being turned off; a desk with a folder given to it does not start in one."""
+    bad = []
+    with tempfile.TemporaryDirectory() as own:
+        for env, wanted, then in (({}, "dream", "off"), ({}, "monochrome", "on"), ({}, "dream", ""), ({"WWDOS_THEME": "ega"}, "ega", ""),
+                                  ({"WWDOS_HOME": own + "/given"}, "monochrome", "")):
+            with Desk(f"dreamown{os.getpid()}", cols=80, rows=25, backend="tmux", env={"HOME": own, "WWDOS_HOME": "", **env}) as d:
+                got = json.loads(d.ipc("get_state"))["theme_variant"]
+                if got != wanted:
+                    bad.append(f"a desk started with {env or 'nothing'} is {got}, not {wanted}")
+                if then:
+                    d.ipc("dream", action=then)
+    return bad
+
+
 def main():
     bad = []
     with Desk(f"dreamtest{os.getpid()}", cols=100, rows=40, backend="tmux") as d:
@@ -54,7 +71,7 @@ def main():
             d.ipc("send_text", id=f"w{i + 1}", content="\n".join([WORDS] * 6))
         time.sleep(.5)
         before, read = d.capture("vt"), 0
-        for night in "pamp gake tripod ribs pudding wobble kettle orchard".split():
+        for night in "pamp gake tripod ribs pudding wobble kettle orchard clerk lagoon ledger office".split():
             for seed in (1, 2, 3):
                 d.ipc("dream", action="on", night=night, seed=seed, drift=0, loose=100)
                 time.sleep(.25)
@@ -77,6 +94,7 @@ def main():
         time.sleep(.5)
         if desk_rows(d.capture("vt")) != desk_rows(before):
             bad.append("off does not put the desk back")
+    bad += starts()
     for line in sorted(set(bad))[:20]:
         print("FAIL", line)
     print("ok" if not bad else f"{len(set(bad))} faults")
