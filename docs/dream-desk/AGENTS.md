@@ -1,0 +1,81 @@
+# Dream desk: carry on from here
+
+For any agent picking this up (Codex, Claude, a person). Written 30 December 2026, 08:20 UTC. The state may have moved on: check the branch first.
+
+## What James wants
+
+- A real neural net that dreams text desktops. His first question: "can wwdos be a neural net that thinks itself as a TUI".
+- **The look:** dense, colourful DOS programs (Norton Commander, Turbo Pascal, XTree, CompuServe), but dreamt: jaggy, melting, wrong.
+- **He likes** the blue half-taught dreams, and `dream.command` because an actual trained net is behind it.
+- **He does not like** forced mosh: a script smearing drawings by rule. Do not build that. The net has to make the picture.
+- **Every still:** the screen alone, 2x (1280 x 800), one file each, no labels or captions. `tools/dream/still.py` does this.
+- He likes being able to play with it live in a terminal.
+- Ask him before spending money, before posting anything, and before touching the nightly dream job.
+
+## Where things are
+
+| what | where |
+|---|---|
+| Code (public repo) | `wibandwob-dos-tvision`, branch `claude/project-thread-dqipex`, `tools/dream/` |
+| How each part works | `docs/dream-desk/README.md`; ideas and open questions in `IDEAS.md` |
+| Nets and practice screens (private repo) | `wibandwob-wwdos-modules-private`, same branch, `dream-nets/` |
+| Live on the MacBook Air | `~/Dropbox/wibwob-brain/planning/wwdos-dream-desk/live/`: `dream.command` (dreams alone), `drive.command` (waits for you) |
+| Ideas file with Codex's comments | `~/Dropbox/wibwob-brain/planning/wwdos-dream-desk/IDEAS.md` |
+
+Some practice screens come from Microsoft Works. Keep `screens.npz`, the nets taught on it and their pictures out of the public repo.
+
+## The two kinds of net
+
+1. **The desk net** (`model.py`, `play.py`). Sees a screen and one action, guesses the next screen. `dream.command` runs three of these,
+   stopped early on purpose. Well taught it copies the desk; half taught it melts.
+2. **The imagining net** (`imagine.py`, new, the one to carry on with). Learns by filling hidden parts of 425 colourful screens. Hide
+   everything and it invents a whole screen. Hide a patch and it dreams that patch again. No real screen is shown when it dreams.
+
+## Do this next
+
+1. Get the files. Do not switch branches in a checkout someone is using:
+
+       git clone --depth 1 -b claude/project-thread-dqipex https://github.com/j-greig/wibandwob-dos-tvision dream
+       git clone --depth 1 -b claude/project-thread-dqipex https://github.com/j-greig/wibandwob-wwdos-modules-private dream-private
+       cd dream
+
+2. See if a finished imagining net is there: `ls ../dream-private/dream-nets/imagine/`. The number is the training step. A run of 3,000 steps
+   was going when this was written. If the highest is far below 3000, teach it again (about 25 minutes on 4 cloud cores, no GPU):
+
+       uv run --with torch --with numpy tools/dream/imagine.py learn ../dream-private/dream-nets/screens.npz /tmp/imagine --steps 3000
+
+   It keeps a net every 250 steps. It cannot resume, so let it finish.
+3. Watch it in a terminal of at least 80 x 26:
+
+       uv run --with torch --with numpy tools/dream/imagine.py watch ../dream-private/dream-nets/imagine/*
+
+   Drag to wipe a hole, type to plant letters, `[` `]` calmer or wilder, Ctrl-T next net, Ctrl-R from nothing, Ctrl-Q leave.
+4. Make stills at several stages and heats, look at them, keep the best few for James:
+
+       uv run --with torch --with numpy --with pillow tools/dream/imagine.py still NET_FOLDER OUT_FOLDER --n 8 --heat 0.8
+
+5. Put a `imagine.command` beside `dream.command` on the Air, so he can double-click it.
+
+## Ideas worth trying after that
+
+- Compare stages. The weird middle may beat the finished net, as it did with the blue ones.
+- More screens: `museum-of-zzt` boards in tuiforge, WibWob-DOS itself (`record.py`), the Works tutorial captures on the Mac.
+  `collage.py --gather` reads any folder of tuiforge renders (`.txt`, `.fg`, `.bg`).
+- Join the two nets: imagine a screen, then hand it to a desk net so it can be dragged about.
+- Night dreams: make a few by hand and show James first. Nothing is approved for the nightly job.
+
+## Known traps
+
+- Guessing the surest cells first paints everything black. `fill()` therefore goes in random order; leave `sureness` at 0.
+- Heat: at 400 steps, 0.6 was nearly empty and 1.0 was busy and colourful. The best value moves as it learns.
+- With only 425 screens it may learn some by heart. Before saying a dream is new, compare it with the nearest practice screen.
+- Running a net while another trains makes both crawl. Pause the training (`kill -STOP PID`, then `kill -CONT PID`).
+- Desk nets: turning the heat up gives noise, not dreams. Heat 0 with an early net is the good look.
+- The net that drew the first "dream-3" was not kept. The three in `dream-nets/` were taught the same way and start from that picture.
+- `measure.py` and `trials.py` score how well a desk net copies the desk. The accurate net (`train.py`) is unfinished, and Codex's comments
+  in `IDEAS.md` have not been answered with numbers yet.
+
+## Not checked yet
+
+- No imagining net past step 400 had been looked at when this was written.
+- `imagine.py` has not been run on a Mac.

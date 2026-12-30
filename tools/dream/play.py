@@ -90,6 +90,8 @@ def events(fd, wait):
             got.append(("quit",))
         elif c == "\x12":
             got.append(("again",))
+        elif c == "\x14":
+            got.append(("next",))
         elif c in "[]":
             got.append(("heat", -.1 if c == "[" else .1))
         elif c in "123456":

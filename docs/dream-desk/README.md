@@ -1,7 +1,7 @@
 # The dream desk
 
 A net that has watched WibWob-DOS and now guesses the next screen from the last screen and one action. No windows and
-no desk code run under it. Why and what next: [IDEAS.md](IDEAS.md). 
+no desk code run under it. Why: [IDEAS.md](IDEAS.md). Carrying on: [AGENTS.md](AGENTS.md).
 
 ## Use it
 
