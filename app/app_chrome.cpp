@@ -17,6 +17,7 @@
 #include "desk_windows.h"
 #include "desk_feature.h"
 #include "wwdos_app.h"
+#include "dream.h"
 #include "ega_theme.h"
 #include "llm/base/auth_config.h"
 #include "pan_mode.h"
@@ -147,7 +148,7 @@ private:
 
     const char* getKaomojiForState() {
         // Blink overrides mood
-        if (isBlinking) return "༼つ-‿-‿-༽つ";
+        if (isBlinking || dream::on()) return "༼つ-‿-‿-༽つ";
 
         switch(currentMood) {
             case EXCITED:    return "༼つ◉‿◉‿◉༽つ";

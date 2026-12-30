@@ -265,7 +265,7 @@ const Command kCommands[] = {
     {"set_theme_mode", "mode!", [](Call& c) { return api_set_theme_mode(c.app, c.str("mode")); }, true,
         "Set theme mode: light or dark"},
     {"set_theme_variant", "variant!", [](Call& c) { return api_set_theme_variant_sweep(c.app, c.str("variant"), c.num("sweep_ms")); }, true,
-        "Set theme variant: monochrome, dark_pastel or ega (optional sweep_ms: the new colours roll down the screen over that time)"},
+        "Set theme variant: monochrome, dark_pastel, ega or dream (optional sweep_ms: the new colours roll down the screen over that time)"},
     {"reset_theme", "", says<api_reset_theme>, false, "Reset theme to default (monochrome + light)"},
     {"open_scramble", "", does<api_toggle_scramble>, false, "Toggle Scramble cat overlay"},
     {"scramble_expand", "", does<api_expand_scramble>, false, "Toggle Scramble between smol and tall mode"},
