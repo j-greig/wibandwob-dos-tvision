@@ -58,13 +58,17 @@ Some practice screens come from Microsoft Works. Keep `screens.npz`, the nets ta
 ## Posters
 
 - `tools/dream/poster.py NET OUT --across 3 --down 6`: a grid of dreams, and one big dream grown across the seams. Hard edges, exactly 16
-  EGA colours, 300 dpi; also a six-ink version on white paper with one plate per ink. `still.py` pictures have soft letter edges: do not separate those.
+  EGA colours, 300 dpi; also a six-ink version on white paper with one plate per ink. `--again poster.npz` draws saved cells again without dreaming.
+- `still.py flat()` draws every character on an 8 x 16 dot grid, whole dots only, shades running on from cell to cell. James zoomed in and
+  saw checkers that did not fit their cells (30 Dec); `picture()` still does that, so use `flat()` for anything he will look at.
 - James sees faces in the dreams and enjoys it.
 - James, 30 Dec, on making the net smaller: "do not shrink yet".
 
 ## Ideas worth trying after that
 
 - Compare stages. The weird middle may beat the finished net, as it did with the blue ones.
+- **James's next step (30 Dec): 80 x 50.** "80x50 is more canon". Teach a new net at 50 rows, on WibWob-DOS screens. `ROWS`, the padding
+  to 28 and `pos` in `imagine.py` are fixed to 25 rows today. Ask James before spending credit.
 - More screens: `museum-of-zzt` boards in tuiforge, WibWob-DOS itself (`record.py`), the Works tutorial captures on the Mac.
   `collage.py --gather` reads any folder of tuiforge renders (`.txt`, `.fg`, `.bg`).
 - Join the two nets: imagine a screen, then hand it to a desk net so it can be dragged about.
@@ -72,6 +76,8 @@ Some practice screens come from Microsoft Works. Keep `screens.npz`, the nets ta
 
 ## Known traps
 
+- A net that keeps dreaming over its own dream goes grey: after 40 patches two lively screens were nearly plain. `watch` therefore dreams
+  whole new screens out of sight, shows the liveliest of eight, and only mends a few small patches in between.
 - Guessing the surest cells first paints everything black. `fill()` therefore goes in random order; leave `sureness` at 0.
 - Heat, looked at for the finished net: 0.8 is calm with much black, 0.88 is the good one. For the net at 400 steps, 1.0 was colourful noise.
 - With only 425 screens it may learn some by heart. Before saying a dream is new, compare it with the nearest practice screen.

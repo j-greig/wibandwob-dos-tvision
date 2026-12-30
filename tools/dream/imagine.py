@@ -5,8 +5,9 @@
     python3 tools/dream/imagine.py still NET_FOLDER OUT_FOLDER [--n 8]            new screens from nothing, 2x, one file each, no labels
     uv run --with torch --with numpy tools/dream/imagine.py watch NET_FOLDER [NET_FOLDER ...]      in a terminal of 80 x 25 or more
 
-  In the terminal the dream never stops: a patch of the screen is forgotten and dreamt again, over and over. Nothing is pasted in and no
-  real screen is kept beside the net.
+  In the terminal each dream melts into the next. The net dreams a few whole screens from nothing out of sight, and the liveliest is
+  shown. Between them small patches are forgotten and dreamt again, but only a few: a net that keeps dreaming over its own dream goes grey.
+  Nothing is pasted in and no real screen is kept beside the net.
   drag with the mouse   wipe a hole; the net fills it          letters   type into the dream; it grows round what you typed
   [ and ]   calmer, wilder       Ctrl-R   forget everything       Ctrl-T   next net       Ctrl-Q   leave
 
@@ -192,6 +193,23 @@ def dreams(net, n, heat, passes, seed):
     return ch, col
 
 
+def richness(col):
+    """How many colours share the screen, less for a screen that is mostly black."""
+    p = np.bincount((col >> 4).ravel(), minlength=16) / col.size
+    return -(p[p > 0] * np.log(p[p > 0])).sum() - 1.2 * max(0, p[0] - .3)
+
+
+def liveliest(net, n, heat, passes, gen):
+    """Dream n screens, keep the best by colour and writing. Every stage of it: [(characters, colours, still hidden)]."""
+    none = torch.zeros(n, ROWS, COLS, dtype=torch.long)
+    stages = list(fill(net, none, none, torch.ones(n, ROWS, COLS, dtype=torch.bool), heat, passes, gen))
+    ch, col, _ = stages[-1]
+    blank = ch.mode(1)[0].mode(1)[0][:, None, None]
+    score = [richness(col[i].numpy()) + 2 * min(.25, float((ch[i] != blank[i]).float().mean())) for i in range(n)]
+    i = int(np.argmax(score))
+    return [(c[i:i + 1], k[i:i + 1], h[i:i + 1]) for c, k, h in stages]
+
+
 def still(a):
     from still import save
     net, chars = load(a.net)
@@ -207,65 +225,93 @@ def watch(a):
     import termios
     import tty
     from play import events, paint
+    from concurrent.futures import ThreadPoolExecutor
     nets, which = [load(n) for n in a.nets], 0
     net, chars = nets[0]
-    gen, rnd, heat = torch.Generator().manual_seed(a.seed or random.randrange(1 << 30)), random.Random(a.seed), a.heat
+    seeds, rnd, heat = random.Random(a.seed), random.Random(a.seed), a.heat
     fd = sys.stdin.fileno()
     old = termios.tcgetattr(fd)
     sys.stdout.write("\x1b[?1049h\x1b[?25l\x1b[?1002h\x1b[?1006h\x1b[2J")
+    back = ThreadPoolExecutor(1)
 
-    def blank():
-        return torch.zeros(1, ROWS, COLS, dtype=torch.long), torch.zeros(1, ROWS, COLS, dtype=torch.long), torch.ones(1, ROWS, COLS, dtype=torch.bool)
-    ch, col, gone = blank()
-    passes, typed, down = 24, [0, 0], None
+    def ahead():
+        return back.submit(liveliest, net, a.pool, heat, a.passes, torch.Generator().manual_seed(seeds.randrange(1 << 30)))
+
+    def black():
+        return torch.full((1, ROWS, COLS), int(np.searchsorted(chars, 32))), torch.zeros(1, ROWS, COLS, dtype=torch.long)
+
+    def melt(stages, under):
+        """The next dream coming up through the last one."""
+        for c, k, h in stages:
+            yield torch.where(h, under[0], c), torch.where(h, under[1], k)
+
+    def mend(hole, base):
+        gen = torch.Generator().manual_seed(seeds.randrange(1 << 30))
+        for c, k, h in fill(net, *base, hole, heat, 8, gen):
+            yield torch.where(h, torch.full_like(c, int(np.searchsorted(chars, 32))), c), torch.where(h, 0, k)
+    now, showing, coming = black(), iter(()), ahead()
+    since, patches, typed, pending = 0., 0, [0, 0], None
     try:
         tty.setraw(fd)
         while True:
-            for c, k, h in fill(net, ch, col, gone, heat, passes, gen):
-                t, hole, ask, kept = time.time() + a.every, torch.zeros_like(gone), None, []
-                paint(cells(chars, c[0], k[0]), "")
-                while True:
-                    for e in events(fd, max(0, t - time.time())):
-                        if e[0] == "quit":
-                            return
-                        if e[0] == "again":
-                            ask = "again"
-                        elif e[0] == "next":
-                            ask = "next"
-                        elif e[0] == "heat":
-                            heat = min(2., max(.1, heat + e[1]))
-                        elif e[0] in ("down", "move"):
-                            x, y = e[1], e[2]
-                            if 0 <= y < ROWS and 0 <= x < COLS:
-                                hole[0, max(0, y - 1):y + 2, max(0, x - 3):x + 4] = True
-                                typed = [y, x]
-                        elif e[0] == "key" and (len(e[1]) == 1 or e[1] == "space"):
-                            y, x = typed
-                            kept.append((y, x, " " if e[1] == "space" else e[1]))
-                            typed = [y, x + 1] if x < COLS - 1 else [(y + 1) % ROWS, 0]
-                    if time.time() >= t:
-                        break
-                if ask or hole.any() or kept:
-                    break
-            if ask == "next":
-                which = (which + 1) % len(nets)
-                net, chars = nets[which]
-            if ask:
-                ch, col, gone = blank()
-                passes = 24
+            step = next(showing, None)
+            if step is not None:
+                now = step
+            elif pending is not None:                                            # a hole made while something else was showing
+                showing, pending = mend(pending, now), None
                 continue
-            ch, col, gone = c.clone(), k.clone(), h | hole
-            for y, x, letter in kept:                                            # what was typed stays; what is near it is dreamt again
-                gone[0, max(0, y - 1):y + 2, max(0, x - 6):x + 10] = True
-            for y, x, letter in kept:
-                ch[0, y, x], col[0, y, x], gone[0, y, x] = int(np.searchsorted(chars, ord(letter))), 0x1F, False
-            passes = 8
-            if not (ask or hole.any() or kept):                                  # nobody there: forget a patch and dream it again
-                for _ in range(rnd.randint(1, 3)):
-                    hh, ww = rnd.randint(3, 14), rnd.randint(8, 50)
-                    y, x = rnd.randint(-2, ROWS - 3), rnd.randint(-6, COLS - 6)
-                    gone[0, max(0, y):y + hh, max(0, x):x + ww] = True
+            elif coming.done() and time.time() - since > a.hold:
+                showing, coming, since, patches = melt(coming.result(), now), ahead(), time.time() + a.passes * a.every, 0
+                continue
+            elif not coming.running() and since and patches < 4 and time.time() - since > (patches + 1) * a.hold / 5:
+                hole, patches = torch.zeros(1, ROWS, COLS, dtype=torch.bool), patches + 1
+                y, x = rnd.randint(0, ROWS - 4), rnd.randint(0, COLS - 10)
+                hole[0, y:y + rnd.randint(2, 6), x:x + rnd.randint(8, 26)] = True
+                showing = mend(hole, now)
+                continue
+            paint(cells(chars, now[0][0], now[1][0]), "")
+            t, hole, kept, ask = time.time() + a.every, torch.zeros(1, ROWS, COLS, dtype=torch.bool), [], None
+            while True:
+                for e in events(fd, max(0, t - time.time())):
+                    if e[0] == "quit":
+                        return
+                    if e[0] in ("again", "next"):
+                        ask = e[0]
+                    elif e[0] == "heat":
+                        heat = min(2., max(.1, heat + e[1] / 2))
+                        coming.cancel()
+                        coming = ahead()
+                    elif e[0] in ("down", "move"):
+                        x, y = e[1], e[2]
+                        if 0 <= y < ROWS and 0 <= x < COLS:
+                            hole[0, max(0, y - 1):y + 2, max(0, x - 3):x + 4] = True
+                            typed = [y, x]
+                    elif e[0] == "key" and (len(e[1]) == 1 or e[1] == "space"):
+                        y, x = typed
+                        kept.append((y, x, " " if e[1] == "space" else e[1]))
+                        typed = [y, x + 1] if x < COLS - 1 else [(y + 1) % ROWS, 0]
+                if time.time() >= t:
+                    break
+            if ask:
+                if ask == "next":
+                    which = (which + 1) % len(nets)
+                    net, chars = nets[which]
+                    coming.cancel()
+                    coming = ahead()
+                now, showing, pending, since = black(), iter(()), None, 0.
+                continue
+            if hole.any() or kept:                                               # touched: stay with this dream a while
+                since = time.time() + 8
+                now = now[0].clone(), now[1].clone()
+                for y, x, letter in kept:
+                    hole[0, max(0, y - 1):y + 2, max(0, x - 6):x + 10] = True
+                for y, x, letter in kept:                                        # what was typed stays; what is near it is dreamt again
+                    now[0][0, y, x], now[1][0, y, x], hole[0, y, x] = int(np.searchsorted(chars, ord(letter))), 0x1F, False
+                now[0][hole], now[1][hole] = int(np.searchsorted(chars, 32)), 0
+                showing, pending = iter(()), hole if pending is None else hole | pending
     finally:
+        coming.cancel()
+        back.shutdown(wait=False)
         termios.tcsetattr(fd, termios.TCSADRAIN, old)
         sys.stdout.write("\x1b[?1006l\x1b[?1002l\x1b[?25h\x1b[?1049l")
         sys.stdout.flush()
@@ -281,9 +327,11 @@ def main():
     p.add_argument("--dos", type=float, default=5., help="how much more often a real DOS program is shown than our own screens")
     p = sub.add_parser("still")
     p.add_argument("net"), p.add_argument("out")
-    p.add_argument("--n", type=int, default=8), p.add_argument("--seed", type=int, default=1), p.add_argument("--heat", type=float, default=1.), p.add_argument("--passes", type=int, default=24)
+    p.add_argument("--n", type=int, default=8), p.add_argument("--seed", type=int, default=1), p.add_argument("--heat", type=float, default=.88), p.add_argument("--passes", type=int, default=16)
     p = sub.add_parser("watch")
-    p.add_argument("nets", nargs="+"), p.add_argument("--heat", type=float, default=1.), p.add_argument("--every", type=float, default=.12), p.add_argument("--seed", type=int)
+    p.add_argument("nets", nargs="+"), p.add_argument("--heat", type=float, default=.88), p.add_argument("--every", type=float, default=.12), p.add_argument("--seed", type=int)
+    p.add_argument("--pool", type=int, default=8, help="screens dreamt for each one shown"), p.add_argument("--passes", type=int, default=16)
+    p.add_argument("--hold", type=float, default=6., help="seconds a dream stays")
     a = ap.parse_args()
     {"learn": learn, "still": still, "watch": watch}[a.do](a)
 
