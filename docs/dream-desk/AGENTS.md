@@ -55,6 +55,13 @@ Some practice screens come from Microsoft Works. Keep `screens.npz`, the nets ta
 
 5. Put a `imagine.command` beside `dream.command` on the Air, so he can double-click it.
 
+## Posters
+
+- `tools/dream/poster.py NET OUT --across 3 --down 6`: a grid of dreams, and one big dream grown across the seams. Hard edges, exactly 16
+  EGA colours, 300 dpi; also a six-ink version on white paper with one plate per ink. `still.py` pictures have soft letter edges: do not separate those.
+- James sees faces in the dreams and enjoys it.
+- James, 30 Dec, on making the net smaller: "do not shrink yet".
+
 ## Ideas worth trying after that
 
 - Compare stages. The weird middle may beat the finished net, as it did with the blue ones.
