@@ -55,6 +55,18 @@ Some practice screens come from Microsoft Works. Keep `screens.npz`, the nets ta
 
 5. Put a `imagine.command` beside `dream.command` on the Air, so he can double-click it.
 
+## Two sizes, both kept (James, 30 Dec)
+
+| | wide, 80 x 25 | portrait, 80 x 50 |
+|---|---|---|
+| practice screens | `dream-nets/screens.npz` (425), or the tall ones with `--rows 25` | `dream-nets/tall/screens.npz` (3,880) |
+| net | `dream-nets/imagine/` | `dream-nets/tall/` as they are taught |
+| teach | `imagine.py learn SCREENS OUT` | the same: the net is as tall as its screens |
+
+- A net carries its own height; `still`, `watch` and `poster.py` read it from there. Never overwrite one size with the other.
+- The tall screens are our films read back into cells by `films.py`, with tuiforge's tall renders. No Microsoft Works in them.
+- `hf_job.py` teaches either size on a rented card. It costs money: ask James each time.
+
 ## Posters
 
 - `tools/dream/poster.py NET OUT --across 3 --down 6`: a grid of dreams, and one big dream grown across the seams. Hard edges, exactly 16
@@ -67,8 +79,6 @@ Some practice screens come from Microsoft Works. Keep `screens.npz`, the nets ta
 ## Ideas worth trying after that
 
 - Compare stages. The weird middle may beat the finished net, as it did with the blue ones.
-- **James's next step (30 Dec): 80 x 50.** "80x50 is more canon". Teach a new net at 50 rows, on WibWob-DOS screens. `ROWS`, the padding
-  to 28 and `pos` in `imagine.py` are fixed to 25 rows today. Ask James before spending credit.
 - More screens: `museum-of-zzt` boards in tuiforge, WibWob-DOS itself (`record.py`), the Works tutorial captures on the Mac.
   `collage.py --gather` reads any folder of tuiforge renders (`.txt`, `.fg`, `.bg`).
 - Join the two nets: imagine a screen, then hand it to a desk net so it can be dragged about.
