@@ -77,7 +77,7 @@ Some practice screens come from Microsoft Works. Keep `screens.npz`, the nets ta
 ## Seen so far
 
 - Steps 2200 and 3000 at heat 0.88: broken windows, frames, stripes, columns of near-words. 3000 is the more colourful.
-- 48 dreams compared with every practice screen, cell by cell: the closest any came was 67% the same, and that one was mostly black.
-  The colourful ones were 20% to 47% the same. No copies.
+- 48 dreams compared with every practice screen, cell by cell: the closest was 78% the same, on a dream that is 95% black.
+  The eight most colourful from step 3000 were 20% to 47% the same. No copies seen.
 - Weak point: words are letter soup, and few windows close. More screens and a longer run are the first things to try.
 - `imagine.py still` works on the MacBook Air. Teaching there has not been tried, and its disk is nearly full.
