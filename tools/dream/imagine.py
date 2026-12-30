@@ -144,6 +144,9 @@ def learn(a):
     seen, count = np.unique(z["ch"], return_counts=True)
     chars = seen[count >= 3]
     chars = np.unique(np.concatenate([chars, np.arange(32, 127)])).astype("u4")
+    begun = torch.load(Path(a.start) / "imagine.pt", map_location="cpu") if a.start else None
+    if begun:                                                                    # carry on from a net: its characters, its size
+        chars = np.array(json.loads((Path(a.start) / "vocab.json").read_text()), dtype="u4")
     at = np.minimum(np.searchsorted(chars, z["ch"]), len(chars) - 1)
     at = np.where(chars[at] == z["ch"], at, int(np.searchsorted(chars, 32)))
     ch, col = torch.tensor(at.astype("i2")), torch.tensor(z["paper"].astype("i2") * 16 + z["ink"])
@@ -153,12 +156,27 @@ def learn(a):
     many = dict(zip(*np.unique(names, return_counts=True)))
     lively = [1. if a.lively == 0 else (.25 + max(0., richness(p.astype("i8") * 16))) ** a.lively for p in z["paper"]]      # colourful screens are shown more often
     weight = torch.tensor([0. if n in apart else (a.dos if "/original/" in n else 1.) * v / many[n] ** .5 for n, v in zip(names, lively)])
+    more = None
+    if a.extra:                                                                  # screens made for one lesson, shown in --extra-share of every batch and never slid about, so nothing on them is cut
+        e = np.load(a.extra)
+        q = np.minimum(np.searchsorted(chars, e["ch"]), len(chars) - 1)
+        q = np.where(chars[q] == e["ch"], q, int(np.searchsorted(chars, 32)))
+        more = (len(ch), len(q))
+        ch, col = torch.cat([ch, torch.tensor(q.astype("i2"))]), torch.cat([col, torch.tensor(e["paper"].astype("i2") * 16 + e["ink"])])
+        print(len(q), "extra screens,", f"{a.extra_share:.0%} of the lessons", flush=True)
     rows, out, gen = ch.shape[1], Path(a.out), torch.Generator().manual_seed(a.seed)
     gpu = "cuda" if torch.cuda.is_available() else "cpu"
     out.mkdir(parents=True, exist_ok=True)
     torch.manual_seed(a.seed)
-    conf = dict(vocab=len(chars), c=a.c, rows=rows, deep=a.deep)
+    conf = begun["conf"] if begun else dict(vocab=len(chars), c=a.c, rows=rows, deep=a.deep)
     net = Imagine(**conf).to(gpu)
+    if begun:
+        net.load_state_dict({k: v.float() if v.is_floating_point() else v for k, v in begun["net"].items()})
+
+    def pick(g):
+        n = round(a.batch * a.extra_share) if more else 0
+        i = torch.multinomial(weight, a.batch - n, True, generator=g)
+        return torch.cat([i, more[0] + torch.randint(more[1], (n,), generator=g)]) if n else i
     soft = {k: v.clone() for k, v in net.state_dict().items()}                   # a slow average of the net dreams better than the net
     print(len(ch), "screens,", len(test), "kept apart,", len(chars), "characters,", sum(p.numel() for p in net.parameters()), "weights,", gpu, flush=True)
     opt, t0 = torch.optim.AdamW(net.parameters(), lr=a.lr, weight_decay=.02), time.time()
@@ -166,7 +184,7 @@ def learn(a):
     def loss_of(i, gen, mistakes):
         c, k = ch[i].long(), col[i].long()
         for j in range(len(i)):                                                  # slide a screen about, so a thing is not tied to one place
-            if mistakes and torch.rand((), generator=gen) < .5:
+            if mistakes and torch.rand((), generator=gen) < .5 and not (more and i[j] >= more[0]):
                 dy, dx = int(torch.randint(-6, 7, (), generator=gen)), int(torch.randint(-20, 21, (), generator=gen))
                 c[j], k[j] = c[j].roll((dy, dx), (0, 1)), k[j].roll((dy, dx), (0, 1))
         m = hide(len(i), rows, gen)
@@ -185,7 +203,7 @@ def learn(a):
         share = max(step / a.steps, (time.time() - t0) / (60 * a.minutes) if a.minutes else 0)      # stops at whichever comes first
         for g in opt.param_groups:
             g["lr"] = a.lr * min(1, step / 100, max(.01, (1 - share) / .3))
-        loss = loss_of(torch.multinomial(weight, a.batch, True, generator=gen), gen, 1)
+        loss = loss_of(pick(gen), gen, 1)
         opt.zero_grad(), loss.backward()
         nn.utils.clip_grad_norm_(net.parameters(), 1.)
         opt.step()
@@ -206,7 +224,7 @@ def learn(a):
                 g = torch.Generator().manual_seed(7)
                 with torch.no_grad():
                     t = [loss_of(test[torch.randint(len(test), (a.batch,), generator=g)], g, 0).item() for _ in range(4)]
-                    l = [loss_of(torch.multinomial(weight, a.batch, True, generator=g), g, 0).item() for _ in range(4)]
+                    l = [loss_of(pick(g), g, 0).item() for _ in range(4)]
                 net.load_state_dict(now)
                 print(step, f"on films it has not seen {sum(t) / 4:.3f}, on films it has {sum(l) / 4:.3f}", flush=True)
 
@@ -350,6 +368,7 @@ def main():
     p.add_argument("screens"), p.add_argument("out")
     p.add_argument("--steps", type=int, default=3000), p.add_argument("--batch", type=int, default=8), p.add_argument("--lr", type=float, default=1e-3)
     p.add_argument("--c", type=int, default=96), p.add_argument("--deep", type=int, default=3), p.add_argument("--minutes", type=float, default=0, help="stop after this long"), p.add_argument("--keep", type=int, default=250), p.add_argument("--seed", type=int, default=1)
+    p.add_argument("--start", help="a net to carry on from"), p.add_argument("--extra", help="more screens, made for one lesson"), p.add_argument("--extra-share", type=float, default=.5)
     p.add_argument("--rows", type=int, default=0, help="25 cuts 80 x 50 screens into 80 x 25; left out, the net is as tall as the screens")
     p.add_argument("--lively", type=float, default=1., help="how strongly to prefer colourful screens; 0 for not at all")
     p.add_argument("--dos", type=float, default=5., help="how much more often a real DOS program is shown than our own screens")
