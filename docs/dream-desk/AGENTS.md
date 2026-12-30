@@ -39,12 +39,11 @@ Some practice screens come from Microsoft Works. Keep `screens.npz`, the nets ta
        git clone --depth 1 https://github.com/j-greig/wibandwob-wwdos-modules-private dream-private
        cd dream
 
-2. See if a finished imagining net is there: `ls ../dream-private/dream-nets/imagine/`. The number is the training step. A run of 3,000 steps
-   was going when this was written. If the highest is far below 3000, teach it again (about 25 minutes on 4 cloud cores, no GPU):
+2. The finished net is in `../dream-private/dream-nets/imagine/`, kept at steps 400, 1000, 1600, 2200 and 3000. To teach another
+   (about 27 minutes on 4 cloud cores, no GPU; it cannot resume, so let it finish):
 
        uv run --with torch --with numpy tools/dream/imagine.py learn ../dream-private/dream-nets/screens.npz /tmp/imagine --steps 3000
 
-   It keeps a net every 250 steps. It cannot resume, so let it finish.
 3. Watch it in a terminal of at least 80 x 26:
 
        uv run --with torch --with numpy tools/dream/imagine.py watch ../dream-private/dream-nets/imagine/*
@@ -52,7 +51,7 @@ Some practice screens come from Microsoft Works. Keep `screens.npz`, the nets ta
    Drag to wipe a hole, type to plant letters, `[` `]` calmer or wilder, Ctrl-T next net, Ctrl-R from nothing, Ctrl-Q leave.
 4. Make stills at several stages and heats, look at them, keep the best few for James:
 
-       uv run --with torch --with numpy --with pillow tools/dream/imagine.py still NET_FOLDER OUT_FOLDER --n 8 --heat 0.8
+       uv run --with torch --with numpy --with pillow tools/dream/imagine.py still NET_FOLDER OUT_FOLDER --n 8 --heat 0.88
 
 5. Put a `imagine.command` beside `dream.command` on the Air, so he can double-click it.
 
@@ -67,7 +66,7 @@ Some practice screens come from Microsoft Works. Keep `screens.npz`, the nets ta
 ## Known traps
 
 - Guessing the surest cells first paints everything black. `fill()` therefore goes in random order; leave `sureness` at 0.
-- Heat: at 400 steps, 0.6 was nearly empty and 1.0 was busy and colourful. The best value moves as it learns.
+- Heat, looked at for the finished net: 0.8 is calm with much black, 0.88 is the good one. For the net at 400 steps, 1.0 was colourful noise.
 - With only 425 screens it may learn some by heart. Before saying a dream is new, compare it with the nearest practice screen.
 - Running a net while another trains makes both crawl. Pause the training (`kill -STOP PID`, then `kill -CONT PID`).
 - Desk nets: turning the heat up gives noise, not dreams. Heat 0 with an early net is the good look.
@@ -75,7 +74,10 @@ Some practice screens come from Microsoft Works. Keep `screens.npz`, the nets ta
 - `measure.py` and `trials.py` score how well a desk net copies the desk. The accurate net (`train.py`) is unfinished, and Codex's comments
   in `IDEAS.md` have not been answered with numbers yet.
 
-## Not checked yet
+## Seen so far
 
-- No imagining net past step 400 had been looked at when this was written.
-- `imagine.py` has not been run on a Mac.
+- Steps 2200 and 3000 at heat 0.88: broken windows, frames, stripes, columns of near-words. 3000 is the more colourful.
+- 48 dreams compared with every practice screen, cell by cell: the closest any came was 67% the same, and that one was mostly black.
+  The colourful ones were 20% to 47% the same. No copies.
+- Weak point: words are letter soup, and few windows close. More screens and a longer run are the first things to try.
+- `imagine.py still` works on the MacBook Air. Teaching there has not been tried, and its disk is nearly full.
