@@ -23,7 +23,7 @@ A way to find out what WibWob-DOS can do by making things nobody has made with i
           moan └────────────▶ mend ──────────────────┘ the same line again, on the mended desk
 ```
 
-**Want.** Begin away from the desk: something true from outside, something you saw, a question you can't answer. Write several that disagree. Strike out the first that came to mind and any that begin from a feature: those make demonstrations. Keep some where you do not know how it ends.
+**Want.** Begin away from the desk: something you saw, something that bothers you, a question you can't answer. Write several that disagree. Do not retell a story people already know, even a true or surprising one: write one sentence saying what is new in yours, or choose another idea. Strike out the first that came to mind and any that begin from a feature: those make demonstrations. Keep some where you do not know how it ends.
 
 **Look at the desk.** Only now. `python3 tools/stretch.py dark` lists what nobody has used. What could the desk do by itself in your piece? What in it could answer back?
 
