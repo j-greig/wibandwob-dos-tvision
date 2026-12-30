@@ -49,6 +49,7 @@ def library():
                        ("frame", [ctypes.c_double, ctypes.c_int, ctypes.c_int, ctypes.c_void_p])):
         f = getattr(lib, "land_" + name)
         f.restype, f.argtypes = ctypes.c_char_p, [ctypes.c_void_p, *more]
+    lib.land_eye.restype, lib.land_eye.argtypes = None, [ctypes.c_void_p, ctypes.c_double, ctypes.c_int, ctypes.c_int, ctypes.c_void_p]
     lib.land_language.restype = ctypes.c_char_p
     return lib
 
@@ -106,6 +107,15 @@ class World:
             a, b, who, how, words = l.split(" ", 4)
             out.append((float(a), float(b), who, how, words))
         return out
+
+    def rays(self, t, w=80, h=50):
+        """Where the camera is, and which way each cell looks (h x w x 3): what a light of your own needs. at + ways * n is n blocks off."""
+        n = np.empty(14)
+        lib().land_eye(self.door, t, w, h, n.ctypes.data)
+        at, ahead, right, up = n[:12].reshape(4, 3)
+        x, y = (np.arange(w) + .5 - w / 2) / n[12], (np.arange(h) + .5 - h / 2) / n[13]
+        d = ahead + right * x[None, :, None] - up * y[:, None, None]
+        return at, d / np.linalg.norm(d, axis=2, keepdims=True)
 
     def frame(self, t, w=80, h=50):
         a = np.empty((h, w, 3), np.uint32)

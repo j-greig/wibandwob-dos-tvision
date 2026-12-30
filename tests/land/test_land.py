@@ -235,6 +235,13 @@ ok("fill from=corner is laid from its lowest corner", all(same(land.World(FLAT +
 m = land.World("fill brick 0 10 0 3 3 3 from=side").moans
 ok('"from=side" is answered', len(m) == 1 and "from=corner" in m[0][1], m)
 
+# a light of your own
+w = land.World("grow flat 0 0 80 80 y=10 rough=0\nstuff red r #FF0000 #FF0000 _ _ grain=0\nfill red 6 9 4 3 2 3\ncamera 0 30 -20 look=0,10,4 drift=0")
+f, (at, ways) = w.frame(1), w.rays(1)
+hit = at + ways * ((10 - at[1]) / ways[..., 1])[..., None]
+found = [(np.hypot(hit[y, x, 0] - 6, hit[y, x, 2] - 4)) for y, x in zip(*np.where((f.paper >> 16 > 120) & (f.paper & 0xFFFF == 0)))]
+ok("rays: a red patch in the ground is where its cells say it is", found and max(found) < 3.5, (len(found), max(found, default=None)))
+
 # the ground bent
 half = 3.14159 * 12
 near = "\nplanet 12\nbeing wib {} 0\ncamera follow=wib away=14 up=4 drift=0\n"
