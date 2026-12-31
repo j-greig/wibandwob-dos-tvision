@@ -79,7 +79,8 @@ inline void TuiGrid::draw(TView& view) const {
         b.moveChar(0, ' ', TColorAttr(0x07), view.size.x);
         for (int x = 0; y < height && x < std::min<int>(view.size.x, width); ++x) {
             const TuiCell& c = at(y, x);
-            b.moveStr(x, c.glyph, TColorAttr(c.bg << 4 | c.fg));
+            if (!c.fg && !c.bg) b.moveChar(x, ' ', TColorAttr(0x07), 1);      // black on black: colour 0x00 is taken for none given, and shows grey
+            else b.moveStr(x, c.glyph, TColorAttr(c.bg << 4 | c.fg));
         }
         view.writeLine(0, y, view.size.x, 1, b);
     }
