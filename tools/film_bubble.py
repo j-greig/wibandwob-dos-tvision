@@ -32,6 +32,8 @@ def letters(text, big=1):
     odd = sorted({c for c in text if not 32 <= ord(c) < 127})
     if odd:
         raise ValueError(f"no big letter for {' '.join(odd)}")
+    if text.upper().startswith(("C>", "C:\\", "A>", "A:\\")):
+        raise ValueError("what is typed at a prompt is ordinary text, one character a cell: put it with land.put")
     if big not in (1, 2):
         raise ValueError("big is 1 or 2")
     im = Image.new("1", (WIDE * max(1, len(text)), HIGH))
