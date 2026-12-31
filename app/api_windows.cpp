@@ -182,6 +182,7 @@ static void relocateExact(TWindow* w, TRect r) {
     if (vis) w->hide();
     TRect rr = r;
     w->changeBounds(rr);
+    api_whole_line(w);
     if (vis) w->show();
 }
 
@@ -360,6 +361,7 @@ namespace {
 class TSetFrame : public TFrame {
 public:
     explicit TSetFrame(const TRect& r) : TFrame(r) {}
+    static const int kNameWidth = 13;                     // ten columns for the icons, and three letters
     enum Lines { Auto, Single, Double, None } lines = Auto;
     int ink = -1, titleInk = -1, paper = -1;
     bool icons = true;
@@ -376,8 +378,11 @@ public:
         const uchar flags = w->flags;
         if (lines == Double) state |= sfActive;
         if (lines == Single) state &= ~sfActive;
+        const char* title = w->title;
+        if (size.x < kNameWidth) w->title = nullptr;      // TFrame would leave a hole where no letter fits
         if (!icons || !(was & sfActive)) w->flags &= ~(wfClose | wfZoom | wfGrow);   // the icons are the front window's
         TFrame::draw();
+        w->title = title;
         w->flags = flags;
         state = was;
         if (!icons) wholeTitle(w);
@@ -427,6 +432,8 @@ static TSetFrame* setFrame(TWindow* w)      // its frame as one that can be told
     return f;
 }
 
+void api_whole_line(TWindow* w) { if (w->size.x < TSetFrame::kNameWidth) setFrame(w); }
+
 bool api_frame_paper(TWindow* w, int paper)
 {
     auto* f = paper >= 0 ? setFrame(w) : dynamic_cast<TSetFrame*>(w->frame);
@@ -462,7 +469,7 @@ std::string api_window_title(TWwdosApp& app, const std::string& id, const std::s
         return "ok";
     }
     delete[] (char*) w->title;
-    w->title = title.empty() ? nullptr : newStr(title);
+    w->title = ww::blank(title) ? nullptr : newStr(title);
     if (w->frame) w->frame->drawView();
     return "ok";
 }

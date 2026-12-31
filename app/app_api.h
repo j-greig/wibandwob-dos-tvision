@@ -58,6 +58,7 @@ std::string api_raise_window(TWwdosApp& app, const std::string& id);
 std::string api_lower_window(TWwdosApp& app, const std::string& id);
 std::string api_close_window(TWwdosApp& app, const std::string& id);
 std::string api_window_shadow(TWwdosApp& app, const std::string& id, bool on);
+void api_whole_line(TWindow* w);      // a window too narrow for its title has a frame without a hole where the title would be
 std::string api_window_title(TWwdosApp& app, const std::string& id, const std::string& title);
 std::string api_window_colour(TWwdosApp& app, const std::string& id, const std::string& colour, const std::string& ink);
 std::string api_window_text(TWwdosApp& app, const std::string& id);
@@ -69,6 +70,7 @@ std::string api_send_figlet(TWwdosApp& app, const std::string& id, const std::st
 // Opening windows (no bounds: the window's own size, centred)
 TWindow* api_open_window_type(TWwdosApp& app, const WindowTypeSpec& spec, const TRect* bounds);
 std::string findPrimerDir();
+std::string fileNameOf(const std::string& path);
 bool api_open_ascii_image(TWwdosApp& app, const std::string& path, const std::string& title, const TRect* bounds);   // false: not a readable PNG or JPEG
 void api_open_animation_path(TWwdosApp& app, const std::string& path, const TRect* bounds,
                              bool frameless, bool shadowless, const std::string& title);

@@ -59,9 +59,7 @@ bool api_open_ascii_image(TWwdosApp& app, const std::string& path, const std::st
 void api_open_animation_path(TWwdosApp& app, const std::string& path, const TRect* bounds,
                              bool frameless, bool shadowless, const std::string& title)
 {
-    if (bounds) app.openAnimationFilePath(path, *bounds, frameless, shadowless, title);
-    else if (frameless || shadowless) app.openAnimationFilePath(path, app.calculateWindowBounds(path), frameless, shadowless, title);
-    else app.openAnimationFilePath(path);
+    app.openAnimationFilePath(path, bounds ? *bounds : app.calculateWindowBounds(path), frameless, shadowless, title);
 }
 
 void api_open_text_view_path(TWwdosApp& app, const std::string& path, const TRect* bounds)

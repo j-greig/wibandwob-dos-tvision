@@ -78,7 +78,8 @@ static const char* spawn_frame_player(TWwdosApp& app, const KV& kv) {
     const Params p(kv);
     if (p.str("path").empty()) return "err missing path";
     TRect r;
-    api_open_animation_path(app, p.str("path"), p.bounds(r), p.on("frameless"), p.on("shadowless"), p.str("title"));
+    api_open_animation_path(app, p.str("path"), p.bounds(r), p.on("frameless"), p.on("shadowless"),
+                            p.str("title", fileNameOf(p.str("path")).c_str()));
     return nullptr;
 }
 
@@ -86,7 +87,7 @@ static const char* spawn_ascii_image(TWwdosApp& app, const KV& kv) {
     const Params p(kv);
     if (p.str("path").empty()) return "err missing path";
     TRect r;
-    return api_open_ascii_image(app, p.str("path"), p.str("title", "ASCII Image"), p.bounds(r)) ? nullptr
+    return api_open_ascii_image(app, p.str("path"), p.str("title", fileNameOf(p.str("path")).c_str()), p.bounds(r)) ? nullptr
            : "err not a picture that can be read (PNG or JPEG)";
 }
 
@@ -104,7 +105,10 @@ static const char* spawn_hill(TWwdosApp& app, const KV& kv) {
     TRect r;
     const std::string path = Params(kv).str("path");
     TWindow* w = api_open_window_type(app, *find_window_type_by_name("hill"), opt_bounds(kv, r));
-    return path.empty() ? nullptr : setHillText(w, path);
+    const char* err = path.empty() ? nullptr : setHillText(w, path);
+    if (!path.empty() && !err)
+        if (auto* tile = dynamic_cast<TTileWindow*>(w)) tile->setTitle(fileNameOf(path));      // a title= of the caller's comes after this
+    return err;
 }
 
 static ContourStart g_contour;                         // of the map that is opening; the menu opens a plain meadow
