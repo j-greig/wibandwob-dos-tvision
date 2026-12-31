@@ -58,6 +58,14 @@ std::map<std::string, std::string> featuresKeep(TWindow* w) {
         if (f.keep) { auto kept = f.keep(w); if (!kept.empty()) return kept; }
     return {};
 }
+std::map<std::string, std::string> featuresKeepDesk() {
+    std::map<std::string, std::string> out;
+    for (auto& f : deskFeatures()) if (f.keepDesk) { auto kept = f.keepDesk(); if (!kept.empty()) out[f.name] = kept; }
+    return out;
+}
+void featuresOpenDesk(TWwdosApp& app, const std::map<std::string, std::string>& kept, const std::map<std::string, std::string>& ids) {
+    for (auto& f : deskFeatures()) if (f.openDesk) { auto k = kept.find(f.name); f.openDesk(app, k == kept.end() ? "" : k->second, ids); }
+}
 void featuresScreenShow() {
     glass::look();      // a film asks for the screen between two flushes; just after one this finds nothing changed
     for (auto& f : deskFeatures()) if (f.screenShow) f.screenShow();
@@ -155,7 +163,8 @@ const std::vector<DeskMenuItem>& featureMenuItems() {
         built = true;
         for (const auto& f : deskFeatures())
             for (const auto& m : f.menu)
-                if (items.size() < 40) items.push_back(m);
+                if (items.size() < 80) items.push_back(m);
+                else fprintf(stderr, "desk feature %s: no menu number left for %s (kFeatureMenuBase)\n", f.name, m.label);
         shareLetters(items);
     }
     return items;

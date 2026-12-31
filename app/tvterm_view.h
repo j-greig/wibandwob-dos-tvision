@@ -32,6 +32,7 @@ public:
     TWibWobTerminalWindow(const TRect &bounds) noexcept;
     void sendText(const std::string &) {}
     std::string getOutputText() const { return std::string(); }
+    int cursorRow() const { return 0; }
     void setFixedTitle(const std::string &t);
     void setChildPidFile(const std::string &) {}
     void markDirty() {}
@@ -98,6 +99,7 @@ public:
     // Return the visible text content of this terminal as a UTF-8 string.
     // Each row is newline-terminated; trailing whitespace per row is stripped.
     std::string getOutputText() const;
+    int cursorRow() const;      // of the visible rows: the lines above it are written
 
     // A title that stays put: the program's own title and "(Disconnected)" are not shown.
     void setFixedTitle(const std::string &t);

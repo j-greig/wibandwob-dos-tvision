@@ -160,6 +160,8 @@ set(WWDOS_SOURCES
     removals.cpp
     pour.cpp
     glass.cpp
+    yarn.cpp
+    desk_back.cpp
     desk_glide.cpp
     desk_ahead.cpp
 )

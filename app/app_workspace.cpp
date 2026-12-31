@@ -425,11 +425,14 @@ std::string TWwdosApp::loadWorkspaceText(const std::string& data, std::map<std::
     if (at != std::string::npos && (at = data.find(':', at)) != std::string::npos) readValue(data, ++at, focused);
     if (focused >= 0 && focused < (int) created.size() && created[focused]) created[focused]->select();
 
-    if (ids)
-        for (size_t i = 0; i < created.size(); ++i) {
-            std::string was;
-            if (created[i] && get(objects[i], 0, "window", was)) (*ids)[was] = registerWindow(created[i], false);
-        }
+    std::map<std::string, std::string> now;
+    for (size_t i = 0; i < created.size(); ++i) {
+        std::string was;
+        if (created[i] && get(objects[i], 0, "window", was)) now[was] = registerWindow(created[i], false);
+    }
+    const size_t features = inObject(data, "features");
+    ww::featuresOpenDesk(*this, features < data.find("\"windows\"") ? propsOf(data, features) : std::map<std::string, std::string>(), now);
+    if (ids) for (const auto& i : now) (*ids)[i.first] = i.second;
     return "";
 }
 
@@ -521,6 +524,11 @@ std::string TWwdosApp::buildWorkspaceJson()
         os << "  \"desktop\": { \"char\": \"" << json_escape(desktopChar()) << "\", \"fg\": " << (int) bg->getFg()
            << ", \"bg\": " << (int) bg->getBg() << ", \"gallery\": " << (galleryMode_ ? "true" : "false")
            << ", \"preset\": \"" << bg->getPresetName() << "\" },\n";
+
+    const auto features = ww::featuresKeepDesk();
+    for (auto i = features.begin(); i != features.end(); ++i)
+        os << (i == features.begin() ? "  \"features\": {\"" : ", \"") << i->first << "\": \"" << json_escape(i->second) << "\"";
+    if (!features.empty()) os << "},\n";
 
     os << "  \"windows\": [\n";
     int count = 0, focused = -1;
