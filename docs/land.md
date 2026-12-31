@@ -10,6 +10,7 @@ James's rule, 27 Dec 2026: the ground is 3D, everything that stands on it is a f
 - The ground is drawn one whole character at a time: a flat colour for each face, with the material's marks typed on it. No half blocks.
 - `put tree`, `put tower`, `put wibhouse` stand a drawing (a card). `grow wood` scatters them.
 - `put shed`, `shedopen`, `shedlit` are one shed with its doors shut, open, and lit from inside at dusk: change it on the way with `being door1 0 0 as=shed until=2` and `being door2 0 0 as=shedopen at=2`. `being scramble 3 0 as=conecat` is Scramble in a vet's cone.
+- The tower has one size, 14 rows with its WWW flag, however far off it is (James, 31 Dec 2026). `tests/land/test_land.py` holds it.
 - The big sizes of the castle, houses, tower, eyed tree and flower are copied from the brand kit (heartbeat `.claude/skills/termsong-v3/brand/parts`). Copy, never redraw.
 - `raft` and `write` are still made of blocks.
 

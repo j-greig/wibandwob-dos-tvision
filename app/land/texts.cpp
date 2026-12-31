@@ -650,26 +650,8 @@ size 3
 (╲_____╱)~
  ‾‾   ‾‾
 
+# The tower is only ever this drawing at this size, with its flag of three Ws (James, 31 Dec 2026: "just use the full-size wib-wob tower with a triple W flag. I don't like it when it's scaled down"). Far off it is still full size, or it is not there. Never add a smaller one.
 card tower #D8CFB8 6.5 solid flag
-size 1
-▲
-size 2
-⌐
-█
-size 4
- ⌐W
-▟█▙
- █
- █
-size 8
-  |WW
- _|_
-|;|;|
- \:/
- |:|
- |:|
- |:|
- |_|
 size 14
       |WWW
       |
@@ -1076,7 +1058,8 @@ _╱_ ___ ___ ___ ___ ___╱  |
 | | |/ |/ / /_/ / _  ||   +
 | |__/|__/\____/____/ |  ╱
 |                     | ╱
-+–––––––––––––––––––––+╱
++–––––––––––)~~~"
+    R"~~~(––––––––––+╱
 
 card gate #A9A294 5 solid
 size 1
@@ -1096,8 +1079,7 @@ size 10
 _ _ ___ ___ _
 |;|_|;|_|;|_|
 |   .---.   |
-|  /     \  |)~~~"
-    R"~~~(
+|  /     \  |
 | |       | |
 | |       | |
 | |       | |
@@ -1472,12 +1454,12 @@ size 27
     │  │               │               │  │
     │  │               │               │  │
 ┌──┐│  │               │               │  │┌──┐
-│  ╞╡  │               │               │  ╞╡  │
+│  ╞╡  │               │               │ )~~~"
+    R"~~~( ╞╡  │
 │  ││  │               │               │  ││  │
 └──┘│  │               │               │  │└──┘
     │  │               │               │  │
-    │  │               │               )~~~"
-    R"~~~(│  │
+    │  │               │               │  │
     │  └───────────────┴───────────────┘  │
     ├─────────────────────────────────────┤
     │  ╭─────╮  ┌─────────────┐  ╭─────╮  │

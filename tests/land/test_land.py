@@ -242,6 +242,11 @@ hit = at + ways * ((10 - at[1]) / ways[..., 1])[..., None]
 found = [(np.hypot(hit[y, x, 0] - 6, hit[y, x, 2] - 4)) for y, x in zip(*np.where((f.paper >> 16 > 120) & (f.paper & 0xFFFF == 0)))]
 ok("rays: a red patch in the ground is where its cells say it is", found and max(found) < 3.5, (len(found), max(found, default=None)))
 
+# the tower: one size, with three Ws, near or far
+for far in (30, 90):
+    f = land.World(FLAT + f"put tower 0 0\nsky clouds=0\ncamera 0 20 {-far} look=0,14,0").frame(1)
+    rows = ["".join(map(chr, r)) for r in f.ch]
+    ok(f"the tower is whole from {far} blocks off", any("WWW" in r.upper() for r in rows) and any("|___|/" in r for r in rows) and any(";|_|;|_|;||" in r for r in rows), rows)
 # the ground bent
 half = 3.14159 * 12
 near = "\nplanet 12\nbeing wib {} 0\ncamera follow=wib away=14 up=4 drift=0\n"
