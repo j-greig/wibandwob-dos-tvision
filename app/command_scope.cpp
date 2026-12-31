@@ -24,10 +24,10 @@ const Row kRows[] = {
                   "gallery_list figlet_list_fonts desktop_get board_read things warm_spot hear sound voice layout_check came_back person_events "
                   "moans land_words land_check door_list screen_list terminal_status mosh_status ask_plan desk_ahead"},
     {Scope::Note, "board_post guestbook_sign leave moan"},
-    {Scope::Sound, "say tr808 synth tracker event_score open_event_score"},
+    {Scope::Sound, "say tr808 tb303 ms20 band synth tracker event_score open_event_score"},
     {Scope::Desk, "open_* cascade tile close_window move_window resize_window move_many focus_window raise_window lower_window scroll_window "
                   "window_title window_colour window_shadow window_frame create_window new_paint_canvas send_text send_figlet paint_* figlet_set_* "
-                  "pattern_mode set_theme_mode set_theme_variant reset_theme desktop_preset desktop_texture desktop_color desktop_gallery "
+                  "pattern_mode set_theme_mode set_theme_variant reset_theme dream desktop_preset desktop_texture desktop_color desktop_gallery "
                   "pan pan_to pan_home sprite sprite_clear sun sun_* carry carry_* dive dive_* still still_* downstairs downstairs_* removals removals_* wild wild_* when_* weather garden "
                   "desk_undo desk_redo roll roll_front glide glass land_* pour_more pour_edit thing_make thing_open thing_mend thing_drop film_play warm_window scramble_pet scramble_call scramble_home new_app app_*"},
 };

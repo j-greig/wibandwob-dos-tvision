@@ -167,6 +167,10 @@ def draw(f, t):                                         # f.ch, f.ink, f.paper: 
 land.film([(17.6, wood), (99, home)], "walk.mp4", "song.wav", draw=draw)    # one world, or several with the second each ends
 ```
 
+A light of your own: make the same world twice, once at night and once by day, and take each cell from one or the other.
+`at, ways = world.rays(t)` says where the camera is and which way each cell looks, so `at + ways * ((7 - at[1]) / ways[..., 1])[..., None]`
+is the place on ground 7 high that a cell shows. Then a lighthouse, a torch or a cloud's shadow is a test on that place.
+
 `captions clear` puts each line at the foot, or at the top when a face would be under it; `check` says when words lie on a face. `captions off` leaves the words to you. Do not write your own loop to ffmpeg: it goes round the check.
 
 ## The parts

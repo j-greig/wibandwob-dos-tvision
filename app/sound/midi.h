@@ -27,6 +27,9 @@ std::string hex(const std::vector<uint8_t>& b);
 void start();                    // idempotent
 const char* device();            // "coremidi", "null" or "off"
 int sourcesConnected();
+// The browser asks the person before a page may use MIDI: this asks. outs: also play what is plugged in. "" or an err.
+// Elsewhere every source is connected from the start.
+std::string connect(bool outs);
 void setWake(void (*fn)());      // called (from the MIDI thread) when input arrives
 
 void inject(const std::vector<uint8_t>& bytes, const std::string& from);   // as if it arrived now

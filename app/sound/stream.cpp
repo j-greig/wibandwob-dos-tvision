@@ -1,7 +1,5 @@
 #include "stream.h"
 
-#include "tr808_audio.h"
-
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -9,7 +7,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <map>
 #include <mutex>
 #include <sstream>
 #include <thread>
@@ -28,6 +25,7 @@ double clockMs();
 std::string jsonEscape(const std::string& s);
 
 static const int kBlock = 256;           // samples per buffer (11.6 ms)
+static const int kWide = kRate * 2;      // what goes to the speakers: the drums' own rate
 static const int kBuffers = 3;           // AudioQueue buffers in flight
 static int64_t kLead = 1024;             // samples between "now" and where a new sound starts (46 ms; 139 ms in a browser)
 
@@ -44,6 +42,7 @@ static std::atomic<double> g_blockSteady{0};
 static std::atomic<double> g_lastMs{0};
 static int64_t g_queued = 0;             // samples rendered ahead of what is heard
 static std::vector<int16_t> g_kept;      // step: all of it, from the start; only the main thread touches it
+static std::vector<int16_t> g_keptWide;  // the same at kWide, which is what save writes
 static const size_t kMostKept = (size_t)kRate * 60 * 60;
 
 static double steadyMs() {
@@ -62,11 +61,14 @@ bool streamSteps() { return g_kind == 4; }
 
 void streamStep(double clockMsNow) {
     if (g_kind != 4) return;
-    int16_t buf[kBlock];
+    int16_t buf[kBlock], wide[kBlock * 2];
     for (int64_t left = msToSample(clockMsNow - g_offsetMs) - mixer().clock(); left > 0;) {
         const size_t n = (size_t)std::min<int64_t>(left, kBlock);
-        mixer().render(buf, n);
-        if (g_kept.size() < kMostKept) g_kept.insert(g_kept.end(), buf, buf + n);
+        mixer().renderWide(wide, n, buf);
+        if (g_kept.size() < kMostKept) {
+            g_kept.insert(g_kept.end(), buf, buf + n);
+            g_keptWide.insert(g_keptWide.end(), wide, wide + n * 2);
+        }
         left -= (int64_t)n;
     }
     rendered();
@@ -100,7 +102,7 @@ EM_JS(void, ww_audio_install, (), {
         if (!A.ctx) {
             var C = window.AudioContext || window.webkitAudioContext;
             if (!C) return;
-            try { A.ctx = new C({ sampleRate: 22050 }); } catch (e) { A.ctx = new C(); }
+            try { A.ctx = new C({ sampleRate: 44100 }); } catch (e) { A.ctx = new C(); }
         }
         if (A.ctx.state !== 'running') A.ctx.resume();
     };
@@ -111,7 +113,7 @@ EM_JS(void, ww_audio_install, (), {
 EM_JS(void, ww_audio_push, (const int16_t* p, int n, double startSample), {
     var A = Module.wwAudio;
     if (!A || !A.ctx || A.ctx.state !== 'running') return;
-    var rate = 22050;
+    var rate = 44100;
     var buf = A.ctx.createBuffer(1, n, rate);
     var ch = buf.getChannelData(0);
     var src16 = HEAP16.subarray(p >> 1, (p >> 1) + n);
@@ -139,14 +141,14 @@ static const int64_t kWebAhead = 2048;   // samples rendered ahead of now (93 ms
 // From poll(): render what the next kWebAhead samples need and send it to the page.
 void webPump() {
     if (g_kind != 3) return;
-    static std::vector<int16_t> buf(512);
+    static std::vector<int16_t> buf(1024);
     const int64_t target = msToSample(steadyMs() - g_webT0) + kWebAhead;
     int guard = 0;
     while (mixer().clock() < target && ++guard < 64) {
         const int64_t at = mixer().clock();
-        mixer().render(buf.data(), buf.size());
+        mixer().renderWide(buf.data(), buf.size() / 2);
         rendered();
-        ww_audio_push(buf.data(), (int)buf.size(), (double)at);
+        ww_audio_push(buf.data(), (int)buf.size(), (double)at * 2);
     }
 }
 bool webAudioRunning() { return ww_audio_running() != 0; }
@@ -159,9 +161,9 @@ bool webAudioRunning() { return false; }
 static AudioQueueRef g_queue = nullptr;
 
 static void aqCallback(void*, AudioQueueRef q, AudioQueueBufferRef b) {
-    const size_t n = b->mAudioDataBytesCapacity / 2;
-    mixer().render(static_cast<int16_t*>(b->mAudioData), n);
-    b->mAudioDataByteSize = (UInt32)(n * 2);
+    const size_t n = b->mAudioDataBytesCapacity / 4;
+    mixer().renderWide(static_cast<int16_t*>(b->mAudioData), n);
+    b->mAudioDataByteSize = (UInt32)(n * 4);
     rendered();
     AudioQueueEnqueueBuffer(q, b, 0, nullptr);
 }
@@ -169,7 +171,7 @@ static void aqCallback(void*, AudioQueueRef q, AudioQueueBufferRef b) {
 static bool startCoreAudio(std::string& why) {
     AudioStreamBasicDescription f;
     std::memset(&f, 0, sizeof(f));
-    f.mSampleRate = kRate;
+    f.mSampleRate = kWide;
     f.mFormatID = kAudioFormatLinearPCM;
     f.mFormatFlags = kLinearPCMFormatFlagIsSignedInteger | kLinearPCMFormatFlagIsPacked;
     f.mBytesPerPacket = 2;
@@ -181,7 +183,7 @@ static bool startCoreAudio(std::string& why) {
     if (st != noErr) { why = "AudioQueueNewOutput " + std::to_string((int)st); return false; }
     for (int i = 0; i < kBuffers; ++i) {
         AudioQueueBufferRef b = nullptr;
-        if (AudioQueueAllocateBuffer(g_queue, kBlock * 2, &b) != noErr) { why = "AudioQueueAllocateBuffer"; return false; }
+        if (AudioQueueAllocateBuffer(g_queue, kBlock * 4, &b) != noErr) { why = "AudioQueueAllocateBuffer"; return false; }
         aqCallback(nullptr, g_queue, b);
     }
     st = AudioQueueStart(g_queue, nullptr);
@@ -243,48 +245,6 @@ void startStream() {
     });
 }
 
-// ── Drum recordings ─────────────────────────────────────────────────────────
-
-static std::vector<int16_t> readWav(const std::string& path) {
-    std::vector<int16_t> out;
-    FILE* f = std::fopen(path.c_str(), "rb");
-    if (!f) return out;
-    unsigned char h[12];
-    if (std::fread(h, 1, 12, f) != 12 || std::memcmp(h, "RIFF", 4) || std::memcmp(h + 8, "WAVE", 4)) { std::fclose(f); return out; }
-    int channels = 1, bits = 16;
-    unsigned char ck[8];
-    while (std::fread(ck, 1, 8, f) == 8) {
-        const uint32_t len = ck[4] | (ck[5] << 8) | (ck[6] << 16) | ((uint32_t)ck[7] << 24);
-        if (!std::memcmp(ck, "fmt ", 4)) {
-            std::vector<unsigned char> fm(len);
-            if (std::fread(fm.data(), 1, len, f) != len) break;
-            if (len >= 16) { channels = fm[2] | (fm[3] << 8); bits = fm[14] | (fm[15] << 8); }
-        } else if (!std::memcmp(ck, "data", 4)) {
-            if (bits != 16 || channels < 1) break;
-            std::vector<int16_t> raw(len / 2);
-            const size_t got = std::fread(raw.data(), 2, raw.size(), f);
-            raw.resize(got);
-            for (size_t i = 0; i + (size_t)channels <= raw.size(); i += (size_t)channels) out.push_back(raw[i]);   // first channel
-            break;
-        } else {
-            std::fseek(f, (long)len + (len & 1), SEEK_CUR);
-        }
-    }
-    std::fclose(f);
-    return out;
-}
-
-Pcm drumSample(const std::string& id) {
-    static std::mutex mu;
-    static std::map<std::string, Pcm> cache;
-    std::lock_guard<std::mutex> lk(mu);
-    auto it = cache.find(id);
-    if (it != cache.end()) return it->second;
-    auto p = std::make_shared<std::vector<int16_t>>(readWav(tr808::samplesDir() + "/" + id + ".wav"));
-    cache[id] = p;
-    return p;
-}
-
 // ── Commands ─────────────────────────────────────────────────────────────────
 
 static std::string save(double ms, const std::string& path) {
@@ -294,7 +254,8 @@ static std::string save(double ms, const std::string& path) {
     const size_t n = ms > 0 ? (size_t)std::max<int64_t>(1, msToSample(ms)) : all.size();
     const size_t have = std::min(n, all.size());
     const std::vector<int16_t> s(all.end() - (long)have, all.end());
-    if (!writeWav(path, s)) return "err cannot write " + path;
+    const bool wide = g_kind == 4 && g_keptWide.size() == all.size() * 2;
+    if (!(wide ? writeWav(path, std::vector<int16_t>(g_keptWide.end() - (long)have * 2, g_keptWide.end()), kWide) : writeWav(path, s))) return "err cannot write " + path;
     std::ostringstream o;
     o << "{\"ok\":true,\"path\":\"" << jsonEscape(path) << "\",\"ms\":" << sampleToMs((int64_t)have) << ",\"peak\":" << (s.empty() ? 0 : peak(s));
     if (have < n) o << ",\"note\":\"there is no more than this" << (g_kind == 4 ? "" : ": a desk that is not stepped keeps ten seconds (WWDOS_SOUND_OUT=step keeps all)") << "\"";

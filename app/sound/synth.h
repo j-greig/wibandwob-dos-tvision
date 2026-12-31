@@ -63,7 +63,7 @@ std::vector<int16_t> render(const std::vector<Note>& notes, double totalMs);
 // Length that holds every note to its end.
 double renderLengthMs(const std::vector<Note>& notes);
 
-bool writeWav(const std::string& path, const std::vector<int16_t>& samples);
+bool writeWav(const std::string& path, const std::vector<int16_t>& samples, int rate = kRate);
 uint64_t fnv1a(const std::vector<int16_t>& samples);
 double rms(const std::vector<int16_t>& s, size_t from = 0, size_t to = (size_t)-1);
 int peak(const std::vector<int16_t>& s);

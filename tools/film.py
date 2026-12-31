@@ -27,7 +27,7 @@ try:
     from PIL import Image
 
     import film_check
-    from deskstep import Covered, SteppedDesk, film
+    from deskstep import Covered, SteppedDesk, between, film
     from cells_paint import Painter
     from film_bubble import hush, say
     from film_sound import Mix, clip, voices
@@ -66,7 +66,7 @@ CARD = 8                        # when the end card comes
 SECONDS = 12
 SEED = 7
 BARS = False                    # the menu bar and the status line
-SMOOTH = False                  # True: gliding windows move by pixels, off the grid of cells
+SMOOTH = False                  # True: gliding windows move by pixels and land on the grid of cells
 DESK_SOUND = 1                  # how loud the desk's own sound is (synth, voices, drum machine); 0 leaves it out
 FACE = "{face}"{gap}# the FIGlet face of the bubbles, dealt by chance: change it to one that suits the film. "" is the plain small letters
 VOICE = "voice"                 # the folder of the lines' recordings: 01.wav is the first line's, or give a line clip="name.wav"
@@ -219,21 +219,21 @@ def make(a):
 
 
 def check(a):
-    path, wrong, grid = Path(a.what), 0, film_check.GRID
+    path, wrong, grid, gliding = Path(a.what), 0, film_check.GRID, {}
     if path.is_dir():
         eye, said = Covered(a.covered), 0
         with SteppedDesk("check", **FILM.desk) as d:
             for f in range(round(FILM.seconds * FPS)):
                 played(d, f, f + 1)
+                if FILM.smooth and (under := between(d.layers())):
+                    gliding[f] = under
                 if f % 5 == 0:                    # five times a second
                     for i, words in eye.look(d, f / FPS):
                         said += 1
                         print(f"{f / FPS - a.covered:7.2f} s  covered in {i} for {a.covered:g} s or more: {' '.join(words)}")
         if not said:
             print(f"no words are covered for {a.covered:g} s")
-        path, grid = FILM.dir / "film.mp4", None if FILM.smooth else FILM.size
-        if FILM.smooth:
-            print("grid: not checked, SMOOTH lets windows glide between the cells")
+        path, grid = FILM.dir / "film.mp4", FILM.size
         if not path.exists():
             print(f"no {path} yet, so flashing was not looked for")
             return 1
@@ -248,7 +248,7 @@ def check(a):
         wrong |= most < -60
     else:
         print("sound: none")
-    return wrong | bool(film_check.your_checks(path)) | film_check.main([str(path)], grid)
+    return wrong | bool(film_check.your_checks(path)) | film_check.main([str(path)], grid, gliding)
 
 
 def join(a):

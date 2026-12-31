@@ -102,6 +102,11 @@ def place_small():
 def up(argv):
     term = pick_term(argv)
     down()
+    os.makedirs(ENV["WWDOS_HOME"], exist_ok=True)
+    dream = os.path.join(ENV["WWDOS_HOME"], "DREAM")      # a person's desk, so it starts in dream colours until they turn them off
+    if not os.path.exists(dream):
+        with open(dream, "w") as f:
+            f.write("on\n")
     env = [f"{k}={v}" for k, v in ENV.items()]
     cmd = ["env"] + env + [os.path.join(ROOT, "build/app/wwdos")]
     st = {"term": term}

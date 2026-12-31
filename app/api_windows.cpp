@@ -10,6 +10,7 @@
 #include "core/json_utils.h"
 #include "describe.h"
 #include "desk_mosh.h"
+#include "dream.h"
 #include "ega_theme.h"
 #include "readable.h"
 #include "figlet_text_view.h"
@@ -112,7 +113,7 @@ std::string api_get_state(TWwdosApp& app)
     const TPoint camera = pan::offset();
 
     std::ostringstream json;
-    json << "{\"theme_variant\":\"" << ww::themeName(ww::theme()) << "\",\"windows\":[";
+    json << "{\"theme_variant\":\"" << (dream::on() ? "dream" : ww::themeName(ww::theme())) << "\",\"windows\":[";
     int z = 0;
     for (TWindow* w : ww::deskWindows()) {   // front to back
         const std::string id = app.registerWindow(w, false);

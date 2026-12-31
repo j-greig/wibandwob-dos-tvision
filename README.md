@@ -46,7 +46,7 @@ git submodule update --init --recursive
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 
-# Run
+# Run (it starts in dream colours, docs/dream.md; WWDOS_THEME=ega or monochrome for plain ones)
 ./build/app/wwdos
 ```
 

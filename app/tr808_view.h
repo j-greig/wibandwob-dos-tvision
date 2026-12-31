@@ -1,6 +1,5 @@
-// TR-808 Rhythm Composer window: the ASCII 808 face, the 16-step grid with a
-// timer-driven playhead, keyboard control, API actions, step events and local
-// preview audio. Port of microapps/wibwob-tr808 (renderer.ts, index.ts).
+// TR-808 Rhythm Composer window: the machine's panel in characters, played with the mouse or the keys, its WRITE and
+// PLAY modes, API actions, step events and sound (tr808_play.h).
 #pragma once
 
 #define Uses_TView
@@ -12,6 +11,7 @@
 
 #include <map>
 #include <string>
+#include <vector>
 
 #include "ega_theme.h"
 #include "tr808_engine.h"
@@ -37,17 +37,35 @@ public:
 
     // One API action: open/play/stop/toggle/tempo/select/toggle_step/set_step/
     // set_param/load_preset/clear/set_pattern/swing/scale/accent/master/
-    // last_step/mute/solo/audio/random/copy/paste/text/state.
+    // last_step/mute/solo/audio/random/copy/paste/mode/rhythm/fill/tap/view/text/state.
     // Returns a JSON object string or "err ...".
     std::string apiAction(const std::string& action, const std::map<std::string, std::string>& kv);
     std::string stateJson() const;
 
-    void play(double atMs = -1.0);
+    void play(double atMs = -1.0);               // with the next bar when other instruments play
+    const std::string& startedBy() const { return startedBy_; }
+    void playedBy(const std::string& who) { startedBy_ = who; drawView(); }      // somebody else has it now
     void stop();
+    bool midiIn(const std::vector<uint8_t>& bytes);   // channel 10: notes, controllers, program change
+    void load(const std::string& preset);             // the tempo a preset brings
 
 private:
-    struct Pal;
-    Pal palette() const;
+    enum { kWriteMode, kPlayMode };
+    struct Place { TRect r; int kind, a, b; };       // something on the panel the mouse can take hold of
+    struct Hold { bool on; int kind, a, b; TPoint at; bool moved, value; };
+    int spotAt(TPoint p) const;
+    int shownVoice(int column) const;
+    void choose(int voice);
+    int knobValue(int voice, const char* id) const;
+    void turn(int kind, int a, int b, int by);
+    void mouse(TEvent& ev);
+    void setMode(int mode);
+    void button(int i);
+    void tap();
+    void audition(int voice, double hard = 1, bool accent = false);
+    void tellKnob(int voice, const char* id);
+    void warm(int step);
+    void begin(double atMs);
     void schedule();
     void onTimer();
     void fire(const tr808::StepEvent& ev);
@@ -57,6 +75,13 @@ private:
     std::string textCommand(const std::string& line);
 
     tr808::Engine eng_;
+    std::vector<Place> spots_;
+    Hold held_{};
+    std::vector<int> lit_;            // the drums of the step now playing: their plates light
+    bool second_[12] = {};            // which drum of a shared column (conga, claves, maracas) the switch is on
+    int mode_ = kWriteMode;
+    bool grid_ = false, stocked_ = false, record_ = false;
+    int machine_ = 0;
     int cursor_ = 0;
     size_t presetIdx_ = 0;
     TTimerId timer_ = nullptr;

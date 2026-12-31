@@ -112,7 +112,7 @@ void api_spawn_backrooms_tv(TWwdosApp& app, const TRect* bounds) { api_spawn_bac
 void api_spawn_tr808(TWwdosApp& app, const TRect* bounds, const std::map<std::string, std::string>& kv)
 {
     const Params p(kv);                                   // any of the four may be left out
-    TRect r = boundsOr(app, bounds, std::max(16, p.num("w", 118)), std::max(6, p.num("h", 28)));
+    TRect r = boundsOr(app, bounds, std::max(16, p.num("w", 80)), std::max(6, p.num("h", 25)));
     if (!bounds) r.move(p.num("x", r.a.x) - r.a.x, p.num("y", r.a.y) - r.a.y);
     TWindow* w = createTR808Window(r, kv);
     app.openOnDesk(w);

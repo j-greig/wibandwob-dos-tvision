@@ -75,10 +75,11 @@ notes every time (`file=` keeps the sound as a WAV, for a film):
 ### Sound out: one stream, one clock
 
 Every sound joins one mixer (`app/sound/mixer.cpp`) at a sample time, and one stream (`app/sound/stream.cpp`)
-plays the mixer without a break: an AudioQueue of 3 buffers of 256 samples at 22050 Hz mono. The mixer keeps the
+plays the mixer without a break: an AudioQueue of 3 buffers mono. The mixer's clock counts 256-sample blocks at 22050 Hz; what goes out is twice as fine, 44100 Hz
+(`renderWide`), so cymbals and hats keep their top. The mixer keeps the
 voices across calls: one PC speaker voice (a speaker note from any phrase replaces the one sounding) and nine FM
-channels (given out when a note starts; a tenth takes the oldest). The TR-808's recordings are mixed in on the same
-stream. The offline `render` is the same mixer rendered in one block, and the mixer gives the same samples in any
+channels (given out when a note starts; a tenth takes the oldest). The TR-808's drums are mixed in on the same
+stream, in both rates; a new hit of a drum cuts the last one, and the closed hat cuts the open one (`sound::Join`). The offline `render` is the same mixer rendered in one block, and the mixer gives the same samples in any
 block size.
 
 The stream's samples are the machine's clock (`sound::clockMs()`): the TR-808's sequencer, the event scores and
@@ -92,7 +93,7 @@ on one clock and cannot drift apart.
 |---|---|
 | `coreaudio` (default on macOS) | the stream plays on the Mac's audio out; if the AudioQueue cannot open, it runs `null` and `sound action=state` says why |
 | `null` | the stream runs at real time and plays nowhere (tests): the clock, mixing and capture all work |
-| `off` | no stream: the clock is steady time, the synth plays one WAV per phrase through `afplay` and the TR-808 its samples through `afplay`, as before |
+| `off` | no stream: the clock is steady time, the synth plays one WAV per phrase through `afplay` and each TR-808 hit a WAV through `afplay` |
 | `step` | no thread and no time of its own: `desk_step` renders exactly the sound of the time it moves, so a filmed desk keeps its own sound and two runs give the same samples (`tests/resident/test_stepped_sound.py`) |
 | (browser build) | `webaudio`: the same mixer, pumped from the main loop |
 
@@ -101,16 +102,16 @@ on one clock and cannot drift apart.
 The desktop page built by `kernel/build-web.sh` (`dist-web/wwdos.html`, `wwdos-webgl.html`) plays the same mixer through
 WebAudio (`app/sound/stream.cpp`, the `__EMSCRIPTEN__` parts; the film engine under `app/film` and `app/stage` is
 not touched). The page installs its audio when the desktop starts, but browsers allow sound only after a gesture: the
-audio context (22050 Hz) starts on the first key or click, and blocks rendered before that are dropped. The main loop
+audio context (44100 Hz) starts on the first key or click, and blocks rendered before that are dropped. The main loop
 (the app's idle, through `sound::poll`) renders 512-sample blocks to stay 2048 samples (93 ms) ahead of steady time
 and hands each to WebAudio, which plays it at its place on the context's clock; a new sound goes 3072 samples (139 ms)
-ahead of the clock, past what is already queued. The TR-808's recordings are embedded in the page. The residents'
-voices are the small voice there (`docs/voices.md`). MIDI (`null`), the model calls and the jam's model have no route in the browser; the synth, the TR-808, the
-tracker, scores and the ears work. `sound action=state` reports `out: "webaudio"` and `browser_audio` (the context
+ahead of the clock, past what is already queued. The TR-808's drums are worked out in the page. The residents'
+voices are the small voice there (`docs/voices.md`). The model calls and the jam's model have no route in the browser. MIDI is the browser's own (Web MIDI) once the person
+allows it (`midi action=connect`). The synth, the TR-808, the TB-303, the MS-20, the tracker, scores and the ears work. `sound action=state` reports `out: "webaudio"` and `browser_audio` (the context
 running).
 
 `uv run tests/web/sound.py [dist-web/wwdos.html]` (headless Chrome through Playwright): the page makes no audio context
-before a gesture; the first key starts one at 22050 Hz; the mixer's blocks arrive at real time (21899 samples a second
+before a gesture; the first key starts one at 44100 Hz; the mixer's blocks arrive at real time (21899 samples a second
 measured); View > TR-808 and Space start the drum machine and its hits reach WebAudio.
 
 `WWDOS_SYNTH_AUDIO=0` and the TR-808's `WWDOS_TR808_AUDIO=0` still keep each instrument out of the mix; the ears hear
@@ -141,6 +142,24 @@ It takes a path, so no app, pass or visitor may use it.
 A new TR-808 opens with an empty pattern. `play` (the command, the window's key, a score's `do tr808 play`) on a
 pattern with no step and no accent on loads `classic-house` first, and the state says so in `start_preset`. A
 pattern with any step on plays as it is. The drum machine's sound is on unless `WWDOS_TR808_AUDIO=0`.
+
+## TR-808
+
+- **Sound.** No recordings: `app/tr808_voice.cpp` works each of the 16 drums out from what its circuit does (a ringing
+  bridged-T filter for the bass drum and toms, six square waves for the cymbal, hats and cowbell). The numbers in `kFit`
+  were fitted to recordings of a real machine with `tools/tr808_fit.py`; the recordings are not ours and stay out of git.
+  The mean distance to them is 3.8 dB over 26 bands; the claves and congas are the furthest off (5 to 7 dB).
+- **Panel.** `app/tr808_view.cpp`: turn knobs by drag, wheel or double click (back to the middle); press the sixteen
+  buttons. WRITE: a button writes a step. PLAY: 1-12 choose the rhythm for the next bar, 13-16 the fill-in. `g` shows
+  the grid. The makers' face shuts an eye for the bass drum, the snare or clap, and the rest.
+- **Rhythms from records.** 18 presets with a style and a tempo, from planet-rock to amen: `tr808 action=presets`. The steps
+  are from Paul Wenzel's "Pocket Operations" (rev. 3.1, 2024, shittyrecording.studio); tempos, accents and knobs are ours.
+  `load_preset preset=planet-rock keep_tempo=1` leaves the tempo.
+- **MIDI in**, channel 10, while a TR-808 window is open: notes play its drums (velocity over 100 is an accent), and are
+  written at the nearest step while it runs with `record on=1`. Controllers turn its knobs, with the numbers of
+  Roland's TR-08 chart (8 August 2017); a conga shares its tom's. CC7 volume, CC9 swing, CC14 fill-in, CC71 accent;
+  program change 0-15 chooses the rhythm. `tr808 action=midi_map` lists them all.
+- **MIDI out:** start, stop, clock, hits and every knob that is turned here.
 
 ## Tracker
 
@@ -229,7 +248,8 @@ note off) is printed `--- .. ...` there.
 
 ## MIDI
 
-MIDI in and out through CoreMIDI (`app/sound/midi.cpp`), timestamped on the one clock.
+MIDI in and out through CoreMIDI or the browser's Web MIDI (`app/sound/midi.cpp`), timestamped on the one clock.
+The TB-303 (channel 2), the MS-20 (channel 3) and the clock they share with the TR-808: `docs/band.md`.
 
 - **In.** Every MIDI source (a keyboard plugged in later too) and a virtual destination named `WibWob-DOS` feed
   the front synth window (one opens if none is). A note on starts a held note at the key's velocity; the note off
@@ -237,8 +257,8 @@ MIDI in and out through CoreMIDI (`app/sound/midi.cpp`), timestamped on the one 
   The keys are the person's: each note on is an act by `person` (`midi note on C-4 v100 ch1 from keyboard`), and
   the ears hear the note held until it is let go (`dur_ms` is then the time it was held).
 - **Out.** A virtual source named `WibWob-DOS` sends what the TR-808 and the tracker play: start (`FA`), clock
-  (`F8`, 24 a beat), stop (`FC`), the TR-808's hits as General MIDI drums on channel 10 (bd 36, sd 38, lt 41, mt
-  45, ht 48, rs 37, cb 56, cp 39, ma 70, cl 75, cy 49, oh 46, ch 42) with a note off 50 ms later, and the tracker's
+  (`F8`, 24 a beat), stop (`FC`), the TR-808's hits as General MIDI drums on channel 10 (the TR-08's: bd 36, sd 38, lt 43, mt
+  47, ht 50, lc 64, mc 63, hc 62, rs 37, cb 56, cp 39, ma 70, cl 75, cy 49, oh 46, ch 42) with a note off 50 ms later, and the tracker's
   notes on channel n+1 for its channel n (drums on 10) with the note off one gate later. Every message leaves at
   its time on the clock plus the stream's lead, so it lines up with the audio.
 
@@ -258,6 +278,7 @@ MIDI in and out through CoreMIDI (`app/sound/midi.cpp`), timestamped on the one 
 | `off` | nothing in or out |
 
     exec_command name=midi action=state          # device, sources, counts, clock_out, follow, clock_bpm, controls, map
+    exec_command name=midi action=connect outs=0|1    # in a browser: asks the person for their MIDI (docs/band.md)
     exec_command name=midi action=log n=100      # the last messages, in and out: ms, dir, from, hex, text
     exec_command name=midi action=in data="90 3C 64"    # as if it arrived (plays the synth)
     exec_command name=midi action=out data="B0 07 64"   # send bytes
@@ -466,7 +487,7 @@ later call's speaker note replacing the one sounding, ten calls holding nine FM 
 sample, late counting, capture), voice (3, and 2 more with the real say: pitch of a tone, silence, word checks; Sandy's and Grandpa's hello sung on A-3 and A-2), patterns (8: the first format, patterns and order, the text round trip, F tempo and speed, refused orders and numbering, F00), jam (6: the three rules, a model's line of notes taken, anything else refused), ears (16: order, sounding now, windows of time, levels, rows, meter, summary,
 report, window filter, the keep limit), score (14: parsing, kinds, timing, and seven refused scores).
 
-`python3 tests/resident/test_machine_sound.py [jam2] [midiin] [voice] [patterns] [jam] [midi] [tracker] [drums] [synth] [ears] [score] [hands] [stream]` starts its own silent desktop
+`python3 tests/resident/test_machine_sound.py [jam2] [midiin] [voice] [patterns] [jam] [midi] [tracker] [drums] [panel] [drummidi] [synth] [ears] [score] [hands] [stream]` starts its own silent desktop
 (`tmux -L soundtest`, `WWDOS_SOUND_OUT=null`, `WWDOS_MIDI=null`, `WWDOS_SYNTH_AUDIO=0`, `WWDOS_TR808_AUDIO=0`, no claude CLI on PATH). `WWDOS_BIN` picks
 the binary.
 
@@ -479,6 +500,8 @@ the binary.
 | jam | wib answers the person's C D E F with C-5 B-4 A-4 G-4 by rule, in their rhythm (160 ms), the ears and the log name wib, wib's own notes start no answer, the next phrase gets its own answer; in the hands desktop a stand-in model chooses wob's answer (`G-4 . E-4 C-4`) through a call with no tools, no MCP and no settings and the phrase as data, and a reply that is not notes (`ACT: close_all`) falls back to the rule and closes nothing |
 | midi | a note on plays C-4 as the person's and holds an FM channel; the note off ends it after as long as it was held (measured 412 ms for a 400 ms hold) and frees the channel; velocity 0 is a note off; the log has the person's note; the TR-808 sends start first, stop last, clock ticks 20.833 ms apart (24 a beat at 120 bpm) and each bass drum as note 36 on channel 10 at the time the ears say it sounds; the tracker sends C-4 on channel 1 and its note off 62.5 ms later, its drum on 10 and 6 ticks a row; the MIDI window says what arrived and left |
 | tracker | the person's z x c write C-4 D-4 E-4; wib writes drums and a bass cell by command, wob an arpeggio cell with its own keys (note, then `a37` in the effect field); the log names all three; save writes `tracks/<name>.trk` as plain text and open_tracker loads the same rows; a name with `..` is refused; one pass: the ears' `tracker_rows` equal the tracker's rows that sounded, and the stream mixed the 7 notes; with loop on it plays round |
+| panel | the mouse on the TR-808: a button writes its step and a drag writes several, a plate and a switch choose the drum, a knob turns, PLAY chooses a rhythm, TAP brings a fill-in |
+| drummidi | controllers and notes on channel 10 reach the TR-808, its own knobs go out as controllers, record writes a note where it fell, a preset brings its tempo |
 | drums | a new TR-808 is empty; play loads classic-house, the stream counts the hits it mixed and the ears hear them; a pattern with one step on plays as it is |
 | synth | wib opens the synth (owner wib, a glance sentence); wib's phrase by command, the person's C D E from z x c, Tab to the PC speaker and `]` to octave 5, and wob's key through `resident_key` each play and name their player; nothing reaches the speakers when silent (sent 0); the acts log has all three; `render` of the PC speaker's A-4 is 22050 samples with 439 upward zero crossings, the same twice, and plays nothing |
 | ears | silence first; right after wib's phrase starts, C-4 by wib is sounding; wob then hears C-4 E-4 G-4, 200 ms apart, as played, with a summary and 16 rows; with the TR-808 started by wob, every hit heard is a step the engine's pattern has on, names wob and 120 bpm; `window=` filters; hear is not logged; the synth window shows the meter |

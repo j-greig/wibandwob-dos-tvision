@@ -27,8 +27,6 @@ double streamClockMs();
 double leadMs();
 // The mixer sample for clock time ms plus the lead (where a sound asked for at ms goes).
 int64_t sampleForClock(double clockMsAt);
-// A TR-808 voice's recording (bd.wav ... ch.wav, 22050 Hz mono), loaded once.
-Pcm drumSample(const std::string& id);
 // The browser build: render ahead and hand blocks to WebAudio (from poll()); no-op elsewhere.
 void webPump();
 bool webAudioRunning();

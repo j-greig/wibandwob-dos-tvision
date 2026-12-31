@@ -333,6 +333,11 @@ struct Words {
         if (c.tall <= 0) { fail("TALL is in blocks, more than 0"); return; }
         if (plain.size() < 4) { fail("needs its rows, each in \"quotes\", the top one first"); return; }
         c.solid = val("solid", 1) > 0; c.full = val("full", 0) > 0; c.glow = val("glow", 0) > 0; c.flag = val("flag", 0) > 0;
+        if (has("foot")) {
+            const std::string f = str("foot", "");
+            if (f.size() < 9 || f[0] != '#' || f[7] != ':') { fail("foot= is #COLOUR:PART, as in foot=#7A5532:.2, the lowest PART of it in another colour"); return; }
+            c.foot = colour(f.substr(0, 7)); c.footPart = std::strtof(f.c_str() + 8, nullptr);
+        }
         const std::string e = p.cards.draw(c, {plain.begin() + 3, plain.end()});
         if (!e.empty()) fail(e);
     }
@@ -615,7 +620,7 @@ const std::vector<Verb>& table() {
         {"planet", "RADIUS", "at over y", "the ground rolled up into a ball so many blocks from its middle to the ground at 0 0; 0 is flat again. The edge of the ground is the far side: 3.14 x RADIUS away. Shots are written as if it were flat and go round with what they look at", [](Words& w) { w.planet(); }},
         {"fold", "east|west|north|south WHERE DEGREES", "at over y", "the ground beyond this line (an X or a Z) turns up on a hinge: 90 is a wall, 180 lies shut on top. Again with another at= it moves. More lines on one side make a chain. Drawings lie down as their page shuts", [](Words& w) { w.fold(); }},
         {"put", "CARD|PIECE X Z", "y up turn at over fall pop", "stands a drawing on the ground, or a piece made of blocks. over= bit by bit; fall= dropped from that high; pop= a drawing lies flat and swings up in so many seconds", [](Words& w) { w.put(); }},
-        {"card", "NAME #COLOUR TALL \"ROW\" \"ROW\" ...", "solid full glow flag", "a drawing of your own, TALL blocks high, its top row first. Once more with another number of rows: how it looks from nearer or further. Then put NAME, or being X Z as=NAME. solid=0: only its lines. full=1: the gaps in it are filled too", [](Words& w) { w.card(); }},
+        {"card", "NAME #COLOUR TALL \"ROW\" \"ROW\" ...", "solid full glow flag foot", "a drawing of your own, TALL blocks high, its top row first. Once more with another number of rows: how it looks from nearer or further. Then put NAME, or being X Z as=NAME. solid=0: only its lines. full=1: the gaps in it are filled too. foot=#COLOUR:PART: its lowest PART in another colour", [](Words& w) { w.card(); }},
         {"block", "STUFF X Y Z", "at", "one block", [](Words& w) { w.block(); }},
         {"fill", "STUFF X Y Z WIDE HIGH DEEP", "at over from", "a box of them; X and Z are its middle, or its lowest corner with from=corner, Y is its lowest block. fill air takes away what is there", [](Words& w) { w.fill(); }},
         {"take", "X Z R", "keep above at over", "the blocks round here leave, the furthest first, until those within keep= are left", [](Words& w) { w.take(); }},

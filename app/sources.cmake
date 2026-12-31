@@ -51,6 +51,8 @@ set(WWDOS_SOURCES
     snake_view.cpp
     tr808_engine.cpp
     tr808_audio.cpp
+    tr808_play.cpp
+    tr808_voice.cpp
     tr808_view.cpp
     sound/synth.cpp
     sound/mixer.cpp
@@ -166,11 +168,14 @@ set(WWDOS_SOURCES
 
 # In the order of the alphabet; linked after the ones above.
 set(WWDOS_BY_NAME
+    band.cpp
+    band_jam.cpp
     carry_country.cpp
     desk_app.cpp
     desk_app_make.cpp
     desk_app_map.cpp
     desk_arrange.cpp
+    dream.cpp
     house_life.cpp
     image_to_text.cpp
     land/bend.cpp
@@ -187,8 +192,11 @@ set(WWDOS_BY_NAME
     land_window.cpp
     mind.cpp
     moan.cpp
+    ms20_view.cpp
+    ms20_voice.cpp
     nano/grammar.cpp
     nano/model.cpp
+    note_line.cpp
     one_cat.cpp
     removals/draw.cpp
     removals/house.cpp
@@ -197,6 +205,9 @@ set(WWDOS_BY_NAME
     shelf.cpp
     sound/soft.cpp
     sound/tune.cpp
+    synth_panel.cpp
+    tb303_view.cpp
+    tb303_voice.cpp
     text_wrap.cpp
 )
 list(APPEND WWDOS_SOURCES ${WWDOS_BY_NAME})
