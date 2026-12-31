@@ -166,6 +166,7 @@ void openDeepSignalTerminal(TWwdosApp& app, int signal);
 void showHelp(ushort command);   // app_menus.cpp: About, Keyboard Shortcuts, API Key Help, LLM Status
 
 std::string api_window_title(TWwdosApp& app, const std::string& id, const std::string& title);
+void api_whole_line(TWindow* w);
 std::string api_paint_export(TWwdosApp& app, const std::string& id);
 std::string api_paint_save(TWwdosApp& app, const std::string& id, const std::string& path);
 std::string api_paint_load(TWwdosApp& app, const std::string& id, const std::string& path);

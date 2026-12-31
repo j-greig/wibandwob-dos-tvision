@@ -68,7 +68,7 @@ TWindow* createAsciiImageWindow(const TRect& bounds, const std::string& path, co
 
 TWindow* createAsciiImageWindowFromFile(const TRect& bounds, const std::string& path) {
     try {
-        return createAsciiImageWindow(bounds, path);
+        return createAsciiImageWindow(bounds, path, path.substr(path.find_last_of("/\\") + 1));
     } catch (const std::exception& e) {
         messageBox(e.what(), mfError | mfOKButton);
         return nullptr;

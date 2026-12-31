@@ -10,6 +10,7 @@
 #define Uses_TFrame
 #define Uses_TScroller
 #define Uses_TScrollBar
+#include "app_api.h"
 #include "core/json_utils.h"
 #include "desk_arrange.h"
 
@@ -20,6 +21,7 @@
 #include "desk_undo.h"
 #include "frame_file_player_view.h"
 #include "notitle_frame.h"
+#include "windows/frame_animation_window.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -457,7 +459,8 @@ struct Check {
             return "resize_window id=" + v.id + " width=" + std::to_string(nw) + " height=" + std::to_string(nh);
         };
         int title = strwidth(v.title), room = w - 10;   // TFrame::draw keeps ten cells for the corners and icons
-        if (hasVisibleFrame(v.w) && title > room && title)
+        auto* primer = dynamic_cast<TFrameAnimationWindow*>(v.w);       // called by its file, which nobody chose to fit
+        if (hasVisibleFrame(v.w) && title > room && title && !(primer && fileNameOf(primer->getFilePath()) == v.title))
             add("title_cut", {v.id}, num("title", title) + num("room", std::max(0, room)),
                 "the title of " + named(v.id, v.title) + " needs " + std::to_string(title) + " cells and the frame has " + std::to_string(std::max(0, room)),
                 resize(title + 10, h));

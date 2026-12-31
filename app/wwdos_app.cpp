@@ -549,8 +549,9 @@ TRect TWwdosApp::nextCascade(int width, int height)
 std::string TWwdosApp::openOnDesk(TWindow* w)
 {
     if (!w) return "";
-    if (w->title && !*w->title) { delete[] (char*) w->title; w->title = nullptr; }      // an empty one leaves a hole in the frame's line
+    if (w->title && ww::blank(w->title)) { delete[] (char*) w->title; w->title = nullptr; }      // an empty one leaves a hole in the frame's line
     deskTop->insert(w);
+    api_whole_line(w);
     return registerWindow(w);
 }
 
@@ -599,7 +600,7 @@ void TWwdosApp::newRoomChatWindow()
 
 void TWwdosApp::openAnimationFilePath(const std::string& path)
 {
-    openAnimationFilePath(path, calculateWindowBounds(path));
+    openAnimationFilePath(path, calculateWindowBounds(path), false, false, fileNameOf(path));
 }
 
 void TWwdosApp::openAnimationFilePath(const std::string& path, const TRect& bounds, bool frameless, bool shadowless, const std::string& title)
