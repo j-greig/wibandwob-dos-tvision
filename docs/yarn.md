@@ -21,7 +21,9 @@ A tight string carries. On a slack one the words slide to the lowest place and h
 
 ## Machines
 
-A TR-808, a tracker or a synth puts what it plays on its strings as it plays it: a drum by its two letters (`bd`), a note as `C-3`. They go three times as fast as words, and the string jumps with each. Knots sort them: `only:bd`. A synth window plays the notes that arrive, with its own patch, so a tracker on a string plays a second voice, later by the length of the string. A slack string holds twelve; what is played after that is let go.
+A TR-808, a TB-303, an MS-20, a tracker or a synth puts what it plays on its strings as it plays it: a drum by its two letters (`bd`), a note as `C-3`. They go three times as fast as words, and the string jumps with each. Knots sort them: `only:bd`. A synth, a TB-303 or an MS-20 plays the notes that arrive, with its own sound, so a tracker on a string plays a second voice, later by the length of the string. A slack string holds twelve; what is played after that is let go.
+
+A string can also turn a knob. `yarn from=w1 to=w2 turn=cutoff` on a string with a TB-303 or an MS-20 at one end: tight is 100, 24 columns of slack or more is 0. Pull the windows apart and the filter opens; cut the string and the knob stays where it was. A saved desk keeps it.
 
 `tools/backs/films.py acid|bleep|chill OUT.mp4` films three desks of 80 x 50 to three kinds of late eighties UK music. The desk plays the notes, and `tools/backs/sound.py` gives them richer voices: a machine is silent until it has a string, and in the first one the slack of a string is the filter.
 
@@ -33,6 +35,7 @@ A TR-808, a tracker or a synth puts what it plays on its strings as it plays it:
 | `slack=0`, `len=40`, `by=-5`, `reel=1` | its slack or its length in columns, shorter by 5, or always as long as it needs to be |
 | `knots=shout,only:moon` | what the words pass on the way: `shout` `quiet` `backwards` `long` (only words over four letters) `first` (only the first word) `only:<words>` `not:<words>` (whole lines). Six at most. What does not get past falls off |
 | `do="window_title id=w5 title={words}"` | runs a command with the line instead of writing it |
+| `turn=cutoff` | how tight it is turns this knob of the TB-303 or MS-20 at either end |
 | `run=1` | into a terminal: presses Enter after each line |
 | `all=1` | sends what is in the window already |
 | `yarn_send id=y1 text=".."` | puts words on by hand |
@@ -46,7 +49,7 @@ A TR-808, a tracker or a synth puts what it plays on its strings as it plays it:
 | text editor, poured text | each line once Enter is pressed; a line changed later, when it has been still for 0.6 s | a new line at the end |
 | terminal | each line that is printed | types the words; Enter only with `run=1` |
 | FIGlet | its text when it changes | the line, in big letters |
-| TR-808, tracker, synth | each beat or note as it is played | a synth plays notes; the other two wear the line as their title |
+| TR-808, TB-303, MS-20, tracker, synth | each beat or note as it is played | synth, TB-303 and MS-20 play notes; the other two wear the line as their title |
 | Wib&Wob, Scramble | each message | the line as a question |
 | a window with no words of its own | nothing | wears the line as its title |
 

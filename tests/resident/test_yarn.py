@@ -252,10 +252,37 @@ def terminal(d):
     assert wait(lambda: text(d, e)[-1:] == ["two words"], 8), text(d, e)
 
 
+def machines(d):
+    """A knob that a string turns, and a note that goes from one machine to the other."""
+    a = d.do("open_tb303", x=2, y=2, play=1, pattern="C C! . Eb", cutoff=50)["id"]
+    m = d.do("open_ms20", x=2, y=28)["id"]
+    e = window(d, "text_editor", "ball", 120, 10, w=20, h=6)
+    y = tie(d, a, e, turn="cutoff", slack=24)
+    cut = lambda: d.do("tb303", action="state", id=a)["knobs"]["cutoff"]
+    go(d, 10)
+    assert cut() < 8, cut()
+    d.do("yarn", id=y, slack=12)
+    go(d, 10)
+    assert 40 < cut() < 60, cut()
+    d.do("yarn", id=y, slack=0)
+    go(d, 10)
+    assert cut() > 90, cut()
+    assert yarn(d, y)["turn"] == "cutoff"
+    assert d.desk.ipc("yarn", id=y, turn="nose").startswith("err")
+    n = tie(d, a, m)
+    go(d, 150)
+    assert yarn(d, n)["carried"] > 3, yarn(d, n)
+    assert any(h["window"] == m for h in d.do("hear", seconds=4)["heard"])
+    f = window(d, "text_editor", "f", 120, 30, w=20, h=6)
+    assert d.desk.ipc("yarn", **{"from": e, "to": f, "turn": "cutoff"}).startswith("err")
+    d.do("close_all")
+    go(d, 50)
+
+
 def main():
     only = sys.argv[1:]
     with SteppedDesk("yarn", binary=BIN, cols=160, rows=50) as d:
-        for part in (carries, hangs, knots, takes, follows, by_hand, terminal):
+        for part in (carries, hangs, knots, takes, follows, by_hand, terminal, machines):
             if not only or part.__name__ in only:
                 part(d)
                 print("ok", part.__name__, flush=True)

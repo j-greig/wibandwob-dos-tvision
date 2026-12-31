@@ -48,6 +48,7 @@ const double kStep = 1 / 60.0;         // seconds in one step of the physics
 const double kGravity = 150;           // columns a second, each second
 const double kPace = 26;               // columns a word goes in a second
 const double kQuick = 85;               // the same for a beat or a note from a machine
+const double kLoose = 24;               // columns to spare that turn a knob all the way down
 const size_t kMostBeats = 12;          // of those, waiting at one end or hanging
 const double kFallSeconds = 1.3;       // how long what has been cut or let go is still seen
 const size_t kMostWords = 4000;        // waiting at one end; more are let go and counted
@@ -78,6 +79,8 @@ struct Yarn {
     bool reel = false, run = false;
     int ink = 14;
     std::string deed;                  // a command line with {words} in it
+    std::string turn;                  // a knob of the machine it is tied to: tight is all the way up
+    int turned = -1;
     std::vector<std::string> knots;
     std::deque<Word> waiting;
     std::deque<Word> on;               // the first of them is the furthest along
@@ -376,7 +379,8 @@ void tell(const std::string& id, const std::string& said, std::vector<std::strin
     for (auto& y : g.yarns) if (y.cut < 0 && y.a.id == id && std::find(path.begin(), path.end(), y.b.id) == path.end()) send(y, said, path, beat);
 }
 
-bool machine(const std::string& type) { return type == "tr808" || type == "tracker" || type == "synth"; }
+bool machine(const std::string& type) { return type == "tr808" || type == "tracker" || type == "synth" || type == "tb303" || type == "ms20"; }
+bool knobbed(const std::string& type) { return type == "tb303" || type == "ms20"; }
 bool chat(const std::string& type) { return type == "wibwob" || type == "scramble" || type == "room_chat"; }
 
 std::vector<std::string> textOf(const std::string& id) {
@@ -413,10 +417,12 @@ void arrive(Yarn& y, const Line& line) {
     else if (type == "figlet_text") run("figlet_set_text", {{"id", id}, {"text", text}});
     else if (type == "synth") {
         for (auto& w : line.words) if (sound::parseNote(w) >= 0) run("synth", {{"action", "note"}, {"id", id}, {"note", w}});
+    } else if (knobbed(type)) {
+        for (auto& w : line.words) { const int m = sound::parseNote(w); if (m >= 0) run(type.c_str(), {{"action", "note"}, {"id", id}, {"note", std::to_string(m)}, {"ms", "180"}}); }
     } else if (type == "wibwob") run("wibwob_ask", {{"text", text}});
     else if (type == "scramble") run("scramble_say", {{"text", text}});
     else run("window_title", {{"id", id}, {"title", text}});          // it holds no words, so it wears them
-    if (type != "terminal" && type != "synth" && !chat(type)) tell(id, text, line.path, line.beat); // those answer in their own words
+    if (type != "terminal" && type != "synth" && !knobbed(type) && !chat(type)) tell(id, text, line.path, line.beat); // those answer in their own words
 }
 
 // Which of the sockets at that end it is in.
@@ -731,6 +737,21 @@ Yarn* knot(const std::string& from, const std::string& to, std::string& err) {
 
 std::string knotsOf(const Yarn& y) { std::string s; for (auto& k : y.knots) s += (s.empty() ? "" : ",") + k; return s; }
 
+// How tight it is as a knob goes, 0 to 100: a string with kLoose columns to spare is all the way down.
+int tightness(const Yarn& y) { return (int)std::lround(100 * std::max(0.0, std::min(1.0, 1 - y.slack() / kLoose))); }
+std::string turnKnob(const std::string& id, const std::string& knob, int value) {
+    return ww::deskRun(*g_app, typeOf(id), {{"action", "set"}, {"id", id}, {knob, std::to_string(value)}});
+}
+void turnKnobs() {
+    for (auto& y : g.yarns) {
+        if (y.cut >= 0 || y.turn.empty()) continue;
+        const int value = tightness(y);
+        if (value == y.turned) continue;
+        y.turned = value;
+        turnKnob(knobbed(typeOf(y.a.id)) ? y.a.id : y.b.id, y.turn, value);
+    }
+}
+
 std::string change(Yarn& y, const KV& kv) {
     const Params p(kv);
     if (p.has("knots")) {
@@ -757,6 +778,16 @@ std::string change(Yarn& y, const KV& kv) {
     if (p.has("reel")) y.reel = p.on("reel");
     if (p.has("run")) y.run = p.on("run");
     if (p.has("do")) y.deed = p.str("do");
+    if (p.has("turn")) {
+        const std::string knob = p.str("turn"), at = knobbed(typeOf(y.a.id)) ? y.a.id : knobbed(typeOf(y.b.id)) ? y.b.id : "";
+        if (!knob.empty() && at.empty()) return "err turn= is a knob of a TB-303 or an MS-20, and this string is tied to neither";
+        if (!knob.empty()) {
+            const std::string said = turnKnob(at, knob, tightness(y));
+            if (said.rfind("err", 0) == 0) return said;
+        }
+        y.turn = knob;
+        y.turned = -1;
+    }
     if (p.on("all")) for (auto& l : textOf(y.a.id)) if (l.find_first_not_of(" \t") != std::string::npos) send(y, l, {y.a.id});
     wake(y);
     return "";
@@ -772,7 +803,7 @@ std::string stateOf(const Yarn& y) {
     o << "{\"id\":\"" << y.id << "\",\"from\":\"" << y.a.id << "\",\"to\":\"" << y.b.id << "\",\"length\":" << std::lround(y.length) << ",\"apart\":" << std::lround(y.span())
       << ",\"slack\":" << std::lround(y.slack()) << ",\"carries\":" << (runs ? "true" : "false") << ",\"on_it\":" << hanging << ",\"words\":" << json_quote(ww::clipText(words, 200))
       << ",\"waiting\":" << y.waiting.size() << ",\"carried\":" << y.carried << ",\"lost\":" << y.lost << ",\"knots\":" << json_quote(knotsOf(y)) << ",\"colour\":" << y.ink
-      << ",\"reel\":" << (y.reel ? "true" : "false") << ",\"run\":" << (y.run ? "true" : "false") << ",\"do\":" << json_quote(y.deed) << "}";
+      << ",\"reel\":" << (y.reel ? "true" : "false") << ",\"run\":" << (y.run ? "true" : "false") << ",\"do\":" << json_quote(y.deed) << ",\"turn\":" << json_quote(y.turn) << "}";
     return o.str();
 }
 
@@ -870,6 +901,7 @@ void tick(TWwdosApp& app) {
     static TPoint pan {0, 0}, size {0, 0};
     const TPoint at = pan::offset(), desk = TProgram::deskTop->size;
     if (pan != at || size != desk) { pan = at; size = desk; move = true; }
+    turnKnobs();
     g.due += dt;
     if (g.due < kStep) { g.dirty = move; return; }
     for (; g.due >= kStep; g.due -= kStep) {
@@ -910,6 +942,7 @@ void letGo(const std::string& window) {                              // the loos
     made->knots = y.knots;                                            // one that was unplugged is the same string still
     made->deed = y.deed;
     made->run = y.run;
+    if (knobbed(typeOf(made->a.id)) || knobbed(typeOf(made->b.id))) made->turn = y.turn;
     if (y.ink != 15) made->ink = y.ink;
 }
 
@@ -988,7 +1021,7 @@ std::string keepDesk() {
     std::ostringstream o;
     for (auto& y : g.yarns) if (y.cut < 0)
         o << ww::commandLine("yarn", {{"from", y.a.id}, {"to", y.b.id}, {"slack", std::to_string(std::lround(y.slack()))}, {"colour", std::to_string(y.ink)},
-                                      {"reel", y.reel ? "1" : "0"}, {"knots", knotsOf(y)}}) << "\n";
+                                      {"reel", y.reel ? "1" : "0"}, {"knots", knotsOf(y)}, {"turn", y.turn}}) << "\n";
     return o.str();
 }
 void openDesk(TWwdosApp& app, const std::string& kept, const std::map<std::string, std::string>& ids) {
@@ -1036,7 +1069,7 @@ void again() { for (auto& y : g.yarns) wake(y); g.dirty = true; }
 
 WW_DESK_FEATURE(yarn) {
     f.commands = {
-        {"yarn", "Tie a string from= one window to= another (docs/yarn.md): each line written in the first goes along it word by word into the second. It carries while it is tight; on a slack one the words hang in the middle. Optional len= or slack= columns, by= longer or shorter, reel=1 keeps it tight, knots=shout|quiet|backwards|long|first|only:<words>|not:<words> (a comma between), colour=0-15, all=1 sends what is there already, run=1 presses Enter in a terminal, do='<command with {words}>' instead of writing. id= changes one", false},
+        {"yarn", "Tie a string from= one window to= another (docs/yarn.md): each line written in the first goes along it word by word into the second. It carries while it is tight; on a slack one the words hang in the middle. Optional len= or slack= columns, by= longer or shorter, reel=1 keeps it tight, knots=shout|quiet|backwards|long|first|only:<words>|not:<words> (a comma between), colour=0-15, all=1 sends what is there already, run=1 presses Enter in a terminal, do='<command with {words}>' instead of writing, turn=<knob> of the TB-303 or MS-20 at one end: tight is all the way up, 24 columns to spare all the way down. id= changes one", false},
         {"yarn_state", "Every string: its ends, length, slack, whether it carries, the words on it and waiting, and how many it has carried", false},
         {"yarn_cut", "Cut a string: id=, or from= and to=, or all=1. The words on it fall", false},
         {"yarn_send", "Put words on a string by hand: id= text=", false},
