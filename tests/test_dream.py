@@ -71,7 +71,7 @@ def main():
             d.ipc("send_text", id=f"w{i + 1}", content="\n".join([WORDS] * 6))
         time.sleep(.5)
         before, read = d.capture("vt"), 0
-        for night in "pamp gake tripod ribs pudding wobble kettle orchard clerk lagoon ledger office".split():
+        for night in "pamp gake tripod ribs pudding wobble kettle orchard clerk lagoon ledger office asleep limes shelves upside cards alert shift kiosk mine".split():
             for seed in (1, 2, 3):
                 d.ipc("dream", action="on", night=night, seed=seed, drift=0, loose=100)
                 time.sleep(.25)
@@ -88,6 +88,19 @@ def main():
                             a, b = sorted((light(ink), light(paper)))
                             if b / a < 2.2:
                                 bad.append(f"{night} {seed}: {letter!r} cannot be read, {ink} on {paper}")
+        # One's own colours: the bare desk is under the marks asked for, and what is wrong is said.
+        d.ipc("dream", ground="14", pieces="9,9,7", bars="4", marks="14:5:■,9:8:■", drift=0)
+        time.sleep(.3)
+        got = json.loads(d.ipc("dream", action="state"))
+        marks = sum(cell == ("■", NEAREST[5], NEAREST[14]) for row in cells(d.capture("vt"))[1:39] for cell in row)
+        if got["night"] != "mine" or marks < 300:
+            bad.append(f"own colours: night {got['night']}, {marks} purple marks on yellow")
+        for wrong in ({"ground": "octarine"}, {"pieces": ""}, {"marks": "14:5"}, {"marks": "14:5:ab"}):
+            if not d.ipc("dream", **wrong).startswith("err"):
+                bad.append(f"no word about {wrong}")
+        for _ in range(12):
+            if json.loads(d.ipc("dream", action="another"))["night"] == "mine":
+                bad.append("one's own colours came up unasked")
         if read < 10000:
             bad.append(f"only {read} letters were looked at")
         d.ipc("dream", action="off")
