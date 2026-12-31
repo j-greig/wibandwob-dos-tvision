@@ -358,7 +358,7 @@ NOTES = {
     "being-consultant-fluff-on-the-tribunal": "the tribunal of cat faces from his first appearance; Fluff is the node over his name",
     "being-wibblers-stacked-family": "large wibblers",
     "being-jelly": "large jelly",
-    "place-castle-tower-www-flag": "the castle tower with the WWW flag",
+    "place-castle-tower-www-flag": "the castle tower with the WWW flag. Only ever at this size, whole, with all three Ws: never scaled down or redrawn small (James, 31 Dec 2026)",
     "place-castle-west-tower-cutaway": "large tower, cutaway, Wib inside",
     "mark-wibwob-logo": "the canon logo, Scramble under the o",
     "figure-wib-sings-wob-listens-anim": "animated: Wib's mouth opens and closes, Wob blinks",

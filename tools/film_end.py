@@ -9,6 +9,9 @@ they were given for two seconds or more. t is seconds since the card came. `word
 """
 from typing import NamedTuple
 
+# The tower is only ever this drawing at this size, with its flag of three Ws
+# (James, 31 Dec 2026: "just use the full-size wib-wob tower with a triple W flag. I don't like it when it's scaled down").
+# Far off it is still full size, or it is not there. Never add a smaller one.
 TOWER = ["      |", "      |", "  _  _|_  __", " |;|_|;|_|;||", "  \\ .    .//", "   \\ .  ://", "    |  :||", "    |. :||", "    |: :||",
          "    |, :||", "    |   ||", "    |. :||", "    |:  ||", "    |___|/"]
 LOGO = [" _      ___ __  ____   _      __     __", "| | /| / (_) / / __/__| | /| / /__  / /", "| |/ |/ / / _ \\> _/_ _/ |/ |/ / _ \\/ _ \\",

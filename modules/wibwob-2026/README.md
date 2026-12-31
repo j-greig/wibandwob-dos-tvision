@@ -47,7 +47,7 @@ own plates, textures, props and big set pieces. Rebuild with `uv run modules/wib
 - `being-flyer-right` 13x3
 - `being-flyer-left` 13x3
 - `being-jelly` 32x17: large jelly
-- `place-castle-tower-www-flag` 13x14: the castle tower with the WWW flag
+- `place-castle-tower-www-flag` 13x14: the castle tower with the WWW flag. Only ever at this size, whole, with all three Ws: never scaled down or redrawn small (James, 31 Dec 2026)
 - `place-castle-west-tower-cutaway` 39x33: large tower, cutaway, Wib inside
 - `mark-wibwob-logo` 41x4: the canon logo, Scramble under the o
 
