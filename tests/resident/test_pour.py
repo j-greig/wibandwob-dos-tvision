@@ -111,9 +111,11 @@ def main():
         # big=2: twice that, a cell for each dot; letters never touch; the count is as big as the words, on a line that makes room for it
         ok("open_pour", text="Tom, you", big=2, tail="big", x=2, y=2, w=56, h=22, title="")
         ok("desk_step", ms=1500)
-        rows = [l[4:56] for l in d.screen()[4:23]]
-        solid = [x for x in range(52) if any(r[x:x + 1] == "█" for r in rows[:9])]
-        assert sum(b - a > 2 for a, b in zip(solid, solid[1:])) == 6, "a gap of two cells after each letter: " + "\n".join(rows)
+
+        def gaps():          # the screen may still be one drawing behind on a busy machine
+            solid = [x for x in range(52) if any(l[4 + x:5 + x] == "█" for l in d.screen()[4:13])]
+            return sum(b - a > 2 for a, b in zip(solid, solid[1:]))
+        assert wait(lambda: gaps() == 6), "a gap of two cells after each letter: " + "\n".join(d.screen())
         assert whole()["over"] == 0
         ok("resize_window", id=pour()["windows"][0]["id"], width=46, height=12)
         ok("desk_step", ms=1500)

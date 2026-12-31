@@ -163,7 +163,8 @@ const std::vector<DeskMenuItem>& featureMenuItems() {
         built = true;
         for (const auto& f : deskFeatures())
             for (const auto& m : f.menu)
-                if (items.size() < 40) items.push_back(m);
+                if (items.size() < 80) items.push_back(m);
+                else fprintf(stderr, "desk feature %s: no menu number left for %s (kFeatureMenuBase)\n", f.name, m.label);
         shareLetters(items);
     }
     return items;
