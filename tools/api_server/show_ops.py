@@ -453,7 +453,7 @@ class Director:
         if not wid:
             raise OpError(r or "the window did not open")
         x, y, w, h = rect
-        title = op.get("title", "")
+        title = op.get("title", os.path.basename(win.get("path", "")))      # a window with a file is called by it
         c.desk.put(wid, x, y, w, h, title=title, **win)
         self.remember(wid, op.get("as"), colour=op.get("colour"), ink=op.get("ink"), **meta)
         c.res.update(id=wid, rect=[x, y, w, h])
@@ -474,7 +474,7 @@ class Director:
         x, y, w, h = rect = self._new_rect(op, c, min(c.desk.cols, max(12, pw + (2 if anim else 3))),
                                            min(c.desk.rows, max(3, ph + 2)))
         kv = {"name": "open_primer", "actor": "show", "path": str(path), "x": x, "y": y, "w": w, "h": h,
-              "title": op.get("title", ""), "colour": op.get("colour"), "ink": op.get("ink"),
+              "title": op.get("title"), "colour": op.get("colour"), "ink": op.get("ink"),
               "frameless": 1 if op.get("frameless") else None,
               "shadowless": 1 if op.get("shadowless") else None}
         await self._open(op, c, rect, wire("exec_command", kv), "open",

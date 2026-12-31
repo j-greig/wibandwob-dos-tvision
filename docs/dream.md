@@ -12,6 +12,7 @@ A colour mode where colour has come loose from the windows. `app/dream.cpp`.
 
 - Each window has a few flat pieces of colour with stepped edges. They belong to it and move with it, but lie a little away from it.
 - Words, frames, the mouse and the menus stay where they are. Lines and words change ink where they cross from one piece to another, so they can be read.
+- In a loud dream one mark covers the bare desk from edge to edge, and its ink changes with the paper under it. One window in three lets it in.
 - Dots on the bare desk run on into the empty parts of windows. Never within three cells of something to read.
 - Dialogs keep one grey piece, exactly their own size.
 - Every 2.4 seconds some pieces move one cell.
@@ -23,14 +24,22 @@ A colour mode where colour has come loose from the windows. `app/dream.cpp`.
 
 | word | what |
 |---|---|
-| `night=` | which colours: `pamp` `gake` `tripod` `ribs` `pudding` `wobble` `kettle` `orchard`, and four sober ones: `clerk` `lagoon` `ledger` `office` |
+| `night=` | which colours: `pamp` `gake` `tripod` `ribs` `pudding` `wobble` `kettle` `orchard`, four sober ones: `clerk` `lagoon` `ledger` `office`, eight loud ones: `asleep` `limes` `shelves` `upside` `cards` `alert` `shift` `kiosk`, and `mine` |
 | `loose=` | 0 keeps colour inside its window, 100 lets it go furthest; 70 at the start |
+| `ground=` `pieces=` `bars=` | your own colours (`mine`), by number or name with commas: the bare desk (the first the most), the windows, thin frames. One named twice comes up twice as often |
+| `marks=` | what covers the bare desk, `paper:ink:mark`: `14:5:■,7:1:○` is purple squares on yellow and blue rings on grey |
+| `loud=` | how many pieces in a hundred take a colour from `bars` |
 | `seed=` | another arrangement of the same colours |
 | `drift=0` | holds the pieces still |
 
 ## Where it comes from
 
 Screens dreamt by the small net (`docs/dream-desk/`). Which colours each night has, how much of each, and which inks go on which paper were counted from them.
+
+The loud ones are after single dreams of 80 x 50: half of the screen bright, one ground under one mark, grey bars.
+
+To get any dream's colours: `python3 tools/dream/palette.py measure OUT.json DREAM.npz` counts them and writes the `dream` command for them.
+`palette.py match` puts that on an ordinary desk and says how near it comes. `palette.py engine` checks that `open_tui` shows a dream exactly.
 
 ## Good to know
 

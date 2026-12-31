@@ -46,7 +46,7 @@ public:
 
 TTestPatternWindow::TTestPatternWindow(const TRect& bounds) :
     TWindowInit(&untitledFrame),
-    TWindow(bounds, "", wnNoNumber)
+    TWindow(bounds, nullptr, wnNoNumber)
 {
     options |= ofTileable;
     insert(new TTestPatternView(inside(*this)));
@@ -80,7 +80,7 @@ static TView* gradientView(const TRect& r, TGradientWindow::GradientType type)
 
 TGradientWindow::TGradientWindow(const TRect& bounds, GradientType type) :
     TWindowInit(&untitledFrame),
-    TWindow(bounds, "", wnNoNumber),
+    TWindow(bounds, nullptr, wnNoNumber),
     type_(type)
 {
     options |= ofTileable;

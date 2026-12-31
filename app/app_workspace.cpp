@@ -327,7 +327,7 @@ std::string TWwdosApp::loadWorkspaceText(const std::string& data, std::map<std::
         const std::string& obj = objects[i];
         std::string type, title, anchor;
         if (!get(obj, 0, "type", type)) continue;
-        get(obj, 0, "title", title);
+        const bool titled = get(obj, 0, "title", title);
         int x = 2, y = 1, w = 50, h = 15;
         readBounds(obj, x, y, w, h);
         bool zoomed = false;
@@ -374,7 +374,7 @@ std::string TWwdosApp::loadWorkspaceText(const std::string& data, std::map<std::
             get(obj, props, "frameless", frameless);
             get(obj, props, "shadowless", shadowless);
             if (file.empty()) continue;
-            openAnimationFilePath(file, bounds, frameless, shadowless, title);
+            openAnimationFilePath(file, bounds, frameless, shadowless, titled ? title : fileNameOf(file));
             win = ww::frontWindow<TFrameAnimationWindow>();   // the new one is in front
             continue;
         } else if (type == "text_view") {
@@ -492,14 +492,10 @@ static std::string windowProps(TWindow* w, const std::string& type)
     return "{}";
 }
 
-static std::string savedTitle(TWindow* w, const std::string& type)
+static std::string savedTitle(TWindow* w)
 {
     const char* title = w->getTitle(0);
-    if (title && *title) return title;
-    auto* player = type == "frame_player" ? dynamic_cast<TFrameAnimationWindow*>(w) : nullptr;
-    std::string name = player ? fileNameOf(player->getFilePath()) : "";
-    size_t dot = name.find_last_of('.');
-    return dot != std::string::npos && dot != 0 ? name.substr(0, dot) : name;
+    return title ? title : "";
 }
 
 // What window_colour gave it, as that command takes it; nothing for a window that follows the theme.
@@ -541,7 +537,7 @@ std::string TWwdosApp::buildWorkspaceJson()
         const bool zoomed = w->size == most && w->origin.x == 0 && w->origin.y == 0;
         if (w->getState(sfSelected)) focused = count;
         os << (count++ ? ",\n" : "") << "    {\n      \"id\": \"w" << count << "\",\n      \"window\": \"" << registerWindow(w, false) << "\",\n      \"type\": \"" << type << "\",\n" << savedColour(w)
-           << "      \"title\": \"" << json_escape(savedTitle(w, type)) << "\",\n"
+           << "      \"title\": \"" << json_escape(savedTitle(w)) << "\",\n"
            << "      \"bounds\": { \"x\": " << b.a.x << ", \"y\": " << b.a.y
            << ", \"w\": " << w->size.x << ", \"h\": " << w->size.y << " },\n"
            << "      \"zoomed\": " << (zoomed ? "true" : "false") << ",\n"

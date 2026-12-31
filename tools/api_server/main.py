@@ -579,8 +579,7 @@ def make_app() -> FastAPI:
                     open_args["frameless"] = "true"
                 if payload.shadowless:
                     open_args["shadowless"] = "true"
-                if payload.show_title:
-                    open_args["title"] = place.filename.removesuffix(".txt")
+                open_args["title"] = place.filename.removesuffix(".txt") if payload.show_title else ""
                 res = await ctl.exec_command("open_primer", open_args, actor="gallery_arrange")
                 if not res.get("ok"):
                     return None

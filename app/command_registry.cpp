@@ -171,7 +171,7 @@ std::string openPrimer(Call& c) {
     if (stat(path.c_str(), &st) != 0)
         return "err file not found: " + path;
     TRect box;
-    api_open_animation_path(c.app, path, c.bounds(box), c.on("frameless"), c.on("shadowless"), c.str("title"));
+    api_open_animation_path(c.app, path, c.bounds(box), c.on("frameless"), c.on("shadowless"), c.str("title", fileNameOf(path).c_str()));
     std::string id = api_take_last_registered_window_id(c.app);
     std::string colour = c.str("colour"), ink = c.str("ink");
     if (!id.empty() && !(colour.empty() && ink.empty())) {
@@ -334,7 +334,7 @@ const Command kCommands[] = {
     {"open_gallery", "", openType, false, "Open the ASCII Art Gallery browser with tabbed primer explorer"},
     {"gallery_list", "", [](Call& c) { return api_gallery_list(c.app, c.str("tab")); }, false,
         "List available primer filenames (optional tab param: 1/#-C, 2/D-L, 3/M, 4/N-S, 5/T-Z, 6/Find with search param)"},
-    {"open_primer", "path!", openPrimer, true, "Open a primer file by name in a viewer window (requires path param, e.g. 'wibwob-faces.txt'; optional x, y, w, h, title, frameless, shadowless, colour, ink)"},
+    {"open_primer", "path!", openPrimer, true, "Open a primer file by name in a viewer window (requires path param, e.g. 'wibwob-faces.txt'; optional x, y, w, h, title, frameless, shadowless, colour, ink); its title is the file's name, title= is another, empty is none"},
     {"open_ascii_image", "path!", [](Call& c) { const char* err = find_window_type_by_name("ascii_image")->open(c.app, c.kv); return std::string(err ? err : "ok"); }, true,
         "Open a picture (PNG or JPEG) drawn in cells (requires path param; optional x, y, w, h, title)"},
     {"window_colour", "id!", [](Call& c) { return api_window_colour(c.app, c.str("id"), c.str("colour", c.str("bg").c_str()), c.str("ink", c.str("fg").c_str())); }, true,

@@ -50,6 +50,7 @@ bool describeWindow(TWindow* w, std::string& state, std::vector<std::string>& te
 std::string dialogState(TWindow* w, std::vector<std::string>& text);
 
 // Helpers for describers (inline: side binaries such as paint_tui link these views without describe.cpp).
+inline bool blank(const std::string& s) { return s.find_first_not_of(' ') == std::string::npos; }      // nothing to read in it
 inline std::string clipText(const std::string& s, size_t n = 40) {
     std::string one = s;
     for (auto& c : one) if (c == '\n' || c == '\r' || c == '\t') c = ' ';

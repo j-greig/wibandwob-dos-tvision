@@ -80,7 +80,7 @@ void TTileWindow::changeBounds(const TRect& b) {
 
 void TTileWindow::setTitle(const std::string& text) {
     delete[] (char*)title;
-    title = text.empty() ? nullptr : newStr(text);
+    title = ww::blank(text) ? nullptr : newStr(text);
     if (frame) frame->drawView();
 }
 
