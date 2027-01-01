@@ -62,6 +62,19 @@
     const say = m => parent.postMessage(m, '*'), focus = HTMLElement.prototype.focus;
     HTMLElement.prototype.focus = function (f) { focus.call(this, f || { preventScroll: true }); };
     addEventListener('keydown', e => { if (e.key === 'Escape') say({ wwdos: 'release' }); }, true);
+    // The wheel always belongs to the page around the desk, clicked or not, and so do a film's scroll keys. A desk keeps its keys,
+    // which are for typing. Full screen there is no page to scroll, and the desk has them all.
+    addEventListener('wheel', e => {
+      if (document.fullscreenElement) return;
+      e.stopImmediatePropagation(); e.preventDefault();
+      const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1;
+      say({ wwdos: 'scroll', x: e.deltaX * k, y: e.deltaY * k });
+    }, { capture: true, passive: false });
+    if (o.scene) addEventListener('keydown', e => {
+      const by = { ArrowUp: -40, ArrowDown: 40, PageUp: 'up', PageDown: 'down', ' ': e.shiftKey ? 'up' : 'down', Home: 'top', End: 'end' }[e.key];
+      if (!by || document.fullscreenElement || e.ctrlKey || e.metaKey || e.altKey) return;
+      e.stopImmediatePropagation(); e.preventDefault(); say({ wwdos: 'scroll', by });
+    }, true);
     addEventListener('message', e => {
       const d = e.data, M = window.wwdosModule, c = document.getElementById('term');
       if (e.source !== parent || !d) return;
@@ -347,6 +360,12 @@
       if (d.wwdos === 'time') this._hears = true;
       else if (d.wwdos === 'answer') { const done = this._calls.get(d.n); this._calls.delete(d.n); if (done) done(d.text); return; }
       else if (d.wwdos === 'release') this.release();
+      else if (d.wwdos === 'scroll') {                              // what the desk was given and the page wants
+        const page = innerHeight * .88, far = document.documentElement.scrollHeight;
+        if (d.by) scrollBy({ top: { up: -page, down: page, top: -far, end: far }[d.by] || +d.by || 0, behavior: 'instant' });
+        else scrollBy({ left: +d.x || 0, top: +d.y || 0, behavior: 'instant' });
+        return;
+      }
       else if (d.wwdos === 'exit') this.stop();                     // File > Exit hands back to the page
       const q = this._asks[d.wwdos];
       if (q && q.length) q.shift()(d);
