@@ -528,6 +528,20 @@ bool twoInOne(const std::string& line, std::string& place, std::string& thing) {
 std::string bare(const std::string& s) {
     return s.size() > 1 && s[0] == '"' && s.back() == '"' && std::count(s.begin(), s.end(), '"') == 2 ? s.substr(1, s.size() - 2) : s;
 }
+// `LABEL as big slab arrow`: how a button looks, off the end of its label. False when what follows is no style.
+bool bigLook(const std::string& label, Item& item) {
+    const size_t at = label.rfind(" as big");
+    if (at == std::string::npos || (at + 7 < label.size() && label[at + 7] != ' ')) return true;
+    item.look.style = "push";
+    std::istringstream in(label.substr(at + 7));
+    for (std::string w; in >> w;) {
+        if (w == "arrow") item.look.arrow = true;
+        else if (std::find(big::styles().begin(), big::styles().end(), w) != big::styles().end()) item.look.style = w;
+        else return false;
+    }
+    item.text = bare(trim(label.substr(0, at)));
+    return !item.text.empty();
+}
 void swapAll(std::string& s, const std::string& from, const std::string& to) {   // $n, and not the start of $name
     for (size_t p = 0; (p = s.find(from, p)) != std::string::npos;) {
         const char c = p + from.size() < s.size() ? s[p + from.size()] : ' ';
@@ -858,6 +872,7 @@ std::string App::parse(const std::string& text) {
         } else if (what == "button") {
             if (label.empty() || act.empty()) return bad("a button is: button LABEL : what it does");
             item.kind = Item::Button;
+            if (!bigLook(label, item)) return bad("a big button is: button LABEL as big STYLE arrow : ACTIONS; STYLE is one of small push key window line slab block sign");
             add(item);
         } else if (what == "field" || what == "check") {      // field name Its label : what Enter does
             item.kind = what == "field" ? Item::Field : Item::Check;
@@ -1597,6 +1612,9 @@ big WORDS                   large letters, 4 wide 3 tall: A-Z, 0-9 and . , : - +
 ticker WORDS                they slide by from right to left, for ever: news
 line   gap                  a rule, an empty row
 button LABEL : ACTIONS      buttons stand side by side, and go on below when the width runs out
+button LABEL as big STYLE : ACTIONS    the same with large letters, 4 to 12 rows tall: easy to hit, for the one or two that matter. STYLE is small push
+                            key window line slab block or sign; add `arrow` for a play button: button Play as big slab arrow : playing = 1. One
+                            that is too wide becomes push, then small, then plain. Only `colour` changes its colours
 field NAME LABEL : ACTIONS  a line to type in; Enter does the actions
 page NAME ROWS              many lines to write in, for letters and notes; \n in the value is a new line
 check NAME LABEL            a box to tick: NAME is 1 or 0

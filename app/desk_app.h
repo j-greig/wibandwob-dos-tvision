@@ -19,6 +19,8 @@
 // `may` first.
 #pragma once
 
+#include "big_button.h"
+
 #include <functional>
 #include <map>
 #include <string>
@@ -57,6 +59,7 @@ struct Item {                                                 // something in th
     std::string act;                                          // what pressing it does
     int line = 0;
     int up = -1;                                              // the block it is in, or -1 for the window
+    big::Look look;                                           // of a Button with a big label
     bool centred = false;                                     // its words are
     int edge = -1;                                            // the colour of a box's frame and title
     bool snug = false;                                        // a box no taller than what is in it
