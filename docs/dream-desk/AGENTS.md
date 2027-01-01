@@ -1,6 +1,9 @@
-# Dream desk: carry on from here
+# Dream desk: teaching the nets and drawing their dreams
 
-For any agent picking this up (Codex, Claude, a person). Brought up to date 30 December 2026, 19:20 UTC. The state may have moved on: check `main` first.
+For any agent picking this up (Codex, Claude, a person). Brought up to date 1 January 2027. This file is about the code in `tools/dream/`.
+
+- **Which nets there are, where, how to run and steer them, what fails:** `dream-nets/AGENTS.md` in the private repo `wibandwob-wwdos-modules-private`. Start there to make a dream.
+- **Dream Studio, the website and its code:** `AGENTS.md` in the public repo `j-greig/dream-studio`.
 
 ## What James wants
 
@@ -21,22 +24,17 @@ Use `save(cells, "out.png")` or `flat(cells, cell)` in `tools/dream/still.py` fo
 - **Cell:** 8 x 16 dots. Stills draw it at 16 x 32 pixels; other sizes are multiples of 8. Whole dots only, no smoothing, no resizing afterwards.
 - **Wide letters** (つ in the menu face) take the empty cell after them.
 - **Colours:** exactly the 16 EGA colours in `EGA`. Brown is (170, 85, 0).
+- **`save` and `flat` take (characters, ink, paper)**, in that order, not the `.npz` itself. They need `numba` and the Unifont font.
 - **Cells** are three grids: character code, ink 0 to 15, paper 0 to 15. `save` keeps them beside the picture as `.npz`, so any still can be drawn again.
 - **Not for dreams:** `picture()` and `tools/cells_paint.py` draw DejaVu letters, smoothed. `tools/film.py` uses that for films of the desk, which is another look.
 - **Films of dreams:** draw each frame with `flat()`, turn numbers into colours with `EGA`, and send them to ffmpeg. `show.py` does this.
 - `films.py` reads films back into cells with the same letters. A change to them changes what it can read: 48 frames of 12 films matched 98.15% of cells
   with this set, 97.95% with the one before.
 
-## Best net and how to dream with it
+## Best net
 
-- **`desks`, step 27979** (80 x 50, 11.7 million weights): private repo, branch `claude/dream-tall-nets`, `dream-nets/tall/desks/27979/`. Keep that branch.
-- Best settings: colour heat .88, letter heat .6, 16 passes, 2 rereads of the 400 least likely cells. Only `dream-nets/beings-test/clean.py` in the private
-  repo takes these: `clean.py NET OUT.npz .88 .6 16 2 SEED` makes four dreams. `imagine.py still` and `watch` take one heat; use .88.
-- **Push away from the older net** (found by the settings batch, 30 December): at every step add 1 to 1.5 times the difference between the log-probabilities
-  of `desks/27979` and `bigger/08378`, colours and letters both. Screens fill with titled windows, shadows and wallpaper; twice the work a dream, no teaching. One
-  such dream was remade on a second cloud machine and every cell matched. `beings` pushed away from `bigger` by 1.2 gives tidy windows of whole beings. Both nets
-  also dream at other sizes. Tool, recipes and what failed: private repo, `dream-nets/juice/README.md` (pull request 17 until it is merged).
-- Loss on films it never saw: desks 1.412, bigger 1.521, beings 1.533. Lower is better.
+- `desks/27979` (80 x 50), pushed away from `bigger/08378` by 1 to 1.5 at every step. Both are only on the branch `claude/dream-tall-nets` of the private repo, not on its `main`. Keep that branch.
+- `imagine.py still` and `watch` can't push and take one heat; use .88. `dream-nets/juice/juice.py` in the private repo has every dial.
 - **A dream James loves is kept whole:** picture, cells, net, code, every setting and the seed, with a script that makes it again and checks it. Copy
   `dream-nets/keepers/gake-first-desks-dream/` in the private repo; `RECIPE.md` is the pattern. The number dreamt at once changes the dice, so write it down.
 
@@ -45,6 +43,7 @@ Use `save(cells, "out.png")` or `flat(cells, cell)` in `tools/dream/still.py` fo
 | what | where |
 |---|---|
 | Code (public repo) | `wibandwob-dos-tvision`, `main`, `tools/dream/` |
+| Map of the nets: every one, commands, traps (private repo) | `dream-nets/AGENTS.md` |
 | How each part works | `docs/dream-desk/README.md`; ideas and open questions in `IDEAS.md` |
 | Nets and practice screens (private repo) | `wibandwob-wwdos-modules-private`, `main`, `dream-nets/` |
 | How the net came to be, with one dream from thirteen points in its learning (private repo) | `dream-nets/making-of/STORY.md` |
