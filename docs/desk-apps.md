@@ -15,6 +15,10 @@ page, with an example; it is `deskapp::language()`, and is also what a larger mo
     button Start : left = minutes * 60
     every 1 if left > 0 : left = left - 1; ring if left == 0
 
+Big buttons: `button Play as big slab arrow : playing = 1`. Styles: `small push key window line slab block sign` (4 to 12 rows
+tall); too wide for the window, one becomes `push`, then `small`, then plain. Drawing: `app/big_button.cpp`; letters:
+`tools/big_letters.py`.
+
 Colours, boxes, rows, menus, tables, moving drawings and maps to walk in are on the same page. How an agent makes a whole
 screen from a description, with six tools: `docs/screens.md`.
 

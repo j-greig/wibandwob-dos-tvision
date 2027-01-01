@@ -170,6 +170,7 @@ set(WWDOS_SOURCES
 set(WWDOS_BY_NAME
     band.cpp
     band_jam.cpp
+    big_button.cpp
     carry_country.cpp
     desk_app.cpp
     desk_app_make.cpp

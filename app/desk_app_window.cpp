@@ -167,7 +167,7 @@ public:
             if (it.kind == Item::Tabs || it.kind == Item::Choice) {
                 for (const auto& o : it.options) if (same(app.fill(o))) { focus = (int)i; return said(app.pressed((int)i, o)); }
             } else if (it.kind == Item::Button || it.kind == Item::Entry) {
-                if (same(app.fill(it.text))) { if (it.kind == Item::Button) focus = (int)i; return go(it.act); }
+                if (same(app.fill(it.text))) { if (it.kind == Item::Button) { focus = (int)i; return hit(focus); } return go(it.act); }
             } else if (it.kind == Item::Check) {
                 if (same(app.fill(it.text)) || it.name == what) { focus = (int)i; flip(it); return ""; }
             } else if (it.kind == Item::Field) {
@@ -288,7 +288,7 @@ public:
         for (const auto& s : spots) {
             const Item& it = app.items[(size_t)s.item];
             const std::string t = app.fill(it.text);
-            const int w = it.kind == Item::Art ? artWide(s.item) : it.kind == Item::Head || it.kind == Item::Foot ? wide(t) + 1 : it.kind == Item::Button ? wide(t) + 2 : it.kind == Item::Place && !plays(s.item) ? app.maps[it.name].w : 0;
+            const int w = it.kind == Item::Art ? artWide(s.item) : it.kind == Item::Head || it.kind == Item::Foot ? wide(t) + 1 : it.kind == Item::Button ? (lookOf(it, s.w).style.empty() ? wide(t) + 2 : 0) : it.kind == Item::Place && !plays(s.item) ? app.maps[it.name].w : 0;
             if (w > s.w) out += (out.empty() ? "" : "; ") + (it.kind == Item::Art ? "a drawing " + std::to_string(w) + " wide" : it.kind == Item::Place ? "map " + it.name : "\"" + ww::clipText(t, 40) + "\"") + " has " + std::to_string(s.w);
         }
         return out;
@@ -426,7 +426,7 @@ public:
                 if (!it.holds()) { if (it.kind == Item::Box && it.placed) break; continue; }
                 focus = s.item;
                 hand = hand && it.kind == Item::Place;
-                if (it.kind == Item::Button) go(it.act);
+                if (it.kind == Item::Button) hit(s.item);
                 else if (it.kind == Item::Check) flip(it);
                 else if (it.kind == Item::Field || it.kind == Item::Page) typed.put(app.values[it.name].text());
                 else if (it.kind == Item::Menu) { if (!wasOpen) { open = s.item; line = 0; } }
@@ -456,6 +456,7 @@ protected:
         const double t = nowS();
         if (ww::clockSeeded() && !ww::clockRate() && t == ticked) return;      // stopped: how often it is asked must not change how chance falls
         ticked = t;
+        if (down >= 0 && t >= downTill) { down = -1; drawView(); }
         if (app.tick(t)) drawView();
         if (!app.wrong.empty()) { trouble = app.wrong; app.wrong.clear(); }
     }
@@ -503,6 +504,8 @@ private:
     ww::LineEdit typed;                       // the field with the focus
     bool quiet = false;                       // `focus none`: nothing has it until somebody chooses
     int focus = -1, top = 0;
+    int down = -1;                            // the big button that is pressed in, and until when
+    double downTill = 0;
     double lastRun = 0, burst = 0;
     std::map<std::string, Ask> waits;          // the newest of each kind that was too soon
     long refusals = 0;                         // commands it asked for too soon after the others
@@ -576,6 +579,11 @@ private:
         }
         if (typing()) typed.put(app.values[app.items[(size_t)focus].name].text());
     }
+    // A press of a button; a big one is seen to go down.
+    std::string hit(int i) {
+        if (!app.items[(size_t)i].look.style.empty()) { down = i; downTill = nowS() + 0.25; }
+        return go(std::string(app.items[(size_t)i].act));
+    }
     void flip(const Item& it) {
         go(it.name + " = not " + it.name);
         if (!it.act.empty()) go(it.act);
@@ -584,7 +592,7 @@ private:
     // A key to what has the focus.
     bool inside(const Item& it, const KeyDownEvent& k) {
         const bool enter = k.keyCode == kbEnter, space = k.charScan.charCode == ' ';
-        if (it.kind == Item::Button) { if (!enter && !space) return false; go(it.act); return true; }
+        if (it.kind == Item::Button) { if (!enter && !space) return false; hit(focus); return true; }
         if (it.kind == Item::Check) { if (!enter && !space) return false; flip(it); return true; }
         if (it.kind == Item::Place) {
             const int dx = k.keyCode == kbLeft ? -1 : k.keyCode == kbRight ? 1 : 0, dy = k.keyCode == kbUp ? -1 : k.keyCode == kbDown ? 1 : 0;
@@ -710,7 +718,7 @@ private:
         for (size_t n = 0; n < later.size(); ++n) {           // what is placed, over the rest; it may hold more of the kind
             const auto [i, f, page] = later[n];
             const Item& it = app.items[(size_t)i];
-            int w = it.pw ? it.pw : it.middle ? std::min(f.w, it.kind == Item::Text ? wide(app.fill(it.text)) : 44) : it.kind == Item::Text ? wide(app.fill(it.text)) : it.kind == Item::Button ? wide(app.fill(it.text)) + 4 : it.kind == Item::Place ? app.maps[it.name].w : it.kind == Item::Art ? artWide(i) : f.w - it.px;
+            int w = it.pw ? it.pw : it.middle ? std::min(f.w, it.kind == Item::Text ? wide(app.fill(it.text)) : it.kind == Item::Button && !it.look.style.empty() ? sized(it, f.w).w : 44) : it.kind == Item::Text ? wide(app.fill(it.text)) : it.kind == Item::Button ? sized(it, f.w).w : it.kind == Item::Place ? app.maps[it.name].w : it.kind == Item::Art ? artWide(i) : f.w - it.px;
             if (it.kind == Item::Big && !it.pw && !it.pxBy.empty()) w = std::max(f.w - it.px, std::min(f.w, Large::wide(app.fill(it.text), true)));      // on its way past an edge it stays large
             w = std::max(1, it.kind == Item::Big && !it.pxBy.empty() ? w : std::min(w, f.w));
             int h = it.ph ? it.ph : measure(i, w), px = it.px, py = it.py;
@@ -753,8 +761,8 @@ private:
     bool crowded(int i, const std::vector<int>& kids, int w) {
         if (kids.empty() || !app.items[(size_t)i].widths.empty()) return false;
         int most = 0;
-        for (int k : kids) { if (app.items[(size_t)k].kind != Item::Button) return false; most = std::max(most, wide(app.fill(app.items[(size_t)k].text))); }
-        return (w - (int)kids.size() + 1) / (int)kids.size() < most + 4;
+        for (int k : kids) { if (app.items[(size_t)k].kind != Item::Button) return false; most = std::max(most, sized(app.items[(size_t)k], w).w); }
+        return (w - (int)kids.size() + 1) / (int)kids.size() < most;
     }
     std::vector<int> shares(int i, const std::vector<int>& kids, int w) {     // how wide each thing in a row is
         const Item& row = app.items[(size_t)i];
@@ -765,18 +773,33 @@ private:
         for (size_t k = 0; k < kids.size(); ++k) {
             const Item& it = app.items[(size_t)kids[k]];
             if (k < row.widths.size()) out[k] = row.widths[k];
-            else if (row.widths.empty() && !buttons && it.kind == Item::Button) out[k] = wide(app.fill(it.text)) + 5;
+            else if (row.widths.empty() && !buttons && it.kind == Item::Button) out[k] = sized(it, w).w + 1;
             left -= out[k];
             open += !out[k];
         }
         for (size_t k = 0; k < kids.size(); ++k) if (!out[k]) { out[k] = std::max(1, left / std::max(1, open)); left -= out[k]; --open; }
         return out;
     }
+    // How a button looks in that width: no style is a plain one.
+    big::Look lookOf(const Item& it, int w) const {
+        if (it.look.style.empty()) return it.look;
+        big::Look l = it.look;
+        l.face = it.colour.paper;
+        l.ink = it.colour.ink;
+        return big::fitting(app.fill(it.text), l, w);
+    }
+    struct Size { int w, h; };
+    Size sized(const Item& it, int most) const {
+        const big::Look l = lookOf(it, most);
+        if (l.style.empty()) return {std::min(most, wide(app.fill(it.text)) + 4), 2};
+        const auto p = big::draw(app.fill(it.text), l);
+        return {p.w, p.h};
+    }
     int measure(int i, int w) {
         const Item& it = app.items[(size_t)i];
         switch (it.kind) {
             case Item::Text: { const std::string t = app.fill(it.text); return wide(t) <= w ? 1 : (int)wrap(t, w).size(); }
-            case Item::Button: return 2;
+            case Item::Button: return sized(it, w).h;
             case Item::Big: { const int n = (int)Large(app.fill(it.text), w).lines.size(); if (n) return n * 4 - 1; return std::max(3, (int)wrap(app.fill(it.text), w).size()); }
             case Item::Head: case Item::Foot: return 1;
             case Item::Row: { int h = 0; const auto kids = within(i); if (crowded(i, kids, w)) return tall(kids, w); const auto ws = shares(i, kids, w); for (size_t k = 0; k < kids.size(); ++k) if (!app.items[(size_t)kids[k]].placed) h = std::max(h, measure(kids[k], ws[k])); return h; }
@@ -797,25 +820,26 @@ private:
                 for (int k : kids) if (!app.items[(size_t)k].placed && taker < 0 && boxed(k)) taker = k;
             }
         }
-        int x = 0, y = 0;
+        int x = 0, y = 0, high = 0;                           // high: of the buttons side by side
         bool row = false;
         for (int i : kids) {
             const Item& it = app.items[(size_t)i];
             if (it.placed) { later.push_back({i, f, page}); continue; }
             if (it.kind == Item::Button) {
-                const int bw = std::min(w, wide(app.fill(it.text)) + 4);
-                if (row && x + bw > w) { y += 2; x = 0; }
-                spots.push_back({i, x0 + x, y0 + y, bw, 2, page});
-                x += bw + 2;
+                const Size b = sized(it, w);
+                if (row && x + b.w > w) { y += high; x = high = 0; }
+                spots.push_back({i, x0 + x, y0 + y, b.w, b.h, page});
+                x += b.w + 2;
+                high = std::max(high, b.h);
                 row = true;
                 continue;
             }
-            if (row) { y += 2; x = 0; row = false; }
+            if (row) { y += high; x = high = 0; row = false; }
             const int h = measure(i, w) + (i == taker ? extra : 0);
             settleAt(i, x0, y0 + y, w, h, f, page);
             y += h;
         }
-        return y + (row ? 2 : 0);
+        return y + high;
     }
     void settleAt(int i, int x, int y, int w, int h, const Frame& f, deskapp::Ink page) {
         const Item& it = app.items[(size_t)i];
@@ -826,10 +850,14 @@ private:
             for (size_t k = 0; k < kids.size(); ++k) {
                 if (app.items[(size_t)kids[k]].placed) { later.push_back({kids[k], f, page}); continue; }
                 const Item& kid = app.items[(size_t)kids[k]];
-                settleAt(kids[k], x, y, kid.kind == Item::Button ? std::max(1, ws[k] - 1) : ws[k], kid.kind == Item::Button ? 2 : kid.kind == Item::Box || grows(kids[k]) ? h : measure(kids[k], ws[k]), f, page);
+                settleAt(kids[k], x, y, kid.kind == Item::Button ? std::max(1, ws[k] - 1) : ws[k], kid.kind == Item::Button ? sized(kid, std::max(1, ws[k] - 1)).h : kid.kind == Item::Box || grows(kids[k]) ? h : measure(kids[k], ws[k]), f, page);
                 x += ws[k] + 1;
             }
             return;
+        }
+        if (it.kind == Item::Button && !it.look.style.empty()) {          // in the middle of a wider place, and no wider itself
+            const Size b = sized(it, w);
+            if (b.w < w) { x += (w - b.w) / 2; w = b.w; }
         }
         spots.push_back({i, x, y, w, h, page});
         if (it.kind != Item::Box) return;
@@ -919,6 +947,27 @@ private:
         const int off = std::max(0, -x);                      // cut by the left edge
         if (y < 0 || y >= size.y || x >= size.x || most <= off) return;
         TText::drawStr(TSpan<TScreenCell>(&cells[(size_t)y * size.x + x + off], (size_t)std::min(most - off, size.x - x - off)), 0, s, off, a);
+    }
+
+    void bigButton(const Spot& s, int y, const big::Picture& p, bool here, bool bare) {
+        const TColorAttr ground = over(this->ink, s.page);
+        const auto under = ground.getBackground();
+        const bool night = under.isBIOS() && !(uchar)under.asBIOS(), own = app.items[(size_t)s.item].colour.paper == 0;
+        for (int j = 0; j < p.h; ++j) for (int i = 0; i < p.w; ++i) {
+            const big::Cell& c = p.at(i, j);
+            if (c.ch == " " && c.paper < 0) continue;
+            TColorAttr a = over(ground, {c.ink, night && !c.paper && c.ch == " " && !own ? 8 : c.paper});      // a shadow and a post are seen on black too
+            if (night && c.paper < 0 && !c.ink) a.setForeground(TColorBIOS(7));
+            put(s.x + i, y + j, 1, c.ch, bare ? shows(a) : a);
+        }
+        if (!here) return;                                    // the focus: a mark in the first empty cell of its middle row
+        const int j = p.h / 2;
+        for (int i = 0; i < p.w; ++i) if (p.at(i, j).ch == " " && (bare || p.at(i, j).paper >= 0)) {
+            TColorAttr a = over(ground, {-1, p.at(i, j).paper});
+            a.setForeground(readable(a));
+            put(s.x + i, y + j, 1, "\xE2\x96\xBA", a);
+            break;
+        }
     }
 
     void paint(const Spot& s) {
@@ -1037,6 +1086,7 @@ private:
             }
             case Item::Big: big(s, y, t, app.coloured && app.scheme.pair && app.scheme.lit.ink == 4 && it.colour.ink < 0 ? ink : lit); break;      // black on grey is black
             case Item::Button: {
+                if (const big::Look l = lookOf(it, s.w); !l.style.empty()) { bigButton(s, y, big::draw(t, l, s.item == down), here, l.style == "line"); break; }
                 put(s.x, y, s.w, (here ? "\xE2\x96\xBA " : "  ") + t + std::string(20, ' '), here ? lit : face);
                 if (here) { for (int x = 0; x < s.w; ++x) if (y >= 0 && y < size.y) { auto& c = cells[(size_t)y * size.x + s.x + x]; TColorAttr a = face; a.setForeground(app.coloured ? TColor(readable(face)) : ink.getBackground()); c.attribute = a; } }
                 put(s.x + s.w, y, 1, "\xE2\x96\x84", shade);
