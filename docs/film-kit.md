@@ -70,6 +70,11 @@ them as the film likes, and leave them in their places for two seconds or more.
 A scene needs no window either. To give a picture the whole sheet: `write_cells(path, ...)` at 80 x 50, then `d.do("desk_cells", path=path)` on every
 frame (`cells_show` does not read that file again). Open a window when the scene needs one.
 
+## A long film at 4K (`tools/render4k.py`)
+
+- For a film written as `frame(seconds)` on a painter from `tools/cells_paint.py`: `python3 tools/render4k.py FILM.py OUT.mp4 --end SECONDS --audio MIX.wav`. `--cell 10` for 1080p.
+- It keeps ten-second pieces in `/tmp/render4k` and makes again only those whose cells changed. On four cores, 12 minutes of 3840 x 2160 took about 4 minutes, and about 1.5 after a small change.
+
 ## check
 
 - Words that a window or a sprite covers for a second or more, with the time and the window. `--covered 3` waits longer, `--covered 0` lists all.
