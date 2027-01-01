@@ -175,6 +175,7 @@ set(WWDOS_BY_NAME
     desk_app_make.cpp
     desk_app_map.cpp
     desk_arrange.cpp
+    desk_shadow.cpp
     dream.cpp
     house_life.cpp
     image_to_text.cpp
@@ -198,6 +199,7 @@ set(WWDOS_BY_NAME
     nano/model.cpp
     note_line.cpp
     one_cat.cpp
+    page_window.cpp
     removals/draw.cpp
     removals/house.cpp
     removals/rooms.cpp

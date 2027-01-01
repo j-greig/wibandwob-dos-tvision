@@ -28,7 +28,8 @@ Only what the files do not make plain. `help` on the desk explains the rest.
 - `look_read id=` gives any window's text, covered or not. `window_text` answers only for windows that hold text.
 - x and y are cells of the desk: y 0 is the row under the menu bar. Ask `get_canvas_size` before you arrange anything.
 - Give `x y w h` together: `open_primer` ignores `x` and `y` alone, and does not say so.
-- ASCII art goes in with `open_primer path=`. The text editor wraps it.
+- ASCII art goes in with `open_page text=`, or `open_primer path=` from a file. The text editor wraps it.
+- Many windows at once, or a desk that looks like a picture: `open_windows list=`, `tools/picture_desk.py` (`docs/picture-desk.md`).
 - Keys and clicks: `resident_key id= text= wait=1`, `resident_mouse`, `resident_press`. They reach a window without taking the person's focus. Without `wait=1` the answer comes before the key does.
 - A call that times out has usually opened a dialog (`open_backrooms_tv` without `theme=`). `look_glance` then says `"modal":true`; `resident_key keys=Esc wait=1` closes it.
 

@@ -31,6 +31,10 @@ Use `save(cells, "out.png")` or `flat(cells, cell)` in `tools/dream/still.py` fo
 - `films.py` reads films back into cells with the same letters. A change to them changes what it can read: 48 frames of 12 films matched 98.15% of cells
   with this set, 97.95% with the one before.
 
+## A dream as real windows
+
+`python3 tools/picture_desk.py DREAM.npz --desk NAME` opens a dream as a desk of windows that look the same, cell for cell (`docs/picture-desk.md`).
+
 ## Best net
 
 - `desks/27979` (80 x 50), pushed away from `bigger/08378` by 1 to 1.5 at every step. Both are only on the branch `claude/dream-tall-nets` of the private repo, not on its `main`. Keep that branch.

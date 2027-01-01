@@ -18,7 +18,7 @@ const Named kNamed[] = {
 // Names of a scope; a name that ends in * is the start of many. The first line that fits decides, so `out` comes first.
 struct Row { Scope scope; const char* names; };
 const Row kRows[] = {
-    {Scope::Out, "open_terminal open_rex open_backrooms_tv open_browser open_cast open_paint_file open_wibwob open_room_chat open_workspace "
+    {Scope::Out, "open_windows open_terminal open_rex open_backrooms_tv open_browser open_cast open_paint_file open_wibwob open_room_chat open_workspace "
                  "get_chat_history person_events get_note open_notebook open_find open_text_view open_frame_player open_ascii_image open_colour_film open_apps open_midi"},
     {Scope::Look, "get_* look_* list_* *_state describe help acts acts_history standing residents_about window_text window_types preview_figlet "
                   "gallery_list figlet_list_fonts desktop_get board_read things warm_spot hear sound voice layout_check came_back person_events "
@@ -26,7 +26,7 @@ const Row kRows[] = {
     {Scope::Note, "board_post guestbook_sign leave moan"},
     {Scope::Sound, "say tr808 tb303 ms20 band synth tracker event_score open_event_score"},
     {Scope::Desk, "open_* cascade tile close_window move_window resize_window move_many focus_window raise_window lower_window scroll_window "
-                  "window_title window_colour window_shadow window_frame create_window new_paint_canvas send_text send_figlet paint_* figlet_set_* "
+                  "page_set window_title window_colour window_shadow window_frame create_window new_paint_canvas send_text send_figlet paint_* figlet_set_* "
                   "pattern_mode set_theme_mode set_theme_variant reset_theme dream desktop_preset desktop_texture desktop_color desktop_gallery "
                   "pan pan_to pan_home sprite sprite_clear sun sun_* carry carry_* dive dive_* still still_* downstairs downstairs_* removals removals_* wild wild_* when_* weather garden "
                   "desk_undo desk_redo roll roll_front glide glass land_* pour_more pour_edit thing_make thing_open thing_mend thing_drop film_play warm_window scramble_pet scramble_call scramble_home new_app app_*"},

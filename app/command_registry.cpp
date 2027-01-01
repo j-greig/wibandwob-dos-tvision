@@ -18,6 +18,7 @@
 #include "desk_feature.h"
 #include "desk_mosh.h"
 #include "desk_status.h"
+#include "page_window.h"
 #include "figlet_utils.h"
 #include "llm/base/command_pipe.h"
 #include "resident_hands.h"
@@ -305,7 +306,7 @@ const Command kCommands[] = {
     {"when_clear", "", named<when::command>, false, "Nobody is waiting and no word was ever left"},
     {"open_browser", "", opens<api_spawn_browser>, false, "Open the in-terminal web browser"},
     {"open_figlet_text", "", openFigletText, false, "Open a window of big letters: text= (Hello), font= (standard; letters and letters-big are built in and need no figlet), x= y=, w= h= (the words wrap to it; its own size without), frameless=1, shadowless=1. window_colour sets its paper and ink"},
-    {"open_text_editor", "", openType, false, "Open a text editor window (optional title, x, y, w, h)"},
+    {"open_text_editor", "", openType, false, "Open a text editor window (optional title, x, y, w, h). Text to be looked at, given in the command: open_page"},
     {"open_wibwob", "", opens<api_spawn_wibwob>, false, "Open the Wib&Wob chat window"},
     // ── Games ────────────────────────────────────────────────────────
     {"open_micropolis_ascii", "", openType, false, "Open Micropolis ASCII MVP window"},
@@ -334,11 +335,18 @@ const Command kCommands[] = {
     {"open_gallery", "", openType, false, "Open the ASCII Art Gallery browser with tabbed primer explorer"},
     {"gallery_list", "", [](Call& c) { return api_gallery_list(c.app, c.str("tab")); }, false,
         "List available primer filenames (optional tab param: 1/#-C, 2/D-L, 3/M, 4/N-S, 5/T-Z, 6/Find with search param)"},
-    {"open_primer", "path!", openPrimer, true, "Open a primer file by name in a viewer window (requires path param, e.g. 'wibwob-faces.txt'; optional x, y, w, h, title, frameless, shadowless, colour, ink); its title is the file's name, title= is another, empty is none"},
+    {"open_primer", "path!", openPrimer, true, "Open a primer file by name in a viewer window (requires path param, e.g. 'wibwob-faces.txt'; optional x, y, w, h, title, frameless, shadowless, colour, ink); its title is the file's name, title= is another, empty is none. Text that is not in a file: open_page"},
     {"open_ascii_image", "path!", [](Call& c) { const char* err = find_window_type_by_name("ascii_image")->open(c.app, c.kv); return std::string(err ? err : "ok"); }, true,
         "Open a picture (PNG or JPEG) drawn in cells (requires path param; optional x, y, w, h, title)"},
-    {"window_colour", "id!", [](Call& c) { return api_window_colour(c.app, c.str("id"), c.str("colour", c.str("bg").c_str()), c.str("ink", c.str("fg").c_str())); }, true,
-        "Colour a window: id, colour (blue|cyan|grey|black|magenta|red|green|brown, or a bright one: pink|yellow|white|dark grey|light blue|light green|light cyan|light red, or default), ink (0-15). A window that draws its own picture takes it on its frame"},
+    {"window_colour", "id!", [](Call& c) {
+        const std::string mix = c.str("with") + c.str("shade");
+        if (!mix.empty()) {
+            TWindow* w = ww::deskFind(c.app, c.str("id"));
+            const std::string said = w ? api_page_paper(w, c.str("with"), c.str("shade")) : "err window not found";
+            if (said != "ok") return said;
+        }
+        return api_window_colour(c.app, c.str("id"), c.str("colour", c.str("bg").c_str()), c.str("ink", c.str("fg").c_str())); }, true,
+        "Colour a window: id, colour (blue|cyan|grey|black|magenta|red|green|brown, or a bright one: pink|yellow|white|dark grey|light blue|light green|light cyan|light red, or default), ink (0-15). A window that draws its own picture takes it on its frame. A page (open_page) can mix two colours: with=COLOUR shade=light|medium|dark|off"},
     {"open_terminal", "", openTerminal, false, "Open a terminal emulator window (optional x, y, w, h, title; exec=<command> runs it instead of a shell, no prompt or echo; hold=1 keeps the last screen after it exits)"},
     {"terminal_write", "text!", [](Call& c) { return api_terminal_write(c.app, c.str("text"), c.str("window_id")); }, true,
         "Send text input to the terminal emulator (requires text param; optional window_id)"},
@@ -509,8 +517,8 @@ const Command kCommands[] = {
     {"inject_command", "cmd_id", injectCommand, true, "Inject a raw IPC command string for internal testing"},
     {"window_frame", "id!", [](Call& c) { return api_window_frame(c.app, c); }, true,
         "How a window's frame looks, whether it is in front or not: id= lines=double|single|none|auto (none: no line and no title, only the paper) ink=0-15|auto (8 is dark grey) title_ink=0-15|auto icons=1|0; what is not named stays"},
-    {"window_shadow", "id or on", [](Call& c) { return api_window_shadow(c.app, c.str("id"), c.on("on")); }, true,
-        "A window's shadow: id= on=0|1. id=all is the whole desk, the windows that open later too"},
+    {"window_shadow", "id or on", [](Call& c) { return api_window_shadow(c.app, c.str("id"), c.on("on"), c.str("on") == "desk"); }, true,
+        "A window's shadow: id= on=0|1|desk. desk: it falls on the bare desktop and never across another window. id=all is every window, those that open later too"},
     {"window_title", "id", [](Call& c) { return api_window_title(c.app, c.str("id"), c.str("title")); }, true,
         "Set window title (id, title params — empty string removes title)"},
     {"paint_bare", "id", [](Call& c) { return api_paint_bare(c.app, c.str("id"), c.on("on", true)); }, true,

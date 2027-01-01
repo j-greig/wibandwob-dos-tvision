@@ -20,6 +20,7 @@
 #include "desk_sprites.h"
 #include "desk_windows.h"
 #include "ega_theme.h"
+#include "floors.h"
 #include "pan_mode.h"
 #include "sound/ears.h"
 #include "sound/soft.h"
@@ -644,7 +645,7 @@ void draw() {
     if (g.loose) { one(*g.loose); ink((int)std::floor(g.loose->b.at.x) - px, (int)std::floor(g.loose->b.at.y / 2) - py, "○", 15); }
     g_drawn = !g_marks.empty();
     if (back::any()) return back::redraw();                           // it draws them itself, over the backs
-    TWibWobBackground::over = g_drawn ? over : nullptr;
+    ww::layOver(over, g_drawn);
     desk->background->drawView();
     sprites::again();
 }
