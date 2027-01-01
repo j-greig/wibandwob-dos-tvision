@@ -78,6 +78,9 @@ try {
   await p.shot('desk-entered');
   const y = await p.evaluate(() => scrollY);
   check('the page hears none of its keys', await p.evaluate(() => keys) === 0);
+  await p.hover('#desk');
+  await p.mouse.wheel(0, 120);
+  check('the wheel over an entered desk still scrolls the page', await p.until(v => Math.abs(scrollY - v) > 60, y));
   await p.keyboard.press('Escape');
   check('Esc releases it', await p.until(() => !desk.entered && document.activeElement === desk));
   await p.keyboard.press('Tab');

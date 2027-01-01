@@ -93,6 +93,8 @@ They do not bubble. The page exposes no event per frame, so there is none here; 
 
 - Until it is entered the frame is `inert`: the page keeps its Tab order, its keys and its wheel. A click (or Enter or
   Space on the button) enters; Esc, or a click beside it, leaves. Esc also reaches the desk, so it closes a menu on the way.
+- The page keeps its scroll, also after a click: the wheel and a finger over a desk move the page, and so do the arrow, page,
+  space, Home and End keys over a film. A browser desktop keeps its keys, for typing. Full screen is the exception.
 - The screen lives in the page as the `<pre>`, refreshed about once a second. It has `role="img"` and a label, so a screen
   reader says its name instead of a thousand box characters; anything that reads text gets the text.
 - Write a `label` that says what happens in the film.
