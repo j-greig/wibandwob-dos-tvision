@@ -336,8 +336,9 @@ std::string TWwdosApp::loadWorkspaceText(const std::string& data, std::map<std::
         // An anchor counts x from the desk's right edge ("right") and y from its bottom ("bottom").
         get(obj, 0, "anchor", anchor);
         const int maxW = deskTop->size.x, maxH = deskTop->size.y;
-        w = std::min(std::max(w, 16), maxW);
-        h = std::min(std::max(h, 6), maxH);
+        const bool page = type == "page";                 // may be as small as one cell (page_window.cpp)
+        w = std::min(std::max(w, page ? 1 : 16), maxW);
+        h = std::min(std::max(h, page ? 1 : 6), maxH);
         if (anchor.find("right") != std::string::npos) x = std::max(0, maxW - x - w);
         if (anchor.find("bottom") != std::string::npos) y = std::max(0, maxH - y - h);
         if (!panFile) {

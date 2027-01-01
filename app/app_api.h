@@ -57,7 +57,7 @@ std::string api_focus_window(TWwdosApp& app, const std::string& id);
 std::string api_raise_window(TWwdosApp& app, const std::string& id);
 std::string api_lower_window(TWwdosApp& app, const std::string& id);
 std::string api_close_window(TWwdosApp& app, const std::string& id);
-std::string api_window_shadow(TWwdosApp& app, const std::string& id, bool on);
+std::string api_window_shadow(TWwdosApp& app, const std::string& id, bool on, bool deskOnly = false);   // deskOnly: on the desktop, on no window
 void api_whole_line(TWindow* w);      // a window too narrow for its title has a frame without a hole where the title would be
 std::string api_window_title(TWwdosApp& app, const std::string& id, const std::string& title);
 std::string api_window_colour(TWwdosApp& app, const std::string& id, const std::string& colour, const std::string& ink);

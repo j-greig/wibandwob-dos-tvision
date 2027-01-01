@@ -10,6 +10,7 @@
 #include "core/json_utils.h"
 #include "describe.h"
 #include "desk_mosh.h"
+#include "desk_shadow.h"
 #include "dream.h"
 #include "ega_theme.h"
 #include "readable.h"
@@ -340,17 +341,20 @@ void api_set_pattern_mode(TWwdosApp&, const std::string& mode) { USE_CONTINUOUS_
 
 // --- Looks ---
 
-std::string api_window_shadow(TWwdosApp& app, const std::string& id, bool on)
+std::string api_window_shadow(TWwdosApp& app, const std::string& id, bool on, bool deskOnly)
 {
+    if (deskOnly) on = false;                  // Turbo Vision's own is off: desk_shadow.cpp draws it
     if (id == "all") {
         g_shadowless = !on;
         for (TWindow* w : ww::deskWindows()) w->setState(sfShadow, on);
+        ww::deskShadow(nullptr, deskOnly);
         TProgram::deskTop->redraw();
         return "ok";
     }
     TWindow* w = app.findWindowById(id);
     if (!w) return "err window not found";
     w->setState(sfShadow, on);
+    ww::deskShadow(w, deskOnly);
     w->owner->drawView();   // the desk under the shadow
     return "ok";
 }
