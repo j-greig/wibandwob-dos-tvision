@@ -20,7 +20,7 @@ import film_check  # noqa: E402
 from cells_paint import Painter, read_cells, write_cells  # noqa: E402
 from deskstep import Covered, SteppedDesk  # noqa: E402
 from film import SPEAKING, Line  # noqa: E402
-from film_bubble import bubble, hush, say, words  # noqa: E402
+from film_bubble import bubble, figlet, hush, say, words  # noqa: E402
 from film_sound import Mix, clip as clip_of  # noqa: E402
 from resident_lib import Results  # noqa: E402
 
@@ -92,6 +92,14 @@ def test_faces():
     own.write_text(f"flf2a$ 1 1 4 -1 0\n" + "".join(f"{chr(c) if c != 64 else 'a'}{chr(c) if c != 64 else 'a'}@@\n" for c in range(32, 127)))
     R.check(words("Hi", str(own)) == ("HHii",), "a face can be a file")
     R.check(refused(lambda: bubble("Hi", face="no-such-face")) and refused(lambda: bubble("ᐢ", face="small")), "no such face, or no such letter, is refused")
+    os.environ["WWDOS_FACES"] = "small,slant"
+    figlet.cache_clear(), words.cache_clear()
+    R.check(words("Hi", "slant") and refused(lambda: words("Hi", "larry3d")) and refused(lambda: words("Hi", str(own))), "WWDOS_FACES names the only faces there are")
+    with SteppedDesk("held", cols=80, rows=50) as d:
+        R.check(d.do("open_figlet_text", text="eel", font="small", x=0, y=0) and refused(lambda: d.do("open_figlet_text", text="eel", font="larry3d", x=0, y=0)), "and the desk's own windows keep to them")
+        d.do("sprite", name="plain", x=1, y=1, text="a plain word")
+    del os.environ["WWDOS_FACES"]
+    figlet.cache_clear(), words.cache_clear()
     R.check(refused(lambda: bubble("incomprehensibilities", face="larry3d")), "a word wider than the screen is refused")
     with SteppedDesk("faces", cols=80, rows=50) as d:
         w = d.do("open_figlet_text", text="eel", font="larry3d", x=0, y=0)
