@@ -29,8 +29,10 @@ With no y (`Line(1, 4, "wib", "Hello.", 20)`) it goes to the rows where it cover
 
 ### Letters
 
-- `FACE = "calvin_s"` in `film.py` sets every bubble in that FIGlet face, `Line(..., face="small")` one of them. `new` deals a face by chance, so that
+- `FACE = "small"` in `film.py` sets every bubble in that FIGlet face, `Line(..., face="small")` one of them. `new` deals a face by chance, so that
   two films do not look the same: change it to one that suits yours. Without `FACE`, and with `film_bubble.say` without `face=`, bubbles have the plain small letters.
+- `WWDOS_FACES="small,slant"` names the only faces a film may use; any other stops it. Wib&Wob's films have it set (wibwob `tools/faces.py`): their
+  list is the one James approved.
 - A face can be a file: `face="/path/own.tlf"`. A letter that a face lacks stops the film with a message.
 - A title: `d.do("sprite", name="title", x=4, y=4, text="\n".join(words("he is tall", "larry3d")))`, with `from film_bubble import words`.
 - The desk of a film knows every face of pyfiglet by its name: `open_figlet_text font=larry3d`, `sprite font=script`.

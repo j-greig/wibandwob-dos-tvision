@@ -43,6 +43,15 @@ def _faces():
     return {"FIGLET_FONTDIR": str(Path(here.origin).parent / "fonts")} if here else {}
 
 
+def allowed(face):
+    """WWDOS_FACES="slant,small": the only FIGlet faces a film may use, set by whoever has an opinion. Without it, every face there is."""
+    only = os.environ.get("WWDOS_FACES")
+    name = Path(str(face)).name.removesuffix(".flf").removesuffix(".tlf")
+    if only and name not in only.split(","):
+        raise ValueError(f"the face {name} is not one this film may use: {only.replace(',', ', ')}")
+    return face
+
+
 class SteppedDesk:
     def __init__(self, name="film", binary=BINARY, cols=160, rows=50, fps=25, seed=1, wall="2026-12-26T12:00", theme=("dark", "ega"),
                  texture=" ", ground=(1, 0), env=None, apps=None, caret=False):
@@ -81,6 +90,8 @@ class SteppedDesk:
 
     def do(self, cmd, **kv):
         """Runs a command. A dict when the answer is one, else its text. Raises when the desk refuses."""
+        if kv.get("font") and not str(kv["font"]).startswith("letters"):      # the desk's own two hands are not FIGlet
+            allowed(kv["font"])
         r = self.desk.ipc(cmd, **kv)
         if r.startswith("err") or r.startswith('{"error"'):
             short = {k: v if len(str(v)) < 80 else str(v)[:77] + "..." for k, v in kv.items()}      # a song or an app is long, and what is wrong is short

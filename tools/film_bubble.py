@@ -21,6 +21,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from cells_paint import read_cells
+from deskstep import allowed
 
 QUARTERS = " ▘▝▀▖▌▞▛▗▚▐▜▄▙▟█"          # by bits: top left 1, top right 2, bottom left 4, bottom right 8
 SIDES = "above", "below", "left", "right"
@@ -48,6 +49,7 @@ def letters(text, big=1):
 def figlet(face):
     """A FIGlet face, from pyfiglet by its name or from a file."""
     from pyfiglet import Figlet, FontNotFound
+    allowed(face)
     name = str(Path(face).resolve().with_suffix("")) if str(face).endswith((".flf", ".tlf")) else face
     try:
         return Figlet(font=name, width=10000)
